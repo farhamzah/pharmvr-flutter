@@ -58,7 +58,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     _formKey.currentState?.reset();
     setState(() {
       _autovalidateMode = AutovalidateMode.disabled;
-      _autovalidateMode = AutovalidateMode.disabled;
     });
     ref.read(authProvider.notifier).resetState();
   }
@@ -246,8 +245,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             ),
             const SizedBox(height: 32),
 
-            const SizedBox(height: 28),
-
             // ── Fields ──
             _buildEmailField(),
             const SizedBox(height: 20),
@@ -344,7 +341,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       textInputAction: TextInputAction.done,
       autofillHints: const [AutofillHints.password],
       onFieldSubmitted: (_) => _handleLogin(),
-      validator: ValidatorBuilder.validatePassword,
+      validator: ValidatorBuilder.validateLoginPassword, // Use lenient login validator
     );
   }
 

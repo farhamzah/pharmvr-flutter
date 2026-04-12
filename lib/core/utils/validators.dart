@@ -14,7 +14,7 @@ class ValidatorBuilder {
     return null;
   }
 
-  // --- Password ---
+  // --- Password (used for REGISTRATION - validasi ketat) ---
   static String? validatePassword(String? value) {
     if (value == null || value.isEmpty) {
       return 'Password is required';
@@ -31,8 +31,21 @@ class ValidatorBuilder {
     if (!RegExp(r'[0-9]').hasMatch(value)) {
       return 'Password must contain at least one number';
     }
-    if (!RegExp(r'[!@#\$&*~-]').hasMatch(value)) {
-      return 'Password must contain at least one special character (!@#\$&*~-)';
+    if (!RegExp(r'[!@#\$%&*~-]').hasMatch(value)) {
+      return 'Password must contain at least one special character (!@#\$%&*~-)';
+    }
+    return null;
+  }
+
+  // --- Login Password (used for LOGIN - only check non-empty, no format rules) ---
+  // Users may have passwords that predate the strict format rules.
+  // We must not validate format here - only the server can verify correctness.
+  static String? validateLoginPassword(String? value) {
+    if (value == null || value.isEmpty) {
+      return 'Password is required';
+    }
+    if (value.length < 6) {
+      return 'Password must be at least 6 characters';
     }
     return null;
   }

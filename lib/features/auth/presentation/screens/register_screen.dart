@@ -52,7 +52,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     _formKey.currentState?.reset();
     setState(() {
       _autovalidateMode = AutovalidateMode.disabled;
-      _autovalidateMode = AutovalidateMode.disabled;
     });
     ref.read(authProvider.notifier).resetState();
   }
@@ -219,6 +218,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
             // ── Fields ──
             PharmTextField(
               controller: _nameController,
+              focusNode: _nameFocus,
               labelText: 'FULL NAME',
               hintText: 'John Doe',
               prefixIcon: const Icon(Icons.person_outline),
@@ -230,6 +230,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
             
             PharmTextField(
               controller: _emailController,
+              focusNode: _emailFocus,
               labelText: 'EMAIL',
               hintText: 'name@unpad.ac.id',
               prefixIcon: const Icon(Icons.email_outlined),
@@ -242,6 +243,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
 
             PharmTextField(
               controller: _passwordController,
+              focusNode: _passwordFocus,
               labelText: 'PASSWORD',
               hintText: 'Min 8 characters',
               prefixIcon: const Icon(Icons.lock_outline),

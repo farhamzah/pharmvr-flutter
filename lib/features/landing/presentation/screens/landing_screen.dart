@@ -226,11 +226,28 @@ class _LandingHeader extends StatelessWidget {
                   ),
                   child: const Text('LOGIN', style: TextStyle(fontWeight: FontWeight.bold, letterSpacing: 1.2)),
                 ),
-              ] else 
+              ] else ...[ 
+                // LOGIN button always visible on mobile
+                ElevatedButton(
+                  onPressed: () => context.push('/auth/login'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: PharmColors.primary,
+                    foregroundColor: PharmColors.background,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    elevation: 0,
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('LOGIN', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, letterSpacing: 1.0)),
+                ),
+                const SizedBox(width: 8),
+                // Hamburger for secondary links
                 IconButton(
                   icon: const Icon(Icons.menu_rounded, color: PharmColors.textPrimary, size: 28),
                   onPressed: () => Scaffold.of(context).openEndDrawer(),
                 ),
+              ],
             ],
           ),
         ),
@@ -599,26 +616,29 @@ class _MockStatCard extends StatelessWidget {
                 child: Icon(icon, color: color, size: isDesktop ? 28 : 22),
               ),
               SizedBox(width: isDesktop ? 20 : 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label, 
-                    style: PharmTextStyles.overline.copyWith(
-                      color: PharmColors.textTertiary,
-                      letterSpacing: 1.5,
-                      fontSize: isDesktop ? 12 : 10,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label, 
+                      style: PharmTextStyles.overline.copyWith(
+                        color: PharmColors.textTertiary,
+                        letterSpacing: 1.5,
+                        fontSize: isDesktop ? 12 : 10,
+                      ),
+                      overflow: TextOverflow.ellipsis,
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    value, 
-                    style: PharmTextStyles.h3.copyWith(
-                      color: PharmColors.textPrimary,
-                      fontSize: isDesktop ? 24 : 18,
+                    const SizedBox(height: 4),
+                    Text(
+                      value, 
+                      style: PharmTextStyles.h3.copyWith(
+                        color: PharmColors.textPrimary,
+                        fontSize: isDesktop ? 24 : 18,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),
