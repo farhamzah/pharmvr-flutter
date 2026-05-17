@@ -15,6 +15,15 @@ class AuthRepository {
     );
   }
 
+  Future<AuthResponse> googleLogin(String idToken) async {
+    final data = await _dataSource.googleLogin(idToken);
+    final responseData = data['data'];
+    return AuthResponse(
+      user: User.fromJson(responseData['user'] as Map<String, dynamic>),
+      token: responseData['token'] as String,
+    );
+  }
+
   Future<AuthResponse> register({
     required String name,
     required String email,

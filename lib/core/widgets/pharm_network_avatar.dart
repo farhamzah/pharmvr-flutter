@@ -6,6 +6,7 @@ import '../theme/pharm_text_styles.dart';
 
 class PharmNetworkAvatar extends StatelessWidget {
   final String? url;
+  final ImageProvider? imageProvider;
   final String displayName;
   final double size;
   final double borderWidth;
@@ -14,6 +15,7 @@ class PharmNetworkAvatar extends StatelessWidget {
   const PharmNetworkAvatar({
     super.key,
     this.url,
+    this.imageProvider,
     required this.displayName,
     this.size = 48.0,
     this.borderWidth = 1.5,
@@ -46,18 +48,35 @@ class PharmNetworkAvatar extends StatelessWidget {
   }
 
   Widget _buildImage(BuildContext context) {
+    if (imageProvider != null) {
+      return Image(
+        image: imageProvider!,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => _buildFallback(context),
+      );
+    }
+
     if (url == null || url!.isEmpty) {
       return _buildFallback(context);
     }
 
     final sanitizedUrl = NetworkConstants.sanitizeUrl(url!);
+    
+    // Debug logging for Web environments to help troubleshoot VPS asset issues
+    if (kIsWeb) {
+      debugPrint('PharmNetworkAvatar: Loading from $sanitizedUrl');
+    }
 
     if (kIsWeb) {
       // Standard Image.network works better with CORS headers on Web
       return Image.network(
         sanitizedUrl,
+        key: ValueKey(sanitizedUrl), // Force refresh if URL changes
         fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => _buildFallback(context),
+        errorBuilder: (context, error, stackTrace) {
+          debugPrint('PharmNetworkAvatar Error loading: $sanitizedUrl');
+          return _buildFallback(context);
+        },
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
           return _buildPlaceholder(context);

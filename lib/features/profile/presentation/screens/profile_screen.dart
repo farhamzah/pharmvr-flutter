@@ -31,12 +31,11 @@ class ProfileScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: isDesktop ? 800 : double.infinity),
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
+      body: SafeArea(
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
                 // Header
                 _ProfileHeader(
                   name: user?.name ?? 'PharmVR User',
@@ -98,9 +97,8 @@ class ProfileScreen extends ConsumerWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
+      );
+    }
 
   void _showLogout(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
@@ -273,7 +271,7 @@ class _SectionGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 10),

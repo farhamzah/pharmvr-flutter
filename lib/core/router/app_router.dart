@@ -35,6 +35,7 @@ import '../../features/vr_experience/presentation/screens/vr_launch_screen.dart'
 import '../../features/vr_experience/presentation/screens/vr_connect_screen.dart';
 import '../../features/vr_experience/presentation/screens/vr_summary_screen.dart';
 import '../../features/vr_experience/presentation/screens/training_progress_screen.dart';
+import '../../features/production_path_report/presentation/screens/production_path_report_screen.dart';
 
 // Assessment Screens
 import '../../features/assessment/presentation/screens/assessment_intro_screen.dart';
@@ -133,6 +134,10 @@ class AppRouter {
     GoRoute(
       path: '/vr/summary',
       builder: (context, state) => const VrSummaryScreen(),
+    ),
+    GoRoute(
+      path: '/vr/production-path-report',
+      pageBuilder: (context, state) => _fadeSlide(state, const ProductionPathReportScreen()),
     ),
 
     // --- Main Shell ---

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/models/user.dart';
 import '../../../../core/network/dio_provider.dart';
@@ -88,6 +89,51 @@ class AuthNotifier extends Notifier<AuthState> {
       );
 
       // Invalidate providers to force refresh data for the new user
+      _invalidateDataProviders();
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: _mapError(e));
+    }
+  }
+
+  Future<void> signInWithGoogle() async {
+    state = state.copyWith(isLoading: true, clearError: true, registrationSuccess: false);
+    try {
+      final GoogleSignIn googleSignIn = GoogleSignIn(
+        clientId: '6401373574-kgt4mkn38t8803knq2f3kd8l1k0hjcdr.apps.googleusercontent.com',
+        scopes: [
+          'email',
+          'profile',
+          'openid',
+        ],
+      );
+      final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
+      
+      if (googleUser == null) {
+        state = state.copyWith(isLoading: false);
+        return;
+      }
+
+      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      final String? idToken = googleAuth.idToken;
+
+      if (idToken == null) {
+        state = state.copyWith(isLoading: false, error: 'Gagal mendapatkan token Google.');
+        return;
+      }
+
+      final repository = ref.read(authRepositoryProvider);
+      final response = await repository.googleLogin(idToken);
+
+      final secureStorage = ref.read(secureStorageProvider);
+      await secureStorage.saveToken(response.token);
+
+      state = state.copyWith(
+        isLoading: false,
+        isAuthenticated: true,
+        user: response.user,
+        token: response.token,
+      );
+
       _invalidateDataProviders();
     } catch (e) {
       state = state.copyWith(isLoading: false, error: _mapError(e));

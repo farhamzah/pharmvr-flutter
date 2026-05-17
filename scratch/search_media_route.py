@@ -1,0 +1,20 @@
+import paramiko
+
+def main():
+    try:
+        client = paramiko.SSHClient()
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        client.connect('pharmvr.cloud', username='root', password='%n2G%4bsRpXYww')
+        
+        cmd = "grep 'media' /var/www/pharmvr/backend/routes/api.php"
+        print(f"$ {cmd}")
+        stdin, stdout, stderr = client.exec_command(cmd)
+        print(stdout.read().decode())
+        print(stderr.read().decode())
+        
+        client.close()
+    except Exception as e:
+        print(f"Error: {e}")
+
+if __name__ == "__main__":
+    main()

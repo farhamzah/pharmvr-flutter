@@ -38,18 +38,18 @@ class NetworkConstants {
 
     // 1. If it's already an absolute URL (from Backend AssetUrlService):
     if (sanitized.startsWith('http')) {
+      // Always replace localhost/127.0.0.1 with the correct host for the current environment.
+      // The backend may return absolute URLs with 'localhost' regardless of build mode.
+      if (sanitized.contains('localhost') || sanitized.contains('127.0.0.1')) {
+        final correctBase = baseUrl.replaceAll('/api/v1', '');
+        sanitized = sanitized
+            .replaceFirst(RegExp(r'http://localhost(:\d+)?'), correctBase)
+            .replaceFirst(RegExp(r'http://127\.0\.0\.1(:\d+)?'), correctBase);
+      }
+
       // Ensure production cloud URLs use HTTPS
       if (!kDebugMode && sanitized.contains('pharmvr.cloud') && sanitized.startsWith('http://')) {
         sanitized = sanitized.replaceFirst('http://', 'https://');
-      }
-      
-      // Fix for Mobile Emulator: If the backend Absolute URL contains localhost or 127.0.0.1, map to 10.0.2.2
-      if (kDebugMode && !kIsWeb && const bool.fromEnvironment('dart.library.io', defaultValue: true)) {
-         final hostBase = baseUrl.replaceAll('/api/v1', '');
-         if (hostBase.contains('10.0.2.2')) {
-           sanitized = sanitized.replaceFirst('localhost', '10.0.2.2');
-           sanitized = sanitized.replaceFirst('127.0.0.1', '10.0.2.2');
-         }
       }
 
       return sanitized;

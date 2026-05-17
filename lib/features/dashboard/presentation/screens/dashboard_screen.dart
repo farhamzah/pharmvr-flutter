@@ -12,6 +12,7 @@ import '../../domain/models/home_hub.dart';
 import '../../../news/domain/models/news_article.dart';
 import '../../../vr_experience/presentation/providers/vr_connection_provider.dart';
 import '../../../vr_experience/presentation/providers/vr_readiness_provider.dart';
+import '../../../production_path_report/presentation/providers/production_path_report_provider.dart';
 import '../../../../core/config/network_constants.dart';
 import '../../../../core/widgets/pharm_network_image.dart';
 import '../../../../core/widgets/pharm_network_avatar.dart';
@@ -52,6 +53,8 @@ class DashboardScreen extends ConsumerWidget {
                       children: [
                         _SectionHeader(title: AppLocalizations.of(context)!.yourProgress),
                         _ProgressGrid(data: data),
+                        const SizedBox(height: 12),
+                        const _ProductionPathReportCard(),
                         const SizedBox(height: 28),
                         _SectionHeader(title: AppLocalizations.of(context)!.trainingJourney),
                         Consumer(
@@ -120,6 +123,98 @@ class _SectionHeader extends StatelessWidget {
 // ═══════════════════════════════════════════════════════════
 // 1.  HERO SECTION — Banner + Greeting + Module Card
 // ═══════════════════════════════════════════════════════════
+class _ProductionPathReportCard extends ConsumerWidget {
+  const _ProductionPathReportCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final reportState = ref.watch(productionPathReportProvider);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => context.push('/vr/production-path-report'),
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: PharmColors.primary.withOpacity(0.12)),
+          ),
+          child: reportState.when(
+            loading: () => Row(
+              children: [
+                const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+                const SizedBox(width: 12),
+                Expanded(child: Text('Loading production path report...', style: PharmTextStyles.bodySmall)),
+              ],
+            ),
+            error: (error, stack) => Row(
+              children: [
+                const Icon(Icons.route, color: PharmColors.warning),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Production Path report belum tersedia. Tap untuk coba lagi.',
+                    style: PharmTextStyles.bodySmall,
+                  ),
+                ),
+                const Icon(Icons.arrow_forward_ios, size: 14),
+              ],
+            ),
+            data: (report) {
+              final progress = report.totalScenes == 0 ? 0.0 : report.completedScenes / report.totalScenes;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: PharmColors.primary.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(Icons.workspace_premium_outlined, color: PharmColors.primary),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Production Path', style: PharmTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w800)),
+                            Text(
+                              report.productionPathCompleted ? 'Completed' : '${report.completedScenes} / ${report.totalScenes} scenes completed',
+                              style: PharmTextStyles.caption,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.arrow_forward_ios, size: 14),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: progress.clamp(0.0, 1.0),
+                      minHeight: 6,
+                      backgroundColor: Theme.of(context).dividerColor,
+                      color: report.productionPathCompleted ? PharmColors.success : PharmColors.primary,
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _HeroSection extends StatelessWidget {
   final HomeHubData data;
   final VrConnectionState vrState;

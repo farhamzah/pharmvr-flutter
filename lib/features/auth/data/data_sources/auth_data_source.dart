@@ -13,6 +13,13 @@ class AuthDataSource {
     return response.data;
   }
 
+  Future<Map<String, dynamic>> googleLogin(String idToken) async {
+    final response = await _dio.post('/auth/google', data: {
+      'id_token': idToken,
+    });
+    return response.data;
+  }
+
   Future<Map<String, dynamic>> register({
     required String name,
     required String email,

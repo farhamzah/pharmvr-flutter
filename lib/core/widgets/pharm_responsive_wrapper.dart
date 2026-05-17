@@ -12,7 +12,7 @@ class PharmResponsiveWrapper extends StatelessWidget {
   const PharmResponsiveWrapper({
     super.key,
     required this.child,
-    this.maxWidth = 1100, // Increased for a more professional desktop experience
+    this.maxWidth = double.infinity, // Content should fill the available space in the dashboard
     this.showSidePanelDecoration = true,
   });
 
@@ -39,33 +39,27 @@ class PharmResponsiveWrapper extends StatelessWidget {
             ),
           ),
           child: Center(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Main content area — constrained with elegant shadow
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: maxWidth),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).scaffoldBackgroundColor,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(isDark ? 0.3 : 0.08),
-                          blurRadius: 50,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                      border: Border.symmetric(
-                        vertical: BorderSide(
-                          color: Theme.of(context).dividerColor.withOpacity(0.05),
-                          width: 1,
-                        ),
-                      ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(isDark ? 0.3 : 0.08),
+                      blurRadius: 50,
+                      spreadRadius: 2,
                     ),
-                    child: child,
+                  ],
+                  border: Border.symmetric(
+                    vertical: BorderSide(
+                      color: Theme.of(context).dividerColor.withOpacity(0.05),
+                      width: 1,
+                    ),
                   ),
                 ),
-              ],
+                child: child,
+              ),
             ),
           ),
         );

@@ -296,7 +296,86 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
             // ── Primary CTA ──
             _buildLoginButton(authState),
+            const SizedBox(height: 24),
+
+            // ── Divider ──
+            Row(
+              children: [
+                Expanded(child: Divider(color: Theme.of(context).dividerColor.withOpacity(0.1))),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    'OR CONTINUE WITH',
+                    style: PharmTextStyles.overline.copyWith(
+                      color: Theme.of(context).textTheme.labelSmall?.color?.withOpacity(0.5),
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
+                Expanded(child: Divider(color: Theme.of(context).dividerColor.withOpacity(0.1))),
+              ],
+            ),
+            const SizedBox(height: 24),
+
+            // ── Google SSO Button ──
+            _buildGoogleButton(authState),
             const SizedBox(height: 12),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Google SSO Button ──
+  Widget _buildGoogleButton(AuthState authState) {
+    return SizedBox(
+      width: double.infinity,
+      height: 52,
+      child: OutlinedButton(
+        onPressed: authState.isLoading ? null : () async {
+          try {
+            await ref.read(authProvider.notifier).signInWithGoogle();
+          } catch (e) {
+             // Handle any direct UI-level errors
+             debugPrint('Google Sign In Error: $e');
+          }
+        },
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          side: BorderSide(
+            color: Theme.of(context).brightness == Brightness.dark 
+              ? Colors.white.withOpacity(0.1) 
+              : Colors.black.withOpacity(0.1)
+          ),
+          backgroundColor: Theme.of(context).brightness == Brightness.dark
+              ? Colors.white.withOpacity(0.03)
+              : Colors.black.withOpacity(0.02),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: const BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white,
+              ),
+              child: Image.network(
+                'https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png', // More stable Google logo URL
+                height: 18,
+                width: 18,
+                errorBuilder: (context, error, stackTrace) => const Icon(Icons.g_mobiledata, color: Colors.blue, size: 18),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              'SIGN IN WITH GOOGLE',
+              style: PharmTextStyles.button.copyWith(
+                color: Theme.of(context).textTheme.bodyLarge?.color,
+                letterSpacing: 1.1,
+                fontSize: 13,
+              ),
+            ),
           ],
         ),
       ),
