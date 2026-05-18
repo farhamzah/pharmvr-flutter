@@ -2,7 +2,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
 import '../../../../core/widgets/pharm_responsive_wrapper.dart';
 import '../../../ai_assistant/presentation/widgets/ai_quick_chat_modal.dart';
@@ -16,10 +15,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 class MainShellScreen extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
-  const MainShellScreen({
-    super.key,
-    required this.navigationShell,
-  });
+  const MainShellScreen({super.key, required this.navigationShell});
 
   @override
   ConsumerState<MainShellScreen> createState() => _MainShellScreenState();
@@ -29,7 +25,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   @override
   void initState() {
     super.initState();
-    // On Web, the splash screen is often bypassed. 
+    // On Web, the splash screen is often bypassed.
     // We ensure the auth session is restored/checked here.
     if (kIsWeb) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -47,14 +43,27 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
   }
 
   void _onTap(BuildContext context, int index) {
-    widget.navigationShell.goBranch(
-      index,
-      initialLocation: true,
-    );
+    widget.navigationShell.goBranch(index, initialLocation: true);
   }
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AuthState>(authProvider, (previous, next) {
+      final expired = next.error == 'Session expired. Please login again.';
+      final wasAuthenticated = previous?.isAuthenticated ?? false;
+      if ((expired || wasAuthenticated) && !next.isAuthenticated) {
+        if (expired) {
+          ScaffoldMessenger.of(context).removeCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Session expired. Please login again.'),
+            ),
+          );
+        }
+        context.go('/auth/login');
+      }
+    });
+
     // 1. Sync User State Listening
     // This is the most reliable way to sync global user state from the Dashboard data
     ref.listen(dashboardProvider, (previous, next) {
@@ -63,25 +72,30 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
         if (greeting.isNotEmpty) {
           final auth = ref.read(authProvider.notifier);
           final currentUser = ref.read(authProvider).user;
-          
-          final updatedProfile = (currentUser?.profile ?? const UserProfile()).copyWith(
-            avatarUrl: greeting['avatar_url'] as String?,
-            university: (greeting['institution'] as String?) ?? (greeting['university'] as String?),
-            firstName: greeting['full_name'] as String?,
-          );
 
-          final updatedUser = currentUser?.copyWith(
-            name: greeting['full_name'] as String?,
-            email: greeting['email'] as String?,
-            role: greeting['role'] as String?,
-            profile: updatedProfile,
-          ) ?? User(
-            id: 0,
-            name: greeting['full_name'] as String? ?? 'User',
-            email: greeting['email'] as String? ?? '',
-            role: greeting['role'] as String? ?? 'Mahasiswa',
-            profile: updatedProfile,
-          );
+          final updatedProfile = (currentUser?.profile ?? const UserProfile())
+              .copyWith(
+                avatarUrl: greeting['avatar_url'] as String?,
+                university:
+                    (greeting['institution'] as String?) ??
+                    (greeting['university'] as String?),
+                firstName: greeting['full_name'] as String?,
+              );
+
+          final updatedUser =
+              currentUser?.copyWith(
+                name: greeting['full_name'] as String?,
+                email: greeting['email'] as String?,
+                role: greeting['role'] as String?,
+                profile: updatedProfile,
+              ) ??
+              User(
+                id: 0,
+                name: greeting['full_name'] as String? ?? 'User',
+                email: greeting['email'] as String? ?? '',
+                role: greeting['role'] as String? ?? 'Mahasiswa',
+                profile: updatedProfile,
+              );
 
           debugPrint('MainShellScreen Syncing User: ${updatedUser.name}');
           auth.updateUser(updatedUser);
@@ -92,8 +106,10 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     final navigationShell = widget.navigationShell;
     final isAiTab = navigationShell.currentIndex == 2;
     final size = MediaQuery.of(context).size;
-    final isDesktop = size.width >= 768; // Lowered from 900 to ensure side rail on tablets/laptops
-    
+    final isDesktop =
+        size.width >=
+        768; // Lowered from 900 to ensure side rail on tablets/laptops
+
     if (isDesktop) {
       return Scaffold(
         body: Row(
@@ -118,13 +134,24 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                 child: FloatingActionButton.small(
                   heroTag: 'ai_fab',
                   onPressed: () => AiQuickChatModal.show(context),
-                  backgroundColor: Theme.of(context).primaryColor.withOpacity(0.85),
+                  backgroundColor: Theme.of(
+                    context,
+                  ).primaryColor.withValues(alpha: 0.85),
                   elevation: 2,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
-                    side: BorderSide(color: Theme.of(context).primaryColor.withOpacity(0.2), width: 1),
+                    side: BorderSide(
+                      color: Theme.of(
+                        context,
+                      ).primaryColor.withValues(alpha: 0.2),
+                      width: 1,
+                    ),
                   ),
-                  child: Icon(Icons.auto_awesome, color: Theme.of(context).scaffoldBackgroundColor, size: 20),
+                  child: Icon(
+                    Icons.auto_awesome,
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    size: 20,
+                  ),
                 ),
               ),
         bottomNavigationBar: _buildPremiumBottomNav(context),
@@ -141,9 +168,15 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
       onDestinationSelected: (index) => _onTap(context, index),
       labelType: NavigationRailLabelType.all,
       backgroundColor: isDark ? const Color(0xFF0D1219) : Colors.white,
-      indicatorColor: Theme.of(context).primaryColor.withOpacity(0.1),
-      selectedIconTheme: IconThemeData(color: Theme.of(context).primaryColor, size: 28),
-      unselectedIconTheme: IconThemeData(color: Theme.of(context).textTheme.bodySmall?.color, size: 24),
+      indicatorColor: Theme.of(context).primaryColor.withValues(alpha: 0.1),
+      selectedIconTheme: IconThemeData(
+        color: Theme.of(context).primaryColor,
+        size: 28,
+      ),
+      unselectedIconTheme: IconThemeData(
+        color: Theme.of(context).textTheme.bodySmall?.color,
+        size: 24,
+      ),
       selectedLabelTextStyle: PharmTextStyles.label.copyWith(
         color: Theme.of(context).primaryColor,
         fontWeight: FontWeight.bold,
@@ -187,7 +220,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
 
   Widget _buildPremiumBottomNav(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    
+
     return ClipRRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24), // Increased Blur
@@ -199,19 +232,54 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
             right: 16,
           ),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surface.withOpacity(0.85),
+            color: Theme.of(
+              context,
+            ).colorScheme.surface.withValues(alpha: 0.85),
             border: Border(
-              top: BorderSide(color: Theme.of(context).primaryColor.withOpacity(0.15), width: 0.5), // Sharper top edge
+              top: BorderSide(
+                color: Theme.of(context).primaryColor.withValues(alpha: 0.15),
+                width: 0.5,
+              ), // Sharper top edge
             ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildNavItem(context, 0, Icons.home_outlined, Icons.home, l10n.home),
-              _buildNavItem(context, 1, Icons.menu_book_outlined, Icons.menu_book, l10n.education),
-              _buildNavItem(context, 2, Icons.auto_awesome_outlined, Icons.auto_awesome, l10n.pharmai),
-              _buildNavItem(context, 3, Icons.newspaper_outlined, Icons.newspaper, l10n.news),
-              _buildNavItem(context, 4, Icons.person_outline, Icons.person, l10n.profile),
+              _buildNavItem(
+                context,
+                0,
+                Icons.home_outlined,
+                Icons.home,
+                l10n.home,
+              ),
+              _buildNavItem(
+                context,
+                1,
+                Icons.menu_book_outlined,
+                Icons.menu_book,
+                l10n.education,
+              ),
+              _buildNavItem(
+                context,
+                2,
+                Icons.auto_awesome_outlined,
+                Icons.auto_awesome,
+                l10n.pharmai,
+              ),
+              _buildNavItem(
+                context,
+                3,
+                Icons.newspaper_outlined,
+                Icons.newspaper,
+                l10n.news,
+              ),
+              _buildNavItem(
+                context,
+                4,
+                Icons.person_outline,
+                Icons.person,
+                l10n.profile,
+              ),
             ],
           ),
         ),
@@ -219,7 +287,13 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     );
   }
 
-  Widget _buildNavItem(BuildContext context, int index, IconData unselectedIcon, IconData selectedIcon, String label) {
+  Widget _buildNavItem(
+    BuildContext context,
+    int index,
+    IconData unselectedIcon,
+    IconData selectedIcon,
+    String label,
+  ) {
     final bool isSelected = widget.navigationShell.currentIndex == index;
 
     return GestureDetector(
@@ -230,10 +304,14 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
         curve: Curves.easeOutQuint,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? Theme.of(context).primaryColor.withOpacity(0.12) : Colors.transparent,
+          color: isSelected
+              ? Theme.of(context).primaryColor.withValues(alpha: 0.12)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: isSelected ? Theme.of(context).primaryColor.withOpacity(0.25) : Colors.transparent,
+            color: isSelected
+                ? Theme.of(context).primaryColor.withValues(alpha: 0.25)
+                : Colors.transparent,
             width: 1,
           ),
         ),
@@ -242,14 +320,18 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           children: [
             Icon(
               isSelected ? selectedIcon : unselectedIcon,
-              color: isSelected ? Theme.of(context).primaryColor : Theme.of(context).textTheme.bodySmall?.color,
+              color: isSelected
+                  ? Theme.of(context).primaryColor
+                  : Theme.of(context).textTheme.bodySmall?.color,
               size: isSelected ? 26 : 24,
             ),
             const SizedBox(height: 4),
             Text(
               label,
               style: PharmTextStyles.label.copyWith(
-                color: isSelected ? Theme.of(context).primaryColor : Theme.of(context).textTheme.labelSmall?.color,
+                color: isSelected
+                    ? Theme.of(context).primaryColor
+                    : Theme.of(context).textTheme.labelSmall?.color,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                 fontSize: 10,
               ),
@@ -265,14 +347,16 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: Theme.of(context).primaryColor.withOpacity(0.4),
+                      color: Theme.of(
+                        context,
+                      ).primaryColor.withValues(alpha: 0.4),
                       blurRadius: 4,
                       spreadRadius: 1,
-                    )
+                    ),
                   ],
                 ),
-              )
-            ]
+              ),
+            ],
           ],
         ),
       ),

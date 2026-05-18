@@ -10,7 +10,6 @@ import '../../../dashboard/presentation/providers/dashboard_provider.dart';
 import '../../../news/presentation/providers/news_provider.dart';
 import '../../../education/presentation/providers/education_provider.dart';
 import '../../../../core/services/local_storage_service.dart';
-import '../../../../core/services/secure_storage_service.dart';
 
 final authDataSourceProvider = Provider<AuthDataSource>((ref) {
   final dio = ref.watch(dioProvider);
@@ -51,7 +50,9 @@ class AuthState {
     return AuthState(
       isAuthenticated: isAuthenticated ?? this.isAuthenticated,
       isLoading: isLoading ?? this.isLoading,
-      registrationSuccess: registrationSuccess ?? (clearError ? false : this.registrationSuccess),
+      registrationSuccess:
+          registrationSuccess ??
+          (clearError ? false : this.registrationSuccess),
       error: clearError ? null : (error ?? this.error),
       user: user ?? this.user,
       token: token ?? this.token,
@@ -64,7 +65,11 @@ class AuthNotifier extends Notifier<AuthState> {
   AuthState build() => const AuthState();
 
   Future<void> login(String email, String password, bool rememberMe) async {
-    state = state.copyWith(isLoading: true, clearError: true, registrationSuccess: false);
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+      registrationSuccess: false,
+    );
     try {
       final repository = ref.read(authRepositoryProvider);
       final response = await repository.login(email, password);
@@ -82,7 +87,7 @@ class AuthNotifier extends Notifier<AuthState> {
       }
 
       state = state.copyWith(
-        isLoading: false, 
+        isLoading: false,
         isAuthenticated: true,
         user: response.user,
         token: response.token,
@@ -96,28 +101,33 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> signInWithGoogle() async {
-    state = state.copyWith(isLoading: true, clearError: true, registrationSuccess: false);
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+      registrationSuccess: false,
+    );
     try {
       final GoogleSignIn googleSignIn = GoogleSignIn(
-        clientId: '6401373574-kgt4mkn38t8803knq2f3kd8l1k0hjcdr.apps.googleusercontent.com',
-        scopes: [
-          'email',
-          'profile',
-          'openid',
-        ],
+        clientId:
+            '6401373574-kgt4mkn38t8803knq2f3kd8l1k0hjcdr.apps.googleusercontent.com',
+        scopes: ['email', 'profile', 'openid'],
       );
       final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
-      
+
       if (googleUser == null) {
         state = state.copyWith(isLoading: false);
         return;
       }
 
-      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
       final String? idToken = googleAuth.idToken;
 
       if (idToken == null) {
-        state = state.copyWith(isLoading: false, error: 'Gagal mendapatkan token Google.');
+        state = state.copyWith(
+          isLoading: false,
+          error: 'Gagal mendapatkan token Google.',
+        );
         return;
       }
 
@@ -143,13 +153,13 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<void> checkAuth() async {
     final secureStorage = ref.read(secureStorageProvider);
     final token = await secureStorage.getToken();
-    
+
     if (token != null) {
       state = state.copyWith(token: token, isLoading: true);
       try {
         final repository = ref.read(authRepositoryProvider);
         final user = await repository.getMe();
-        
+
         state = state.copyWith(
           isAuthenticated: true,
           user: user,
@@ -163,18 +173,18 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> register(String name, String email, String password) async {
-    state = state.copyWith(isLoading: true, clearError: true, registrationSuccess: false);
+    state = state.copyWith(
+      isLoading: true,
+      clearError: true,
+      registrationSuccess: false,
+    );
     try {
       final repository = ref.read(authRepositoryProvider);
       // Still call register, but we won't use the token to authenticate locally
-      await repository.register(
-        name: name,
-        email: email,
-        password: password,
-      );
-      
+      await repository.register(name: name, email: email, password: password);
+
       state = state.copyWith(
-        isLoading: false, 
+        isLoading: false,
         isAuthenticated: false, // Do NOT auto-login
         registrationSuccess: true, // Mark registration as successful
       );
@@ -193,9 +203,25 @@ class AuthNotifier extends Notifier<AuthState> {
 
     final secureStorage = ref.read(secureStorageProvider);
     await secureStorage.deleteToken();
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {}
     state = const AuthState(isAuthenticated: false);
-    
+
     // Refresh UI state
+    _invalidateDataProviders();
+  }
+
+  Future<void> expireSession() async {
+    final secureStorage = ref.read(secureStorageProvider);
+    await secureStorage.deleteToken();
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {}
+    state = const AuthState(
+      isAuthenticated: false,
+      error: 'Session expired. Please login again.',
+    );
     _invalidateDataProviders();
   }
 
@@ -204,7 +230,7 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.invalidate(newsProvider);
     ref.invalidate(edukasiProvider);
   }
-  
+
   void resetState() {
     state = const AuthState();
   }
@@ -236,7 +262,8 @@ class AuthNotifier extends Notifier<AuthState> {
       if (error is ApiException) {
         return error.message;
       }
-      if (e.type == DioExceptionType.connectionTimeout || e.type == DioExceptionType.receiveTimeout) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout) {
         return 'Koneksi ke server terputus/lambat.';
       }
     }

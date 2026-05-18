@@ -41,7 +41,11 @@ class PharmErrorHandler {
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.check_circle_outline, color: Colors.white, size: 20),
+            const Icon(
+              Icons.check_circle_outline,
+              color: Colors.white,
+              size: 20,
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -75,7 +79,7 @@ class PharmErrorHandler {
       return 'The request timed out. Please try again.';
     }
     if (raw.contains('401') || raw.contains('unauthenticated')) {
-      return 'Your session has expired. Please log in again.';
+      return 'Session expired. Please login again.';
     }
     if (raw.contains('403') || raw.contains('forbidden')) {
       return 'You do not have permission to perform this action.';
@@ -111,16 +115,26 @@ class PharmErrorHandler {
         title: Text('Session Expired', style: PharmTextStyles.h3),
         content: Text(
           'Your login session has expired for security reasons. Please sign in again to continue.',
-          style: PharmTextStyles.bodyMedium.copyWith(color: PharmColors.textSecondary),
+          style: PharmTextStyles.bodyMedium.copyWith(
+            color: PharmColors.textSecondary,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () {
               Navigator.of(ctx).pop();
               // Navigate to login using the root navigator context
-              Navigator.of(context).pushNamedAndRemoveUntil('/auth/login', (_) => false);
+              Navigator.of(
+                context,
+              ).pushNamedAndRemoveUntil('/auth/login', (_) => false);
             },
-            child: const Text('SIGN IN', style: TextStyle(color: PharmColors.primary, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'SIGN IN',
+              style: TextStyle(
+                color: PharmColors.primary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ],
       ),

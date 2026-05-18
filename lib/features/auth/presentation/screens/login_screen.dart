@@ -37,7 +37,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   Future<void> _loadSavedEmail() async {
     final localStorage = ref.read(localStorageProvider);
     final savedEmail = await localStorage.getRememberMeEmail();
-    
+
     if (savedEmail != null && mounted) {
       _emailController.text = savedEmail;
       setState(() => _rememberMe = true);
@@ -76,9 +76,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     setState(() => _autovalidateMode = AutovalidateMode.onUserInteraction);
 
     if (_formKey.currentState?.validate() ?? false) {
-      debugPrint('Attempting login with: [${_emailController.text}] / [${_passwordController.text}]');
+      debugPrint(
+        'Attempting login with: [${_emailController.text}] / [${_passwordController.text}]',
+      );
       ref.read(authProvider.notifier).clearError();
-      await ref.read(authProvider.notifier).login(
+      await ref
+          .read(authProvider.notifier)
+          .login(
             _emailController.text.trim(),
             _passwordController.text,
             _rememberMe,
@@ -151,7 +155,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: PharmColors.primary.withOpacity(0.1),
+                  color: PharmColors.primary.withValues(alpha: 0.1),
                   blurRadius: 40,
                   spreadRadius: 2,
                 ),
@@ -166,10 +170,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     shape: BoxShape.circle,
                     color: Theme.of(context).colorScheme.surface,
                     border: Border.all(
-                      color: PharmColors.primary.withOpacity(0.3),
+                      color: PharmColors.primary.withValues(alpha: 0.3),
                     ),
                   ),
-                  child: const Icon(Icons.vaccines, size: 42, color: PharmColors.primary),
+                  child: const Icon(
+                    Icons.vaccines,
+                    size: 42,
+                    color: PharmColors.primary,
+                  ),
                 ),
               ),
             ),
@@ -190,8 +198,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           'Access your immersive CPOB learning modules',
           style: PharmTextStyles.bodyMedium.copyWith(
             color: Theme.of(context).brightness == Brightness.dark
-                ? Theme.of(context).textTheme.labelSmall?.color?.withOpacity(0.6)
-                : Theme.of(context).textTheme.labelSmall?.color?.withOpacity(0.85),
+                ? Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.color?.withValues(alpha: 0.6)
+                : Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.color?.withValues(alpha: 0.85),
             letterSpacing: 0.2,
             fontWeight: FontWeight.w500,
           ),
@@ -210,10 +222,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Theme.of(context).brightness == Brightness.dark ? PharmColors.cardBorder : PharmColors.dividerLight),
+        border: Border.all(
+          color: Theme.of(context).brightness == Brightness.dark
+              ? PharmColors.cardBorder
+              : PharmColors.dividerLight,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.25),
+            color: Colors.black.withValues(alpha: 0.25),
             blurRadius: 24,
             offset: const Offset(0, 8),
           ),
@@ -239,8 +255,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               'Login to continue your VR pharmaceutical training.',
               style: PharmTextStyles.bodyMedium.copyWith(
                 color: Theme.of(context).brightness == Brightness.dark
-                    ? Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.6)
-                    : Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.85),
+                    ? Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.color?.withValues(alpha: 0.6)
+                    : Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.color?.withValues(alpha: 0.85),
               ),
             ),
             const SizedBox(height: 32),
@@ -278,8 +298,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     onChanged: (v) => setState(() => _rememberMe = v ?? false),
                     activeColor: PharmColors.primary,
                     checkColor: Theme.of(context).scaffoldBackgroundColor,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                    side: BorderSide(color: Theme.of(context).textTheme.labelSmall?.color?.withOpacity(0.5) ?? PharmColors.textTertiary.withOpacity(0.5)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    side: BorderSide(
+                      color:
+                          Theme.of(context).textTheme.labelSmall?.color
+                              ?.withValues(alpha: 0.5) ??
+                          PharmColors.textTertiary.withValues(alpha: 0.5),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -287,7 +314,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   onTap: () => setState(() => _rememberMe = !_rememberMe),
                   child: Text(
                     'Remember Me',
-                    style: PharmTextStyles.bodySmall.copyWith(color: Theme.of(context).textTheme.bodySmall?.color),
+                    style: PharmTextStyles.bodySmall.copyWith(
+                      color: Theme.of(context).textTheme.bodySmall?.color,
+                    ),
                   ),
                 ),
               ],
@@ -301,18 +330,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             // ── Divider ──
             Row(
               children: [
-                Expanded(child: Divider(color: Theme.of(context).dividerColor.withOpacity(0.1))),
+                Expanded(
+                  child: Divider(
+                    color: Theme.of(
+                      context,
+                    ).dividerColor.withValues(alpha: 0.1),
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Text(
                     'OR CONTINUE WITH',
                     style: PharmTextStyles.overline.copyWith(
-                      color: Theme.of(context).textTheme.labelSmall?.color?.withOpacity(0.5),
+                      color: Theme.of(
+                        context,
+                      ).textTheme.labelSmall?.color?.withValues(alpha: 0.5),
                       fontSize: 10,
                     ),
                   ),
                 ),
-                Expanded(child: Divider(color: Theme.of(context).dividerColor.withOpacity(0.1))),
+                Expanded(
+                  child: Divider(
+                    color: Theme.of(
+                      context,
+                    ).dividerColor.withValues(alpha: 0.1),
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 24),
@@ -332,24 +375,28 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       width: double.infinity,
       height: 52,
       child: OutlinedButton(
-        onPressed: authState.isLoading ? null : () async {
-          try {
-            await ref.read(authProvider.notifier).signInWithGoogle();
-          } catch (e) {
-             // Handle any direct UI-level errors
-             debugPrint('Google Sign In Error: $e');
-          }
-        },
+        onPressed: authState.isLoading
+            ? null
+            : () async {
+                try {
+                  await ref.read(authProvider.notifier).signInWithGoogle();
+                } catch (e) {
+                  // Handle any direct UI-level errors
+                  debugPrint('Google Sign In Error: $e');
+                }
+              },
         style: OutlinedButton.styleFrom(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           side: BorderSide(
-            color: Theme.of(context).brightness == Brightness.dark 
-              ? Colors.white.withOpacity(0.1) 
-              : Colors.black.withOpacity(0.1)
+            color: Theme.of(context).brightness == Brightness.dark
+                ? Colors.white.withValues(alpha: 0.1)
+                : Colors.black.withValues(alpha: 0.1),
           ),
           backgroundColor: Theme.of(context).brightness == Brightness.dark
-              ? Colors.white.withOpacity(0.03)
-              : Colors.black.withOpacity(0.02),
+              ? Colors.white.withValues(alpha: 0.03)
+              : Colors.black.withValues(alpha: 0.02),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -364,7 +411,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 'https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png', // More stable Google logo URL
                 height: 18,
                 width: 18,
-                errorBuilder: (context, error, stackTrace) => const Icon(Icons.g_mobiledata, color: Colors.blue, size: 18),
+                errorBuilder: (context, error, stackTrace) => const Icon(
+                  Icons.g_mobiledata,
+                  color: Colors.blue,
+                  size: 18,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -383,16 +434,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   }
 
   // ── Label ──
-  Widget _buildInputLabel(String text) {
-    return Text(
-      text,
-      style: PharmTextStyles.overline.copyWith(
-        color: Theme.of(context).textTheme.labelSmall?.color,
-        letterSpacing: 1.6,
-      ),
-    );
-  }
-
   // ── Email Field ──
   Widget _buildEmailField() {
     return PharmTextField(
@@ -420,10 +461,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       textInputAction: TextInputAction.done,
       autofillHints: const [AutofillHints.password],
       onFieldSubmitted: (_) => _handleLogin(),
-      validator: ValidatorBuilder.validateLoginPassword, // Use lenient login validator
+      validator:
+          ValidatorBuilder.validateLoginPassword, // Use lenient login validator
     );
   }
-
 
   // ── Primary Login Button ──
   Widget _buildLoginButton(AuthState authState) {
@@ -440,12 +481,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-          color: authState.isLoading ? PharmColors.primaryDark.withOpacity(0.4) : null,
+          color: authState.isLoading
+              ? PharmColors.primaryDark.withValues(alpha: 0.4)
+              : null,
           boxShadow: authState.isLoading
               ? []
               : [
                   BoxShadow(
-                    color: PharmColors.primary.withOpacity(0.25),
+                    color: PharmColors.primary.withValues(alpha: 0.25),
                     blurRadius: 16,
                     offset: const Offset(0, 4),
                   ),
@@ -480,8 +523,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
-
-
   // ═══════════════════════════════════════════════════════
   // BOTTOM HELPER
   // ═══════════════════════════════════════════════════════
@@ -491,7 +532,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       children: [
         Text(
           "Don't have an account?",
-          style: PharmTextStyles.bodyMedium.copyWith(color: Theme.of(context).textTheme.labelSmall?.color),
+          style: PharmTextStyles.bodyMedium.copyWith(
+            color: Theme.of(context).textTheme.labelSmall?.color,
+          ),
         ),
         TextButton(
           onPressed: () {
@@ -505,7 +548,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
           child: Text(
             'Sign up',
-            style: PharmTextStyles.bodyBold.copyWith(color: PharmColors.primary),
+            style: PharmTextStyles.bodyBold.copyWith(
+              color: PharmColors.primary,
+            ),
           ),
         ),
       ],

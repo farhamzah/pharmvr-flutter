@@ -3,8 +3,13 @@ import 'package:flutter/foundation.dart';
 class NetworkConstants {
   // Base URLs for different environments
   static const String emulatorBaseUrl = 'http://10.0.2.2:8000/api/v1';
-  static const String localWifiBaseUrl = 'http://192.168.1.3:8000/api/v1'; 
+  static const String localWifiBaseUrl = 'http://192.168.1.3:8000/api/v1';
   static const String productionBaseUrl = 'https://admin.pharmvr.cloud/api/v1';
+  static const String emulatorWebXrBaseUrl = 'https://10.0.2.2:3001';
+  static const String localWifiWebXrBaseUrl = 'https://192.168.1.3:3001';
+  static const String _webXrBaseUrlOverride = String.fromEnvironment(
+    'WEBXR_BASE_URL',
+  );
 
   static String get baseUrl {
     if (kIsWeb) {
@@ -14,19 +19,42 @@ class NetworkConstants {
       if (currentHost.contains('pharmvr.cloud')) {
         return 'https://admin.pharmvr.cloud/api/v1';
       }
-      
+
       // Default for local development or other web hosts
       return 'http://localhost:8000/api/v1';
     }
-    
+
     // For mobile builds, use production URL as default, with debug overrides for emulator/local testing
     if (kDebugMode) {
       // PRO-TIP: Change this to true if testing on a real device
-      const bool usePhysicalDevice = false; 
+      final usePhysicalDevice = bool.fromEnvironment(
+        'USE_PHYSICAL_DEVICE',
+        defaultValue: false,
+      );
       return usePhysicalDevice ? localWifiBaseUrl : emulatorBaseUrl;
     }
-    
+
     return productionBaseUrl;
+  }
+
+  static String get webXrBaseUrl {
+    if (_webXrBaseUrlOverride.isNotEmpty) {
+      return _webXrBaseUrlOverride.replaceFirst(RegExp(r'/$'), '');
+    }
+
+    if (kIsWeb && Uri.base.host.contains('pharmvr.cloud')) {
+      return 'https://pharmvr.cloud';
+    }
+
+    if (kDebugMode) {
+      final usePhysicalDevice = bool.fromEnvironment(
+        'USE_PHYSICAL_DEVICE',
+        defaultValue: false,
+      );
+      return usePhysicalDevice ? localWifiWebXrBaseUrl : emulatorWebXrBaseUrl;
+    }
+
+    return 'https://pharmvr.cloud';
   }
 
   /// Sanitizes URLs from the backend that might contain 'localhost' or local IPs
@@ -48,7 +76,9 @@ class NetworkConstants {
       }
 
       // Ensure production cloud URLs use HTTPS
-      if (!kDebugMode && sanitized.contains('pharmvr.cloud') && sanitized.startsWith('http://')) {
+      if (!kDebugMode &&
+          sanitized.contains('pharmvr.cloud') &&
+          sanitized.startsWith('http://')) {
         sanitized = sanitized.replaceFirst('http://', 'https://');
       }
 
@@ -58,8 +88,9 @@ class NetworkConstants {
     // 2. Relative Path Fallback (if any):
     // Construct absolute URL based on the current base
     final currentBase = baseUrl.replaceAll('/api/v1', '');
-    sanitized = '$currentBase/${sanitized.startsWith('/') ? sanitized.substring(1) : sanitized}';
-    
+    sanitized =
+        '$currentBase/${sanitized.startsWith('/') ? sanitized.substring(1) : sanitized}';
+
     return sanitized;
   }
 

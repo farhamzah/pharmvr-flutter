@@ -40,7 +40,9 @@ class _ProductionPathReportScreenState
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(_friendlyErrorMessage(error))));
+      ).showSnackBar(
+        SnackBar(content: Text(_friendlyCertificateDownloadError(error))),
+      );
     } finally {
       if (mounted) setState(() => _isGenerating = false);
     }
@@ -55,7 +57,7 @@ class _ProductionPathReportScreenState
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      ).showSnackBar(SnackBar(content: Text(message.userMessage)));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -583,9 +585,43 @@ String _friendlyErrorMessage(Object error) {
     return 'Unable to save certificate file. Please try again.';
   }
 
+  if (message.contains('Certificate is not ready yet')) {
+    return 'Certificate is not ready yet.';
+  }
+
+  if (message.contains('download failed on server')) {
+    return 'Certificate download failed on server.';
+  }
+
+  if (message.contains('not a PDF')) {
+    return 'Downloaded response was not a PDF.';
+  }
+
+  if (message.contains('no PDF viewer')) {
+    return 'Certificate saved, but no PDF viewer was found.';
+  }
+
   if (message.contains('could not be opened automatically')) {
     return 'Certificate downloaded, but could not be opened automatically.';
   }
 
   return 'Backend report is not available. Showing local summary if available.';
+}
+
+String _friendlyCertificateDownloadError(Object error) {
+  final message = error.toString();
+
+  if (message.contains('Session expired') || message.contains('Unauthorized')) {
+    return 'Session expired. Please login again.';
+  }
+
+  if (message.contains('Unable to save certificate file')) {
+    return 'Unable to save certificate file. Please try again.';
+  }
+
+  if (message.contains('no PDF viewer')) {
+    return 'Certificate saved, but no PDF viewer was found.';
+  }
+
+  return 'Unable to download certificate. Please try again.';
 }

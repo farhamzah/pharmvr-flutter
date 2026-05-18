@@ -12,7 +12,7 @@ final secureStorageProvider = Provider<SecureStorageService>((ref) {
 
 final dioProvider = Provider<Dio>((ref) {
   final secureStorage = ref.watch(secureStorageProvider);
-  
+
   final dio = Dio(
     BaseOptions(
       baseUrl: NetworkConstants.baseUrl,
@@ -31,11 +31,9 @@ final dioProvider = Provider<Dio>((ref) {
         // Try getting token from memory first (authProvider)
         final memToken = ref.read(authProvider).token;
         String? token = memToken;
-        
+
         // Fallback to secure storage if memToken is null
-        if (token == null) {
-          token = await secureStorage.getToken();
-        }
+        token ??= await secureStorage.getToken();
 
         if (token != null) {
           options.headers['Authorization'] = 'Bearer $token';
@@ -45,18 +43,22 @@ final dioProvider = Provider<Dio>((ref) {
           debugPrint('HTTP Request: [${options.method}] ${options.uri}');
           if (options.data != null) debugPrint('Data: ${options.data}');
         }
-        
+
         return handler.next(options);
       },
       onResponse: (response, handler) {
         if (kDebugMode) {
-          debugPrint('HTTP Response: [${response.statusCode}] ${response.requestOptions.uri}');
+          debugPrint(
+            'HTTP Response: [${response.statusCode}] ${response.requestOptions.uri}',
+          );
         }
         return handler.next(response);
       },
       onError: (e, handler) {
         if (kDebugMode) {
-          debugPrint('HTTP Error: [${e.response?.statusCode}] ${e.requestOptions.uri}');
+          debugPrint(
+            'HTTP Error: [${e.response?.statusCode}] ${e.requestOptions.uri}',
+          );
           debugPrint('Message: ${e.message}');
           if (e.response?.data != null) debugPrint('Data: ${e.response?.data}');
         }
@@ -78,10 +80,12 @@ final dioProvider = Provider<Dio>((ref) {
 });
 
 ApiException _handleDioError(DioException e, Ref ref) {
-  if (e.type == DioExceptionType.connectionTimeout || 
-      e.type == DioExceptionType.sendTimeout || 
+  if (e.type == DioExceptionType.connectionTimeout ||
+      e.type == DioExceptionType.sendTimeout ||
       e.type == DioExceptionType.receiveTimeout) {
-    return NetworkException(message: 'Connection timed out. Please check your internet.');
+    return NetworkException(
+      message: 'Connection timed out. Please check your internet.',
+    );
   }
 
   if (e.type == DioExceptionType.connectionError) {
@@ -94,11 +98,10 @@ ApiException _handleDioError(DioException e, Ref ref) {
     final data = response.data;
 
     if (statusCode == 401) {
-      // Trigger logout if we get an unauthorized error while authenticated
+      // Clear local session on any unauthorized API response. This also covers
+      // stale tokens restored from secure storage before auth state is hydrated.
       try {
-        if (ref.read(authProvider).isAuthenticated) {
-          ref.read(authProvider.notifier).logout();
-        }
+        ref.read(authProvider.notifier).expireSession();
       } catch (_) {}
       return UnauthorizedException(originalError: e);
     }
@@ -106,7 +109,7 @@ ApiException _handleDioError(DioException e, Ref ref) {
     if (statusCode == 422 && data is Map) {
       final errors = data['errors'] as Map<String, dynamic>? ?? {};
       String message = data['message'] ?? 'Validation failed';
-      
+
       // Extract first validation error if available
       if (errors.isNotEmpty) {
         final firstError = errors.values.first;
@@ -114,7 +117,7 @@ ApiException _handleDioError(DioException e, Ref ref) {
           message = firstError.first.toString();
         }
       }
-      
+
       return ValidationException(
         message: message,
         errors: errors,
