@@ -108,7 +108,9 @@ class AuthNotifier extends Notifier<AuthState> {
     );
     try {
       final GoogleSignIn googleSignIn = GoogleSignIn(
-        clientId:
+        // serverClientId is required on Android to get an idToken.
+        // clientId is used on iOS/Web only.
+        serverClientId:
             '6401373574-kgt4mkn38t8803knq2f3kd8l1k0hjcdr.apps.googleusercontent.com',
         scopes: ['email', 'profile', 'openid'],
       );
