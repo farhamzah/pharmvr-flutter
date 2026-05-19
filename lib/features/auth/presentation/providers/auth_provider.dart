@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/models/user.dart';
@@ -19,6 +20,21 @@ final authDataSourceProvider = Provider<AuthDataSource>((ref) {
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final dataSource = ref.watch(authDataSourceProvider);
   return AuthRepository(dataSource);
+});
+
+// Singleton GoogleSignIn instance shared across the app
+final googleSignInProvider = Provider<GoogleSignIn>((ref) {
+  return GoogleSignIn(
+    // serverClientId: required on Android to get idToken.
+    // On Web, client ID is read from the <meta> tag in index.html.
+    serverClientId: kIsWeb
+        ? null
+        : '6401373574-kgt4mkn38t8803knq2f3kd8l1k0hjcdr.apps.googleusercontent.com',
+    clientId: kIsWeb
+        ? '6401373574-kgt4mkn38t8803knq2f3kd8l1k0hjcdr.apps.googleusercontent.com'
+        : null,
+    scopes: ['email', 'profile', 'openid'],
+  );
 });
 
 class AuthState {
@@ -107,22 +123,63 @@ class AuthNotifier extends Notifier<AuthState> {
       registrationSuccess: false,
     );
     try {
-      final GoogleSignIn googleSignIn = GoogleSignIn(
-        // serverClientId is required on Android to get an idToken.
-        // clientId is used on iOS/Web only.
-        serverClientId:
-            '6401373574-kgt4mkn38t8803knq2f3kd8l1k0hjcdr.apps.googleusercontent.com',
-        scopes: ['email', 'profile', 'openid'],
-      );
-      final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
+      final googleSignIn = ref.read(googleSignInProvider);
+
+      GoogleSignInAccount? googleUser;
+
+      if (kIsWeb) {
+        // On Web, signIn() is deprecated. Use signInSilently() which works
+        // after the user has clicked the renderButton and authenticated.
+        googleUser = await googleSignIn.signInSilently();
+        googleUser ??= await googleSignIn.signIn();
+      } else {
+        googleUser = await googleSignIn.signIn();
+      }
 
       if (googleUser == null) {
+        // User cancelled
         state = state.copyWith(isLoading: false);
         return;
       }
 
       final GoogleSignInAuthentication googleAuth =
           await googleUser.authentication;
+      final String? idToken = googleAuth.idToken;
+
+      if (idToken == null) {
+        state = state.copyWith(
+          isLoading: false,
+          error: 'Gagal mendapatkan token Google.',
+        );
+        return;
+      }
+
+      final repository = ref.read(authRepositoryProvider);
+      final response = await repository.googleLogin(idToken);
+
+      final secureStorage = ref.read(secureStorageProvider);
+      await secureStorage.saveToken(response.token);
+
+      state = state.copyWith(
+        isLoading: false,
+        isAuthenticated: true,
+        user: response.user,
+        token: response.token,
+      );
+
+      _invalidateDataProviders();
+    } catch (e) {
+      state = state.copyWith(isLoading: false, error: _mapError(e));
+    }
+  }
+
+  /// Called by the Web renderButton after user selects an account.
+  /// The GoogleSignIn stream fires onCurrentUserChanged, then we call this.
+  Future<void> handleGoogleWebCallback(GoogleSignInAccount account) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final GoogleSignInAuthentication googleAuth =
+          await account.authentication;
       final String? idToken = googleAuth.idToken;
 
       if (idToken == null) {
@@ -206,7 +263,7 @@ class AuthNotifier extends Notifier<AuthState> {
     final secureStorage = ref.read(secureStorageProvider);
     await secureStorage.deleteToken();
     try {
-      await GoogleSignIn().signOut();
+      await ref.read(googleSignInProvider).signOut();
     } catch (_) {}
     state = const AuthState(isAuthenticated: false);
 
@@ -218,7 +275,7 @@ class AuthNotifier extends Notifier<AuthState> {
     final secureStorage = ref.read(secureStorageProvider);
     await secureStorage.deleteToken();
     try {
-      await GoogleSignIn().signOut();
+      await ref.read(googleSignInProvider).signOut();
     } catch (_) {}
     state = const AuthState(
       isAuthenticated: false,

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
 import '../../../../core/utils/validators.dart';
@@ -32,6 +35,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   void initState() {
     super.initState();
     _loadSavedEmail();
+    if (kIsWeb) {
+      _listenGoogleWebStream();
+    }
+  }
+
+  /// On Web, GoogleSignIn fires onCurrentUserChanged after renderButton is clicked.
+  /// We listen here and forward the account to the auth notifier.
+  void _listenGoogleWebStream() {
+    final googleSignIn = ref.read(googleSignInProvider);
+    googleSignIn.onCurrentUserChanged.listen((GoogleSignInAccount? account) {
+      if (account != null && mounted) {
+        ref.read(authProvider.notifier).handleGoogleWebCallback(account);
+      }
+    });
   }
 
   Future<void> _loadSavedEmail() async {
@@ -371,6 +388,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   // ── Google SSO Button ──
   Widget _buildGoogleButton(AuthState authState) {
+    // On Web: use the native Google Identity Services renderButton.
+    // This avoids the deprecated signIn() popup and COOP issues.
+    if (kIsWeb) {
+      return _buildGoogleWebButton(authState);
+    }
+    return _buildGoogleMobileButton(authState);
+  }
+
+  /// Web: renders the official Google Sign-In button via GIS SDK.
+  Widget _buildGoogleWebButton(AuthState authState) {
+    if (authState.isLoading) return _buildGoogleLoadingButton();
+
+    // Access the web platform plugin via GoogleSignInPlatform.instance
+    // and call renderButton dynamically (web-only, guarded by kIsWeb).
+    try {
+      // ignore: avoid_dynamic_calls
+      final widget =
+          (GoogleSignInPlatform.instance as dynamic).renderButton() as Widget;
+      return SizedBox(width: double.infinity, height: 52, child: widget);
+    } catch (_) {
+      return _buildGoogleLoadingButton();
+    }
+  }
+
+  /// Mobile: renders a custom Flutter button that calls signIn().
+  Widget _buildGoogleMobileButton(AuthState authState) {
     return SizedBox(
       width: double.infinity,
       height: 52,
@@ -381,7 +424,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 try {
                   await ref.read(authProvider.notifier).signInWithGoogle();
                 } catch (e) {
-                  // Handle any direct UI-level errors
                   debugPrint('Google Sign In Error: $e');
                 }
               },
@@ -408,7 +450,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                 color: Colors.white,
               ),
               child: Image.network(
-                'https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png', // More stable Google logo URL
+                'https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png',
                 height: 18,
                 width: 18,
                 errorBuilder: (context, error, stackTrace) => const Icon(
@@ -429,6 +471,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildGoogleLoadingButton() {
+    return OutlinedButton(
+      onPressed: null,
+      style: OutlinedButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        side: BorderSide(
+          color: Theme.of(context).brightness == Brightness.dark
+              ? Colors.white.withValues(alpha: 0.1)
+              : Colors.black.withValues(alpha: 0.1),
+        ),
+      ),
+      child: const SizedBox(
+        width: 20,
+        height: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
       ),
     );
   }
