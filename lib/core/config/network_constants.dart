@@ -16,8 +16,13 @@ class NetworkConstants {
       // Dynamic detection for Web environment
       // If we are running on the production domain, use the secured production API
       final String currentHost = Uri.base.host;
-      if (currentHost.contains('pharmvr.cloud')) {
-        return 'https://admin.pharmvr.cloud/api/v1';
+      if (currentHost == 'pharmvr.cloud' ||
+          currentHost == 'www.pharmvr.cloud') {
+        return 'https://pharmvr.cloud/api/v1';
+      }
+
+      if (currentHost == 'admin.pharmvr.cloud') {
+        return productionBaseUrl;
       }
 
       // Default for local development or other web hosts
@@ -42,8 +47,10 @@ class NetworkConstants {
       return _webXrBaseUrlOverride.replaceFirst(RegExp(r'/$'), '');
     }
 
-    if (kIsWeb && Uri.base.host.contains('pharmvr.cloud')) {
-      return 'https://pharmvr.cloud';
+    if (kIsWeb &&
+        (Uri.base.host == 'pharmvr.cloud' ||
+            Uri.base.host == 'www.pharmvr.cloud')) {
+      return 'https://xr.pharmvr.cloud';
     }
 
     if (kDebugMode) {
@@ -54,7 +61,7 @@ class NetworkConstants {
       return usePhysicalDevice ? localWifiWebXrBaseUrl : emulatorWebXrBaseUrl;
     }
 
-    return 'https://pharmvr.cloud';
+    return 'https://xr.pharmvr.cloud';
   }
 
   /// Sanitizes URLs from the backend that might contain 'localhost' or local IPs

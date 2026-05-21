@@ -2773,3 +2773,54 @@ Screenshot evidence:
 
 ### Final 35X-1 Status
 PASS - Android now receives authenticated PDF bytes, validates `%PDF-`, saves the certificate file with a safe `.pdf` filename, calls `OpenFilex`, and opens the PDF viewer successfully. No token is logged, and backend certificate/Vr regression tests remain PASS.
+
+## 36E WebXR Auth Guard & Role-Based Scene Access
+
+### Root Cause
+Direct WebXR routes rendered `VRWorldContainer` after only attempting handoff bootstrap. If no token existed, the Canvas still mounted and `SceneRouter` could use local scene metadata. The API client also accepted raw `?token=` in production-like URLs, and local fallback was enabled too broadly in dev.
+
+### Files Changed
+| File | Change |
+| --- | --- |
+| `E:\Flutter\vrxr\src\App.tsx` | Added `WebXRAuthGate` and blocked protected routes before Canvas renders. |
+| `E:\Flutter\vrxr\src\services\api\apiClient.ts` | Raw `?token=` now works only in explicit dev mode, 401 clears session without silent scene render. |
+| `E:\Flutter\vrxr\src\stores\useSceneStore.ts` | Local scene fallback is only allowed with `VITE_ALLOW_LOCAL_FALLBACK=true` in dev. |
+| `E:\Flutter\vrxr\src\services\SessionManager.ts` | Backend session start now refuses no-token starts and supports instructor-mode roles. |
+| `E:\Flutter\vrxr\src\stores\useAuth.ts` | WebXR login fallback API now points to `https://pharmvr.cloud/api/v1`. |
+| `backend/app/Http/Controllers/Api/V1/Auth/WebxrHandoffController.php` | Handoff URL now uses `/scene/lobby?handoff_token=...`. |
+| `backend/app/Http/Controllers/Api/V1/Vr/VrStatusController.php` | Readiness returns role/access mode and permits instructor-mode roles after login. |
+| `backend/app/Http/Controllers/Api/V1/Vr/WebxrSessionController.php` | Session start allows instructor-mode roles after login and records access mode/role. |
+
+### Protected Routes
+- `/lobby`
+- `/scene/*`
+- `/warehouse`
+- `/gudang`
+- `/report/production-path`
+
+### Public Routes
+- `/login`
+- `/verify/certificate/:certificateId`
+
+### Expected Results
+| Scenario | Result |
+| --- | --- |
+| No token `/lobby` | Login required panel, no Canvas/scene render. |
+| No token `/scene/hygiene` | Login required panel, no Canvas/scene render. |
+| Fresh student `/scene/secondary_packing` | Access denied from backend readiness. |
+| Valid student through Flutter handoff | Handoff exchanges token, backend readiness allows active scene. |
+| Invalid/expired token | Token cleared, session expired panel. |
+| Admin/dosen/superadmin/instructor | Any scene allowed only after login/token validation. |
+| Certificate verify | Remains public. |
+| Local fallback | Dev only, requires `VITE_ALLOW_LOCAL_FALLBACK=true`. |
+
+### Verification
+| Check | Result |
+| --- | --- |
+| `npm.cmd run build` in WebXR | PASS - build completed. |
+| `php artisan test --filter=Vr` | PASS - `42 passed`, `262 assertions`. |
+| `php artisan test --filter=WebxrHandoff` | PASS - `5 passed`, `21 assertions`. |
+| `php artisan test --filter=ProductionPathCertificate` | PASS - `11 passed`, `60 assertions`. |
+
+### Final 36E Status
+CODE PASS / DEPLOY PENDING - protected WebXR routes now require validated auth before rendering, students are gated by backend readiness, instructor-mode roles can enter scenes only after login, and certificate verification remains public. Deploy to VPS still needs pull/build/restart for WebXR and backend cache refresh.
