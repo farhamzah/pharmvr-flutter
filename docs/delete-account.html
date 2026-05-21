@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Permintaan penghapusan akun dan data pengguna PharmVR.">
+  <title>Hapus Akun dan Data | PharmVR</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a0f14;
+      --surface: #151e27;
+      --surface-2: #1c2733;
+      --border: rgba(255, 255, 255, 0.10);
+      --primary: #00e5ff;
+      --primary-dark: #00b8d4;
+      --danger: #cf6679;
+      --warning: #ffb74d;
+      --text: #ffffff;
+      --muted: #b0bec5;
+      --subtle: #78909c;
+      --shadow: rgba(0, 229, 255, 0.18);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at top left, rgba(0, 229, 255, 0.14), transparent 34rem),
+        linear-gradient(180deg, #0a0f14 0%, #0d141b 48%, #0a0f14 100%);
+      color: var(--text);
+      font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+      line-height: 1.7;
+    }
+
+    a {
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    a:hover {
+      color: var(--primary-dark);
+    }
+
+    .page {
+      width: min(100% - 32px, 920px);
+      margin: 0 auto;
+      padding: 32px 0 56px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 0 32px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text);
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 42px;
+      height: 42px;
+      place-items: center;
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.18), rgba(0, 184, 212, 0.05));
+      box-shadow: 0 0 28px var(--shadow);
+      color: var(--primary);
+      font-size: 21px;
+    }
+
+    .pill {
+      border: 1px solid rgba(0, 229, 255, 0.22);
+      border-radius: 999px;
+      padding: 8px 14px;
+      color: var(--primary);
+      background: rgba(0, 229, 255, 0.08);
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: rgba(21, 30, 39, 0.9);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.24);
+      backdrop-filter: blur(18px);
+      padding: clamp(24px, 5vw, 52px);
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 18px;
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--danger);
+      box-shadow: 0 0 18px rgba(207, 102, 121, 0.7);
+    }
+
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      line-height: 1.15;
+    }
+
+    h1 {
+      max-width: 760px;
+      font-size: clamp(34px, 6vw, 64px);
+      letter-spacing: 0;
+    }
+
+    h2 {
+      margin-top: 36px;
+      color: var(--primary);
+      font-size: clamp(22px, 3vw, 30px);
+    }
+
+    h3 {
+      margin-top: 22px;
+      font-size: 18px;
+    }
+
+    p {
+      margin: 12px 0 0;
+      color: var(--muted);
+    }
+
+    ul,
+    ol {
+      margin: 14px 0 0;
+      padding-left: 22px;
+      color: var(--muted);
+    }
+
+    li + li {
+      margin-top: 8px;
+    }
+
+    strong {
+      color: var(--text);
+    }
+
+    .lead {
+      max-width: 760px;
+      margin-top: 20px;
+      color: var(--muted);
+      font-size: clamp(17px, 2vw, 20px);
+    }
+
+    .action-box {
+      margin-top: 28px;
+      border: 1px solid rgba(0, 229, 255, 0.28);
+      border-radius: 18px;
+      padding: 20px;
+      background: rgba(0, 229, 255, 0.07);
+    }
+
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 18px;
+      border-radius: 14px;
+      padding: 13px 18px;
+      background: var(--primary);
+      color: var(--bg);
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
+    .button:hover {
+      background: var(--primary-dark);
+      color: var(--bg);
+    }
+
+    .notice {
+      margin-top: 20px;
+      border: 1px solid rgba(255, 183, 77, 0.26);
+      border-radius: 18px;
+      padding: 16px 18px;
+      color: #ffe0b2;
+      background: rgba(255, 183, 77, 0.08);
+    }
+
+    .footer {
+      margin-top: 28px;
+      color: var(--subtle);
+      text-align: center;
+      font-size: 14px;
+    }
+
+    @media (max-width: 560px) {
+      .page {
+        width: min(100% - 20px, 920px);
+        padding-top: 18px;
+      }
+
+      .topbar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .card {
+        border-radius: 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="topbar" aria-label="Header">
+      <a class="brand" href="privacy-policy.html" aria-label="PharmVR">
+        <span class="brand-mark" aria-hidden="true">VR</span>
+        <span>PharmVR</span>
+      </a>
+      <span class="pill">Account Deletion Request</span>
+    </header>
+
+    <article class="card">
+      <div class="eyebrow">Delete Account</div>
+      <h1>Permintaan Penghapusan Akun dan Data</h1>
+      <p class="lead">
+        Pengguna PharmVR dapat meminta penghapusan akun dan data terkait dengan
+        mengirim email ke tim dukungan kami. Halaman ini disediakan sebagai URL
+        resmi untuk kebutuhan Google Play Store.
+      </p>
+
+      <div class="action-box">
+        <strong>Kirim permintaan penghapusan akun</strong>
+        <p>
+          Email: <a href="mailto:support@pharmvr.com?subject=Permintaan%20Penghapusan%20Akun%20PharmVR&body=Halo%20Tim%20PharmVR%2C%0A%0ASaya%20ingin%20meminta%20penghapusan%20akun%20dan%20data%20terkait.%0A%0ANama%3A%20%0AEmail%20akun%20PharmVR%3A%20%0AAlasan%20opsional%3A%20%0A%0ATerima%20kasih.">support@pharmvr.com</a>
+        </p>
+        <a class="button" href="mailto:support@pharmvr.com?subject=Permintaan%20Penghapusan%20Akun%20PharmVR&body=Halo%20Tim%20PharmVR%2C%0A%0ASaya%20ingin%20meminta%20penghapusan%20akun%20dan%20data%20terkait.%0A%0ANama%3A%20%0AEmail%20akun%20PharmVR%3A%20%0AAlasan%20opsional%3A%20%0A%0ATerima%20kasih.">Request Delete Account</a>
+      </div>
+
+      <h2>Informasi yang Perlu Dicantumkan</h2>
+      <ol>
+        <li>Nama lengkap pengguna.</li>
+        <li>Email yang digunakan untuk akun PharmVR.</li>
+        <li>Permintaan jelas untuk menghapus akun dan data terkait.</li>
+        <li>Alasan penghapusan, jika pengguna ingin menyertakannya.</li>
+      </ol>
+
+      <h2>Data yang Akan Dihapus</h2>
+      <p>Setelah permintaan diverifikasi, PharmVR akan menghapus atau menganonimkan data berikut sejauh diizinkan oleh hukum dan kebutuhan operasional:</p>
+      <ul>
+        <li>Data akun dan profil pengguna.</li>
+        <li>Progres pembelajaran, aktivitas pelatihan, dan riwayat asesmen yang terkait dengan akun.</li>
+        <li>Riwayat percakapan PharmAI yang terkait dengan akun, jika tersimpan.</li>
+        <li>Token autentikasi dan data sesi yang masih aktif.</li>
+      </ul>
+
+      <h2>Data yang Mungkin Tetap Disimpan Sementara</h2>
+      <p>
+        Beberapa data dapat tetap disimpan untuk jangka waktu terbatas jika
+        diperlukan untuk keamanan, audit sistem, pencegahan penyalahgunaan,
+        penyelesaian sengketa, kepatuhan hukum, atau catatan sertifikasi yang
+        diwajibkan oleh institusi.
+      </p>
+
+      <div class="notice">
+        Permintaan biasanya diproses dalam waktu hingga 30 hari setelah identitas
+        akun berhasil diverifikasi. Jika kami memerlukan informasi tambahan, tim
+        PharmVR akan menghubungi pengguna melalui email.
+      </div>
+
+      <h2>Kontak</h2>
+      <p>
+        Untuk pertanyaan tentang penghapusan akun atau data pribadi, hubungi:
+        <a href="mailto:support@pharmvr.com">support@pharmvr.com</a>.
+      </p>
+      <p>
+        Baca juga <a href="privacy-policy.html">Kebijakan Privasi PharmVR</a>.
+      </p>
+    </article>
+
+    <footer class="footer">
+      &copy; 2026 PharmVR. All rights reserved.
+    </footer>
+  </main>
+</body>
+</html>

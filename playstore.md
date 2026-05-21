@@ -37,6 +37,15 @@ Gunakan URL publik tempat file `docs/privacy-policy.html` di-host.
 Contoh setelah di-host:
 https://domain-anda.com/privacy-policy.html
 
+## Delete Account URL
+Gunakan URL publik tempat file `docs/delete-account.html` di-host.
+
+Contoh setelah di-host:
+https://domain-anda.com/delete-account.html
+
+URL produksi yang disarankan:
+https://pharmvr.cloud/delete-account.html
+
 ## Ringkasan Data Safety untuk Play Console
 Bagian ini bisa dipakai sebagai panduan saat mengisi formulir Data Safety Google Play.
 
