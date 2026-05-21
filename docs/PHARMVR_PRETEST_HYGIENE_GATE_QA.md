@@ -2762,6 +2762,36 @@ Screenshot evidence:
 - `C:\tmp\pharmvr_35x1_cert_card_raw_ready.png`
 - `C:\tmp\pharmvr_35x1_after_open_nolength.png`
 
+### 35X-1 Revalidation After 36E Local Fix-Alt
+| Check | Result |
+| --- | --- |
+| Android package | `com.pharmvr.app` |
+| Android build state | PASS - debug APK builds with Google Services plugin conditional when `google-services.json` is absent. |
+| Report screen | PASS - Production Path Report shows `11 / 11` scenes completed and certificate `issued`. |
+| Request URL | `GET http://10.0.2.2:8000/api/v1/vr/certificates/production-path/download` |
+| Status code | `200` |
+| Content-Type | `application/pdf` |
+| Content-Length header | Empty/omitted intentionally |
+| Bytes length | `879231` |
+| First bytes | `25 50 44 46 2d` (`%PDF-`) |
+| Saved path | `/data/user/0/com.pharmvr.app/cache/PharmVR_Production_Path_Certificate_PHARMVR-PROD-2026-73-APUB69HE.pdf` |
+| MIME passed to opener | `application/pdf` |
+| OpenFilex result | `type=done`, `message=done` |
+| Viewer result | Google PDF viewer opened the certificate successfully. |
+| Screenshot evidence | `C:\tmp\pharmvr_35x1_report_cert_section.png`, `C:\tmp\pharmvr_35x1_after_open_certificate.png` |
+
+Revalidation log evidence:
+
+```text
+PharmVR certificate transport: GET /vr/certificates/production-path/download tokenSource=memory hasToken=true
+HTTP Request: [GET] http://10.0.2.2:8000/api/v1/vr/certificates/production-path/download
+HTTP Response: [200] http://10.0.2.2:8000/api/v1/vr/certificates/production-path/download
+PharmVR certificate transport response: status=200 contentType=application/pdf contentLength= dataType=Uint8List bytes=879231 firstBytes=25 50 44 46 2d
+PharmVR certificate download: filename=PharmVR_Production_Path_Certificate_PHARMVR-PROD-2026-73-APUB69HE.pdf bytes=879231 mime=application/pdf
+PharmVR certificate save: filename=PharmVR_Production_Path_Certificate_PHARMVR-PROD-2026-73-APUB69HE.pdf path=/data/user/0/com.pharmvr.app/cache/PharmVR_Production_Path_Certificate_PHARMVR-PROD-2026-73-APUB69HE.pdf bytes=879231 mime=application/pdf
+PharmVR certificate open: type=done message=done
+```
+
 ### Verification
 | Check | Result |
 | --- | --- |
@@ -2824,3 +2854,375 @@ Direct WebXR routes rendered `VRWorldContainer` after only attempting handoff bo
 
 ### Final 36E Status
 CODE PASS / DEPLOY PENDING - protected WebXR routes now require validated auth before rendering, students are gated by backend readiness, instructor-mode roles can enter scenes only after login, and certificate verification remains public. Deploy to VPS still needs pull/build/restart for WebXR and backend cache refresh.
+
+## 36E-Local WebXR Auth Guard Validation
+
+### Environment Lokal
+| Item | Value |
+| --- | --- |
+| Backend | `http://127.0.0.1:8000/api/v1` via `php artisan serve --host=127.0.0.1 --port=8000` |
+| WebXR | `https://localhost:3001` via `npm run dev:quest -- --port 3001` |
+| WebXR env | `VITE_API_BASE_URL=/api/v1`, `VITE_USE_BACKEND=true`, no `VITE_ALLOW_LOCAL_FALLBACK`, no `VITE_ALLOW_DEV_RAW_TOKEN` |
+| Active student QA user | `36e.student.active@pharmvr.test`, Hygiene pretest completed |
+| Fresh student QA user | `36e.student.fresh@pharmvr.test`, no production path unlocks |
+| Admin QA user | `36e.admin@pharmvr.test`, role `admin`, instructor-mode access |
+
+### Direct No-Token Results
+| Route | Canvas Rendered | Guard Result | Evidence |
+| --- | --- | --- | --- |
+| `/lobby` | No | Login required panel shown | `C:\tmp\pharmvr_36e_dom__lobby.html` |
+| `/scene/hygiene` | No | Login required panel shown | `C:\tmp\pharmvr_36e_dom__scene_hygiene.html` |
+| `/scene/tabletting` | No | Login required panel shown | `C:\tmp\pharmvr_36e_dom__scene_tabletting.html` |
+| `/scene/secondary_packing` | No | Login required panel shown | `C:\tmp\pharmvr_36e_dom__scene_secondary_packing.html` |
+| `/scene/hygiene?token=dummy` | No | Raw token ignored, login required panel shown | `C:\tmp\pharmvr_36e_dom__scene_hygiene_token_dummy.html` |
+
+### Role and Access Results
+| Scenario | Result | Evidence |
+| --- | --- | --- |
+| Valid student handoff to active Hygiene scene | PASS - `CANVAS=True`, `LOGIN=False`, `ACCESS=False`, scene text present | `C:\tmp\pharmvr_36e_handoff_active.html` |
+| Fresh student direct handoff to Secondary Packing | PASS - `CANVAS=False`, `LOGIN=False`, `ACCESS=True`; locked scene did not render | `C:\tmp\pharmvr_36e_fresh_secondary.html` |
+| Admin direct handoff to Secondary Packing | PASS - `CANVAS=True`, `LOGIN=False`, `ACCESS=False`, scene text present | `C:\tmp\pharmvr_36e_admin_secondary.html` |
+| Public certificate verify route | PASS - login panel not shown; verification UI route remains public | `C:\tmp\pharmvr_36e_verify.html` |
+
+### Local Fallback and Log Safety
+| Check | Result |
+| --- | --- |
+| Local fallback | PASS - no local scene fallback without explicit `VITE_ALLOW_LOCAL_FALLBACK=true`. |
+| Raw token URL | PASS - `?token=dummy` did not unlock a scene and token text was not present in DOM. |
+| Handoff flow | PASS - backend handoff token exchange still allows authorized student/admin access. |
+| Hardcoded legacy endpoint | PASS - no `/api/v1/edukasi/5` match in Flutter/WebXR/backend source scan. |
+
+### Verification
+| Check | Result |
+| --- | --- |
+| `php artisan test --filter=Vr` | PASS - `42 passed`, `262 assertions`. |
+| `php artisan test --filter=WebxrHandoff` | PASS - `5 passed`, `21 assertions`. |
+| `php artisan test --filter=ProductionPathCertificate` | PASS - `11 passed`, `60 assertions`. |
+| `npm.cmd run build` in WebXR | PASS - build completed. |
+| `flutter analyze lib/features/dashboard/presentation/screens/dashboard_screen.dart` | PASS - no issues found. |
+| `flutter analyze lib/features/production_path_report` | PASS - no issues found. |
+| `.\gradlew.bat assembleDebug --console=plain --no-daemon` | BLOCKED - local `android/app/google-services.json` is missing, so `:app:processDebugGoogleServices` cannot run. This is an environment/secret config gap; Flutter working tree is clean and no `google-services.json` exists under `E:\Flutter`. |
+
+### Final 36E-Local Status
+PASS WITH ENVIRONMENT GAP - WebXR auth guard validation passed locally: direct WebXR routes without token are blocked, raw token URLs do not bypass auth, valid student handoff still renders the authorized scene, fresh student cannot jump to locked Secondary Packing, admin can access locked scenes only with a valid login/handoff token, public certificate verification remains available, and local fallback is not a default bypass. Android assemble still needs the local Firebase `google-services.json` restored before APK build can be reconfirmed.
+
+## 36E-Local-Fix-Alt Android Google Services Optional Debug Build
+
+### Context
+Local Android debug build was blocked because `android/app/google-services.json` was not available. The file is a local Firebase/Google Sign-In config secret and is ignored by Git. PharmVR's main login, dashboard, production path, WebXR handoff, report, and certificate flows use Laravel Sanctum and do not require Firebase.
+
+### Files Changed
+| File | Change |
+| --- | --- |
+| `android/app/build.gradle.kts` | Removed unconditional `com.google.gms.google-services` plugin from the plugins block and now applies it only when `android/app/google-services.json` exists. The package remains `com.pharmvr.app`. |
+| `lib/features/auth/presentation/screens/login_screen.dart` | Added a targeted analyzer ignore for the Google Sign-In platform-interface import used by the existing web Google button path. |
+| `docs/PHARMVR_PRETEST_HYGIENE_GATE_QA.md` | Added this local fix-alt validation note. |
+
+### Results
+| Check | Result |
+| --- | --- |
+| Firebase usage | Google Services is only required for Google Login/Firebase config. Normal Laravel login and Sanctum token flow are unaffected. |
+| `google-services.json` requirement | PASS - Android debug build no longer requires the file. If the file is present, the Google Services plugin is applied. |
+| Package name | PASS - `namespace` and `applicationId` remain `com.pharmvr.app`. |
+| Google Login status | PARTIAL - Google Login still requires a real `android/app/google-services.json` for `com.pharmvr.app`; this change only prevents missing local secret from blocking debug builds. |
+| `.\gradlew.bat assembleDebug --console=plain --no-daemon` | PASS - `BUILD SUCCESSFUL`. |
+| `flutter analyze lib/features/auth lib/core/network lib/core/config` | PASS - no issues found. |
+| `flutter analyze lib/features/dashboard/presentation/screens/dashboard_screen.dart` | PASS - no issues found. |
+
+### Final 36E-Local-Fix-Alt Status
+PASS - Android debug builds can run without a local Firebase config, while keeping Google Services active automatically when a valid `google-services.json` for `com.pharmvr.app` is restored. Google Login remains partial until that real Firebase config is supplied.
+
+## 36B Web App and Certificate Visual QA
+
+### Environment
+| Item | Value |
+| --- | --- |
+| Android package | `com.pharmvr.app` |
+| Android emulator | `emulator-5554` |
+| Backend | Local Laravel at `http://127.0.0.1:8000/api/v1` |
+| Certificate ID | `PHARMVR-PROD-2026-73-APUB69HE` |
+| QA user | `E2E 35G Android Short` / `x35g@pharmvr.test` |
+
+### Visual Changes
+| Area | Result |
+| --- | --- |
+| Dashboard final card | PASS - final state now says `Production Path Completed`, `11 / 11 scenes completed`, shows `Certificate Eligible`, and the CTA copy is `Lihat Report & Sertifikat`. |
+| Production Path entry card | PASS - completed copy now congratulates the student for finishing `11/11 scene CPOB Non-Sterile Solid Dosage`. |
+| Report screen | PASS - report content is constrained for wide web layouts, header emphasizes 11/11 completion, and certificate actions are more readable on Android. |
+| Certificate card | PASS - issued state has a clear `Issued` badge, secure-download copy, compact mobile buttons, and `OPEN PDF` on narrow screens. |
+| PDF certificate | PASS - Blade template now uses a premium PharmVR brand block, cyan accent line, completion badge, clearer metadata grid, and verification/signature sections while staying DomPDF compatible. |
+
+### Android Evidence
+| Check | Result |
+| --- | --- |
+| Dashboard final card | PASS - no text clipping; final CTA and certificate eligibility are visible. |
+| Report header | PASS - `Production Path Completed`, `11 / 11 scenes`, `100% Avg Score`, reflections, hotspots, and checklist render correctly. |
+| Certificate card | PASS - certificate ID, issued date, disabled generate button, and active `OPEN PDF` button render clearly on mobile. |
+| Android PDF viewer | PASS - Google PDF Viewer opens the refreshed certificate. |
+| PDF bytes after polish | `879539` bytes, first bytes `25 50 44 46 2d` (`%PDF-`). |
+
+Screenshot/PDF evidence:
+
+- `C:\tmp\pharmvr_36b_dashboard_final_card.png`
+- `C:\tmp\pharmvr_36b_report_header.png`
+- `C:\tmp\pharmvr_36b_report_certificate_card.png`
+- `C:\tmp\pharmvr_36b_certificate_pdf_android_refreshed.png`
+- `C:\tmp\pharmvr_36b_certificate.pdf`
+
+### Web App Result
+| Check | Result |
+| --- | --- |
+| Responsive code audit | PASS - report body now uses a centered max-width container for desktop web and responsive certificate actions for narrow widths. |
+| Flutter web build | PASS - `flutter build web` completed. |
+| Web warning | Flutter reported existing Wasm dry-run incompatibility from `flutter_secure_storage_web`; standard web build still completed successfully. |
+
+### Verification
+| Check | Result |
+| --- | --- |
+| `flutter analyze lib/features/production_path_report` | PASS - no issues found. |
+| `flutter analyze lib/features/dashboard/presentation/screens/dashboard_screen.dart` | PASS - no issues found. |
+| `.\gradlew.bat assembleDebug --console=plain --no-daemon` | PASS - debug APK built successfully. |
+| `flutter build web` | PASS - `build\web` generated. |
+| `php artisan test --filter=ProductionPathCertificate` | PASS - `11 passed`, `60 assertions`. |
+| `php artisan test --filter=Vr` | PASS - `42 passed`, `262 assertions`. |
+
+### Final 36B Status
+PASS - Android report/certificate UI is clearer, Flutter Web build remains healthy, Dashboard final state is student-friendly, and the generated PDF certificate is more premium while preserving certificate eligibility, generation, download, and Production Path completion logic.
+
+## 36B-1 Certificate PDF Right-Crop Fix
+
+### Root Cause
+The 36B PDF Blade used a full-width wrapper with thick borders and horizontal padding but no explicit `@page` print margin. In DomPDF landscape output, `width: 100%` plus border/padding could overflow the printable box, so Android PDF Viewer showed the right certificate edge cropped or too tight.
+
+### Files Changed
+| File | Change |
+| --- | --- |
+| `backend/resources/views/certificates/production_path.blade.php` | Added print-safe `@page` A4 landscape margins, changed the main wrapper to `width: auto`, reduced border/padding, enforced fixed table layout, added word wrapping, and added right-side safety spacing for badge/signature areas. |
+
+### PDF Layout Fix
+| Area | Result |
+| --- | --- |
+| Page setup | `@page { size: A4 landscape; margin: 10mm; }` |
+| Main wrapper | Uses `width: auto`, `max-width: 100%`, conservative `mm` padding, and `overflow: hidden`. |
+| Tables | `width: 100%`, `table-layout: fixed`, `border-collapse: collapse`. |
+| Right-side safety | Badge/signature cells have right padding; certificate ID and verification URL wrap safely. |
+| Visual style | Navy/cyan premium certificate style preserved with reduced heading/meta sizes for print safety. |
+
+### Android PDF Evidence
+| Check | Result |
+| --- | --- |
+| Certificate ID | `PHARMVR-PROD-2026-73-APUB69HE` |
+| Download status | `200` |
+| Content-Type | `application/pdf` |
+| Bytes length | `879585` |
+| First bytes | `25 50 44 46 2d` (`%PDF-`) |
+| Saved path | `/data/user/0/com.pharmvr.app/cache/PharmVR_Production_Path_Certificate_PHARMVR-PROD-2026-73-APUB69HE.pdf` |
+| Open result | `OpenFilex type=done`, Google PDF Viewer opened. |
+| Visual result | PASS - left/right borders are visible, right edge is no longer cropped, and all certificate text stays inside the page. |
+
+Screenshot/PDF evidence:
+
+- Before/right-crop reference: `C:\tmp\pharmvr_36b_certificate_pdf_android_refreshed.png`
+- After fix: `C:\tmp\pharmvr_36b1_certificate_pdf_android.png`
+- Generated PDF: `C:\tmp\pharmvr_36b1_certificate.pdf`
+
+### Verification
+| Check | Result |
+| --- | --- |
+| `php artisan test --filter=ProductionPathCertificate` | PASS - `11 passed`, `60 assertions`. |
+| `php artisan test --filter=Vr` | PASS - `42 passed`, `262 assertions`. |
+| `flutter analyze lib/features/production_path_report` | PASS - no issues found. |
+| `flutter analyze lib/features/dashboard/presentation/screens/dashboard_screen.dart` | PASS - no issues found. |
+| `.\gradlew.bat assembleDebug --console=plain --no-daemon` | PASS - `BUILD SUCCESSFUL`. |
+
+### Final 36B-1 Status
+PASS - certificate PDF no longer crops on the right side in Android PDF Viewer, border edges remain visible, and certificate download/open plus backend tests remain stable.
+
+## 36B-2 Web App Report Certificate Visual QA
+
+### Environment
+| Item | Value |
+| --- | --- |
+| Flutter Web URL | `http://127.0.0.1:3000` served from `build/web` |
+| Backend | Local Laravel at `http://localhost:8000/api/v1` |
+| Browser validation | Chrome DevTools Protocol screenshot run |
+| QA user | `E2E 35G Android Short` / `x35g@pharmvr.test` |
+| Certificate ID | `PHARMVR-PROD-2026-73-APUB69HE` |
+
+### Web Visual Results
+| Area | Result |
+| --- | --- |
+| Dashboard final card | PASS - desktop web shows `Production Path Completed`, `11 / 11 scenes completed`, `Certificate Eligible`, final scene copy, and the report CTA without overflow. |
+| Production Path Report | PASS - report header, 11/11 progress, metrics, and scene checklist are centered and readable on desktop web. |
+| Certificate card | PASS - issued badge, certificate ID, issued date, disabled generate button, and active `OPEN CERTIFICATE` action render cleanly. |
+| Certificate open/download | PASS - Web open uses authenticated bytes and opens a `data:application/pdf;base64,JVBERi0...` URL, so it does not expose a protected backend URL and the first bytes resolve to `%PDF-`. |
+| PDF screenshot capture | PARTIAL EVIDENCE - Chrome headless timed out when screenshotting the built-in PDF viewer target, but the same PDF visual was already verified in Android viewer after 36B-1 and the Web target is a valid PDF data URI. |
+| Responsive tablet/mobile | PASS - tablet and mobile widths keep the report cards stacked and readable; no horizontal overflow was observed. |
+
+### Screenshot Evidence
+| Screenshot | Path |
+| --- | --- |
+| Dashboard final card desktop | `C:\tmp\pharmvr_36b2_web_dashboard_final.png` |
+| Report desktop | `C:\tmp\pharmvr_36b2_web_report.png` |
+| Certificate card desktop | `C:\tmp\pharmvr_36b2_web_certificate_card.png` |
+| Tablet width | `C:\tmp\pharmvr_36b2_web_tablet.png` |
+| Mobile width | `C:\tmp\pharmvr_36b2_web_mobile.png` |
+| PDF visual reference from 36B-1 | `C:\tmp\pharmvr_36b1_certificate_pdf_android.png` |
+
+### Verification
+| Check | Result |
+| --- | --- |
+| `flutter analyze lib/features/production_path_report` | PASS - no issues found. |
+| `flutter analyze lib/features/dashboard/presentation/screens/dashboard_screen.dart` | PASS - no issues found. |
+| `flutter build web` | PASS - `build\web` generated; existing Wasm dry-run warnings from `flutter_secure_storage_web` remain informational. |
+| `php artisan test --filter=ProductionPathCertificate` | PASS - `11 passed`, `60 assertions`. |
+| `php artisan test --filter=Vr` | PASS - `42 passed`, `262 assertions`. |
+
+### Final 36B-2 Status
+PASS WITH PDF SCREENSHOT CAVEAT - Web Dashboard final state, report screen, certificate card, and responsive tablet/mobile layouts are visually validated and do not overflow. Web certificate open/download uses token-safe authenticated bytes and a PDF data URI, while direct screenshot capture of Chrome's headless PDF viewer timed out; Android PDF viewer evidence from 36B-1 remains the visual confirmation for the PDF rendering itself.
+
+## 36B-3 Local Manual QA Preparation
+
+### Scope
+Local stabilization only. No VPS deploy was performed. Production Path logic, WebXR auth guard, handoff token, certificate eligibility, certificate idempotency, Android PDF transport, and WebXR scene visuals were left unchanged.
+
+### Files Changed
+| File | Change |
+| --- | --- |
+| `lib/features/assessment/presentation/screens/assessment_intro_screen.dart` | Replaced deprecated `withOpacity(...)` styling calls with `withValues(alpha: ...)`; assessment behavior, routes, scoring, and CTA flow unchanged. |
+| `lib/features/assessment/presentation/screens/assessment_result_screen.dart` | Replaced deprecated `withOpacity(...)` styling calls with `withValues(alpha: ...)`; result logic and CTAs unchanged. |
+| `docs/PHARMVR_PRETEST_HYGIENE_GATE_QA.md` | Added this local manual QA preparation checklist and stabilization record. |
+
+### Local Manual Checklist
+| # | Manual QA Item | Expected Result |
+| --- | --- | --- |
+| 1 | Normal Laravel login | User can login with email/password; Google Login remains partial until valid `google-services.json` is restored. |
+| 2 | Dashboard final card | Shows `Production Path Completed`, `11 / 11 scenes completed`, certificate eligibility, and report/certificate CTA. |
+| 3 | Production Path Report | Shows `11/11`, scene checklist completed, learning summary, and certificate section without overflow. |
+| 4 | Certificate card | Shows issued/eligible status, certificate ID, issued date, disabled generate when already issued, and active open/download action. |
+| 5 | Generate certificate | Idempotent; repeated generate returns existing issued certificate instead of duplicating. |
+| 6 | Open certificate Android | Authenticated PDF bytes save locally and open in Google PDF Viewer/OpenFilex when viewer exists. |
+| 7 | Open certificate Web | Opens token-safe PDF data URI from authenticated bytes; does not expose protected backend URL. |
+| 8 | Direct WebXR no-token | `/lobby` and `/scene/*` show login required/access guard, not the scene. |
+| 9 | Student locked scene bypass | Fresh/locked student cannot jump directly to locked scene URL. |
+| 10 | Admin/dosen instructor access | Admin/dosen/superadmin can enter scenes only after valid login/handoff. |
+| 11 | Public verify certificate | Certificate verification route remains public and does not require auth. |
+| 12 | Flutter Web responsive | Desktop/tablet/mobile widths keep dashboard/report/certificate cards readable with no horizontal overflow. |
+| 13 | APK build | `assembleDebug` passes without requiring local `google-services.json`; Google Services applies only when the real file exists. |
+| 14 | WebXR build | `npm.cmd run build` in WebXR passes. |
+| 15 | Backend tests | `Vr`, `ProductionPathCertificate`, and `WebxrHandoff` filters pass. |
+
+### Certificate PDF Recheck
+| Check | Result |
+| --- | --- |
+| Endpoint | `GET /api/v1/vr/certificates/production-path/download` |
+| Status | `200` |
+| Content-Type | `application/pdf` |
+| Bytes length | `879599` |
+| First bytes | `25 50 44 46 2D` (`%PDF-`) |
+| Saved local PDF | `C:\tmp\pharmvr_36b3_certificate.pdf` |
+| Visual status | Uses the 36B-1 print-safe Blade layout; Android viewer already confirmed no right crop. |
+
+### Verification
+| Check | Result |
+| --- | --- |
+| `flutter analyze lib/features/assessment/presentation/screens/assessment_intro_screen.dart` | PASS - no issues found. |
+| `flutter analyze lib/features/assessment/presentation/screens/assessment_result_screen.dart` | PASS - no issues found. |
+| `.\gradlew.bat assembleDebug --console=plain --no-daemon` | PASS - `BUILD SUCCESSFUL`; non-fatal AGP warning remains for `compileSdk = 36`, and Google Services is disabled when `google-services.json` is absent. |
+| `php artisan test --filter=Vr` | PASS - `42 passed`, `262 assertions`; existing PHPUnit doc-comment metadata warnings remain non-fatal. |
+| `php artisan test --filter=ProductionPathCertificate` | PASS - `11 passed`, `60 assertions`; existing PHPUnit doc-comment metadata warnings remain non-fatal. |
+| `php artisan test --filter=WebxrHandoff` | PASS - `5 passed`, `21 assertions`; existing PHPUnit doc-comment metadata warnings remain non-fatal. |
+| `npm.cmd run build` in WebXR | PASS - build completed. |
+| `flutter build web` | PASS - `build\web` generated; existing Wasm dry-run warnings from `flutter_secure_storage_web` remain informational. |
+
+### Git/Secret Status
+| Check | Result |
+| --- | --- |
+| `android/app/google-services.json` | Not present and not staged; debug build remains unblocked by conditional Google Services plugin. |
+| Uncommitted work | Local modified files remain from 35X/36B/36E stabilization and this 36B-3 cleanup. |
+| VPS deploy | Not performed. |
+
+### Final 36B-3 Status
+PASS - local code is stabilized for manual QA. Assessment warning cleanup is safe, Android/Web/WebXR/backend checks pass, certificate PDF bytes remain valid, and the manual QA checklist is ready.
+
+## 36B-4 Backend-First Education Center Alignment
+
+### Scope
+Education Center module content was aligned from the backend/database/API first. Production Path gate logic, assessments, certificate/report logic, WebXR handoff, and auth were left unchanged.
+
+### Root Cause
+Legacy Education Center seed data still exposed sterile-focused module content such as `Pengenalan Lab Steril`, `Prosedur Gowning Level 3`, and `GMP Sterile Production`. The Flutter side could also fall back to old local sterile module examples when the API failed.
+
+### Backend Source
+| Area | Result |
+| --- | --- |
+| Data table | `education_contents`, optionally linked to `training_modules`. |
+| Primary controller | `app/Http/Controllers/Api/V1/Content/EducationController.php`. |
+| API resource | `app/Http/Resources/Api/V1/Content/EducationResource.php`. |
+| Current module endpoint | `GET /api/v1/education/modules`. |
+| Legacy endpoint | `/api/v1/edukasi` remains as compatibility alias; Flutter no longer calls `/api/v1/edukasi/5`. |
+
+### Files Changed
+| File | Change |
+| --- | --- |
+| `backend/database/seeders/EducationModuleSeeder.php` | Added backend-first seeder for 11 PharmVR Production Path modules using `updateOrCreate`; deactivates legacy active module rows not in the new slug list. |
+| `backend/database/seeders/DatabaseSeeder.php` | Added `EducationModuleSeeder` to the normal seed chain. |
+| `backend/database/seeders/ContentSeeder.php` | Calls `EducationModuleSeeder` after legacy content seed to keep module data corrected if `ContentSeeder` is run. |
+| `backend/app/Http/Controllers/Api/V1/Content/EducationController.php` | Module list no longer requires a `training_module_id`, so `Report & Certificate` can appear. |
+| `backend/app/Http/Resources/Api/V1/Content/EducationResource.php` | Added `scene_slug`, `order`, `status`, `thumbnail_type`, `route`, and media fields for Flutter rendering. |
+| `backend/routes/api.php` | Added `/education/modules` and `/education/modules/{slug}` aliases. |
+| `lib/features/education/data/repositories/education_repository.dart` | Reads `/education/modules`; local fallback is now the 11 PharmVR non-sterile tablet modules. |
+| `lib/features/education/domain/models/learning_module.dart` | Added backend contract fields and 11-module fallback. |
+| `lib/features/education/domain/models/edukasi_item.dart` | Removed old sterile mock examples from local education mocks. |
+| `lib/features/education/presentation/widgets/pharm_edukasi_card.dart` | Added procedural module thumbnails by slug/type and tightened module card density. |
+| `lib/features/education/presentation/screens/education_screen.dart` | Adjusted module grid aspect ratio for less empty vertical space on web. |
+| `lib/features/education/presentation/widgets/education_cta_section.dart` | Module CTA uses scene/report route data from backend where available. |
+| `lib/features/dashboard/domain/models/dashboard_data.dart` | Updated mock current-module copy away from sterile lab wording. |
+
+### Final 11 Modules
+| Code | Slug | Title | Scene |
+| --- | --- | --- | --- |
+| PH-CPOB-01 | `hygiene` | Hygiene & Personnel Preparation | `hygiene` |
+| PH-CPOB-02 | `gowning_airlock` | Gowning & Airlock Procedure | `gowning` |
+| PH-CPOB-03 | `production_corridor` | Production Corridor & Material Flow | `production_corridor` |
+| PH-CPOB-04 | `weighing` | Weighing & Dispensing | `weighing` |
+| PH-CPOB-05 | `granulation` | Granulation Process | `granulation` |
+| PH-CPOB-06 | `final_mixing` | Final Mixing | `final_mixing` |
+| PH-CPOB-07 | `tabletting` | Tabletting | `tabletting` |
+| PH-CPOB-08 | `coating` | Coating | `coating` |
+| PH-CPOB-09 | `blistering` | Blistering | `blistering` |
+| PH-CPOB-10 | `secondary_packing` | Secondary Packing | `secondary_packing` |
+| PH-CPOB-11 | `report_certificate` | Report & Certificate | `/vr/production-path-report` |
+
+### API Verification
+| Check | Result |
+| --- | --- |
+| Seeder | `php artisan db:seed --class=EducationModuleSeeder --force` PASS. |
+| Endpoint | `GET /api/v1/education/modules?content_type=module&per_page=20`. |
+| Module count | `11`. |
+| Legacy sterile module title matches | `0`. |
+| Legacy sterile-production context matches | `0`. |
+| API evidence | `C:\tmp\pharmvr_36b4_education_modules.json`. |
+
+### UI Verification
+| Check | Result |
+| --- | --- |
+| Web Education Center | Shows PharmVR Production Path module cards, not legacy sterile modules. |
+| Procedural thumbnails | PASS - slug-based icons/colors render when `image_url` is null. |
+| Featured/modules copy | Uses non-sterile tablet CPOB/GMP context. |
+| Legacy endpoint log check | No Flutter call to `/api/v1/edukasi/5` found. |
+| Web screenshot | `C:\tmp\pharmvr_36b4_web_education_desktop.png`. |
+| Android screenshot | Not captured in this pass; Android build/regression passed. |
+
+### Verification
+| Check | Result |
+| --- | --- |
+| `flutter analyze lib/features/education` | PASS - no issues found. |
+| `flutter analyze lib/features/dashboard/presentation/screens/dashboard_screen.dart` | PASS - no issues found. |
+| `flutter build web` | PASS - `build\web` generated; existing Wasm dry-run warnings from `flutter_secure_storage_web` remain informational. |
+| `.\gradlew.bat assembleDebug --console=plain --no-daemon` | PASS - `BUILD SUCCESSFUL`; non-fatal AGP `compileSdk = 36` warning remains, and Google Services is disabled when `google-services.json` is absent. |
+| `php artisan test --filter=Vr` | PASS - `42 passed`, `262 assertions`; existing PHPUnit doc-comment metadata warnings remain non-fatal. |
+| `php artisan test --filter=ProductionPathCertificate` | PASS - `11 passed`, `60 assertions`; existing PHPUnit doc-comment metadata warnings remain non-fatal. |
+
+### Final 36B-4 Status
+PASS - Education Center is now backend-first, returns 11 PharmVR CPOB non-sterile tablet Production Path modules, no longer exposes legacy sterile module titles through the module API, and Flutter renders backend data with procedural thumbnails and a safe non-sterile fallback.

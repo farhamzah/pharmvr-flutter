@@ -39,9 +39,9 @@ class DashboardData {
       latestNewsTitle: 'New CPOB 2024 guidelines released by BPOM',
       bannerImageUrl: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?w=800&q=80',
       currentModule: ActiveModule(
-        id: 'MOD-005',
-        title: 'Cleanroom Gowning Protocol',
-        description: 'Master the essential GMP standards for cleanroom entry, including gowning and sanitization.',
+        id: 'PH-CPOB-04',
+        title: 'Weighing & Dispensing',
+        description: 'Master material weighing, dispensing verification, and batch documentation for non-sterile tablet production.',
         progress: 0.3,
         requiresVr: true,
         hasPreTestAction: true,

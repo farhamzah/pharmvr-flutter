@@ -101,7 +101,7 @@ class AssessmentIntroScreen extends ConsumerWidget {
               gradient: RadialGradient(
                 colors: [
                   (isPre ? PharmColors.primary : PharmColors.success)
-                      .withOpacity(0.06),
+                      .withValues(alpha: 0.06),
                   Colors.transparent,
                 ],
               ),
@@ -147,10 +147,10 @@ class AssessmentIntroScreen extends ConsumerWidget {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: PharmColors.primary.withOpacity(0.08),
+                          color: PharmColors.primary.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: PharmColors.primary.withOpacity(0.2),
+                            color: PharmColors.primary.withValues(alpha: 0.2),
                           ),
                         ),
                         child: Row(
@@ -184,13 +184,13 @@ class AssessmentIntroScreen extends ConsumerWidget {
                               (isPre
                                       ? PharmColors.primary
                                       : PharmColors.success)
-                                  .withOpacity(0.08),
+                              .withValues(alpha: 0.08),
                           border: Border.all(
                             color:
                                 (isPre
                                         ? PharmColors.primary
                                         : PharmColors.success)
-                                    .withOpacity(0.15),
+                              .withValues(alpha: 0.15),
                           ),
                         ),
                         child: Icon(
@@ -278,10 +278,10 @@ class AssessmentIntroScreen extends ConsumerWidget {
                         Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
-                            color: PharmColors.error.withOpacity(0.08),
+                            color: PharmColors.error.withValues(alpha: 0.08),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: PharmColors.error.withOpacity(0.2),
+                              color: PharmColors.error.withValues(alpha: 0.2),
                             ),
                           ),
                           child: Row(
@@ -453,6 +453,6 @@ class AssessmentIntroScreen extends ConsumerWidget {
 
   Widget _divider(BuildContext context) => Divider(
     height: 20,
-    color: Theme.of(context).dividerColor.withOpacity(0.5),
+    color: Theme.of(context).dividerColor.withValues(alpha: 0.5),
   );
 }

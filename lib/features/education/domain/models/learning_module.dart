@@ -14,6 +14,11 @@ class LearningModule {
   final String? relatedMaterials;
   final String? aiContext;
   final String? thumbnailUrl;
+  final String? thumbnailType;
+  final String? sceneSlug;
+  final String? route;
+  final int? order;
+  final String status;
   final String? fileUrl;
   final String? videoUrl;
   final String? videoId;
@@ -40,6 +45,11 @@ class LearningModule {
     this.relatedMaterials,
     this.aiContext,
     this.thumbnailUrl,
+    this.thumbnailType,
+    this.sceneSlug,
+    this.route,
+    this.order,
+    this.status = 'available',
     this.fileUrl,
     this.videoUrl,
     this.videoId,
@@ -68,6 +78,11 @@ class LearningModule {
       relatedMaterials: json['related_materials'] as String?,
       aiContext: json['ai_context'] as String?,
       thumbnailUrl: json['thumbnail_url'] as String?,
+      thumbnailType: json['thumbnail_type'] as String?,
+      sceneSlug: json['scene_slug'] as String?,
+      route: json['route'] as String?,
+      order: json['order'] as int?,
+      status: json['status'] as String? ?? 'available',
       fileUrl: json['file_url'] as String?,
       videoUrl: json['video_url'] as String?,
       videoId: json['video_id'] as String?,
@@ -87,11 +102,45 @@ class LearningModule {
     if (type == 'video' && videoId != null && videoId!.isNotEmpty) {
       return 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg';
     }
-    // Default fallback for module types that might be missing thumbnails
-    if (type == 'module') {
-      return 'https://images.unsplash.com/photo-1622979135225-d2ba269cf1ac?auto=format&fit=crop&w=800&q=80';
-    }
     return null;
+  }
+
+  static List<LearningModule> productionPathFallback() {
+    const modules = [
+      ('hygiene', 'PH-CPOB-01', 'Hygiene & Personnel Preparation', 20, 'hygiene'),
+      ('gowning_airlock', 'PH-CPOB-02', 'Gowning & Airlock Procedure', 25, 'gowning'),
+      ('production_corridor', 'PH-CPOB-03', 'Production Corridor & Material Flow', 25, 'production_corridor'),
+      ('weighing', 'PH-CPOB-04', 'Weighing & Dispensing', 30, 'weighing'),
+      ('granulation', 'PH-CPOB-05', 'Granulation Process', 35, 'granulation'),
+      ('final_mixing', 'PH-CPOB-06', 'Final Mixing', 30, 'final_mixing'),
+      ('tabletting', 'PH-CPOB-07', 'Tabletting', 35, 'tabletting'),
+      ('coating', 'PH-CPOB-08', 'Coating', 35, 'coating'),
+      ('blistering', 'PH-CPOB-09', 'Blistering', 30, 'blistering'),
+      ('secondary_packing', 'PH-CPOB-10', 'Secondary Packing', 30, 'secondary_packing'),
+      ('report_certificate', 'PH-CPOB-11', 'Report & Certificate', 15, ''),
+    ];
+
+    return [
+      for (final (index, item) in modules.indexed)
+        LearningModule(
+          id: index + 1,
+          code: item.$2,
+          title: item.$3,
+          slug: item.$1,
+          type: 'module',
+          sourceType: 'local_fallback',
+          category: 'CPOB Non-Sterile Tablet',
+          level: index < 3 ? 'Beginner' : 'Intermediate',
+          description: item.$1 == 'report_certificate'
+              ? 'Review laporan Production Path 11/11 dan sertifikat digital setelah seluruh post-test selesai.'
+              : 'Modul Production Path CPOB non-steril tablet untuk tahap ${item.$3}.',
+          durationMinutes: item.$4,
+          sceneSlug: item.$5.isEmpty ? null : item.$5,
+          route: item.$1 == 'report_certificate' ? '/vr/production-path-report' : null,
+          order: index + 1,
+          thumbnailType: item.$5.isEmpty ? item.$1 : item.$5,
+        ),
+    ];
   }
 }
 

@@ -31,7 +31,11 @@ class EducationCTASection extends StatelessWidget {
               height: 56,
               child: ElevatedButton(
                 onPressed: () {
-                  context.push('/assessment/intro/${module.slug}/pre');
+                  if (module.route != null && module.route!.isNotEmpty) {
+                    context.push(module.route!);
+                    return;
+                  }
+                  context.push('/assessment/intro/${module.sceneSlug ?? module.slug}/pre');
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: PharmColors.primary,
@@ -45,41 +49,43 @@ class EducationCTASection extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.quiz_outlined, size: 22),
+                    Icon(module.route == null ? Icons.quiz_outlined : Icons.workspace_premium_outlined, size: 22),
                     const SizedBox(width: 8),
-                    Text('Mulai Pre-Test', style: PharmTextStyles.button),
+                    Text(module.route == null ? 'Mulai Pre-Test' : 'Lihat Report & Sertifikat', style: PharmTextStyles.button),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: PharmSpacing.sm),
-            // Secondary: Connect VR Headset
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: OutlinedButton(
-                onPressed: () {
-                  context.push('/vr/connect');
-                },
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: PharmColors.success.withOpacity(0.5)),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+            if (module.route == null) ...[
+              const SizedBox(height: PharmSpacing.sm),
+              // Secondary: Connect VR Headset
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: OutlinedButton(
+                  onPressed: () {
+                    context.push('/vr/connect');
+                  },
+                  style: OutlinedButton.styleFrom(
+                    side: BorderSide(color: PharmColors.success.withValues(alpha: 0.5)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.headset, size: 18, color: PharmColors.success),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Hubungkan VR Headset',
+                        style: PharmTextStyles.button.copyWith(color: PharmColors.success),
+                      ),
+                    ],
                   ),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.headset, size: 18, color: PharmColors.success),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Hubungkan VR Headset',
-                      style: PharmTextStyles.button.copyWith(color: PharmColors.success),
-                    ),
-                  ],
-                ),
               ),
-            ),
+            ],
           ] else ...[
             // ── VIDEO / DOCUMENT CTAs ──
             SizedBox(
@@ -119,8 +125,8 @@ class EducationCTASection extends StatelessWidget {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        (isVideo ? PharmColors.primaryLight : PharmColors.info).withOpacity(0.9),
-                        isVideo ? PharmColors.primaryDark : PharmColors.info.withOpacity(0.8),
+                        (isVideo ? PharmColors.primaryLight : PharmColors.info).withValues(alpha: 0.9),
+                        isVideo ? PharmColors.primaryDark : PharmColors.info.withValues(alpha: 0.8),
                       ],
                     ),
                     borderRadius: BorderRadius.circular(16),
@@ -161,11 +167,11 @@ class EducationCTASection extends StatelessWidget {
                 context.push('/ai-assistant/chat/new?prompt=$prompt');
               },
               style: OutlinedButton.styleFrom(
-                side: BorderSide(color: PharmColors.primary.withOpacity(0.35), width: 1.5),
+                side: BorderSide(color: PharmColors.primary.withValues(alpha: 0.35), width: 1.5),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
-                backgroundColor: PharmColors.primary.withOpacity(0.05),
+                backgroundColor: PharmColors.primary.withValues(alpha: 0.05),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,

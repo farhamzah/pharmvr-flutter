@@ -136,10 +136,10 @@ class _AssessmentResultScreenState
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: PharmColors.primary.withOpacity(0.08),
+                    color: PharmColors.primary.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: PharmColors.primary.withOpacity(0.2),
+                      color: PharmColors.primary.withValues(alpha: 0.2),
                     ),
                   ),
                   child: Row(
@@ -175,9 +175,9 @@ class _AssessmentResultScreenState
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.06),
+                  color: color.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: color.withOpacity(0.12)),
+                  border: Border.all(color: color.withValues(alpha: 0.12)),
                 ),
                 child: Row(
                   children: [
@@ -186,7 +186,7 @@ class _AssessmentResultScreenState
                       height: 40,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(10),
-                        color: color.withOpacity(0.12),
+                        color: color.withValues(alpha: 0.12),
                       ),
                       child: Icon(
                         result.passed
@@ -386,7 +386,7 @@ class _AssessmentResultScreenState
 
   Widget _divider(BuildContext context) => Divider(
     height: 20,
-    color: Theme.of(context).dividerColor.withOpacity(0.5),
+    color: Theme.of(context).dividerColor.withValues(alpha: 0.5),
   );
 }
 
@@ -417,12 +417,12 @@ class _RecommendationCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: isPrimary
-                ? color.withOpacity(0.06)
+                ? color.withValues(alpha: 0.06)
                 : Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: isPrimary
-                  ? color.withOpacity(0.15)
+                  ? color.withValues(alpha: 0.15)
                   : (Theme.of(context).brightness == Brightness.dark
                         ? PharmColors.cardBorder
                         : PharmColors.dividerLight),
@@ -435,7 +435,7 @@ class _RecommendationCard extends StatelessWidget {
                 height: 42,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
-                  color: color.withOpacity(0.12),
+                  color: color.withValues(alpha: 0.12),
                 ),
                 child: Icon(icon, color: color, size: 20),
               ),
@@ -492,7 +492,7 @@ class _ScoreRingPainter extends CustomPainter {
       center,
       radius,
       Paint()
-        ..color = Colors.white.withOpacity(0.06)
+        ..color = Colors.white.withValues(alpha: 0.06)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 10
         ..strokeCap = StrokeCap.round,
@@ -516,7 +516,7 @@ class _ScoreRingPainter extends CustomPainter {
       2 * pi * percentage,
       false,
       Paint()
-        ..color = color.withOpacity(0.2)
+        ..color = color.withValues(alpha: 0.2)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 18
         ..strokeCap = StrokeCap.round

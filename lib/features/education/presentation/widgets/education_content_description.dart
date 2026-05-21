@@ -45,14 +45,14 @@ class EducationContentDescription extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: PharmColors.surface.withOpacity(0.3),
+              color: PharmColors.surface.withValues(alpha: 0.3),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: PharmColors.cardBorder.withOpacity(0.5)),
+              border: Border.all(color: PharmColors.cardBorder.withValues(alpha: 0.5)),
             ),
             child: Text(
               module.description,
               style: PharmTextStyles.bodyMedium.copyWith(
-                color: PharmColors.textSecondary.withOpacity(0.9),
+                color: PharmColors.textSecondary.withValues(alpha: 0.9),
                 height: 1.8,
                 letterSpacing: 0.2,
               ),

@@ -544,9 +544,11 @@ class _ProductionPathEntryCard extends ConsumerWidget {
     final (statusText, buttonLabel, buttonEnabled) = readinessState.when(
       data: (state) => (
         state.completed
-            ? 'Semua scene Production Path selesai.'
+            ? 'Selamat! Anda telah menyelesaikan 11/11 scene CPOB Non-Sterile Solid Dosage.'
             : state.activeScene.statusText,
-        state.completed ? 'Lihat Report' : state.activeScene.actionLabel,
+        state.completed
+            ? 'Lihat Report & Sertifikat'
+            : state.activeScene.actionLabel,
         true,
       ),
       loading: () => ('Memeriksa Production Path...', 'Memuat', false),
@@ -579,7 +581,7 @@ class _ProductionPathEntryCard extends ConsumerWidget {
                 children: [
                   Text(
                     'Production Path',
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: PharmTextStyles.bodyLarge.copyWith(
                       fontWeight: FontWeight.w800,
@@ -617,7 +619,15 @@ class _ProductionPathEntryCard extends ConsumerWidget {
                       onPressed: buttonEnabled
                           ? () => _startProductionPath(context, ref)
                           : null,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      icon: Icon(
+                        readinessState.maybeWhen(
+                          data: (state) => state.completed
+                              ? Icons.workspace_premium_outlined
+                              : Icons.play_arrow_rounded,
+                          orElse: () => Icons.play_arrow_rounded,
+                        ),
+                        size: 18,
+                      ),
                       label: Text(buttonLabel),
                     ),
                   ],
@@ -630,7 +640,15 @@ class _ProductionPathEntryCard extends ConsumerWidget {
                       onPressed: buttonEnabled
                           ? () => _startProductionPath(context, ref)
                           : null,
-                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      icon: Icon(
+                        readinessState.maybeWhen(
+                          data: (state) => state.completed
+                              ? Icons.workspace_premium_outlined
+                              : Icons.play_arrow_rounded,
+                          orElse: () => Icons.play_arrow_rounded,
+                        ),
+                        size: 18,
+                      ),
                       label: Text(buttonLabel),
                     ),
                   ],
@@ -732,6 +750,10 @@ class _ProductionPathReportCard extends ConsumerWidget {
               final progress = report.totalScenes == 0
                   ? 0.0
                   : report.completedScenes / report.totalScenes;
+              final completed = report.productionPathCompleted;
+              final certificateReady =
+                  report.certificate.eligible &&
+                  report.certificate.status == 'issued';
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -755,23 +777,67 @@ class _ProductionPathReportCard extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Production Path',
+                              completed
+                                  ? 'Production Path Completed'
+                                  : 'Production Path',
                               style: PharmTextStyles.bodyLarge.copyWith(
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                             Text(
-                              report.productionPathCompleted
-                                  ? 'Completed'
+                              completed
+                                  ? '${report.completedScenes} / ${report.totalScenes} scenes completed'
                                   : '${report.completedScenes} / ${report.totalScenes} scenes completed',
                               style: PharmTextStyles.caption,
                             ),
                           ],
                         ),
                       ),
+                      if (completed) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color:
+                                (certificateReady
+                                        ? PharmColors.warning
+                                        : PharmColors.success)
+                                    .withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color:
+                                  (certificateReady
+                                          ? PharmColors.warning
+                                          : PharmColors.success)
+                                      .withValues(alpha: 0.26),
+                            ),
+                          ),
+                          child: Text(
+                            certificateReady
+                                ? 'Certificate Eligible'
+                                : 'Report Ready',
+                            style: PharmTextStyles.caption.copyWith(
+                              color: certificateReady
+                                  ? PharmColors.warning
+                                  : PharmColors.success,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
                       const Icon(Icons.arrow_forward_ios, size: 14),
                     ],
                   ),
+                  if (completed) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Final scene: Secondary Packing. Lihat report untuk membuka sertifikat digital.',
+                      style: PharmTextStyles.bodySmall.copyWith(height: 1.35),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(99),

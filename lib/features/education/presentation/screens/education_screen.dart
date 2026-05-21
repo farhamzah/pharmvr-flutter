@@ -8,7 +8,6 @@ import '../../../../core/widgets/states/pharm_error_state.dart';
 import '../../../../core/widgets/states/pharm_empty_state.dart';
 import '../providers/education_provider.dart';
 import '../widgets/pharm_edukasi_card.dart';
-import '../../domain/models/learning_module.dart';
 import 'package:pharmvrpro/l10n/app_localizations.dart';
 
 class EducationScreen extends ConsumerStatefulWidget {
@@ -107,7 +106,7 @@ class _EducationScreenState extends ConsumerState<EducationScreen> with SingleTi
           crossAxisCount: isDesktop ? 3 : 2,
           crossAxisSpacing: PharmSpacing.lg,
           mainAxisSpacing: PharmSpacing.lg,
-          childAspectRatio: type == 'video' ? 0.85 : (type == 'module' ? 0.95 : 1.0),
+          childAspectRatio: type == 'video' ? 0.85 : (type == 'module' ? 1.22 : 1.0),
         ),
         itemCount: filteredItems.length,
         itemBuilder: (context, index) {

@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
-import '../../../../core/theme/pharm_spacing.dart';
 import '../../../../core/widgets/pharm_glass_card.dart';
-import '../../../../core/config/network_constants.dart';
 import '../../../../core/widgets/pharm_network_image.dart';
 import '../../domain/models/learning_module.dart';
 
@@ -54,7 +52,7 @@ class PharmEdukasiCard extends StatelessWidget {
                         fit: BoxFit.cover,
                       )
                     else
-                      Container(color: Theme.of(context).colorScheme.surface),
+                      _buildProceduralModuleThumbnail(context),
                     
                     // Glassy Play Button Overlay
                     Center(
@@ -62,7 +60,7 @@ class PharmEdukasiCard extends StatelessWidget {
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: Colors.black.withOpacity(0.3),
+                          color: Colors.black.withValues(alpha: 0.3),
                         ),
                         child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32),
                       ),
@@ -100,7 +98,7 @@ class PharmEdukasiCard extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                         decoration: BoxDecoration(
-                          color: PharmColors.primary.withOpacity(0.1),
+                          color: PharmColors.primary.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
@@ -156,7 +154,7 @@ class PharmEdukasiCard extends StatelessWidget {
                         fit: BoxFit.cover,
                       )
                     else
-                      Container(color: Theme.of(context).colorScheme.surface),
+                      _buildProceduralModuleThumbnail(context),
                     // Gradient overlay
                     Container(
                       decoration: BoxDecoration(
@@ -165,7 +163,7 @@ class PharmEdukasiCard extends StatelessWidget {
                           end: Alignment.bottomCenter,
                           colors: [
                             Colors.transparent,
-                            Theme.of(context).scaffoldBackgroundColor.withOpacity(0.9),
+                            Theme.of(context).scaffoldBackgroundColor.withValues(alpha: 0.9),
                           ],
                         ),
                       ),
@@ -177,11 +175,11 @@ class PharmEdukasiCard extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
-                          color: PharmColors.primary.withOpacity(0.85),
+                          color: PharmColors.primary.withValues(alpha: 0.85),
                           borderRadius: BorderRadius.circular(20),
                           boxShadow: [
                             BoxShadow(
-                              color: PharmColors.primary.withOpacity(0.4),
+                              color: PharmColors.primary.withValues(alpha: 0.4),
                               blurRadius: 8,
                             ),
                           ],
@@ -209,7 +207,7 @@ class PharmEdukasiCard extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.5),
+                          color: Colors.black.withValues(alpha: 0.5),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
@@ -269,7 +267,7 @@ class PharmEdukasiCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Theme.of(context).colorScheme.surface,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: PharmColors.primary.withOpacity(0.1)),
+                      border: Border.all(color: PharmColors.primary.withValues(alpha: 0.1)),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -297,11 +295,11 @@ class PharmEdukasiCard extends StatelessWidget {
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
-                          color: PharmColors.primary.withOpacity(0.1),
+                          color: PharmColors.primary.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
-                          'Mulai Belajar →',
+                          'Mulai Belajar ->',
                           style: PharmTextStyles.caption.copyWith(
                             color: PharmColors.primary,
                             fontWeight: FontWeight.bold,
@@ -349,11 +347,11 @@ class PharmEdukasiCard extends StatelessWidget {
           height: 32,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: stepColor.withOpacity(0.1),
-            border: Border.all(color: stepColor.withOpacity(0.3)),
+            color: stepColor.withValues(alpha: 0.1),
+            border: Border.all(color: stepColor.withValues(alpha: 0.3)),
             boxShadow: status != 'locked' ? [
               BoxShadow(
-                color: stepColor.withOpacity(0.2),
+                color: stepColor.withValues(alpha: 0.2),
                 blurRadius: 4,
                 spreadRadius: 1,
               )
@@ -379,7 +377,78 @@ class PharmEdukasiCard extends StatelessWidget {
       width: 20,
       height: 2,
       margin: const EdgeInsets.only(bottom: 16),
-      color: PharmColors.primary.withOpacity(0.2),
+      color: PharmColors.primary.withValues(alpha: 0.2),
+    );
+  }
+
+  Widget _buildProceduralModuleThumbnail(BuildContext context) {
+    final key = module.thumbnailType ?? module.sceneSlug ?? module.slug;
+    final icon = switch (key) {
+      'hygiene' => Icons.clean_hands_outlined,
+      'gowning' || 'gowning_airlock' => Icons.checkroom_outlined,
+      'production_corridor' => Icons.route_outlined,
+      'weighing' => Icons.scale_outlined,
+      'granulation' => Icons.grain_outlined,
+      'final_mixing' => Icons.cyclone_outlined,
+      'tabletting' => Icons.radio_button_checked_outlined,
+      'coating' => Icons.blur_circular_outlined,
+      'blistering' => Icons.inventory_2_outlined,
+      'secondary_packing' => Icons.all_inbox_outlined,
+      'report_certificate' => Icons.workspace_premium_outlined,
+      _ => Icons.vrpano_outlined,
+    };
+    final color = switch (key) {
+      'hygiene' => PharmColors.info,
+      'gowning' || 'gowning_airlock' => PharmColors.success,
+      'production_corridor' => PharmColors.primary,
+      'weighing' => PharmColors.warning,
+      'granulation' => PharmColors.warning,
+      'final_mixing' => PharmColors.primaryLight,
+      'tabletting' => PharmColors.info,
+      'coating' => PharmColors.success,
+      'blistering' => PharmColors.warning,
+      'secondary_packing' => PharmColors.primary,
+      'report_certificate' => PharmColors.warning,
+      _ => PharmColors.primary,
+    };
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color.withValues(alpha: 0.28),
+            Theme.of(context).colorScheme.surface,
+            PharmColors.background.withValues(alpha: 0.9),
+          ],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            right: -20,
+            top: -18,
+            child: Icon(
+              icon,
+              size: 128,
+              color: color.withValues(alpha: 0.12),
+            ),
+          ),
+          Center(
+            child: Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: color.withValues(alpha: 0.16),
+                border: Border.all(color: color.withValues(alpha: 0.36)),
+              ),
+              child: Icon(icon, color: color, size: 36),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -406,12 +475,12 @@ class PharmEdukasiCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.35),
+                      color: Colors.black.withValues(alpha: 0.35),
                       blurRadius: 10,
                       offset: const Offset(4, 4),
                     ),
                     BoxShadow(
-                      color: PharmColors.primary.withOpacity(0.1),
+                      color: PharmColors.primary.withValues(alpha: 0.1),
                       blurRadius: 4,
                       offset: const Offset(-1, -1),
                     ),
@@ -439,9 +508,9 @@ class PharmEdukasiCard extends StatelessWidget {
                             begin: Alignment.centerLeft,
                             end: Alignment.centerRight,
                             colors: [
-                              Colors.black.withOpacity(0.15),
+                              Colors.black.withValues(alpha: 0.15),
                               Colors.transparent,
-                              Colors.white.withOpacity(0.05),
+                              Colors.white.withValues(alpha: 0.05),
                             ],
                             stops: const [0.0, 0.05, 1.0],
                           ),
@@ -452,7 +521,7 @@ class PharmEdukasiCard extends StatelessWidget {
                       Container(
                         decoration: BoxDecoration(
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.1),
+                            color: Colors.white.withValues(alpha: 0.1),
                             width: 0.5,
                           ),
                           borderRadius: BorderRadius.circular(8),
@@ -479,13 +548,13 @@ class PharmEdukasiCard extends StatelessWidget {
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               colors: [
-                                (isVideo ? PharmColors.primary : PharmColors.info).withOpacity(0.15),
-                                (isVideo ? PharmColors.primary : PharmColors.info).withOpacity(0.05),
+                                (isVideo ? PharmColors.primary : PharmColors.info).withValues(alpha: 0.15),
+                                (isVideo ? PharmColors.primary : PharmColors.info).withValues(alpha: 0.05),
                               ],
                             ),
                             borderRadius: BorderRadius.circular(6),
                             border: Border.all(
-                              color: (isVideo ? PharmColors.primary : PharmColors.info).withOpacity(0.2),
+                              color: (isVideo ? PharmColors.primary : PharmColors.info).withValues(alpha: 0.2),
                             ),
                           ),
                           child: Text(
@@ -506,14 +575,14 @@ class PharmEdukasiCard extends StatelessWidget {
                                 Icon(
                                   Icons.menu_book_rounded, 
                                   size: 11, 
-                                  color: PharmColors.textSecondary.withOpacity(0.5)
+                                  color: PharmColors.textSecondary.withValues(alpha: 0.5)
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
                                   '${module.pagesCount} Hal',
                                   style: PharmTextStyles.caption.copyWith(
                                     fontSize: 9, 
-                                    color: PharmColors.textSecondary.withOpacity(0.7),
+                                    color: PharmColors.textSecondary.withValues(alpha: 0.7),
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -526,14 +595,14 @@ class PharmEdukasiCard extends StatelessWidget {
                               Icon(
                                 Icons.timer_outlined, 
                                 size: 11, 
-                                color: PharmColors.textSecondary.withOpacity(0.5)
+                                color: PharmColors.textSecondary.withValues(alpha: 0.5)
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 '${module.durationMinutes ?? 0}m',
                                 style: PharmTextStyles.caption.copyWith(
                                   fontSize: 9, 
-                                  color: PharmColors.textSecondary.withOpacity(0.7),
+                                  color: PharmColors.textSecondary.withValues(alpha: 0.7),
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -563,7 +632,7 @@ class PharmEdukasiCard extends StatelessWidget {
                           ? module.shortSummary!
                           : module.description,
                       style: PharmTextStyles.caption.copyWith(
-                        color: PharmColors.textSecondary.withOpacity(0.7),
+                        color: PharmColors.textSecondary.withValues(alpha: 0.7),
                         height: 1.5,
                         fontSize: 10,
                       ),
@@ -581,7 +650,7 @@ class PharmEdukasiCard extends StatelessWidget {
                           height: 20,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: (isVideo ? PharmColors.primary : PharmColors.info).withOpacity(0.1),
+                            color: (isVideo ? PharmColors.primary : PharmColors.info).withValues(alpha: 0.1),
                           ),
                           child: Icon(
                             isVideo ? Icons.play_arrow_rounded : Icons.arrow_forward_rounded,
@@ -616,7 +685,7 @@ class PharmEdukasiCard extends StatelessWidget {
       child: Icon(
         isVideo ? Icons.play_circle_outline_rounded : Icons.description_rounded,
         size: 32,
-        color: PharmColors.primary.withOpacity(0.3),
+        color: PharmColors.primary.withValues(alpha: 0.3),
       ),
     );
   }

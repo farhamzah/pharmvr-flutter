@@ -38,9 +38,7 @@ class _ProductionPathReportScreenState
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_friendlyCertificateDownloadError(error))),
       );
     } finally {
@@ -103,32 +101,37 @@ class _ProductionPathReportScreenState
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(PharmSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _HeaderCard(report: report),
-                  const SizedBox(height: PharmSpacing.lg),
-                  _MetricGrid(report: report),
-                  const SizedBox(height: PharmSpacing.xl),
-                  Text('Scene Checklist', style: PharmTextStyles.h3),
-                  const SizedBox(height: PharmSpacing.md),
-                  ...report.sceneResults.map(
-                    (scene) => _SceneTile(scene: scene),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1040),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _HeaderCard(report: report),
+                      const SizedBox(height: PharmSpacing.lg),
+                      _MetricGrid(report: report),
+                      const SizedBox(height: PharmSpacing.xl),
+                      Text('Scene Checklist', style: PharmTextStyles.h3),
+                      const SizedBox(height: PharmSpacing.md),
+                      ...report.sceneResults.map(
+                        (scene) => _SceneTile(scene: scene),
+                      ),
+                      if (report.sceneResults.isEmpty)
+                        _EmptySceneList(totalScenes: report.totalScenes),
+                      const SizedBox(height: PharmSpacing.xl),
+                      _LearningSummary(report: report),
+                      const SizedBox(height: PharmSpacing.lg),
+                      _CertificateCard(
+                        report: report,
+                        isGenerating: _isGenerating,
+                        isOpeningCertificate: _isOpeningCertificate,
+                        onGenerate: _generateCertificate,
+                        onOpen: _openCertificate,
+                      ),
+                      const SizedBox(height: PharmSpacing.xxxl),
+                    ],
                   ),
-                  if (report.sceneResults.isEmpty)
-                    _EmptySceneList(totalScenes: report.totalScenes),
-                  const SizedBox(height: PharmSpacing.xl),
-                  _LearningSummary(report: report),
-                  const SizedBox(height: PharmSpacing.lg),
-                  _CertificateCard(
-                    report: report,
-                    isGenerating: _isGenerating,
-                    isOpeningCertificate: _isOpeningCertificate,
-                    onGenerate: _generateCertificate,
-                    onOpen: _openCertificate,
-                  ),
-                  const SizedBox(height: PharmSpacing.xxxl),
-                ],
+                ),
               ),
             ),
           ),
@@ -148,6 +151,12 @@ class _HeaderCard extends StatelessWidget {
     final color = report.productionPathCompleted
         ? PharmColors.success
         : PharmColors.warning;
+    final statusLabel = report.productionPathCompleted
+        ? 'Production Path Completed'
+        : 'In Progress';
+    final helperText = report.productionPathCompleted
+        ? '11/11 CPOB Non-Sterile Solid Dosage scenes completed. Certificate is ready when issued.'
+        : 'Complete every scene and post-test to unlock your certificate.';
 
     return Container(
       width: double.infinity,
@@ -174,7 +183,7 @@ class _HeaderCard extends StatelessWidget {
               border: Border.all(color: color.withValues(alpha: 0.3)),
             ),
             child: Text(
-              report.productionPathCompleted ? 'Completed' : 'In Progress',
+              statusLabel,
               style: PharmTextStyles.caption.copyWith(
                 color: Colors.white,
                 fontWeight: FontWeight.w800,
@@ -190,6 +199,14 @@ class _HeaderCard extends StatelessWidget {
           Text(
             'Progress ${report.completedScenes} / ${report.totalScenes} scenes',
             style: PharmTextStyles.bodyMedium.copyWith(color: Colors.white70),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            helperText,
+            style: PharmTextStyles.bodySmall.copyWith(
+              color: Colors.white.withValues(alpha: 0.82),
+              height: 1.35,
+            ),
           ),
           const SizedBox(height: 16),
           ClipRRect(
@@ -420,6 +437,12 @@ class _CertificateCard extends StatelessWidget {
         certificate.status != 'issued';
     final canOpen =
         certificate.downloadUrl != null && certificate.downloadUrl!.isNotEmpty;
+    final issued = certificate.status == 'issued';
+    final statusColor = issued
+        ? PharmColors.success
+        : certificate.eligible
+        ? PharmColors.warning
+        : Theme.of(context).disabledColor;
 
     return PharmGlassCard(
       child: Column(
@@ -427,13 +450,56 @@ class _CertificateCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.workspace_premium, color: PharmColors.warning),
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: PharmColors.warning.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(
+                  Icons.workspace_premium,
+                  color: PharmColors.warning,
+                ),
+              ),
               const SizedBox(width: 10),
-              Expanded(child: Text('Certificate', style: PharmTextStyles.h3)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Certificate', style: PharmTextStyles.h3),
+                    Text(
+                      issued
+                          ? 'Digital certificate ready to open.'
+                          : 'Generate after 11/11 scenes are complete.',
+                      style: PharmTextStyles.caption,
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: statusColor.withValues(alpha: 0.26),
+                  ),
+                ),
+                child: Text(
+                  issued ? 'Issued' : certificate.status,
+                  style: PharmTextStyles.caption.copyWith(
+                    color: statusColor,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          _InfoLine(label: 'Status', value: certificate.status),
+          const SizedBox(height: 16),
           _InfoLine(
             label: 'Certificate ID',
             value: certificate.certificateId ?? 'Pending',
@@ -445,31 +511,51 @@ class _CertificateCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             report.productionPathCompleted
-                ? 'Certificate can be opened securely on Web and Mobile after it is issued.'
+                ? 'Sertifikat digital ini memakai download aman dengan token dan siap dibuka di mobile maupun web.'
                 : 'Complete all production scenes to unlock certificate.',
             style: PharmTextStyles.bodySmall.copyWith(
               color: Theme.of(context).textTheme.bodySmall?.color,
+              height: 1.4,
             ),
           ),
           const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: PharmPrimaryButton(
-                  text: isGenerating ? 'GENERATING...' : 'GENERATE',
-                  onPressed: canGenerate && !isGenerating ? onGenerate : null,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: PharmPrimaryButton(
-                  text: isOpeningCertificate
-                      ? 'OPENING...'
-                      : 'OPEN CERTIFICATE',
-                  onPressed: canOpen && !isOpeningCertificate ? onOpen : null,
-                ),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 460;
+              final generateButton = PharmPrimaryButton(
+                text: isGenerating ? 'GENERATING...' : 'GENERATE',
+                icon: Icons.auto_awesome_outlined,
+                onPressed: canGenerate && !isGenerating ? onGenerate : null,
+              );
+              final openButton = PharmPrimaryButton(
+                text: isOpeningCertificate
+                    ? 'OPENING...'
+                    : compact
+                    ? 'OPEN PDF'
+                    : 'OPEN CERTIFICATE',
+                icon: Icons.picture_as_pdf_outlined,
+                onPressed: canOpen && !isOpeningCertificate ? onOpen : null,
+              );
+
+              if (compact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    generateButton,
+                    const SizedBox(height: 10),
+                    openButton,
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: generateButton),
+                  const SizedBox(width: 12),
+                  Expanded(child: openButton),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -535,22 +621,44 @@ class _InfoLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 150,
-            child: Text(label, style: PharmTextStyles.caption),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: PharmTextStyles.bodySmall.copyWith(
-                fontWeight: FontWeight.w700,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < 360) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: PharmTextStyles.caption),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: PharmTextStyles.bodySmall.copyWith(
+                    fontWeight: FontWeight.w700,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            );
+          }
+
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: constraints.maxWidth < 480 ? 122 : 150,
+                child: Text(label, style: PharmTextStyles.caption),
               ),
-            ),
-          ),
-        ],
+              Expanded(
+                child: Text(
+                  value,
+                  style: PharmTextStyles.bodySmall.copyWith(
+                    fontWeight: FontWeight.w700,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
