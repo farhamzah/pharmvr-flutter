@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Kebijakan Privasi PharmVR untuk pengguna aplikasi pembelajaran farmasi berbasis VR, AI, dan asesmen digital.">
+  <title>Kebijakan Privasi | PharmVR</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a0f14;
+      --surface: #151e27;
+      --surface-2: #1c2733;
+      --border: rgba(255, 255, 255, 0.10);
+      --primary: #00e5ff;
+      --primary-dark: #00b8d4;
+      --success: #00e676;
+      --warning: #ffb74d;
+      --text: #ffffff;
+      --muted: #b0bec5;
+      --subtle: #78909c;
+      --shadow: rgba(0, 229, 255, 0.18);
+      --max-width: 1040px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at top left, rgba(0, 229, 255, 0.14), transparent 34rem),
+        linear-gradient(180deg, #0a0f14 0%, #0d141b 48%, #0a0f14 100%);
+      color: var(--text);
+      font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif;
+      line-height: 1.7;
+    }
+
+    a {
+      color: var(--primary);
+      text-decoration: none;
+    }
+
+    a:hover {
+      color: var(--primary-dark);
+    }
+
+    .page {
+      width: min(100% - 32px, var(--max-width));
+      margin: 0 auto;
+      padding: 32px 0 56px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 14px 0 32px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text);
+      font-weight: 800;
+      letter-spacing: 0.02em;
+    }
+
+    .brand-mark {
+      display: grid;
+      width: 42px;
+      height: 42px;
+      place-items: center;
+      border: 1px solid rgba(0, 229, 255, 0.35);
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.18), rgba(0, 184, 212, 0.05));
+      box-shadow: 0 0 28px var(--shadow);
+      color: var(--primary);
+      font-size: 21px;
+    }
+
+    .status-pill {
+      border: 1px solid rgba(0, 229, 255, 0.22);
+      border-radius: 999px;
+      padding: 8px 14px;
+      color: var(--primary);
+      background: rgba(0, 229, 255, 0.08);
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.6fr);
+      gap: 24px;
+      align-items: stretch;
+      margin-bottom: 24px;
+    }
+
+    .hero-main,
+    .summary-card,
+    .content-card {
+      border: 1px solid var(--border);
+      background: rgba(21, 30, 39, 0.88);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.24);
+      backdrop-filter: blur(18px);
+    }
+
+    .hero-main {
+      border-radius: 24px;
+      padding: clamp(28px, 5vw, 56px);
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 18px;
+      color: var(--primary);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .eyebrow::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--success);
+      box-shadow: 0 0 18px rgba(0, 230, 118, 0.7);
+    }
+
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      line-height: 1.15;
+    }
+
+    h1 {
+      max-width: 760px;
+      font-size: clamp(36px, 6vw, 72px);
+      letter-spacing: 0;
+    }
+
+    .lead {
+      max-width: 760px;
+      margin: 20px 0 0;
+      color: var(--muted);
+      font-size: clamp(17px, 2vw, 20px);
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 28px;
+    }
+
+    .meta-item {
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      background: rgba(28, 39, 51, 0.72);
+    }
+
+    .meta-label {
+      display: block;
+      color: var(--subtle);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+
+    .meta-value {
+      display: block;
+      margin-top: 4px;
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .summary-card {
+      border-radius: 24px;
+      padding: 24px;
+    }
+
+    .summary-card h2 {
+      color: var(--primary);
+      font-size: 20px;
+    }
+
+    .toc {
+      display: grid;
+      gap: 10px;
+      margin-top: 18px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .toc a {
+      display: block;
+      border: 1px solid transparent;
+      border-radius: 12px;
+      padding: 10px 12px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.03);
+      font-size: 14px;
+    }
+
+    .toc a:hover {
+      border-color: rgba(0, 229, 255, 0.24);
+      color: var(--text);
+      background: rgba(0, 229, 255, 0.08);
+    }
+
+    .content-card {
+      border-radius: 24px;
+      padding: clamp(24px, 4vw, 44px);
+    }
+
+    section + section {
+      margin-top: 38px;
+      padding-top: 34px;
+      border-top: 1px solid var(--border);
+    }
+
+    section h2 {
+      color: var(--primary);
+      font-size: clamp(23px, 3vw, 32px);
+    }
+
+    section h3 {
+      margin-top: 24px;
+      color: var(--text);
+      font-size: 18px;
+    }
+
+    p {
+      margin: 12px 0 0;
+      color: var(--muted);
+    }
+
+    ul {
+      margin: 14px 0 0;
+      padding-left: 22px;
+      color: var(--muted);
+    }
+
+    li + li {
+      margin-top: 8px;
+    }
+
+    strong {
+      color: var(--text);
+    }
+
+    .notice {
+      margin-top: 22px;
+      border: 1px solid rgba(255, 183, 77, 0.26);
+      border-radius: 18px;
+      padding: 16px 18px;
+      color: #ffe0b2;
+      background: rgba(255, 183, 77, 0.08);
+    }
+
+    .contact-box {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .contact-box div {
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      background: rgba(28, 39, 51, 0.62);
+    }
+
+    .footer {
+      margin-top: 28px;
+      color: var(--subtle);
+      text-align: center;
+      font-size: 14px;
+    }
+
+    @media (max-width: 860px) {
+      .hero,
+      .contact-box {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .page {
+        width: min(100% - 20px, var(--max-width));
+        padding-top: 18px;
+      }
+
+      .topbar {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .hero-main,
+      .summary-card,
+      .content-card {
+        border-radius: 18px;
+      }
+
+      .meta-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        color: #111827;
+      }
+
+      .hero-main,
+      .summary-card,
+      .content-card {
+        border: 1px solid #d1d5db;
+        box-shadow: none;
+        background: #ffffff;
+      }
+
+      .status-pill,
+      .toc {
+        display: none;
+      }
+
+      a,
+      section h2,
+      .summary-card h2,
+      .eyebrow {
+        color: #007c89;
+      }
+
+      p,
+      ul,
+      .footer {
+        color: #374151;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="topbar" aria-label="Header">
+      <a class="brand" href="#top" aria-label="PharmVR">
+        <span class="brand-mark" aria-hidden="true">VR</span>
+        <span>PharmVR</span>
+      </a>
+      <span class="status-pill">Kebijakan Privasi Resmi</span>
+    </header>
+
+    <div class="hero" id="top">
+      <div class="hero-main">
+        <div class="eyebrow">Privacy Policy</div>
+        <h1>Kebijakan Privasi PharmVR</h1>
+        <p class="lead">
+          Dokumen ini menjelaskan bagaimana PharmVR mengumpulkan, menggunakan,
+          menyimpan, dan melindungi data pengguna saat menggunakan aplikasi
+          pembelajaran farmasi berbasis VR, PharmAI, asesmen, dan sertifikat digital.
+        </p>
+        <div class="meta-grid" aria-label="Informasi dokumen">
+          <div class="meta-item">
+            <span class="meta-label">Terakhir diperbarui</span>
+            <span class="meta-value">21 Mei 2026</span>
+          </div>
+          <div class="meta-item">
+            <span class="meta-label">Berlaku untuk</span>
+            <span class="meta-value">Aplikasi PharmVR</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="summary-card" aria-label="Daftar isi">
+        <h2>Daftar Isi</h2>
+        <nav>
+          <ol class="toc">
+            <li><a href="#ringkasan">Ringkasan</a></li>
+            <li><a href="#data">Data yang Kami Kumpulkan</a></li>
+            <li><a href="#penggunaan">Penggunaan Data</a></li>
+            <li><a href="#vr-ai">Data VR dan PharmAI</a></li>
+            <li><a href="#keamanan">Keamanan dan Penyimpanan</a></li>
+            <li><a href="#hak">Hak Pengguna</a></li>
+            <li><a href="#kontak">Kontak</a></li>
+          </ol>
+        </nav>
+      </aside>
+    </div>
+
+    <article class="content-card">
+      <section id="ringkasan">
+        <h2>1. Ringkasan</h2>
+        <p>
+          PharmVR adalah platform pembelajaran farmasi yang menggabungkan modul
+          edukasi, asesmen, simulasi Virtual Reality (VR), dan asisten belajar
+          PharmAI. Kami hanya mengumpulkan data yang diperlukan untuk menjalankan
+          akun, memantau progres pembelajaran, memberikan asesmen, menyediakan
+          pengalaman VR, dan menjaga keamanan layanan.
+        </p>
+        <p>
+          Kami tidak menjual data pribadi pengguna kepada pihak ketiga. Kami juga
+          tidak menggunakan data pribadi untuk iklan perilaku lintas aplikasi.
+        </p>
+      </section>
+
+      <section id="data">
+        <h2>2. Data yang Kami Kumpulkan</h2>
+        <h3>Data akun</h3>
+        <ul>
+          <li>Nama lengkap, alamat email, kata sandi terenkripsi, dan informasi profil yang pengguna berikan.</li>
+          <li>Informasi akademik atau institusional seperti universitas, semester, NIM, atau afiliasi jika diisi oleh pengguna.</li>
+        </ul>
+
+        <h3>Data pembelajaran dan asesmen</h3>
+        <ul>
+          <li>Progres modul, skor pre-test/post-test, jawaban asesmen, waktu penyelesaian, dan riwayat sertifikat.</li>
+          <li>Aktivitas pelatihan seperti status sesi, durasi sesi VR, pencapaian, dan ringkasan performa.</li>
+        </ul>
+
+        <h3>Data teknis</h3>
+        <ul>
+          <li>Alamat IP, informasi perangkat, versi aplikasi, log kesalahan, dan data koneksi yang diperlukan untuk keamanan serta pemecahan masalah.</li>
+          <li>Token autentikasi dan preferensi lokal seperti bahasa atau mode tampilan.</li>
+        </ul>
+      </section>
+
+      <section id="penggunaan">
+        <h2>3. Cara Kami Menggunakan Data</h2>
+        <p>Data digunakan untuk tujuan berikut:</p>
+        <ul>
+          <li>Membuat dan mengelola akun pengguna.</li>
+          <li>Menyediakan modul edukasi, asesmen, simulasi VR, dan fitur PharmAI.</li>
+          <li>Menyimpan progres belajar, skor, sertifikat, dan riwayat pelatihan.</li>
+          <li>Menjaga keamanan layanan, mencegah penyalahgunaan, dan melakukan audit sistem.</li>
+          <li>Memperbaiki kualitas materi, performa aplikasi, dan pengalaman pengguna.</li>
+          <li>Memberikan dukungan teknis saat pengguna menghubungi kami.</li>
+        </ul>
+      </section>
+
+      <section id="vr-ai">
+        <h2>4. Data VR, Sensor, dan PharmAI</h2>
+        <h3>Simulasi VR</h3>
+        <p>
+          PharmVR dapat memproses aktivitas sesi VR seperti status koneksi,
+          penyelesaian skenario, interaksi objek pembelajaran, dan durasi sesi.
+          Data ini digunakan untuk memberi umpan balik pembelajaran dan membuat
+          laporan progres.
+        </p>
+        <p>
+          PharmVR tidak bermaksud mengumpulkan peta ruangan pribadi, konfigurasi
+          rumah, atau data biometrik mentah dari headset. Jika perangkat VR
+          memproses informasi lingkungan untuk menjalankan pengalaman imersif,
+          pemrosesan tersebut bergantung pada sistem perangkat dan digunakan
+          untuk fungsi simulasi.
+        </p>
+
+        <h3>PharmAI</h3>
+        <p>
+          Pertanyaan, percakapan, dan konteks yang dikirim ke PharmAI dapat
+          diproses untuk menghasilkan jawaban pembelajaran terkait farmasi,
+          CPOB/GMP, dan materi pelatihan. Pengguna tidak boleh mengirim data
+          sensitif yang tidak diperlukan, seperti kata sandi, data kesehatan
+          pribadi, data keuangan, atau informasi rahasia pihak lain.
+        </p>
+
+        <div class="notice">
+          PharmAI adalah alat bantu belajar. Jawaban PharmAI tidak menggantikan
+          pedoman resmi BPOM, standar GMP/CPOB yang berlaku, instruksi dosen,
+          atau keputusan profesional di lingkungan produksi nyata.
+        </div>
+      </section>
+
+      <section id="berbagi">
+        <h2>5. Berbagi Data dengan Pihak Ketiga</h2>
+        <p>
+          Kami dapat menggunakan penyedia layanan teknologi untuk menjalankan
+          hosting, autentikasi, analitik teknis, penyimpanan, pengiriman email,
+          atau pemrosesan AI. Pihak tersebut hanya boleh memproses data sesuai
+          instruksi kami dan kebutuhan operasional layanan.
+        </p>
+        <p>
+          Kami dapat mengungkapkan data jika diwajibkan oleh hukum, perintah
+          otoritas yang sah, atau diperlukan untuk melindungi hak, keamanan, dan
+          integritas PharmVR maupun pengguna.
+        </p>
+      </section>
+
+      <section id="keamanan">
+        <h2>6. Keamanan dan Penyimpanan Data</h2>
+        <p>
+          Kami menerapkan langkah keamanan yang wajar, termasuk enkripsi saat
+          transmisi, pembatasan akses, autentikasi, dan pencatatan aktivitas
+          sistem. Kata sandi disimpan dalam bentuk terenkripsi atau hash sesuai
+          praktik keamanan aplikasi modern.
+        </p>
+        <p>
+          Data disimpan selama akun aktif atau selama masih diperlukan untuk
+          menyediakan layanan, memenuhi kewajiban hukum, menyelesaikan sengketa,
+          menjaga keamanan, dan mendukung audit pembelajaran atau sertifikasi.
+        </p>
+      </section>
+
+      <section id="anak">
+        <h2>7. Pengguna di Bawah Umur</h2>
+        <p>
+          PharmVR ditujukan untuk pengguna pendidikan tinggi, pelatihan farmasi,
+          dan profesional terkait. Jika pengguna masih berada di bawah usia yang
+          mensyaratkan persetujuan orang tua atau institusi menurut hukum yang
+          berlaku, penggunaan aplikasi harus dilakukan dengan persetujuan dan
+          pengawasan pihak yang berwenang.
+        </p>
+      </section>
+
+      <section id="hak">
+        <h2>8. Hak Pengguna</h2>
+        <p>Pengguna dapat menghubungi kami untuk meminta:</p>
+        <ul>
+          <li>Akses terhadap data pribadi yang terkait dengan akun.</li>
+          <li>Perbaikan data profil yang tidak akurat.</li>
+          <li>Penghapusan akun atau data tertentu, sepanjang tidak bertentangan dengan kewajiban hukum, keamanan, atau kebutuhan audit pembelajaran.</li>
+          <li>Penjelasan tentang pemrosesan data yang dilakukan oleh PharmVR.</li>
+        </ul>
+      </section>
+
+      <section id="perubahan">
+        <h2>9. Perubahan Kebijakan</h2>
+        <p>
+          Kami dapat memperbarui Kebijakan Privasi ini dari waktu ke waktu.
+          Perubahan akan ditampilkan pada halaman ini dengan tanggal pembaruan
+          terbaru. Penggunaan aplikasi setelah pembaruan berarti pengguna
+          memahami kebijakan yang berlaku.
+        </p>
+      </section>
+
+      <section id="kontak">
+        <h2>10. Kontak</h2>
+        <p>
+          Jika ada pertanyaan mengenai Kebijakan Privasi ini atau permintaan
+          terkait data pribadi, hubungi kami melalui:
+        </p>
+        <div class="contact-box">
+          <div>
+            <strong>Email</strong>
+            <p><a href="mailto:support@pharmvr.com">support@pharmvr.com</a></p>
+          </div>
+          <div>
+            <strong>Lokasi</strong>
+            <p>Jakarta, Indonesia</p>
+          </div>
+          <div>
+            <strong>Aplikasi</strong>
+            <p>PharmVR</p>
+          </div>
+        </div>
+      </section>
+    </article>
+
+    <footer class="footer">
+      &copy; 2026 PharmVR. All rights reserved.
+    </footer>
+  </main>
+</body>
+</html>
