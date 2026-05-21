@@ -3226,3 +3226,47 @@ Legacy Education Center seed data still exposed sterile-focused module content s
 
 ### Final 36B-4 Status
 PASS - Education Center is now backend-first, returns 11 PharmVR CPOB non-sterile tablet Production Path modules, no longer exposes legacy sterile module titles through the module API, and Flutter renders backend data with procedural thumbnails and a safe non-sterile fallback.
+
+## 36E-2 Lobby Handoff from Logged-In App
+
+### Scope
+Fixed the logged-in main app Lobby entry so it creates a one-time WebXR handoff before opening the WebXR domain. WebXR no-token blocking, student scene readiness gates, instructor access rules, Production Path logic, assessment logic, certificate/report logic, and WebXR scene visuals were left unchanged.
+
+### Root Cause
+The main app and WebXR app run on different subdomains, so the main app `localStorage` session is not available to `xr.pharmvr.cloud`. A direct open to `/lobby` correctly showed Login Required because no WebXR-domain token existed yet. Lobby entry must use the backend handoff flow and open `/lobby?handoff_token=...`.
+
+### Files Changed
+| File | Change |
+| --- | --- |
+| `backend/app/Http/Controllers/Api/V1/Auth/WebxrHandoffController.php` | Added optional safe `target_path`; generated WebXR URLs now use `WEBXR_BASE_URL` and the normalized target path. |
+| `backend/config/app.php` | Default WebXR base URL is `https://xr.pharmvr.cloud`. |
+| `backend/.env.example` | Added `WEBXR_BASE_URL=https://xr.pharmvr.cloud`. |
+| `backend/tests/Feature/Api/V1/Vr/WebxrHandoffTest.php` | Added assertions for `/lobby` URL generation and safe target-path URL generation. |
+| `lib/features/vr_experience/application/secure_webxr_launcher.dart` | Sends `target_path`, normalizes stale backend URLs away from the main app domain, exposes `openLobby()`, logs safe debug handoff details, and no longer falls back to raw `?token=` if handoff fails. |
+| `lib/features/dashboard/presentation/screens/dashboard_screen.dart` | Lobby button now calls `SecureWebXrLauncher.openLobby()`. |
+
+### Expected Flow
+| Step | Result |
+| --- | --- |
+| Direct `/lobby` without token | Login Required; scene is not rendered. |
+| Logged-in app clicks `Masuk Lobby VR` | Main app calls `POST /api/v1/auth/webxr/handoff` with `target_path=/lobby`. |
+| Generated WebXR URL | `https://xr.pharmvr.cloud/lobby?handoff_token=...` in production. |
+| Local Android WebXR URL | `https://10.0.2.2:3001/lobby?handoff_token=...` when backend `.env` sets `WEBXR_BASE_URL=https://10.0.2.2:3001`. |
+| WebXR exchange | `handoff_token` is exchanged for Bearer token, saved as `localStorage.pharmvr_token`, then URL is cleaned to `/lobby`. |
+| Lobby access rule | Auth only; no pretest/readiness requirement at Lobby. |
+| Scene access rule | `/scene/:slug` still checks student readiness; instructor roles can access after login. |
+
+### Verification
+| Check | Result |
+| --- | --- |
+| `php artisan test --filter=WebxrHandoff` | PASS - `6 passed`, `26 assertions`; existing PHPUnit doc-comment metadata warnings remain non-fatal. |
+| `php artisan test --filter=Vr` | PASS - `43 passed`, `267 assertions`; existing PHPUnit doc-comment metadata warnings remain non-fatal. |
+| `flutter analyze lib/core/config` | PASS - no issues found. |
+| `flutter analyze lib/features/dashboard/presentation/screens/dashboard_screen.dart` | PASS - no issues found. |
+| `flutter analyze lib/features/vr_experience/application/secure_webxr_launcher.dart` | PASS - no issues found. |
+| `flutter analyze lib/features/vr_experience` | Existing non-fatal analyzer infos/warnings remain in legacy VR UI files (`withOpacity`, unused imports, async context); changed launcher file is clean. |
+| `npm.cmd run build` in WebXR | PASS - Vite production build completed. |
+| `.\gradlew.bat assembleDebug --console=plain --no-daemon` | PASS - `BUILD SUCCESSFUL`; non-fatal AGP `compileSdk = 36` warning remains and Google Services is disabled when local Firebase config is absent. |
+
+### Final 36E-2 Status
+PASS - Direct WebXR Lobby without token remains blocked, while logged-in main app Lobby entry now uses a secure handoff URL and should render Lobby after WebXR exchanges the handoff token.

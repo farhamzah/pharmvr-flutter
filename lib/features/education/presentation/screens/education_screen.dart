@@ -106,7 +106,7 @@ class _EducationScreenState extends ConsumerState<EducationScreen> with SingleTi
           crossAxisCount: isDesktop ? 3 : 2,
           crossAxisSpacing: PharmSpacing.lg,
           mainAxisSpacing: PharmSpacing.lg,
-          childAspectRatio: type == 'video' ? 0.85 : (type == 'module' ? 1.22 : 1.0),
+          childAspectRatio: type == 'video' ? 0.85 : (type == 'module' ? 1.05 : 1.0),
         ),
         itemCount: filteredItems.length,
         itemBuilder: (context, index) {
