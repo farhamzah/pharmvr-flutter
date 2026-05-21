@@ -401,7 +401,7 @@ class _WebXrLobbyCard extends ConsumerWidget {
   const _WebXrLobbyCard();
 
   Future<void> _openLobby(BuildContext context, WidgetRef ref) async {
-    await _openSecureWebXrRoute(context, ref, routePath: '/lobby');
+    await SecureWebXrLauncher.openLobby(context, ref);
   }
 
   @override

@@ -7,6 +7,7 @@ class NetworkConstants {
   static const String productionBaseUrl = 'https://admin.pharmvr.cloud/api/v1';
   static const String emulatorWebXrBaseUrl = 'https://10.0.2.2:3001';
   static const String localWifiWebXrBaseUrl = 'https://192.168.1.3:3001';
+  static const String localDesktopWebXrPort = '3001';
   static const String _webXrBaseUrlOverride = String.fromEnvironment(
     'WEBXR_BASE_URL',
   );
@@ -44,13 +45,19 @@ class NetworkConstants {
 
   static String get webXrBaseUrl {
     if (_webXrBaseUrlOverride.isNotEmpty) {
-      return _webXrBaseUrlOverride.replaceFirst(RegExp(r'/$'), '');
+      return _normalizeWebXrBaseUrlForCurrentPlatform(_webXrBaseUrlOverride);
     }
 
-    if (kIsWeb &&
-        (Uri.base.host == 'pharmvr.cloud' ||
-            Uri.base.host == 'www.pharmvr.cloud')) {
-      return 'https://xr.pharmvr.cloud';
+    if (kIsWeb) {
+      final currentHost = Uri.base.host;
+      if (currentHost == 'pharmvr.cloud' ||
+          currentHost == 'www.pharmvr.cloud' ||
+          currentHost == 'admin.pharmvr.cloud') {
+        return 'https://xr.pharmvr.cloud';
+      }
+
+      final localWebXrHost = currentHost.isEmpty ? 'localhost' : currentHost;
+      return 'https://$localWebXrHost:$localDesktopWebXrPort';
     }
 
     if (kDebugMode) {
@@ -62,6 +69,42 @@ class NetworkConstants {
     }
 
     return 'https://xr.pharmvr.cloud';
+  }
+
+  static String normalizeWebXrUrlForCurrentPlatform(String url) {
+    final parsed = Uri.tryParse(url);
+    if (parsed == null || !parsed.hasAuthority) return url;
+
+    final normalizedBase = _normalizeWebXrBaseUrlForCurrentPlatform(
+      parsed.replace(path: '', query: '', fragment: '').toString(),
+    );
+    final normalizedBaseUri = Uri.parse(normalizedBase);
+
+    return normalizedBaseUri
+        .replace(
+          path: parsed.path,
+          queryParameters: parsed.queryParameters.isEmpty
+              ? null
+              : parsed.queryParameters,
+          fragment: parsed.fragment.isEmpty ? null : parsed.fragment,
+        )
+        .toString();
+  }
+
+  static String _normalizeWebXrBaseUrlForCurrentPlatform(String rawBaseUrl) {
+    final trimmed = rawBaseUrl.replaceFirst(RegExp(r'/$'), '');
+    if (!kIsWeb) return trimmed;
+
+    final currentHost = Uri.base.host;
+    final isLocalDesktopHost = currentHost == '127.0.0.1' ||
+        currentHost == 'localhost' ||
+        currentHost == '0.0.0.0';
+    if (!isLocalDesktopHost) return trimmed;
+
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null || parsed.host != '10.0.2.2') return trimmed;
+
+    return 'https://$currentHost:$localDesktopWebXrPort';
   }
 
   /// Sanitizes URLs from the backend that might contain 'localhost' or local IPs

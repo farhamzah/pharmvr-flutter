@@ -33,15 +33,25 @@ class SecureWebXrLauncher {
     }
 
     try {
-      final response = await ref.read(dioProvider).post('/auth/webxr/handoff');
+      final response = await ref.read(dioProvider).post(
+        '/auth/webxr/handoff',
+        data: {'target_path': routePath},
+      );
       final data = response.data is Map<String, dynamic>
           ? response.data['data'] as Map<String, dynamic>?
           : null;
       final handoffToken = data?['handoff_token'] as String?;
       final webxrUrl = data?['webxr_url'] as String?;
+      if (kDebugMode) {
+        debugPrint(
+          '[SecureWebXR] Handoff created for $routePath. '
+          'Has token: ${handoffToken?.isNotEmpty == true}. '
+          'Backend URL: ${webxrUrl ?? '(none)'}',
+        );
+      }
 
       if (routePath == '/lobby' && webxrUrl != null && webxrUrl.isNotEmpty) {
-        return Uri.parse(webxrUrl);
+        return _normalizeBackendWebXrUrl(webxrUrl, routePath);
       }
 
       if (handoffToken != null && handoffToken.isNotEmpty) {
@@ -51,25 +61,51 @@ class SecureWebXrLauncher {
       }
 
       throw Exception('Invalid WebXR handoff response.');
-    } catch (_) {
-      if (!kDebugMode) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Unable to create secure WebXR handoff. Please try again.',
-              ),
-            ),
-          );
-        }
-        return null;
+    } catch (error) {
+      if (kDebugMode) {
+        debugPrint('[SecureWebXR] Failed to create handoff: $error');
       }
 
-      // DEV fallback only: production must use one-time handoff_token, not raw access token in URL.
-      return Uri.parse(
-        '${NetworkConstants.webXrBaseUrl}$routePath',
-      ).replace(queryParameters: {'token': token});
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Unable to create secure WebXR handoff. Please try again.',
+            ),
+          ),
+        );
+      }
+      return null;
     }
+  }
+
+  static Uri _normalizeBackendWebXrUrl(String rawUrl, String routePath) {
+    final parsed = Uri.parse(
+      NetworkConstants.normalizeWebXrUrlForCurrentPlatform(rawUrl),
+    );
+    final expectedBase = Uri.parse(NetworkConstants.webXrBaseUrl);
+    final pointsToMainApp = parsed.host == 'pharmvr.cloud' ||
+        parsed.host == 'www.pharmvr.cloud' ||
+        parsed.host == 'admin.pharmvr.cloud';
+    final mismatchedPlatformBase = parsed.host != expectedBase.host ||
+        parsed.scheme != expectedBase.scheme ||
+        parsed.port != expectedBase.port;
+    final normalizedPath = (parsed.path == '/scene/lobby' || parsed.path.isEmpty)
+        ? routePath
+        : parsed.path;
+
+    if (pointsToMainApp || mismatchedPlatformBase) {
+      return expectedBase.replace(
+        path: normalizedPath,
+        queryParameters: parsed.queryParameters,
+      );
+    }
+
+    if (parsed.path == '/scene/lobby') {
+      return parsed.replace(path: routePath);
+    }
+
+    return parsed;
   }
 
   static Future<void> open(
@@ -79,6 +115,9 @@ class SecureWebXrLauncher {
   }) async {
     final webXrUrl = await buildUrl(context, ref, routePath: routePath);
     if (webXrUrl == null) return;
+    if (kDebugMode) {
+      debugPrint('[SecureWebXR] Opening $webXrUrl');
+    }
 
     final launched = await launchUrl(
       webXrUrl,
@@ -92,5 +131,9 @@ class SecureWebXrLauncher {
         ),
       );
     }
+  }
+
+  static Future<void> openLobby(BuildContext context, WidgetRef ref) {
+    return open(context, ref, routePath: '/lobby');
   }
 }
