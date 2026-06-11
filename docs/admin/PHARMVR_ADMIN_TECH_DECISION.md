@@ -985,9 +985,123 @@ Task 02H ready-to-commit status:
 
 - Ready to commit after review.
 
+## Task 02I Certificate and Completion Management MVP Contract
+
+Task 02I adds read-only admin visibility for production path completion and certificate eligibility. Laravel remains the source of truth for module readiness, completion, and certificate eligibility.
+
+Backend endpoints added:
+
+- `GET /api/v1/admin/completions`
+- `GET /api/v1/admin/completions/{user}`
+- `GET /api/v1/admin/certificates`
+- `GET /api/v1/admin/certificates/eligibility`
+
+Permissions:
+
+- All Task 02I routes are protected by `auth:sanctum` and the existing `admin.dashboard` middleware.
+- `super_admin`, `admin`, and `instructor` can read completion and certificate data.
+- Student users receive 403.
+- Instructors are treated as read-only users in the admin UI.
+
+Completion and eligibility rules:
+
+- Completion rows are calculated from required production-path modules.
+- Module completion uses the canonical readiness contract through `LearningReadinessService`.
+- A required module is complete only when required pretest, VR, and posttest gates are complete/passed.
+- Certificate eligibility requires all required production-path modules to be complete.
+- Existing `Certificate` records are listed as status records only.
+- Admin responses intentionally return `download_url: null`; Task 02I does not add arbitrary-user admin PDF download.
+
+Supported filters:
+
+- `search`
+- `user_id`
+- `module_id` for completion and eligibility
+- `scene_id` for completion and eligibility
+- `status` for completion status or certificate status
+- `eligible`
+- `issued`
+- `date_from`
+- `date_to`
+- `page`
+- `per_page`
+
+Read-only and privacy safety:
+
+- Task 02I does not add POST, PATCH, DELETE, issue, revoke, regenerate, or download endpoints.
+- Completion, certificate, and eligibility GET requests do not mutate assessment attempts, VR sessions, or certificate records.
+- Admin certificate/completion JSON does not expose `password`, `token`, `remember_token`, `correct_answer`, or `is_correct`.
+- The admin UI has no issue, revoke, delete, regenerate, score override, or certificate download controls.
+
+Admin client behavior:
+
+- `admin/src/lib/completions.ts` calls the completion list and learner completion detail endpoints.
+- `admin/src/lib/certificates.ts` calls issued certificate and certificate eligibility endpoints.
+- `/admin/completions` renders live completion rows with filters, summary metrics, pagination, and detail links.
+- `/admin/completions/[id]` renders live learner completion detail and per-module readiness status.
+- `/admin/certificates` renders issued certificates and certificate eligibility rows from the backend.
+- Sidebar navigation now exposes `Completions` and enables `Certificates`.
+
+Model and field limitations:
+
+- Task 02I uses existing `TrainingModule`, `Scene`, `Assessment`, `AssessmentAttempt`, `VrSession`, `UserTrainingProgress`, and `Certificate` data.
+- No migration was added.
+- No fake PDF or fake certificate generation was added.
+- Certificate issue/download remains handled by the existing student-facing production-path certificate flow.
+- Completion scoping is global until class/cohort/instructor ownership is implemented.
+
+Task 02I validation result:
+
+- Targeted backend test passed: `AdminCompletionCertificateManagementTest`, 10 tests, 85 assertions.
+- Full backend test passed: 127 tests, 845 assertions.
+- `php artisan route:list --path=api/v1/admin` passed with 45 admin routes.
+- Route-list confirmed the four Task 02I routes:
+  - `GET api/v1/admin/completions`
+  - `GET api/v1/admin/completions/{user}`
+  - `GET api/v1/admin/certificates`
+  - `GET api/v1/admin/certificates/eligibility`
+- Admin lint passed with the existing analytics/report unused-import warnings.
+- Admin build passed and included `/admin/completions`, `/admin/completions/[id]`, and `/admin/certificates`.
+
+Task 02I manual QA result:
+
+- Verification date: 2026-06-12
+- Laravel API base used: `http://127.0.0.1:8000/api/v1`
+- Admin route smoke base used: `http://127.0.0.1:3018`
+- Admin account used: `admin@pharmvr.com`
+- `POST /api/v1/auth/login` succeeded for the admin account.
+- `GET /api/v1/admin/completions` returned a success envelope with 14 matching completion rows.
+- `GET /api/v1/admin/completions/{user}` returned a success envelope for user id 76.
+- `GET /api/v1/admin/certificates` returned a success envelope with 1 certificate record.
+- `GET /api/v1/admin/certificates/eligibility` returned a success envelope with 14 eligibility rows.
+- Completion/certificate filters returned success for `search`, `user_id`, `module_id`, `scene_id`, `status`, `eligible`, `issued`, and `date_from`/`date_to`.
+- A seeded student-role factory account authenticated with the factory password and received 403 on `/api/v1/admin/completions`.
+- The seeded `student@pharmvr.com` non-admin demo account also received 403 on `/api/v1/admin/completions`.
+- A live instructor login could not be verified because no known seeded instructor password was available; instructor read access remains covered by feature tests.
+- Completion, completion detail, certificate, and eligibility JSON did not contain `password`, `token`, or `remember_token`.
+- Read-only snapshot stayed unchanged after Task 02I GET requests:
+  - users: 35, latest update `2026-06-11T19:02:13.000000Z`
+  - attempts: 52, latest update `2026-05-21T02:05:14.000000Z`
+  - progress: 22, latest update `2026-05-18T14:23:47.000000Z`
+  - certificates: 1, latest update `2026-05-18T14:38:10.000000Z`
+- Eligibility QA confirmed `certificate_eligible` is calculated from required production-path completion logic, not from raw issued certificate count. The sample row had `eligible=false`, `certificate_issued=false`, `completed_required_modules=0`, and `total_required_modules=11`.
+- Route-list confirmed no Task 02I `POST`, `PATCH`, `DELETE`, issue, revoke, fake PDF generation, arbitrary-user certificate download, progress mutation, attempt mutation, or completion mutation route.
+- Source checks confirmed the Task 02I admin UI/client has no issue, revoke, delete, regenerate, fake-download, `POST`, `PATCH`, or `DELETE` control/path.
+- Fresh Next.js dev route smoke passed for:
+  - `/auth/login`
+  - `/admin/completions`
+  - `/admin/completions/76`
+  - `/admin/certificates`
+- A pre-existing/stale Next.js process on port 3000 returned 500 for `/admin/completions/76`; a fresh dev server on port 3018 returned 200 for the same route, and production build also passed.
+- Browser-level click/form QA could not be completed because the browser automation tool was not available in this session. Build output, route smoke, API QA, and source checks were used instead.
+
+Task 02I ready-to-commit status:
+
+- Ready to commit after review.
+
 ## Known Blockers
 
-- Dashboard metrics are connected to the read-only MVP summary endpoint, but detailed role-scoped reports are still pending.
+- Admin reporting, completion, and certificate screens are connected to read-only MVP endpoints, but detailed class/cohort/instructor scoping is still pending.
 - `/auth/me` has been verified as `GET /api/v1/auth/me` behind `auth:sanctum`.
 - Admin login stores `data.token` from `POST /api/v1/auth/login`; API login was verified against a running backend, while browser click login QA still depends on an available browser automation/manual browser session.
 - Instructor class/cohort scoping is documented but not implemented yet.

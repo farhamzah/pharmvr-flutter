@@ -147,12 +147,18 @@ export const adminNavigation: AdminNavigationItem[] = [
     group: "Assessment",
   },
   {
+    label: "Completions",
+    path: "/admin/completions",
+    icon: ClipboardCheck,
+    allowedRoles: allAdminRoles,
+    group: "Assessment",
+  },
+  {
     label: "Certificates",
     path: "/admin/certificates",
     icon: Award,
     allowedRoles: allAdminRoles,
     group: "Assessment",
-    disabled: true,
   },
   {
     label: "Settings",
