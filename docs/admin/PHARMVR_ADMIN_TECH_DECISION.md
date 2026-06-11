@@ -776,6 +776,117 @@ Task 02F ready-to-commit status:
 - Ready to commit after review.
 - The QA demo question ID 72 remains in the local database and can be removed later if the team wants a pristine demo dataset.
 
+## Task 02G Attempts and Scores Monitoring MVP Contract
+
+Task 02G adds read-only admin monitoring for assessment attempts, answer review, and score summary metrics.
+
+Backend endpoints:
+
+| Purpose | Method and path | Auth | Permission behavior |
+| --- | --- | --- | --- |
+| Attempt list | `GET /api/v1/admin/attempts` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Attempt detail | `GET /api/v1/admin/attempts/{attempt}` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Scores summary | `GET /api/v1/admin/scores/summary` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+
+Supported attempt filters:
+
+- `search`
+- `user_id`
+- `module_id`
+- `scene_id`
+- `assessment_id`
+- `type`
+- `status`
+- `passed`
+- `date_from`
+- `date_to`
+- `page`
+- `per_page`
+
+Supported scores summary filters:
+
+- `module_id`
+- `scene_id`
+- `assessment_id`
+- `type`
+- `status`
+- `date_from`
+- `date_to`
+
+Canonical values:
+
+- Assessment types: `pretest`, `posttest`
+- Attempt lifecycle status: `in_progress`, `completed`, `failed`, `abandoned`
+- Pass result: `passed` boolean plus `passing_score`
+
+Read-only safety decision:
+
+- Task 02G does not add PATCH, POST, DELETE, regrade, override, or lifecycle mutation endpoints.
+- Admin UI does not calculate pass/fail itself; it displays Laravel's `passed`, `score`, and `passing_score`.
+- Admin answer detail exposes `correct_answer` and `is_correct` for review.
+- Student-facing assessment delivery remains separate and must continue hiding correct answers before submission.
+
+Admin client behavior:
+
+- `admin/src/lib/attempts.ts` calls Laravel through the shared bearer-token API client.
+- `/admin/attempts` renders live attempt search, filters, pagination, score summary cards, pass/status badges, and detail links.
+- `/admin/attempts/[id]` renders read-only attempt metadata and answer review.
+- Scores summary is included on `/admin/attempts` for MVP instead of a separate `/admin/scores` page.
+- Instructors can access the pages but see read-only context notices.
+
+Model and field limitations:
+
+- The current `assessment_attempts` table does not expose attempt number, duration seconds, device type, integrity flags, IP address, browser, class/cohort scope, or manual review notes.
+- Scene values are derived from the assessment module's linked scene, so `scene_id` may be `null` when a module has no linked scene.
+- `abandoned` is accepted as a canonical filter value, but the current database enum only contains `in_progress`, `completed`, and `failed` unless a later migration extends it.
+- Instructor access is read-only but still global until class/cohort scoping is implemented.
+- No score override, retake approval, export, bulk action, or audit timeline is included in this MVP.
+
+Task 02G validation result:
+
+- Targeted backend test passed: `AdminAttemptsScoresMonitoringTest`, 11 tests, 77 assertions.
+- Full backend test passed: 108 tests, 692 assertions.
+- `php artisan route:list --path=api/v1/admin` passed with 38 admin routes.
+- Route-list confirmed only read endpoints for Task 02G:
+  - `GET api/v1/admin/attempts`
+  - `GET api/v1/admin/attempts/{attempt}`
+  - `GET api/v1/admin/scores/summary`
+- No Task 02G `POST`, `PATCH`, `DELETE`, regrade, score override, or status mutation route exists for attempts or scores.
+- Admin lint passed with the existing analytics/report unused-import warnings.
+- Admin build passed and included:
+  - `/admin/attempts`
+  - `/admin/attempts/[id]`
+
+Task 02G manual QA result:
+
+- Verification date: 2026-06-12
+- Laravel API base used: `http://127.0.0.1:8000/api/v1`
+- Admin route smoke base used: `http://127.0.0.1:3017`
+- Admin account used: `admin@pharmvr.com`
+- Student account used: `student@pharmvr.com`
+- No seeded `instructor@pharmvr.com` login was available, so instructor live QA is covered by feature tests.
+- `POST /api/v1/auth/login` succeeded for the admin account.
+- `GET /api/v1/admin/attempts` returned a success envelope with 52 live attempts.
+- `GET /api/v1/admin/scores/summary` returned a success envelope with 52 total attempts.
+- `GET /api/v1/admin/attempts/35` returned a success envelope and 5 answer rows.
+- Attempt detail exposed admin review fields `correct_answer` and `is_correct`.
+- Filters returned 200 for `status`, `type`, and `passed`.
+- Resource filters returned 200 for available `user_id`, `module_id`, and `assessment_id`; the selected live row had no `scene_id`.
+- Student account received 403 for `GET /api/v1/admin/attempts`.
+- Student account received 403 for `GET /api/v1/admin/scores/summary`.
+- Attempt snapshot stayed unchanged after list/detail/summary requests: count 52 and latest `updated_at` remained `2026-05-21 02:05:14`.
+- Source and route checks confirm no edit, delete, regrade, override, save, POST, or PATCH path exists in the Task 02G admin attempts UI/client.
+- Fresh Next.js dev route smoke passed for:
+  - `/auth/login`
+  - `/admin`
+  - `/admin/attempts`
+  - `/admin/attempts/35`
+- Browser-level click/form QA could not be completed because no browser automation tool was available in this session. Build output, route smoke, API QA, and source checks were used instead.
+
+Task 02G ready-to-commit status:
+
+- Ready to commit after review.
+
 ## Known Blockers
 
 - Dashboard metrics are connected to the read-only MVP summary endpoint, but detailed role-scoped reports are still pending.

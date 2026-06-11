@@ -90,7 +90,6 @@ export const adminNavigation: AdminNavigationItem[] = [
     icon: ClipboardCheck,
     allowedRoles: allAdminRoles,
     group: "Assessment",
-    disabled: true,
   },
   {
     label: "VR Sessions",
