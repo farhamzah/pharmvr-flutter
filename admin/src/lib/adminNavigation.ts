@@ -62,7 +62,6 @@ export const adminNavigation: AdminNavigationItem[] = [
     icon: BookOpen,
     allowedRoles: allAdminRoles,
     group: "Learning",
-    disabled: true,
   },
   {
     label: "Scenes",
@@ -70,7 +69,6 @@ export const adminNavigation: AdminNavigationItem[] = [
     icon: Library,
     allowedRoles: allAdminRoles,
     group: "Learning",
-    disabled: true,
   },
   {
     label: "Question Bank",

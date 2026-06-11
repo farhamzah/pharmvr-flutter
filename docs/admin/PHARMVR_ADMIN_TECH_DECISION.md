@@ -489,6 +489,137 @@ Known limitations:
 - Role changes update the canonical `users.role` field. Existing RBAC pivot roles are not synchronized in this MVP because the current API contract names `users.role` as the final source of truth.
 - Audit logging for role changes should be added in a later admin security hardening task.
 
+## Task 02E Modules and Scenes Management MVP Contract
+
+Task 02E adds protected admin management for learning modules and WebXR scene registry metadata.
+
+Backend endpoints:
+
+| Purpose | Method and path | Auth | Permission behavior |
+| --- | --- | --- | --- |
+| Module list | `GET /api/v1/admin/modules` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Module detail | `GET /api/v1/admin/modules/{module}` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Update module | `PATCH /api/v1/admin/modules/{module}` | `auth:sanctum` | Only `super_admin` and `admin` can update. |
+| Scene list | `GET /api/v1/admin/scenes` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Scene detail | `GET /api/v1/admin/scenes/{scene}` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Update scene | `PATCH /api/v1/admin/scenes/{scene}` | `auth:sanctum` | Only `super_admin` and `admin` can update. |
+
+Supported list filters:
+
+- `search`
+- `type`
+- `status`
+- `page`
+- `per_page`
+
+Canonical admin status values:
+
+- `active`
+- `inactive`
+
+Admin type values:
+
+- `production`
+- `support`
+- `general`
+
+The type value is derived from canonical scene/module slugs. It is not stored as a dedicated database column in this MVP.
+
+Module update fields:
+
+- `title`
+- `description`
+- `status`
+- `difficulty`
+- `estimated_duration`
+- `order`
+- `scene_slug`
+
+Scene update fields:
+
+- `name` / `title`
+- `description`
+- `status`
+- `difficulty`
+- `estimated_duration_minutes`
+- `order`
+- `module_id`
+- `module_slug`
+
+Admin client behavior:
+
+- `admin/src/lib/modules.ts` and `admin/src/lib/scenes.ts` call Laravel through the shared bearer-token API client.
+- `/admin/modules` renders live module list, search, type/status filters, pagination, status/type badges, and detail links.
+- `/admin/modules/[id]` renders module detail and update controls for `super_admin` and `admin`.
+- `/admin/scenes` renders live scene list, search, type/status filters, pagination, status/type badges, module association, and detail links.
+- `/admin/scenes/[id]` renders scene detail and update controls for `super_admin` and `admin`.
+- Instructors can access the pages but see read-only detail controls.
+
+Model and field limitations:
+
+- `training_modules` does not currently contain dedicated `type`, `order`, `scene_slug`, `learning_objectives`, or `cpob_mapping` columns.
+- Module `type`, `order`, `scene_slug`, and `learning_objectives` are derived from the first linked `scenes` record when available.
+- Module `cpob_mapping` is returned as an empty array until a canonical data source exists.
+- Scene `slug` is read-only in the admin UI because it is used by WebXR and launch/readiness contracts.
+- Scene `type` is derived from canonical slug lists and is read-only.
+- No create, delete, bulk edit, drag/drop ordering, or visual scene editor is included in this MVP.
+
+## Task 02E Verification Result
+
+Verification date: 2026-06-12
+
+Backend validation:
+
+- `php artisan route:list --path=api/v1/admin` passed.
+- `php artisan test` passed: 86 tests, 557 assertions.
+- Module and scene routes are parameterized for updates:
+  - `GET api/v1/admin/modules`
+  - `GET api/v1/admin/modules/{module}`
+  - `PATCH api/v1/admin/modules/{module}`
+  - `GET api/v1/admin/scenes`
+  - `GET api/v1/admin/scenes/{scene}`
+  - `PATCH api/v1/admin/scenes/{scene}`
+- No unintended `PATCH api/v1/admin/modules` or `PATCH api/v1/admin/scenes` collection route was found.
+
+Admin validation:
+
+- `npm.cmd run lint` passed with the existing analytics/report unused-import warnings.
+- `npm.cmd run build` passed.
+- The production build includes:
+  - `/admin/modules`
+  - `/admin/modules/[id]`
+  - `/admin/scenes`
+  - `/admin/scenes/[id]`
+
+Manual API QA against local Laravel:
+
+- Login verified with `admin@pharmvr.com`.
+- `GET /api/v1/admin/modules` returned a success envelope and module data.
+- `GET /api/v1/admin/scenes` returned a success envelope and scene data.
+- `GET /api/v1/admin/modules/{module}` worked for an existing module.
+- `GET /api/v1/admin/scenes/{scene}` worked for an existing scene.
+- Safe no-op `PATCH /api/v1/admin/modules/{module}` worked using the existing detail values.
+- Safe no-op `PATCH /api/v1/admin/scenes/{scene}` worked using the existing detail values.
+- `instructor@pharmvr.com` could read modules and received 403 on module PATCH.
+- `student@pharmvr.com` received 403 on module/scene read and PATCH checks.
+
+Manual UI route smoke QA:
+
+- A clean Next.js dev server was started on `127.0.0.1:3002` because another local process on port 3000 returned 500 for `/auth/login`.
+- Route smoke checks returned 200 for:
+  - `/auth/login`
+  - `/admin`
+  - `/admin/modules`
+  - `/admin/modules/{id}`
+  - `/admin/scenes`
+  - `/admin/scenes/{id}`
+- Browser automation could not be completed in this session because the in-app browser runtime failed during bootstrap. The UI was therefore verified through build output, live route HTTP checks, and live API contract checks.
+
+Task 02E ready-to-commit status:
+
+- Ready to commit after review.
+- Remaining manual visual QA should be done in a browser if the team wants screenshot-level confidence before checkpointing.
+
 ## Known Blockers
 
 - Dashboard metrics are connected to the read-only MVP summary endpoint, but detailed role-scoped reports are still pending.
