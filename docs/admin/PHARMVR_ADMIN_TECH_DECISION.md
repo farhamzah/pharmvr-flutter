@@ -887,11 +887,109 @@ Task 02G ready-to-commit status:
 
 - Ready to commit after review.
 
+## Task 02H Reports and Export MVP Contract
+
+Task 02H adds read-only admin reporting for learning outcomes and student performance, plus CSV export for student performance records.
+
+Backend endpoints:
+
+| Purpose | Method and path | Auth | Permission behavior |
+| --- | --- | --- | --- |
+| Learning outcomes summary | `GET /api/v1/admin/reports/learning-outcomes` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Student performance list | `GET /api/v1/admin/reports/student-performance` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Student performance CSV | `GET /api/v1/admin/reports/student-performance/export.csv` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can export. |
+
+Supported report filters:
+
+- `search`
+- `user_id`
+- `module_id`
+- `scene_id`
+- `assessment_id`
+- `type`
+- `status`
+- `passed`
+- `date_from`
+- `date_to`
+- `page`
+- `per_page`
+
+CSV export decision:
+
+- CSV content type is `text/csv`.
+- CSV header is `user_id,user_name,user_email,module_title,scene_slug,assessment_title,assessment_type,attempt_id,score,passing_score,passed,status,started_at,completed_at`.
+- CSV export uses the same report filters as the student performance list except pagination.
+- The admin frontend downloads CSV through an authenticated bearer-token fetch because direct links cannot attach the Sanctum token.
+
+Read-only and privacy safety:
+
+- Task 02H does not add POST, PATCH, DELETE, regrade, score override, retake approval, or lifecycle mutation endpoints.
+- Report GET requests do not mutate assessment attempt records.
+- JSON reports and CSV exports do not expose `correct_answer` or `is_correct`.
+- Admin report UI has no edit, delete, regrade, override, or bulk mutation controls.
+- Instructors can access reports as read-only users, but role scoping remains global until class/cohort ownership is implemented.
+
+Admin client behavior:
+
+- `admin/src/lib/reports.ts` calls the Laravel report endpoints through the shared bearer-token API contract.
+- `/admin/reports` now renders live learning outcome summary cards, filters, module/type breakdowns, student performance table, pagination, CSV export, status/pass/type badges, loading/error/empty states, and instructor read-only notice.
+- `/admin/reports` is the MVP live report surface; deeper legacy report pages remain separate static/placeholder pages until they receive dedicated endpoints.
+
+Model and field limitations:
+
+- Reports are based on `assessment_attempts` and related assessment/module/scene data only.
+- Scene values are derived from the assessment module's linked scene, so `scene_id` and `scene_slug` can be null.
+- No cohort, class, instructor ownership, institution, or tenant filter exists yet.
+- No PDF, DOCX, XLSX, scheduled email, anonymized export, audit export, or visual chart export is included.
+- No VR interaction score, time-on-task, breach count, AI usage cost, or certificate status is included in this MVP report contract.
+
+Task 02H validation result:
+
+- Targeted backend test passed: `AdminReportsExportTest`, 9 tests, 68 assertions.
+- Full backend test passed: 117 tests, 760 assertions.
+- `php artisan route:list --path=api/v1/admin` passed with 41 admin routes.
+- Route-list confirmed the three Task 02H routes:
+  - `GET api/v1/admin/reports/learning-outcomes`
+  - `GET api/v1/admin/reports/student-performance`
+  - `GET api/v1/admin/reports/student-performance/export.csv`
+- Admin lint passed with the existing analytics/report unused-import warnings.
+- Admin build passed and included `/admin/reports`.
+
+Task 02H manual QA result:
+
+- Verification date: 2026-06-12
+- Laravel API base used: `http://127.0.0.1:8000/api/v1`
+- Admin route smoke base used: `http://127.0.0.1:3017`
+- Admin account used: `admin@pharmvr.com`
+- Student account used: `student@pharmvr.com`
+- No seeded instructor login account was found, so instructor live QA remains covered by feature tests.
+- `POST /api/v1/auth/login` succeeded for the admin account.
+- `GET /api/v1/admin/reports/learning-outcomes` returned a success envelope.
+- `GET /api/v1/admin/reports/student-performance` returned a success envelope with 15 records on the first page.
+- `GET /api/v1/admin/reports/student-performance/export.csv` returned HTTP 200 with `text/csv; charset=UTF-8`.
+- CSV header matched `user_id,user_name,user_email,module_title,scene_slug,assessment_title,assessment_type,attempt_id,score,passing_score,passed,status,started_at,completed_at`.
+- Report filters returned success for `status`, `type`, `passed`, `user_id`, `module_id`, `assessment_id`, and `date_from`/`date_to`.
+- `scene_id` live filter QA was skipped because the local attempt data did not include any attempt row with a non-null `scene_id`.
+- Student account received 403 for learning outcomes, student performance, and CSV export endpoints.
+- Report JSON and CSV did not contain `password`, `token`, `remember_token`, `correct_answer`, or `is_correct`.
+- Attempt snapshot stayed unchanged after report/export requests: count 52 and latest `updated_at` remained `2026-05-21 02:05:14`.
+- Route-list confirmed no Task 02H `POST`, `PATCH`, `DELETE`, regrade, score override, scheduled export, or email report route under `/api/v1/admin/reports`.
+- Source checks confirmed the Task 02H admin reports UI/client has no edit, delete, regrade, override, `POST`, `PATCH`, or `DELETE` control/path.
+- Fresh Next.js dev route smoke passed for:
+  - `/auth/login`
+  - `/admin`
+  - `/admin/reports`
+- Browser-level click/form QA could not be completed because no browser automation tool was available in this session. Build output, route smoke, API QA, and source checks were used instead.
+
+Task 02H ready-to-commit status:
+
+- Ready to commit after review.
+
 ## Known Blockers
 
 - Dashboard metrics are connected to the read-only MVP summary endpoint, but detailed role-scoped reports are still pending.
 - `/auth/me` has been verified as `GET /api/v1/auth/me` behind `auth:sanctum`.
-- Admin login now stores `data.token` from `POST /api/v1/auth/login`, but it has not been manually tested against a running backend session in this task.
+- Admin login stores `data.token` from `POST /api/v1/auth/login`; API login was verified against a running backend, while browser click login QA still depends on an available browser automation/manual browser session.
 - Instructor class/cohort scoping is documented but not implemented yet.
 - Many sidebar destinations are intentionally disabled as coming soon because this task does not implement CRUD pages.
 - Client-side guard is only a UX boundary; backend role policies and middleware must enforce all admin access.
