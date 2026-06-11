@@ -72,11 +72,17 @@ export const adminNavigation: AdminNavigationItem[] = [
   },
   {
     label: "Question Bank",
-    path: "/admin/question-bank",
+    path: "/admin/questions",
     icon: FileQuestion,
-    allowedRoles: operatorRoles,
+    allowedRoles: allAdminRoles,
     group: "Assessment",
-    disabled: true,
+  },
+  {
+    label: "Assessments",
+    path: "/admin/assessments",
+    icon: ClipboardCheck,
+    allowedRoles: allAdminRoles,
+    group: "Assessment",
   },
   {
     label: "Attempts & Scores",

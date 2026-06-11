@@ -620,6 +620,162 @@ Task 02E ready-to-commit status:
 - Ready to commit after review.
 - Remaining manual visual QA should be done in a browser if the team wants screenshot-level confidence before checkpointing.
 
+## Task 02F Question Bank and Assessment Management MVP Contract
+
+Task 02F adds protected admin management for assessments and question bank items.
+
+Backend endpoints:
+
+| Purpose | Method and path | Auth | Permission behavior |
+| --- | --- | --- | --- |
+| Assessment list | `GET /api/v1/admin/assessments` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Assessment detail | `GET /api/v1/admin/assessments/{assessment}` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Update assessment | `PATCH /api/v1/admin/assessments/{assessment}` | `auth:sanctum` | Only `super_admin` and `admin` can update. |
+| Question list | `GET /api/v1/admin/questions` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Question detail | `GET /api/v1/admin/questions/{question}` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Create question | `POST /api/v1/admin/questions` | `auth:sanctum` | Only `super_admin` and `admin` can create. |
+| Update question | `PATCH /api/v1/admin/questions/{question}` | `auth:sanctum` | Only `super_admin` and `admin` can update. |
+
+Supported assessment filters:
+
+- `search`
+- `type`
+- `module_id`
+- `scene_id`
+- `status`
+- `page`
+- `per_page`
+
+Supported question filters:
+
+- `search`
+- `assessment_id`
+- `module_id`
+- `scene_id`
+- `type`
+- `difficulty`
+- `status`
+- `page`
+- `per_page`
+
+Canonical assessment values:
+
+- Assessment types: `pretest`, `posttest`
+- Assessment status: `active`, `inactive`
+- Question usage scope: `pretest`, `posttest`, `both`
+- Question type exposed to admin: `multiple_choice`
+
+Data source decision:
+
+- Admin assessment endpoints use the canonical `assessments` table.
+- Admin question endpoints use `question_bank_items` and `question_bank_options`.
+- Legacy `questions` and `options` tables are not used for the Task 02F MVP because current student assessment generation is backed by the question bank models.
+- Assessment `scene_id` is derived through the associated module's linked scene.
+- Question `assessment_id` is derived from the question module and `usage_scope`; when creating a question, the submitted assessment determines the module and default usage scope.
+
+Admin response safety:
+
+- Admin question endpoints expose `correct_answer` for editorial review.
+- Student assessment endpoints must continue hiding correct answers before submission.
+- No Task 02F change modifies student assessment randomization, pass/fail calculation, attempt lifecycle, or readiness/unlock logic.
+
+Admin client behavior:
+
+- `admin/src/lib/assessments.ts` and `admin/src/lib/questions.ts` call Laravel through the shared bearer-token API client.
+- `/admin/assessments` renders live assessment search, filters, pagination, status/type badges, and detail links.
+- `/admin/assessments/[id]` renders detail and update controls for `super_admin` and `admin`; instructors see read-only controls.
+- `/admin/questions` renders live question bank search, filters, pagination, correct-answer visibility, and detail links.
+- `/admin/questions/[id]` renders editable multiple-choice question details for `super_admin` and `admin`; instructors see read-only controls.
+- `/admin/questions/new` creates a multiple-choice question for an existing assessment.
+
+Model and field limitations:
+
+- `question_bank_items` does not currently have a dedicated `assessment_id`; it stores `module_id` and `usage_scope`.
+- `question_bank_items` does not currently have dedicated `type`, `topic`, or `tag` columns.
+- The admin API returns `type = multiple_choice`, and returns `topic` and `tag` as `null` until canonical columns are introduced.
+- Question options are fully replaced when the admin submits an options update.
+- Assessment `scene_id` is derived and may be `null` if a module has no linked scene.
+- No question delete, assessment create/delete, bulk import/export, rich media question authoring, or visual assessment builder is included in this MVP.
+
+Task 02F verification result:
+
+- Targeted backend test passed: `AdminAssessmentsQuestionsManagementTest`, 11 tests, 58 assertions.
+- Full backend test passed: 97 tests, 615 assertions.
+- `php artisan route:list --path=api/v1/admin` passed with 35 admin routes.
+- Route-list confirmed:
+  - `GET api/v1/admin/assessments`
+  - `GET api/v1/admin/assessments/{assessment}`
+  - `PATCH api/v1/admin/assessments/{assessment}`
+  - `GET api/v1/admin/questions`
+  - `POST api/v1/admin/questions`
+  - `GET api/v1/admin/questions/{question}`
+  - `PATCH api/v1/admin/questions/{question}`
+- `npm.cmd run lint` passed with the existing 8 analytics/report warnings.
+- `npm.cmd run build` passed and included:
+  - `/admin/assessments`
+  - `/admin/assessments/[id]`
+  - `/admin/questions`
+  - `/admin/questions/[id]`
+  - `/admin/questions/new`
+- No Flutter mobile/web files, VRXR files, migrations, build/deploy files, or package files were intentionally changed.
+
+Task 02F manual QA result:
+
+- Verification date: 2026-06-12
+- Laravel API base used: `http://127.0.0.1:8000/api/v1`
+- Next.js admin route base used: `http://127.0.0.1:3000`
+- Admin account used: `admin@pharmvr.com`
+- Student account used: `student@pharmvr.com`
+- No seeded instructor account was found in the default seeders, so instructor manual API QA was covered by feature tests instead of a live seeded login.
+
+Manual API QA:
+
+- `POST /api/v1/auth/login` succeeded for the admin account.
+- `GET /api/v1/admin/assessments` returned 200 with a success envelope.
+- `GET /api/v1/admin/assessments/{assessment}` returned 200 for assessment ID 22.
+- Safe no-op `PATCH /api/v1/admin/assessments/{assessment}` returned 200.
+- Invalid assessment type update returned 422.
+- `GET /api/v1/admin/questions` returned 200 with a success envelope.
+- `GET /api/v1/admin/questions/{question}` returned 200.
+- `POST /api/v1/admin/questions` created a QA demo multiple-choice question.
+- Created QA demo question ID: 72.
+- Created QA demo question text after update: `QA Demo 02F Verify 20260612034646 updated`.
+- `PATCH /api/v1/admin/questions/{question}` returned 200 and updated options plus `correct_answer = B`.
+- Invalid question payload returned 422.
+- Student account received 403 on `GET /api/v1/admin/assessments`.
+- Student account received 403 on `POST /api/v1/admin/questions`.
+- Student delivery endpoint `GET /api/v1/modules/{module}/assessments/{type}/start` returned 200 and did not expose `correct_answer` or `is_correct` in the raw response.
+- Admin and student logout requests returned 200.
+
+Route safety decision:
+
+- Task 02F did not add DELETE routes for assessments or questions.
+- Task 02F did not add bulk update routes for assessments or questions.
+- Task 02F assessment/question routes are inside the authenticated `admin.dashboard` middleware group.
+- Existing unrelated `admin/ai/*` DELETE routes are present from earlier AI admin functionality and are not part of Task 02F.
+
+Manual admin UI route smoke QA:
+
+- `/auth/login` returned 200.
+- `/admin` returned 200.
+- `/admin/assessments` returned 200.
+- `/admin/assessments/22` returned 200.
+- `/admin/questions` returned 200.
+- `/admin/questions/72` returned 200.
+- `/admin/questions/new` returned 200.
+- Browser-level interaction and visual QA could not be completed because the in-app browser runtime failed to start in this session.
+- Route smoke, build output, and API QA confirm the pages are routable and connected to the expected backend contracts.
+
+Question option replacement behavior:
+
+- When admin submits an options update for a question, the backend replaces the question's option set and marks the submitted `correct_answer` key as correct.
+- The Task 02F UI always sends the full option set with the selected correct answer during question update.
+
+Task 02F ready-to-commit status:
+
+- Ready to commit after review.
+- The QA demo question ID 72 remains in the local database and can be removed later if the team wants a pristine demo dataset.
+
 ## Known Blockers
 
 - Dashboard metrics are connected to the read-only MVP summary endpoint, but detailed role-scoped reports are still pending.
