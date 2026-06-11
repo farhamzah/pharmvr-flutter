@@ -1,5 +1,10 @@
-import { Bell, Search, User } from "lucide-react";
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Bell, LogOut, Search, User } from "lucide-react";
 import type { AdminUser } from "@/lib/api";
+import { logout } from "@/lib/auth";
 import styles from "./Header.module.css";
 
 type HeaderProps = {
@@ -14,6 +19,23 @@ function formatRole(role: string): string {
 }
 
 export default function Header({ user }: HeaderProps) {
+  const router = useRouter();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  async function handleLogout() {
+    setIsLoggingOut(true);
+
+    try {
+      await logout();
+    } catch {
+      // Logout still clears the local token in the auth helper; backend failures
+      // should not trap the user inside the admin shell.
+    } finally {
+      router.replace("/auth/login");
+      router.refresh();
+    }
+  }
+
   return (
     <header className={styles.header}>
       <div className={styles.searchBar}>
@@ -43,6 +65,17 @@ export default function Header({ user }: HeaderProps) {
             <p className={styles.userRole}>{formatRole(user.role)}</p>
           </div>
         </div>
+
+        <button
+          className={styles.logoutBtn}
+          type="button"
+          onClick={handleLogout}
+          disabled={isLoggingOut}
+          aria-label="Logout"
+        >
+          <LogOut size={18} aria-hidden="true" />
+          <span>{isLoggingOut ? "Logging out" : "Logout"}</span>
+        </button>
       </div>
     </header>
   );

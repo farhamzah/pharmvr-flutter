@@ -200,12 +200,118 @@ Implemented baseline:
 - Dashboard placeholder with MVP structure and static placeholder metrics
 - Status badge colors aligned to PharmVR readiness semantics
 
+## Implemented Auth Login Flow
+
+Task 02B wires the Next.js admin login to the verified Laravel Sanctum API contract.
+
+Implemented files:
+
+- `admin/src/lib/auth.ts`
+- `admin/src/components/auth/AdminLoginForm.tsx`
+- `admin/src/components/auth/AdminLoginForm.module.css`
+- `admin/src/app/auth/login/page.tsx`
+- `admin/src/app/(auth)/login/page.tsx`
+- `admin/src/components/AdminLayout.tsx`
+- `admin/src/components/Header.tsx`
+- `admin/src/components/Header.module.css`
+- `admin/src/lib/api.ts`
+
+Login behavior:
+
+1. User submits email and password in the Next.js admin login form.
+2. The form calls `POST /api/v1/auth/login` with `email`, `password`, and `device_name = pharmvr-admin`.
+3. On success, the admin stores `data.token` in localStorage under `pharmvr_admin_token`.
+4. The login helper verifies that the returned user role is one of `super_admin`, `admin`, or `instructor`.
+5. If role is allowed, the user is redirected to `/admin`.
+6. If role is not allowed, the token is cleared and a forbidden error is shown.
+7. Empty email/password and backend errors are shown in the form.
+
+Current user loading:
+
+1. Protected admin layout reads `pharmvr_admin_token`.
+2. It calls `GET /api/v1/auth/me`.
+3. It expects the current user at `data`.
+4. It accepts `user.role`, and the helper also tolerates `user.roles` arrays for future compatibility.
+5. It allows only `super_admin`, `admin`, and `instructor`.
+6. Missing/expired tokens show an unauthorized state and redirect to `/auth/login`.
+7. Non-admin roles show a forbidden state.
+
+Logout behavior:
+
+1. Header logout calls `POST /api/v1/auth/logout` when a token exists.
+2. The local token is always cleared after the logout attempt.
+3. The user is redirected to `/auth/login`.
+4. Backend logout failure does not trap the user inside the admin shell.
+
+401 behavior:
+
+- `adminRequest` detects 401 responses.
+- It clears `pharmvr_admin_token`.
+- It dispatches `pharmvr:admin-unauthorized`.
+- The protected layout redirects to `/auth/login`.
+- Login routes do not use the protected layout, so this does not create a redirect loop.
+
+Security note:
+
+- localStorage token storage is accepted for MVP speed and simplicity.
+- Production hardening should consider httpOnly cookie/session auth or another stronger token storage strategy, paired with CSRF and stricter backend admin policies.
+- Client-side route guarding remains UX only. Laravel middleware, policies, and role checks must enforce real access control for all admin endpoints.
+
+## Task 02B Verification Result
+
+Verification date: 2026-06-11
+
+Backend route verification:
+
+- `php artisan route:list --path=api/v1/auth` passed.
+- Auth routes found:
+  - `POST api/v1/auth/login`
+  - `GET|HEAD api/v1/auth/me`
+  - `POST api/v1/auth/logout`
+  - related forgot/reset/google/webxr auth routes.
+- `php artisan test` passed: 65 tests, 393 assertions.
+
+Backend account used:
+
+- `admin@pharmvr.com`
+- Role returned by API: `admin`
+- Source: existing `AdminUserSeeder` default account.
+
+API auth flow verified against local Laravel server:
+
+1. `POST /api/v1/auth/login` returned `success = true`.
+2. `data.token` was present.
+3. `data.user.email = admin@pharmvr.com`.
+4. `data.user.role = admin`.
+5. `GET /api/v1/auth/me` with bearer token returned `success = true`.
+6. Current user response path was `data`.
+7. `POST /api/v1/auth/logout` returned `success = true`.
+8. Reusing the old token after logout returned 401.
+
+Admin route verification:
+
+- `npm.cmd run lint` passed with the existing 8 warnings in analytics/report pages.
+- `npm.cmd run build` passed.
+- Local admin route `GET /auth/login` returned 200 and rendered the admin login form.
+- Local admin route `GET /login` returned 404 after removing the accidental malformed route-group duplicate.
+- Local admin route `GET /admin` returned 200 and served the protected admin shell; browser-level localStorage redirect behavior still needs an interactive browser or Playwright dependency to verify end-to-end in the DOM.
+
+Login route decision:
+
+- Official Next.js login route: `/auth/login`.
+- The malformed tracked route path `admin/src/app/(auth/)/login/page.tsx` was removed because it built as `/(auth/)/login`, not as a normal route group.
+- This makes the login route unambiguous and avoids maintaining two login pages.
+
+Remaining verification limitation:
+
+- Playwright is not installed in the admin project, so the form submission was not browser-automated in this task.
+- API-level login/me/logout was verified with the same endpoint contract used by the UI.
+
 ## Known Blockers
 
-- The existing login page is still a static form and does not yet exchange credentials for a Laravel token.
-- The admin shell expects a token in localStorage under `pharmvr_admin_token`.
-- `/auth/me` has been verified as `GET /api/v1/auth/me` behind `auth:sanctum`; the login UI still needs to store the token from `POST /api/v1/auth/login`.
 - Dashboard metrics are static placeholders until admin dashboard/report endpoints are connected.
+- `/auth/me` has been verified as `GET /api/v1/auth/me` behind `auth:sanctum`.
+- Admin login now stores `data.token` from `POST /api/v1/auth/login`, but it has not been manually tested against a running backend session in this task.
 - Instructor class/cohort scoping is documented but not implemented in this skeleton.
 - Many sidebar destinations are intentionally disabled as coming soon because this task does not implement CRUD pages.
 - Client-side guard is only a UX boundary; backend role policies and middleware must enforce all admin access.
@@ -228,11 +334,9 @@ If the custom Next.js admin proves too slow for CRUD implementation:
 
 ## Next Recommended Task
 
-Task 02B should focus on admin auth wiring before adding broad CRUD:
+Recommended next task after Task 02B:
 
-- Confirm Laravel login endpoint and token/session shape.
-- Make the login form submit to Laravel.
-- Store `data.token` from `POST /api/v1/auth/login` in `pharmvr_admin_token`.
-- Load current admin identity from `GET /api/v1/auth/me`.
-- Clear the token on `POST /api/v1/auth/logout` or any 401 response.
+- Manually test login/logout against a running Laravel backend and real admin account.
+- Add backend admin endpoint policies for dashboard/report data before connecting live admin widgets.
+- Replace dashboard placeholders with role-scoped Laravel report data.
 - Keep route protection and role-aware navigation connected to real backend identity.

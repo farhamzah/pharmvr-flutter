@@ -1,5 +1,6 @@
-const DEFAULT_API_BASE_URL = "http://localhost:8000/api/v1";
-const TOKEN_STORAGE_KEY = "pharmvr_admin_token";
+const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000/api/v1";
+
+export const ADMIN_TOKEN_STORAGE_KEY = "pharmvr_admin_token";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || DEFAULT_API_BASE_URL;
@@ -27,7 +28,7 @@ export function getAdminToken(): string | null {
     return null;
   }
 
-  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  return window.localStorage.getItem(ADMIN_TOKEN_STORAGE_KEY);
 }
 
 export function setAdminToken(token: string): void {
@@ -35,7 +36,7 @@ export function setAdminToken(token: string): void {
     return;
   }
 
-  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  window.localStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
 }
 
 export function clearAdminToken(): void {
@@ -43,7 +44,7 @@ export function clearAdminToken(): void {
     return;
   }
 
-  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  window.localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
 }
 
 type AdminRequestOptions = RequestInit & {

@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AdminApiError, type AdminUser, fetchCurrentAdminUser } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { AdminApiError, type AdminUser } from "@/lib/api";
+import { getCurrentUser, isAllowedAdminRole } from "@/lib/auth";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import ErrorState from "./ui/ErrorState";
@@ -15,9 +17,8 @@ type AuthState =
   | { status: "unauthenticated"; user: null; message: string }
   | { status: "forbidden"; user: null; message: string };
 
-const allowedAdminRoles = ["super_admin", "admin", "instructor"];
-
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const [authState, setAuthState] = useState<AuthState>({
     status: "loading",
     user: null,
@@ -28,9 +29,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     async function loadCurrentUser() {
       try {
-        const user = await fetchCurrentAdminUser();
+        const user = await getCurrentUser();
 
-        if (!allowedAdminRoles.includes(user.role)) {
+        if (!isAllowedAdminRole(user)) {
           if (isMounted) {
             setAuthState({
               status: "forbidden",
@@ -58,11 +59,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           return;
         }
 
+        if (error instanceof AdminApiError && error.status === 401) {
+          router.replace("/auth/login");
+        }
+
         setAuthState({
           status: "unauthenticated",
           user: null,
-          message:
-            "Admin session was not found or could not be verified. Connect Laravel auth before using protected admin data.",
+          message: "Admin session was not found or could not be verified.",
         });
       }
     }
@@ -75,6 +79,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         user: null,
         message: "Your admin session expired. Please sign in again.",
       });
+      router.replace("/auth/login");
     }
 
     window.addEventListener("pharmvr:admin-unauthorized", handleUnauthorized);
@@ -83,7 +88,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       isMounted = false;
       window.removeEventListener("pharmvr:admin-unauthorized", handleUnauthorized);
     };
-  }, []);
+  }, [router]);
 
   if (authState.status === "loading") {
     return <LoadingState />;
