@@ -307,9 +307,62 @@ Remaining verification limitation:
 - Playwright is not installed in the admin project, so the form submission was not browser-automated in this task.
 - API-level login/me/logout was verified with the same endpoint contract used by the UI.
 
+## Task 02C Dashboard MVP Contract
+
+Task 02C connects the admin dashboard to a protected Laravel summary endpoint.
+
+Backend endpoint:
+
+- `GET /api/v1/admin/dashboard/summary`
+- Middleware: `auth:sanctum` plus `admin.dashboard`
+- Allowed roles: `super_admin`, `admin`, `instructor`
+- Denied roles receive a JSON 403 response.
+
+Response shape:
+
+```json
+{
+  "success": true,
+  "message": "Admin dashboard summary retrieved.",
+  "data": {
+    "metrics": {
+      "active_users": 1,
+      "active_vr_sessions": 0,
+      "completion_rate": 0,
+      "average_pretest_score": 0,
+      "average_posttest_score": 0,
+      "certificate_eligible": 0
+    },
+    "latest_vr_sessions": [],
+    "latest_assessment_attempts": [],
+    "system_health": {
+      "api": "ok",
+      "database": "ok",
+      "queue": "unknown"
+    }
+  },
+  "meta": {},
+  "errors": null
+}
+```
+
+Admin client behavior:
+
+- `admin/src/lib/dashboard.ts` calls `/admin/dashboard/summary` through the existing bearer-token API client.
+- `admin/src/app/admin/page.tsx` renders loading, error, empty, metric, activity-list, and system-health states from the endpoint.
+- The dashboard remains read-only and does not calculate official readiness, pass/fail, unlock, or certificate rules in the browser.
+
+MVP metric notes:
+
+- `completion_rate` is the average `user_training_progress.completion_percentage`.
+- Pretest and posttest averages use `assessment_attempts.score` filtered by assessment type.
+- `certificate_eligible` currently counts issued certificates as a conservative MVP dashboard signal. A later backend report endpoint should replace it with the full official eligibility calculation if the product needs pending-but-not-issued counts.
+- `system_health.queue` is reported as `unknown` until a real queue/worker health check is introduced.
+- Instructor access is allowed, but instructor-specific cohort/class scoping is not implemented in this MVP endpoint.
+
 ## Known Blockers
 
-- Dashboard metrics are static placeholders until admin dashboard/report endpoints are connected.
+- Dashboard metrics are connected to the read-only MVP summary endpoint, but detailed role-scoped reports are still pending.
 - `/auth/me` has been verified as `GET /api/v1/auth/me` behind `auth:sanctum`.
 - Admin login now stores `data.token` from `POST /api/v1/auth/login`, but it has not been manually tested against a running backend session in this task.
 - Instructor class/cohort scoping is documented but not implemented in this skeleton.
@@ -336,7 +389,7 @@ If the custom Next.js admin proves too slow for CRUD implementation:
 
 Recommended next task after Task 02B:
 
-- Manually test login/logout against a running Laravel backend and real admin account.
-- Add backend admin endpoint policies for dashboard/report data before connecting live admin widgets.
-- Replace dashboard placeholders with role-scoped Laravel report data.
+- Manually test the live dashboard in a browser against a running Laravel backend and real admin account.
+- Add backend admin endpoint policies for detailed report data.
+- Replace MVP dashboard aggregates with role-scoped report data where instructor/class boundaries are required.
 - Keep route protection and role-aware navigation connected to real backend identity.
