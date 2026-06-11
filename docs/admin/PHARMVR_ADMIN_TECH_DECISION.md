@@ -360,12 +360,141 @@ MVP metric notes:
 - `system_health.queue` is reported as `unknown` until a real queue/worker health check is introduced.
 - Instructor access is allowed, but instructor-specific cohort/class scoping is not implemented in this MVP endpoint.
 
+## Task 02D Users and Roles MVP Contract
+
+Task 02D adds the first real Users and Roles management flow to the custom Next.js admin panel.
+
+Backend endpoints:
+
+| Purpose | Method and path | Auth | Permission behavior |
+| --- | --- | --- | --- |
+| User list | `GET /api/v1/admin/users` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| User detail | `GET /api/v1/admin/users/{user}` | `auth:sanctum` | `super_admin`, `admin`, and `instructor` can read. |
+| Update user role | `PATCH /api/v1/admin/users/{user}/role` | `auth:sanctum` | Only `super_admin` and `admin` can update roles. |
+
+Supported list filters:
+
+- `search`
+- `role`
+- `status`
+- `page`
+- `per_page`
+
+Canonical role values:
+
+- `student`
+- `instructor`
+- `admin`
+- `super_admin`
+
+User list response:
+
+```json
+{
+  "success": true,
+  "message": "Users retrieved.",
+  "data": [
+    {
+      "id": 1,
+      "name": "Admin PharmVR",
+      "email": "admin@pharmvr.com",
+      "role": "admin",
+      "status": "active",
+      "created_at": "2026-06-12T00:00:00.000000Z",
+      "last_login_at": null
+    }
+  ],
+  "meta": {
+    "current_page": 1,
+    "per_page": 15,
+    "total": 1,
+    "last_page": 1
+  },
+  "errors": null
+}
+```
+
+User detail response:
+
+```json
+{
+  "success": true,
+  "message": "User retrieved.",
+  "data": {
+    "id": 1,
+    "name": "Admin PharmVR",
+    "email": "admin@pharmvr.com",
+    "role": "admin",
+    "status": "active",
+    "created_at": "2026-06-12T00:00:00.000000Z",
+    "updated_at": "2026-06-12T00:00:00.000000Z",
+    "last_login_at": null,
+    "progress_summary": {
+      "completed_modules": 0,
+      "completed_scenes": 0,
+      "average_posttest_score": 0
+    }
+  },
+  "meta": {},
+  "errors": null
+}
+```
+
+Role update request:
+
+```json
+{
+  "role": "instructor"
+}
+```
+
+Role update response:
+
+```json
+{
+  "success": true,
+  "message": "User role updated.",
+  "data": {
+    "id": 1,
+    "name": "Admin PharmVR",
+    "email": "admin@pharmvr.com",
+    "role": "instructor"
+  },
+  "meta": {},
+  "errors": null
+}
+```
+
+Admin client behavior:
+
+- `admin/src/lib/users.ts` contains the users API client.
+- `admin/src/app/admin/users/page.tsx` renders search, role/status filters, table, pagination, loading, error, and empty states from Laravel.
+- `admin/src/app/admin/users/[id]/page.tsx` renders identity, status, progress summary, and role update controls.
+- The role update control is visible only for `super_admin` and `admin`; instructors see a read-only notice.
+
+Permission and safety behavior:
+
+- Students and non-admin roles are forbidden by backend middleware before reaching admin user endpoints.
+- Instructors can read users but cannot update roles.
+- Admins can assign `student`, `instructor`, and `admin`.
+- Only super admins can assign `super_admin`.
+- Admins cannot change a `super_admin` account.
+- The backend blocks demoting the only `super_admin` when that condition can be detected.
+- No destructive delete, deactivate, password reset, import, or bulk action is implemented in this task.
+
+Known limitations:
+
+- `last_login_at` is returned as `null` because the current users table does not expose a stable last-login column.
+- Instructor class/cohort scoping is not implemented yet; instructor access is read-only but currently global.
+- Role changes update the canonical `users.role` field. Existing RBAC pivot roles are not synchronized in this MVP because the current API contract names `users.role` as the final source of truth.
+- Audit logging for role changes should be added in a later admin security hardening task.
+
 ## Known Blockers
 
 - Dashboard metrics are connected to the read-only MVP summary endpoint, but detailed role-scoped reports are still pending.
 - `/auth/me` has been verified as `GET /api/v1/auth/me` behind `auth:sanctum`.
 - Admin login now stores `data.token` from `POST /api/v1/auth/login`, but it has not been manually tested against a running backend session in this task.
-- Instructor class/cohort scoping is documented but not implemented in this skeleton.
+- Instructor class/cohort scoping is documented but not implemented yet.
 - Many sidebar destinations are intentionally disabled as coming soon because this task does not implement CRUD pages.
 - Client-side guard is only a UX boundary; backend role policies and middleware must enforce all admin access.
 
@@ -389,7 +518,8 @@ If the custom Next.js admin proves too slow for CRUD implementation:
 
 Recommended next task after Task 02B:
 
-- Manually test the live dashboard in a browser against a running Laravel backend and real admin account.
-- Add backend admin endpoint policies for detailed report data.
-- Replace MVP dashboard aggregates with role-scoped report data where instructor/class boundaries are required.
+- Manually test the live dashboard and users workflow in a browser against a running Laravel backend and real admin account.
+- Add audit logging for user role changes.
+- Add instructor class/cohort scoping once the class/cohort model is finalized.
+- Add user create/deactivate/password reset only after audit and safety rules are finalized.
 - Keep route protection and role-aware navigation connected to real backend identity.
