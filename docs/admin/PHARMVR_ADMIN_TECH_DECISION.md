@@ -1214,12 +1214,138 @@ Task 02J ready-to-commit status:
 
 - Ready to commit after review.
 
+## Task 02K - Instructor Cohort and Class Scoping MVP
+
+Task 02K adds the first canonical cohort/class ownership model for admin scoping. No pre-existing backend table for class, cohort, enrollment, or instructor membership was found, so a minimal Laravel migration creates:
+
+- `cohorts`: name, optional code, optional description, status, timestamps.
+- `cohort_user`: cohort membership pivot with `role_in_cohort` values `student` and `instructor`.
+
+New backend endpoints:
+
+| Area | Endpoint | Access | Notes |
+| --- | --- | --- | --- |
+| Cohort list | `GET /api/v1/admin/cohorts` | `super_admin`, `admin`, `instructor` | Instructor sees only assigned cohorts. |
+| Cohort create | `POST /api/v1/admin/cohorts` | `super_admin`, `admin` | Instructor/student forbidden. |
+| Cohort detail | `GET /api/v1/admin/cohorts/{cohort}` | `super_admin`, `admin`, assigned `instructor` | Instructor cannot read unassigned cohort. |
+| Cohort update | `PATCH /api/v1/admin/cohorts/{cohort}` | `super_admin`, `admin` | Audited. |
+| Cohort members | `GET /api/v1/admin/cohorts/{cohort}/members` | `super_admin`, `admin`, assigned `instructor` | Instructor read-only. |
+| Add member | `POST /api/v1/admin/cohorts/{cohort}/members` | `super_admin`, `admin` | Member role must match user role. |
+| Remove member | `DELETE /api/v1/admin/cohorts/{cohort}/members/{user}` | `super_admin`, `admin` | Audited. |
+
+Instructor scoping behavior:
+
+- `super_admin` and `admin` keep global visibility.
+- `instructor` can read only cohorts where they are a member with `role_in_cohort=instructor`.
+- `instructor` student-specific data is limited to students in their assigned cohorts.
+- `instructor` with no cohort receives empty student-specific lists instead of global data.
+- Direct detail endpoints return 403 when an instructor requests a student, attempt, completion, or cohort outside assigned scope.
+- Student-facing assessment/readiness endpoints are not changed by this admin scoping work.
+
+Scoped admin data areas:
+
+- Users list/detail.
+- Attempts list/detail and scores summary.
+- Learning outcomes report.
+- Student performance JSON report.
+- Student performance CSV export.
+- Completions list/detail.
+- Certificates list.
+- Certificate eligibility list.
+- Dashboard metrics/latest student-specific rows.
+
+Admin frontend additions:
+
+- `Cohorts / Classes` sidebar item under Learning.
+- `/admin/cohorts` list page with search/status filters and admin/super_admin create controls.
+- `/admin/cohorts/{id}` detail page with metadata update, member add/remove, and instructor read-only behavior.
+
+Task 02K validation target:
+
+- Targeted backend test: `AdminCohortInstructorScopingTest`.
+- Full backend test: `php artisan test`.
+- Admin route list: `php artisan route:list --path=api/v1/admin`.
+- Admin frontend: `npm.cmd run lint` and `npm.cmd run build`.
+
+Task 02K verification result:
+
+- Verification date: 2026-06-12.
+- Migration status: `2026_06_12_000000_create_cohorts_tables` is present and ran locally in batch 7.
+- Schema check confirmed both `cohorts` and `cohort_user` exist.
+- `php artisan route:list --path=api/v1/admin/cohorts` confirmed exactly the seven MVP cohort routes and no cohort delete route.
+- `php artisan route:list --path=api/v1/admin` passed with 54 admin routes.
+- Targeted backend test passed: `AdminCohortInstructorScopingTest`, 14 tests, 65 assertions.
+- Full backend test passed: 146 tests, 970 assertions.
+- Admin lint passed with the existing analytics/report unused-import warnings.
+- Admin build passed with `/admin/cohorts` and `/admin/cohorts/[id]` generated.
+
+Task 02K manual API QA result:
+
+- HTTP API base used: `http://127.0.0.1:8000/api/v1`.
+- QA local-only accounts used:
+  - `qa_02k_admin@pharmvr.test`
+  - `qa_02k_super@pharmvr.test`
+  - `qa_02k_instructor@pharmvr.test`
+  - `qa_02k_instructor_empty@pharmvr.test`
+  - `qa_02k_student_assigned@pharmvr.test`
+  - `qa02k.outside.http.020440@pharmvr.test`
+- Admin, super_admin, student, and instructor login returned 200 through real HTTP requests.
+- Admin cohort API checks passed:
+  - `GET /api/v1/admin/cohorts` returned 200.
+  - `POST /api/v1/admin/cohorts` returned 201 for a QA cohort.
+  - `GET /api/v1/admin/cohorts/{cohort}` returned 200.
+  - `PATCH /api/v1/admin/cohorts/{cohort}` returned 200.
+  - `GET /api/v1/admin/cohorts/{cohort}/members` returned 200.
+  - `POST /api/v1/admin/cohorts/{cohort}/members` added instructor and student members.
+  - `DELETE /api/v1/admin/cohorts/{cohort}/members/{user}` removed a temporary QA member.
+- Student received 403 on cohort endpoints.
+- Instructor received 403 on cohort create, update, and membership mutation.
+- Instructor assigned to a cohort could read assigned student data.
+- Fresh unassigned student checks confirmed:
+  - user search total 0 for instructor and detail returned 403.
+  - attempts total 0 for instructor.
+  - learning outcomes total 0 for instructor.
+  - student performance total 0 for instructor.
+  - CSV export returned 200 but did not include the unassigned student's email.
+  - completions total 0 and completion detail returned 403.
+  - certificates total 0 and eligibility total 0.
+- Instructor with no cohort returned empty/zero student-specific data, including dashboard active users 0.
+- Admin and super_admin retained global visibility for the fresh unassigned student.
+- Student-facing regression checks passed:
+  - `GET /api/v1/modules/{moduleSlug}/readiness` returned 200.
+  - `GET /api/v1/modules/{moduleSlug}/assessments/pretest/start` returned 200.
+- Audit behavior confirmed records for:
+  - `cohort.created`
+  - `cohort.updated`
+  - `cohort.member.added`
+  - `cohort.member.removed`
+
+Task 02K manual admin UI QA result:
+
+- Production Next route smoke used `http://127.0.0.1:3023`.
+- `/auth/login` returned 200.
+- `/admin/cohorts` returned 200.
+- `/admin/cohorts/{id}` returned 200.
+- Build output confirmed both cohort pages are present.
+- Source/navigation check confirmed the sidebar includes `Cohorts / Classes`.
+- Browser click-level QA was not performed in this run; API QA, build, and route smoke were used for verification.
+
+Task 02K ready-to-commit status:
+
+- Ready to commit after review.
+
+Task 02K known limitations:
+
+- Cohort membership uses manual user ID assignment in the MVP UI; searchable member picker can be added later.
+- Cohort model is intentionally minimal and does not yet include semester, institution, import/export, archived history, or tenant scoping.
+- Existing records are not automatically assigned to cohorts; instructor visibility depends on explicit membership rows.
+
 ## Known Blockers
 
-- Admin reporting, completion, and certificate screens are connected to read-only MVP endpoints, but detailed class/cohort/instructor scoping is still pending.
+- Admin reporting, completion, and certificate screens are connected to read-only MVP endpoints and now use instructor cohort scoping for student-specific data.
 - `/auth/me` has been verified as `GET /api/v1/auth/me` behind `auth:sanctum`.
 - Admin login stores `data.token` from `POST /api/v1/auth/login`; API login was verified against a running backend, while browser click login QA still depends on an available browser automation/manual browser session.
-- Instructor class/cohort scoping is documented but not implemented yet.
+- Cohort membership management is implemented as a minimal MVP and still needs a richer searchable member picker.
 - Many sidebar destinations are intentionally disabled as coming soon because this task does not implement CRUD pages.
 - Client-side guard is only a UX boundary; backend role policies and middleware must enforce all admin access.
 
@@ -1245,6 +1371,6 @@ Recommended next task after Task 02B:
 
 - Manually test the live dashboard and users workflow in a browser against a running Laravel backend and real admin account.
 - Add audit logging for user role changes.
-- Add instructor class/cohort scoping once the class/cohort model is finalized.
+- Add searchable cohort member selection and optional CSV import/export for cohort membership.
 - Add user create/deactivate/password reset only after audit and safety rules are finalized.
 - Keep route protection and role-aware navigation connected to real backend identity.
