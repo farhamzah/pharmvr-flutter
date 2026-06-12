@@ -1340,13 +1340,77 @@ Task 02K known limitations:
 - Cohort model is intentionally minimal and does not yet include semester, institution, import/export, archived history, or tenant scoping.
 - Existing records are not automatically assigned to cohorts; instructor visibility depends on explicit membership rows.
 
+## Task 02L - Final Admin MVP QA Sweep
+
+Task 02L performs the final QA sweep for the current Admin MVP phase after cohort/class scoping.
+
+Validation date: 2026-06-12.
+
+Backend validation:
+
+- `php artisan test` passed: 146 tests, 970 assertions.
+- `php artisan route:list --path=api/v1/admin` passed with 54 routes.
+- `php artisan migrate:status` confirmed `2026_06_12_000000_create_cohorts_tables` is `Ran`.
+- Route-list confirmed the MVP admin groups exist for dashboard, users, modules, scenes, assessments, questions, attempts, reports, completions, certificates, audit logs, and cohorts.
+- Route-list confirmed no MVP audit delete/clear route, certificate issue/revoke/delete route, attempts override/regrade route, module/scene delete route, question bulk delete/import route, or cohort bulk mutation route.
+- Existing `/api/v1/admin/ai/*` resource routes remain pre-existing and outside the current Admin MVP QA scope.
+
+Admin validation:
+
+- `npm.cmd run lint` passed with 8 existing unused-import warnings in analytics/report pages.
+- `npm.cmd run build` passed.
+- Build output included all current Admin MVP pages and detail routes.
+
+HTTP API smoke result:
+
+- `admin@pharmvr.com` authenticated successfully and returned role `admin`.
+- `superadmin@pharmvr.com` authenticated successfully and returned role `super_admin`.
+- `student@pharmvr.com` authenticated successfully and was blocked from admin endpoints with 403.
+- Admin received 200 for dashboard, users, modules, scenes, assessments, questions, attempts, reports, completions, certificates, audit logs, and cohorts.
+- Super admin received 200 for representative protected resources: users, audit logs, and cohorts.
+- Student-facing regression checks returned 200 for readiness and pretest assessment start.
+- A live instructor password was not available during the final HTTP smoke; instructor access and cohort scoping remain covered by `AdminCohortInstructorScopingTest`.
+
+Route smoke result:
+
+- A stale Next.js process on port 3000 returned 500 for several dynamic routes.
+- A fresh Next.js dev server on port 3026 returned 200 for:
+  - `/auth/login`
+  - `/admin`
+  - `/admin/users`
+  - `/admin/modules`
+  - `/admin/scenes`
+  - `/admin/assessments`
+  - `/admin/questions`
+  - `/admin/questions/new`
+  - `/admin/attempts`
+  - `/admin/reports`
+  - `/admin/completions`
+  - `/admin/certificates`
+  - `/admin/audit-logs`
+  - `/admin/cohorts`
+  - representative detail routes for users, modules, scenes, assessments, questions, attempts, completions, audit logs, and cohorts.
+
+Security and export checks:
+
+- Representative admin JSON responses did not expose `password`, `remember_token`, bearer token text, or raw authorization header values.
+- Student-facing readiness and assessment delivery did not expose `correct_answer` or `is_correct`.
+- Audit log responses remained sanitized.
+- `GET /api/v1/admin/reports/student-performance/export.csv` returned 200 with `text/csv; charset=UTF-8`.
+- CSV header observed: `user_id,user_name,user_email,module_title,scene_slug,assessment_title,assessment_type,attempt_id,score,passing_score,passed,status,started_at,completed_at`.
+- CSV export did not expose sensitive credential or token fields.
+
+Task 02L final status:
+
+- Final Admin MVP QA is passed for release/deploy preparation.
+- Remaining release preparation should focus on environment configuration, running migrations on target infrastructure, clearing stale Next.js server processes before launch, and production auth/token hardening decisions.
+
 ## Known Blockers
 
 - Admin reporting, completion, and certificate screens are connected to read-only MVP endpoints and now use instructor cohort scoping for student-specific data.
 - `/auth/me` has been verified as `GET /api/v1/auth/me` behind `auth:sanctum`.
-- Admin login stores `data.token` from `POST /api/v1/auth/login`; API login was verified against a running backend, while browser click login QA still depends on an available browser automation/manual browser session.
+- Admin login stores `data.token` from `POST /api/v1/auth/login`; API login was verified against a running backend.
 - Cohort membership management is implemented as a minimal MVP and still needs a richer searchable member picker.
-- Many sidebar destinations are intentionally disabled as coming soon because this task does not implement CRUD pages.
 - Client-side guard is only a UX boundary; backend role policies and middleware must enforce all admin access.
 
 ## Risks
@@ -1367,10 +1431,13 @@ If the custom Next.js admin proves too slow for CRUD implementation:
 
 ## Next Recommended Task
 
-Recommended next task after Task 02B:
+Recommended next task after Task 02L:
 
-- Manually test the live dashboard and users workflow in a browser against a running Laravel backend and real admin account.
-- Add audit logging for user role changes.
+- Prepare Admin MVP release/deploy checklist.
+- Run migrations on the target environment, including `2026_06_12_000000_create_cohorts_tables`.
+- Configure production `NEXT_PUBLIC_API_BASE_URL`.
+- Clear stale local/production Next.js server processes before launch and start from the latest build.
+- Run a browser click-through QA pass with real admin, super admin, instructor, and student accounts.
 - Add searchable cohort member selection and optional CSV import/export for cohort membership.
 - Add user create/deactivate/password reset only after audit and safety rules are finalized.
 - Keep route protection and role-aware navigation connected to real backend identity.
