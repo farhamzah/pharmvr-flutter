@@ -1,12 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pharmvrpro/core/network/api_exception.dart';
+import 'package:pharmvrpro/core/services/secure_storage_service.dart';
 import 'package:pharmvrpro/features/production_path_report/data/repositories/production_path_report_service.dart';
 
 void main() {
   group('ProductionPathReportService smoke tests', () {
     test('getProductionPathReport parses successful response', () async {
-      final service = ProductionPathReportService(
+      final service = _service(
         _fakeDio((options) {
           expect(options.method, 'GET');
           expect(options.path, '/vr/reports/production-path');
@@ -39,7 +40,7 @@ void main() {
     test(
       'generateProductionPathCertificate parses issued certificate',
       () async {
-        final service = ProductionPathReportService(
+        final service = _service(
           _fakeDio((options) {
             expect(options.method, 'POST');
             expect(options.path, '/vr/certificates/production-path/generate');
@@ -71,16 +72,16 @@ void main() {
     test(
       'fetchProductionPathCertificate returns bytes and resolved filename',
       () async {
-        final service = ProductionPathReportService(
+        final service = _service(
           _fakeDio((options) {
             expect(options.method, 'GET');
             expect(options.path, '/vr/certificates/production-path/download');
             expect(options.responseType, ResponseType.bytes);
-            expect(options.headers['Accept'], 'application/pdf,text/html');
+            expect(options.headers['Accept'], 'application/pdf');
             return Response<List<int>>(
               requestOptions: options,
               statusCode: 200,
-              data: [37, 80, 68, 70],
+              data: [37, 80, 68, 70, 45],
               headers: Headers.fromMap({
                 'content-type': ['application/pdf'],
                 'content-disposition': [
@@ -93,14 +94,14 @@ void main() {
 
         final download = await service.fetchProductionPathCertificate();
 
-        expect(download.bytes, [37, 80, 68, 70]);
+        expect(download.bytes, [37, 80, 68, 70, 45]);
         expect(download.contentType, 'application/pdf');
         expect(download.filename, 'certificate.pdf');
       },
     );
 
     test('maps 401 service errors to UnauthorizedException', () async {
-      final service = ProductionPathReportService(
+      final service = _service(
         _fakeDio((options) {
           throw DioException(
             requestOptions: options,
@@ -120,7 +121,7 @@ void main() {
     });
 
     test('maps 422 service errors to ValidationException', () async {
-      final service = ProductionPathReportService(
+      final service = _service(
         _fakeDio((options) {
           throw DioException(
             requestOptions: options,
@@ -142,6 +143,14 @@ void main() {
   });
 }
 
+ProductionPathReportService _service(Dio dio) {
+  return ProductionPathReportService(
+    dio,
+    _FakeSecureStorageService(token: 'test-token'),
+    () => 'test-token',
+  );
+}
+
 Dio _fakeDio(Response<dynamic> Function(RequestOptions options) handler) {
   final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api/v1'));
   dio.interceptors.add(
@@ -156,4 +165,13 @@ Dio _fakeDio(Response<dynamic> Function(RequestOptions options) handler) {
     ),
   );
   return dio;
+}
+
+class _FakeSecureStorageService extends SecureStorageService {
+  final String? token;
+
+  _FakeSecureStorageService({this.token});
+
+  @override
+  Future<String?> getToken() async => token;
 }

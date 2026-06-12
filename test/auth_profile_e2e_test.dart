@@ -1,3 +1,6 @@
+@Tags(['e2e', 'live_backend'])
+library;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:pharmvrpro/features/auth/data/data_sources/auth_data_source.dart';

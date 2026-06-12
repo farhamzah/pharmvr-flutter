@@ -1,3 +1,6 @@
+@Tags(['e2e', 'live_backend'])
+library;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:pharmvrpro/core/config/network_constants.dart';
