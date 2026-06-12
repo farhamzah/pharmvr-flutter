@@ -1,6 +1,6 @@
 # PharmVR Admin + Backend Deploy Preparation
 
-Status: ready for release/deploy preparation after Admin MVP QA sweep.
+Status: admin/backend MVP is ready for release/deploy preparation toward staging/internal demo. PharmVR is not production-ready until the remaining production blockers are closed.
 
 Last QA checkpoint:
 
