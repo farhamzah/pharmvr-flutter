@@ -9,19 +9,17 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:pharmvrpro/l10n/app_localizations.dart';
 
 void main() {
-  debugPrint('DEBUG: main() started');
   WidgetsFlutterBinding.ensureInitialized();
-  debugPrint('DEBUG: WidgetsFlutterBinding initialized');
   // Enforce dark style for status bar initially
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-    statusBarColor: Colors.transparent,
-    statusBarIconBrightness: Brightness.light,
-    systemNavigationBarColor: Colors.transparent,
-    systemNavigationBarIconBrightness: Brightness.light,
-  ));
-  debugPrint('DEBUG: SystemUIOverlayStyle set');
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
   runApp(const ProviderScope(child: PharmVrApp()));
-  debugPrint('DEBUG: runApp executed');
 }
 
 class PharmVrApp extends ConsumerWidget {
