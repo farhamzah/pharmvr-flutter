@@ -170,7 +170,7 @@ export const adminNavigation: AdminNavigationItem[] = [
   },
   {
     label: "Audit Logs",
-    path: "/admin/logs",
+    path: "/admin/audit-logs",
     icon: History,
     allowedRoles: operatorRoles,
     group: "System",

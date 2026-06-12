@@ -1099,6 +1099,121 @@ Task 02I ready-to-commit status:
 
 - Ready to commit after review.
 
+## Task 02J - Admin Security Hardening and Audit Log MVP
+
+Task 02J adds a read-only admin audit log surface backed by the existing Laravel `audit_logs` table.
+
+Backend API endpoints:
+
+- `GET /api/v1/admin/audit-logs`
+- `GET /api/v1/admin/audit-logs/{auditLog}`
+
+Supported query filters:
+
+- `search`
+- `actor_id`
+- `action`
+- `target_type`
+- `target_id`
+- `date_from`
+- `date_to`
+- `page`
+- `per_page`
+
+Logged high-risk admin actions:
+
+- `user.role.updated`
+- `module.updated`
+- `scene.updated`
+- `assessment.updated`
+- `question.created`
+- `question.updated`
+
+Security and permissions:
+
+- Audit log list/detail access is limited to `super_admin` and `admin`.
+- `instructor` and `student` receive 403 on audit log list/detail.
+- No Task 02J POST, PATCH, DELETE, clear, purge, export, or mutation route is added.
+- The admin UI exposes audit logs as read-only and has no delete/clear/export control.
+- Existing `AuditLog`, `Auditable`, and `UserObserver` paths now sanitize audit snapshots before storing or returning them.
+
+Sanitization contract:
+
+- Audit snapshots remove sensitive keys such as `password`, `password_confirmation`, `token`, `access_token`, `refresh_token`, `remember_token`, `authorization`, `bearer`, `secret`, `correct_answer`, and `is_correct`.
+- Question audit snapshots store safe metadata and option counts only; they do not store option correctness or correct-answer values.
+- Audit log API responses map existing storage fields to admin-facing fields:
+  - `user_id` -> `actor_id`
+  - `model_type` -> `target_type`
+  - `model_id` -> `target_id`
+  - `old_values` -> `before_changes`
+  - `new_values` -> `after_changes`
+
+Admin client behavior:
+
+- `admin/src/lib/auditLogs.ts` calls the audit log list/detail endpoints.
+- `/admin/audit-logs` renders live audit rows with search, action, target type, date filters, and pagination.
+- `/admin/audit-logs/[id]` renders read-only event metadata and sanitized before/after snapshots.
+- Sidebar navigation now points `Audit Logs` to `/admin/audit-logs`.
+
+Model and field limitations:
+
+- No migration was added because the existing `audit_logs` table already stores actor, action, target, before/after snapshots, IP address, user agent, and timestamps.
+- `target_label` is derived from sanitized snapshot fields where possible.
+- Audit retention/purge policy is not implemented in Task 02J.
+- Login/logout/report-export audit events remain optional future hardening; Task 02J focuses on high-risk admin mutations.
+
+Task 02J validation result:
+
+- Targeted backend test passed: `AdminAuditLogManagementTest`, 5 tests, 60 assertions.
+- Full backend test passed: 132 tests, 905 assertions.
+- `php artisan route:list --path=api/v1/admin` passed with 47 admin routes.
+- Route-list confirmed the two Task 02J routes:
+  - `GET api/v1/admin/audit-logs`
+  - `GET api/v1/admin/audit-logs/{auditLog}`
+- Route-list confirmed no Task 02J POST, PATCH, DELETE, clear, or purge route.
+- Admin lint passed with the existing analytics/report unused-import warnings.
+- Admin build passed and included `/admin/audit-logs` and `/admin/audit-logs/[id]`.
+
+Task 02J manual QA result:
+
+- Verification date: 2026-06-12
+- Laravel API base used: `http://127.0.0.1:8000/api/v1`
+- Admin route smoke base used: `http://127.0.0.1:3022`
+- Seeded accounts used:
+  - `admin@pharmvr.com`
+  - `superadmin@pharmvr.com`
+- QA local-only accounts created/updated for permission checks:
+  - `qa_student_02j@pharmvr.test`
+  - `qa_instructor_02j@pharmvr.test`
+- `POST /api/v1/auth/login` succeeded for admin, super_admin, QA student, and QA instructor accounts.
+- `GET /api/v1/admin/audit-logs` returned a success envelope for admin and super_admin.
+- `GET /api/v1/admin/audit-logs/{auditLog}` returned a success envelope for admin and super_admin.
+- QA student received 403 on audit log list/detail.
+- QA instructor received 403 on audit log list/detail.
+- Audit log filters returned success for `search`, `action`, `target_type`, `date_from`, and `per_page`.
+- Manual safe audit action verification created/read logs for:
+  - `user.role.updated`
+  - `module.updated`
+  - `scene.updated`
+  - `assessment.updated`
+  - `question.created`
+  - `question.updated`
+- Manual QA used no-op/reversible metadata updates where possible; one QA demo question was created for create/update audit verification.
+- Audit details for the manual logs had `before_changes` and `after_changes` snapshots where expected.
+- Sanitizer checks confirmed audit log JSON did not expose `password`, `token`, `remember_token`, bearer token text, `secret`, `correct_answer`, `is_correct`, raw Authorization header values, option correctness, or full option answer text for question audit logs.
+- Source checks confirmed the audit UI/client has no delete, clear, purge, export, POST, PATCH, or DELETE path/control.
+- Next.js route smoke passed for:
+  - `/auth/login`
+  - `/admin/audit-logs`
+  - `/admin/audit-logs/{id}`
+- The sidebar route points `Audit Logs` to `/admin/audit-logs`.
+- Audit log list renders action and target type badges after Task 02J-Verify tiny UI fix.
+- Browser-level click/form QA could not be completed because browser automation was not available in this session. Build output, route smoke, API QA, and source checks were used instead.
+
+Task 02J ready-to-commit status:
+
+- Ready to commit after review.
+
 ## Known Blockers
 
 - Admin reporting, completion, and certificate screens are connected to read-only MVP endpoints, but detailed class/cohort/instructor scoping is still pending.
