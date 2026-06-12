@@ -38,6 +38,8 @@ Required production `.env` keys:
 - `APP_URL=https://<backend-domain>`
 - `APP_KEY=base64:<generated-key>`
 - `WEBXR_BASE_URL=https://<webxr-domain>`
+- `CORS_ALLOWED_ORIGINS=https://<admin-domain>,https://xr.pharmvr.cloud`
+- `CORS_SUPPORTS_CREDENTIALS=false`
 - `DB_CONNECTION`
 - `DB_HOST`
 - `DB_PORT`
@@ -76,12 +78,14 @@ Sanctum:
 
 CORS:
 
-- `config/cors.php` currently uses `allowed_origins => ['*']`.
-- Before production, restrict CORS to expected admin and app origins, for example:
+- `config/cors.php` reads comma-separated allowed origins from `CORS_ALLOWED_ORIGINS`.
+- `config/cors.php` reads the credentialed-CORS flag from `CORS_SUPPORTS_CREDENTIALS`.
+- Before production, set `CORS_ALLOWED_ORIGINS` to expected admin and app origins, for example:
   - `https://admin.<domain>`
   - `https://api.<domain>` if needed
   - mobile/web origins that must call the API
-- Keep `supports_credentials=false` for bearer-token MVP unless moving to cookie/session auth.
+- Keep `CORS_SUPPORTS_CREDENTIALS=false` for same-origin or pure bearer-token MVP deployment unless the browser deployment requires credentialed cross-origin requests.
+- If `CORS_SUPPORTS_CREDENTIALS=true`, keep origins restricted and never use wildcard CORS.
 
 Queue, cache, and session:
 
@@ -175,6 +179,8 @@ Auth token limitation:
    - valid `APP_KEY`
    - production DB credentials
    - production `WEBXR_BASE_URL`
+   - restricted `CORS_ALLOWED_ORIGINS`
+   - deliberate `CORS_SUPPORTS_CREDENTIALS`
 9. Run backend validation if the environment allows it:
    - `php artisan test`
    - or a smaller production-safe smoke suite if full tests are not appropriate on prod.
@@ -244,7 +250,8 @@ Must pass before production launch:
 - `APP_DEBUG=false`.
 - `APP_ENV=production`.
 - HTTPS enabled for backend and admin.
-- CORS restricted to expected domains; do not leave `allowed_origins=['*']` for production.
+- `CORS_ALLOWED_ORIGINS` restricted to expected domains; do not use wildcard CORS in production.
+- `CORS_SUPPORTS_CREDENTIALS` reviewed for the chosen admin/API origin layout.
 - Admin API endpoints protected by `auth:sanctum` and admin role middleware.
 - No public admin dashboard/users/cohorts/reports endpoints.
 - Database backup completed and restore path tested or documented.
@@ -295,7 +302,8 @@ Post-rollback smoke:
 
 Deployment blockers to resolve before production:
 
-- Production CORS must be restricted; current config file allows `*`.
+- Production `CORS_ALLOWED_ORIGINS` must be set to the final admin/WebXR/browser client domains.
+- Production `CORS_SUPPORTS_CREDENTIALS` must be chosen based on whether the admin and API are same-origin or cross-origin.
 - Production default/demo passwords must be rotated.
 - Production instructor credentials must be available for live QA.
 - Stale Next.js processes must be stopped before launch.
@@ -319,7 +327,7 @@ Before deploy:
 - Back up DB and storage.
 - Confirm production `.env`.
 - Rotate or create production admin credentials.
-- Restrict CORS.
+- Set restricted `CORS_ALLOWED_ORIGINS`.
 - Confirm HTTPS and domains.
 
 During deploy:
@@ -344,7 +352,7 @@ After deploy:
 
 Task 03B should be a production environment preflight/fix task:
 
-- Configure production CORS and domain values.
+- Confirm production CORS and domain values.
 - Prepare production `.env` templates/checklist without secrets.
 - Confirm service manager commands for backend, queue worker, and admin Next server.
 - Create the final release runbook for the target VPS/platform.
