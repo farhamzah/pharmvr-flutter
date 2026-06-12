@@ -8,19 +8,24 @@ Latest preparation checkpoint:
 - Admin MVP QA docs commit: `a5a4ef619641c1388f155665cf24a21aad6b82bc`
 - Backend cohort/scoping nested commit: `335106c811dcfa1570a95db70ee97581a2232008`
 
-## Assumptions and Domain Decisions
+## Final Domain Decision
 
-Current likely domains:
+Recommended Admin MVP domain layout:
 
+- Admin frontend: `https://admin.pharmvr.cloud`
 - Backend/API: `https://admin.pharmvr.cloud/api/v1`
-- Admin frontend: decision required. It may share `https://admin.pharmvr.cloud` or use a separate admin host.
 - WebXR: `https://xr.pharmvr.cloud`
 
-Required decision before launch:
+This uses one admin host with API traffic routed by path to Laravel. It is the preferred MVP option because it minimizes CORS and auth complexity while leaving room to split the API to `api.pharmvr.cloud` later.
 
-- Confirm whether `admin.pharmvr.cloud` serves the Next.js admin frontend, the Laravel API, or both behind route/proxy rules.
-- If admin and API are split, document the exact admin domain and backend domain.
-- Flutter/mobile API clients are not browser CORS clients, but browser-based Flutter web/admin clients must be included in CORS origins if they call the API from a browser.
+Reverse proxy requirement:
+
+- `/api/*` -> Laravel backend.
+- `/storage/*` -> Laravel public storage/media.
+- `/sanctum/*` -> Laravel only if cookie/session auth is introduced.
+- `/auth/login`, `/admin`, and `/admin/*` -> Next.js admin.
+
+Flutter/mobile API clients are not browser CORS clients, but browser-based Flutter web/admin clients must be included in CORS origins if they call the API from a browser.
 
 ## Backend Env Checklist
 
@@ -29,7 +34,7 @@ Required production values:
 ```env
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://<backend-domain>
+APP_URL=https://admin.pharmvr.cloud
 APP_KEY=base64:<generated-production-key>
 WEBXR_BASE_URL=https://xr.pharmvr.cloud
 DB_CONNECTION=mysql
@@ -42,7 +47,7 @@ SESSION_DRIVER=database
 CACHE_STORE=database
 QUEUE_CONNECTION=database
 FILESYSTEM_DISK=public
-CORS_ALLOWED_ORIGINS=https://<admin-domain>,https://xr.pharmvr.cloud
+CORS_ALLOWED_ORIGINS=https://admin.pharmvr.cloud,https://xr.pharmvr.cloud
 CORS_SUPPORTS_CREDENTIALS=false
 ```
 
@@ -61,12 +66,6 @@ For the current MVP bearer-token flow, Sanctum uses `Authorization: Bearer <toke
 Required production value:
 
 ```env
-NEXT_PUBLIC_API_BASE_URL=https://<backend-domain>/api/v1
-```
-
-Likely value if Laravel API is exposed below `admin.pharmvr.cloud`:
-
-```env
 NEXT_PUBLIC_API_BASE_URL=https://admin.pharmvr.cloud/api/v1
 ```
 
@@ -81,7 +80,7 @@ Rules:
 Backend CORS is env-driven through:
 
 ```env
-CORS_ALLOWED_ORIGINS=https://<admin-domain>,https://xr.pharmvr.cloud
+CORS_ALLOWED_ORIGINS=https://admin.pharmvr.cloud,https://xr.pharmvr.cloud
 CORS_SUPPORTS_CREDENTIALS=false
 ```
 
@@ -221,39 +220,88 @@ sudo systemctl status <admin-service-name>
 
 Exact service names are environment-specific and must be confirmed before deployment.
 
+## Release Execution Checklist
+
+Run these steps in order during the release window:
+
+1. Confirm DNS for `admin.pharmvr.cloud`.
+2. Confirm SSL/HTTPS is valid for `admin.pharmvr.cloud`.
+3. Confirm reverse proxy routing sends `/api/*` to Laravel and admin UI routes to Next.js.
+4. Stop stale Next.js/admin processes through the service manager.
+5. Back up the production database.
+6. Back up production storage if files are stored locally.
+7. Pull or deploy the latest reviewed parent repo code.
+8. Pull or deploy the latest reviewed nested backend repo code if backend is deployed separately.
+9. Install backend dependencies:
+   - `composer install --no-dev --optimize-autoloader`
+10. Install admin dependencies:
+    - `npm ci`
+11. Set production backend env values:
+    - `APP_ENV=production`
+    - `APP_DEBUG=false`
+    - `APP_URL=https://admin.pharmvr.cloud`
+    - `WEBXR_BASE_URL=https://xr.pharmvr.cloud`
+    - `CORS_ALLOWED_ORIGINS=https://admin.pharmvr.cloud,https://xr.pharmvr.cloud`
+    - `CORS_SUPPORTS_CREDENTIALS=false`
+12. Set production admin env value:
+    - `NEXT_PUBLIC_API_BASE_URL=https://admin.pharmvr.cloud/api/v1`
+13. Clear backend config/cache:
+    - `php artisan config:clear`
+    - `php artisan cache:clear`
+    - `php artisan route:clear`
+    - `php artisan view:clear`
+14. Run migration:
+    - `php artisan migrate --force`
+15. Rebuild backend caches:
+    - `php artisan config:cache`
+    - `php artisan route:cache`
+    - `php artisan view:cache`
+16. Build admin:
+    - `npm run build`
+17. Restart backend service.
+18. Restart queue worker if used:
+    - `php artisan queue:restart`
+19. Restart admin service from the fresh build.
+20. Run smoke tests.
+21. Run rollback only if smoke tests fail or logs show a critical issue.
+
 ## Smoke Test Checklist
 
 Backend/API:
 
 ```bash
-curl -i https://<backend-domain>/api/v1/app/settings
-curl -i -X POST https://<backend-domain>/api/v1/auth/login
-curl -i https://<backend-domain>/api/v1/auth/me
-curl -i https://<backend-domain>/api/v1/admin/dashboard/summary
-curl -i https://<backend-domain>/api/v1/admin/users
-curl -i https://<backend-domain>/api/v1/admin/cohorts
-curl -i https://<backend-domain>/api/v1/admin/reports/student-performance/export.csv
+curl -i https://admin.pharmvr.cloud/api/v1/app/settings
+curl -i -X POST https://admin.pharmvr.cloud/api/v1/auth/login
+curl -i https://admin.pharmvr.cloud/api/v1/auth/me
+curl -i https://admin.pharmvr.cloud/api/v1/admin/dashboard/summary
+curl -i https://admin.pharmvr.cloud/api/v1/admin/cohorts
+curl -i https://admin.pharmvr.cloud/api/v1/admin/reports/student-performance/export.csv
 ```
 
 Use real request bodies and bearer tokens for protected requests.
 
 Admin frontend:
 
-- `https://<admin-domain>/auth/login`
-- `https://<admin-domain>/admin`
-- `https://<admin-domain>/admin/users`
-- `https://<admin-domain>/admin/reports`
-- `https://<admin-domain>/admin/cohorts`
+- `https://admin.pharmvr.cloud/auth/login`
+- `https://admin.pharmvr.cloud/admin`
+- `https://admin.pharmvr.cloud/admin/users`
+- `https://admin.pharmvr.cloud/admin/reports`
+- `https://admin.pharmvr.cloud/admin/cohorts`
+- `https://admin.pharmvr.cloud/admin/audit-logs`
 
 Expected behavior:
 
 - Admin login succeeds.
+- Super admin login succeeds.
+- Instructor login succeeds and shows cohort-scoped data.
+- Student login succeeds only for student-facing app/API behavior.
+- Student admin route access returns 403.
 - `GET /api/v1/auth/me` returns the current user under `data`.
 - Admin and super admin can access global admin resources.
 - Instructor sees only scoped student data.
-- Student receives 403 on admin endpoints.
 - CSV export returns `text/csv; charset=UTF-8`.
 - Audit logs remain read-only and sanitized.
+- Student-facing readiness and assessment delivery still work.
 
 ## Security Preflight Checklist
 
@@ -277,6 +325,36 @@ Must be true before launch:
 - Stale Next process is stopped before launch.
 - Queue worker status is known.
 - Storage and `bootstrap/cache` permissions are correct.
+
+## Go / No-Go Checklist
+
+Go only if all are true:
+
+- `APP_DEBUG=false`.
+- `APP_ENV=production`.
+- `CORS_ALLOWED_ORIGINS` is not wildcard and includes `https://admin.pharmvr.cloud`.
+- `NEXT_PUBLIC_API_BASE_URL` is not `127.0.0.1` and equals `https://admin.pharmvr.cloud/api/v1`.
+- `2026_06_12_000000_create_cohorts_tables` migration is `Ran`.
+- Admin login works.
+- Super admin login works.
+- Instructor login works and scoped data is visible.
+- Student admin endpoint access returns 403.
+- Student-facing readiness still works.
+- Student-facing assessment delivery still works.
+- Report CSV export works and returns `text/csv; charset=UTF-8`.
+- Stale Next.js process has been stopped before launch.
+- Default/demo passwords are rotated or locked.
+- Instructor credentials are available for live QA.
+- Rollback path and database backup are available.
+
+No-go if any of these are true:
+
+- Production CORS is wildcard.
+- Admin points to a local API URL.
+- Cohort migration has not run.
+- Admin or super admin cannot log in.
+- Student can access admin endpoints.
+- Smoke tests return unexplained 500 responses.
 
 ## Rollback Checklist
 
