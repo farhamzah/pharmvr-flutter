@@ -384,6 +384,7 @@ class PharmEdukasiCard extends StatelessWidget {
   Widget _buildProceduralModuleThumbnail(BuildContext context) {
     final key = module.thumbnailType ?? module.sceneSlug ?? module.slug;
     final icon = switch (key) {
+      'gmp_standard_room' => Icons.meeting_room_outlined,
       'hygiene' => Icons.clean_hands_outlined,
       'gowning' || 'gowning_airlock' => Icons.checkroom_outlined,
       'production_corridor' => Icons.route_outlined,
@@ -398,6 +399,7 @@ class PharmEdukasiCard extends StatelessWidget {
       _ => Icons.vrpano_outlined,
     };
     final color = switch (key) {
+      'gmp_standard_room' => PharmColors.primaryLight,
       'hygiene' => PharmColors.info,
       'gowning' || 'gowning_airlock' => PharmColors.success,
       'production_corridor' => PharmColors.primary,

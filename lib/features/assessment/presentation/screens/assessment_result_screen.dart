@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
+import '../../../education/domain/models/learning_module.dart';
 import '../../../vr_experience/application/secure_webxr_launcher.dart';
 import '../providers/assessment_provider.dart';
 
@@ -84,6 +85,7 @@ class _AssessmentResultScreenState
     final mins = timeTakenSeconds ~/ 60;
     final secs = timeTakenSeconds % 60;
     final color = result.passed ? PharmColors.success : PharmColors.error;
+    final webXrRoute = LearningModule.webXrRouteForSceneSlug(widget.moduleId);
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -257,24 +259,24 @@ class _AssessmentResultScreenState
 
               if (isPre && result.passed)
                 _RecommendationCard(
-                  icon: widget.moduleId == 'hygiene'
+                  icon: webXrRoute != null
                       ? Icons.open_in_new
                       : Icons.qr_code_scanner,
                   color: PharmColors.primary,
-                  title: widget.moduleId == 'hygiene'
+                  title: webXrRoute != null
                       ? 'Lanjut Simulasi VR'
                       : (result.recommendationAction.isNotEmpty
                             ? result.recommendationAction
                             : 'Hubungkan Meta Quest 3'),
-                  subtitle: widget.moduleId == 'hygiene'
-                      ? 'Buka scene Hygiene VR melalui handoff aman'
+                  subtitle: webXrRoute != null
+                      ? 'Buka scene VR melalui handoff aman'
                       : 'Scan QR Code untuk memulai sesi VR training',
                   onTap: () {
-                    if (widget.moduleId == 'hygiene') {
+                    if (webXrRoute != null) {
                       SecureWebXrLauncher.open(
                         context,
                         ref,
-                        routePath: '/scene/hygiene',
+                        routePath: webXrRoute,
                       );
                       return;
                     }

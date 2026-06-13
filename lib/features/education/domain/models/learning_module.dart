@@ -79,8 +79,14 @@ class LearningModule {
       aiContext: json['ai_context'] as String?,
       thumbnailUrl: json['thumbnail_url'] as String?,
       thumbnailType: json['thumbnail_type'] as String?,
-      sceneSlug: json['scene_slug'] as String?,
-      route: json['route'] as String?,
+      sceneSlug: _readString(json, ['scene_slug', 'sceneSlug']),
+      route: _readString(json, [
+        'route',
+        'vr_route',
+        'vrRoute',
+        'webxr_route',
+        'webxrRoute',
+      ]),
       order: json['order'] as int?,
       status: json['status'] as String? ?? 'available',
       fileUrl: json['file_url'] as String?,
@@ -95,6 +101,16 @@ class LearningModule {
     );
   }
 
+  static String? _readString(Map<String, dynamic> json, List<String> keys) {
+    for (final key in keys) {
+      final value = json[key];
+      if (value == null) continue;
+      final text = value.toString().trim();
+      if (text.isNotEmpty) return text;
+    }
+    return null;
+  }
+
   String? get effectiveThumbnailUrl {
     if (thumbnailUrl != null && thumbnailUrl!.isNotEmpty) {
       return thumbnailUrl;
@@ -105,8 +121,40 @@ class LearningModule {
     return null;
   }
 
+  String? get webXrRoute {
+    final explicitRoute = route?.trim();
+    if (explicitRoute != null && explicitRoute.startsWith('/scene/')) {
+      return explicitRoute;
+    }
+
+    final slug = sceneSlug?.trim();
+    if (slug != null && slug.isNotEmpty) {
+      return '/scene/$slug';
+    }
+
+    return null;
+  }
+
+  static String? webXrRouteForSceneSlug(String value) {
+    final slug = value.trim();
+    if (slug.isEmpty) return null;
+
+    final hasScene = productionPathFallback().any(
+      (module) => module.sceneSlug == slug,
+    );
+
+    return hasScene ? '/scene/$slug' : null;
+  }
+
   static List<LearningModule> productionPathFallback() {
     const modules = [
+      (
+        'gmp_standard_room',
+        'PH-CPOB-00',
+        'GMP Standard Room',
+        20,
+        'gmp_standard_room',
+      ),
       ('hygiene', 'PH-CPOB-01', 'Hygiene & Personnel Preparation', 20, 'hygiene'),
       ('gowning_airlock', 'PH-CPOB-02', 'Gowning & Airlock Procedure', 25, 'gowning'),
       ('production_corridor', 'PH-CPOB-03', 'Production Corridor & Material Flow', 25, 'production_corridor'),
@@ -129,11 +177,15 @@ class LearningModule {
           slug: item.$1,
           type: 'module',
           sourceType: 'local_fallback',
-          category: 'CPOB Non-Sterile Tablet',
-          level: index < 3 ? 'Beginner' : 'Intermediate',
-          description: item.$1 == 'report_certificate'
-              ? 'Review laporan Production Path 11/11 dan sertifikat digital setelah seluruh post-test selesai.'
-              : 'Modul Production Path CPOB non-steril tablet untuk tahap ${item.$3}.',
+          category: item.$1 == 'gmp_standard_room'
+              ? 'Foundation / Dasar CPOB'
+              : 'CPOB Non-Sterile Tablet',
+          level: index < 4 ? 'Beginner' : 'Intermediate',
+          description: item.$1 == 'gmp_standard_room'
+              ? 'Ruang Standar CPOB untuk mempelajari lantai, dinding, sudut lengkung, HVAC, tekanan ruang, signage, airlock, dan kesiapan peralatan sebelum masuk Production Path.'
+              : item.$1 == 'report_certificate'
+                  ? 'Review laporan Production Path 11/11 dan sertifikat digital setelah seluruh post-test selesai.'
+                  : 'Modul Production Path CPOB non-steril tablet untuk tahap ${item.$3}.',
           durationMinutes: item.$4,
           sceneSlug: item.$5.isEmpty ? null : item.$5,
           route: item.$1 == 'report_certificate' ? '/vr/production-path-report' : null,
