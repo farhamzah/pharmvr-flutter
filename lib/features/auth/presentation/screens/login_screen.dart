@@ -60,11 +60,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       _emailController.text = savedEmail;
       setState(() => _rememberMe = true);
     } else {
-      // Clear any previous state on entry with a slight delay
-      // to override any OS-level Autofill values
-      Future.delayed(const Duration(milliseconds: 100), () {
-        if (mounted) _resetForm();
-      });
+      ref.read(authProvider.notifier).resetState();
     }
   }
 
@@ -94,9 +90,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     setState(() => _autovalidateMode = AutovalidateMode.onUserInteraction);
 
     if (_formKey.currentState?.validate() ?? false) {
-      debugPrint(
-        'Attempting login with: [${_emailController.text}] / [${_passwordController.text}]',
-      );
+      debugPrint('Attempting login with populated credentials.');
       ref.read(authProvider.notifier).clearError();
       await ref
           .read(authProvider.notifier)
