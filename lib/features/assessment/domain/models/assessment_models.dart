@@ -1,6 +1,6 @@
 /// Assessment type: pre-test (before VR) or post-test (after VR).
-enum AssessmentType { 
-  pre_test, 
+enum AssessmentType {
+  pre_test,
   post_test;
 
   static AssessmentType fromString(String value) {
@@ -49,6 +49,24 @@ class Assessment {
 
   int get durationSeconds => durationMinutes * 60;
   int get timeLimitSeconds => durationSeconds;
+  bool get preTestAttemptCompleted {
+    final normalizedType = type.toLowerCase().replaceAll('_', '');
+    final status = attemptInfo.status.toLowerCase();
+    return normalizedType == 'pretest' &&
+        (status == 'completed' || attemptInfo.hasPassed);
+  }
+
+  bool get backendRecommendsVrLaunch {
+    final action = recommendedAction.toLowerCase();
+    return action.contains('simulasi') ||
+        action.contains('vr') ||
+        action.contains('launch') ||
+        action.contains('continue');
+  }
+
+  bool get canLaunchCompletedPretestFromIntro {
+    return preTestAttemptCompleted && isEligible && backendRecommendsVrLaunch;
+  }
 
   factory Assessment.fromJson(Map<String, dynamic> json) {
     final moduleSummary = json['module_summary'] as Map<String, dynamic>? ?? {};
@@ -66,7 +84,9 @@ class Assessment {
       passingScore: json['passing_score'] as int? ?? 70,
       moduleTitle: moduleSummary['title'] as String? ?? '',
       moduleSlug: moduleSummary['slug'] as String? ?? '',
-      attemptInfo: AssessmentAttemptInfo.fromJson(json['attempt_info'] as Map<String, dynamic>? ?? {}),
+      attemptInfo: AssessmentAttemptInfo.fromJson(
+        json['attempt_info'] as Map<String, dynamic>? ?? {},
+      ),
       isEligible: json['is_eligible'] as bool? ?? false,
       eligibilityMessage: json['eligibility_message'] as String?,
       canStart: json['can_start'] as bool? ?? false,
@@ -207,8 +227,9 @@ class AssessmentResult {
 
   factory AssessmentResult.fromJson(Map<String, dynamic> json) {
     final summary = json['summary'] as Map<String, dynamic>? ?? {};
-    final recommendation = json['recommendation'] as Map<String, dynamic>? ?? {};
-    
+    final recommendation =
+        json['recommendation'] as Map<String, dynamic>? ?? {};
+
     return AssessmentResult(
       attemptId: json['id'] as int,
       assessmentId: json['assessment_id'] as int,
@@ -218,8 +239,8 @@ class AssessmentResult {
       passed: json['passed'] as bool? ?? false,
       status: json['status'] as String? ?? '',
       attemptNumber: json['attempt_number'] as int? ?? 1,
-      completedAt: json['completed_at'] != null 
-          ? DateTime.parse(json['completed_at'] as String) 
+      completedAt: json['completed_at'] != null
+          ? DateTime.parse(json['completed_at'] as String)
           : null,
       totalQuestions: summary['total_questions'] as int? ?? 0,
       correctCount: summary['correct_count'] as int? ?? 0,
@@ -230,15 +251,19 @@ class AssessmentResult {
     );
   }
 }
+
 /// Launch readiness for a VR module.
 class LaunchReadiness {
   final String moduleTitle;
   final String moduleSlug;
   final bool preTestCompleted;
   final bool preTestPassed;
+  final bool canLaunchVr;
   final bool quest3Paired;
   final bool quest3Connected;
   final bool eligibleToLaunch;
+  final String vrStatus;
+  final String nextAction;
   final List<LaunchChecklistItem> checklist;
   final List<String> blockingReasons;
   final String recommendedAction;
@@ -249,30 +274,55 @@ class LaunchReadiness {
     required this.moduleSlug,
     required this.preTestCompleted,
     required this.preTestPassed,
+    required this.canLaunchVr,
     required this.quest3Paired,
     required this.quest3Connected,
     required this.eligibleToLaunch,
+    required this.vrStatus,
+    required this.nextAction,
     required this.checklist,
     required this.blockingReasons,
     required this.recommendedAction,
     required this.recommendedRoute,
   });
 
+  bool get canEnterWebXr {
+    return canLaunchVr ||
+        eligibleToLaunch ||
+        nextAction == 'launch_vr' ||
+        nextAction == 'continue_vr' ||
+        vrStatus == 'in_progress';
+  }
+
+  bool get shouldResumeWebXr =>
+      nextAction == 'continue_vr' || vrStatus == 'in_progress';
+
   factory LaunchReadiness.fromJson(Map<String, dynamic> json) {
     final module = json['module'] as Map<String, dynamic>? ?? {};
     final checklistRaw = json['checklist'] as List? ?? [];
-    
+    final nextAction =
+        (json['next_action'] ?? json['recommended_next_action'] ?? '')
+            .toString();
+
     return LaunchReadiness(
       moduleTitle: module['title'] as String? ?? '',
       moduleSlug: module['slug'] as String? ?? '',
-      preTestCompleted: json['pre_test_completed'] as bool? ?? false,
-      preTestPassed: json['pre_test_passed'] as bool? ?? false,
+      preTestCompleted:
+          (json['pretest_completed'] ?? json['pre_test_completed']) as bool? ??
+          false,
+      preTestPassed:
+          (json['pretest_passed'] ?? json['pre_test_passed']) as bool? ?? false,
+      canLaunchVr: json['can_launch_vr'] as bool? ?? false,
       quest3Paired: json['quest3_paired'] as bool? ?? false,
       quest3Connected: json['quest3_connected'] as bool? ?? false,
       eligibleToLaunch: json['eligible_to_launch'] as bool? ?? false,
-      checklist: checklistRaw.map((e) => LaunchChecklistItem.fromJson(e as Map<String, dynamic>)).toList(),
+      vrStatus: json['vr_status'] as String? ?? '',
+      nextAction: nextAction,
+      checklist: checklistRaw
+          .map((e) => LaunchChecklistItem.fromJson(e as Map<String, dynamic>))
+          .toList(),
       blockingReasons: List<String>.from(json['blocking_reasons'] ?? []),
-      recommendedAction: json['recommended_next_action'] as String? ?? '',
+      recommendedAction: nextAction,
       recommendedRoute: json['recommended_next_route'] as String? ?? '',
     );
   }

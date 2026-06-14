@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
+import '../../../education/domain/models/learning_module.dart';
+import '../../../vr_experience/application/secure_webxr_launcher.dart';
 import '../../domain/models/assessment_models.dart';
 import '../providers/assessment_provider.dart';
 
@@ -24,11 +26,20 @@ class AssessmentIntroScreen extends ConsumerWidget {
     final introAsync = ref.watch(
       assessmentIntroProvider((moduleSlug: moduleId, type: backendType)),
     );
+    final launchReadinessAsync = isPre
+        ? ref.watch(launchReadinessProvider(moduleId))
+        : null;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: introAsync.when(
-        data: (assessment) => _buildContent(context, ref, assessment, isPre),
+        data: (assessment) => _buildContent(
+          context,
+          ref,
+          assessment,
+          isPre,
+          launchReadinessAsync,
+        ),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, stack) => Center(
           child: Column(
@@ -69,7 +80,24 @@ class AssessmentIntroScreen extends ConsumerWidget {
     WidgetRef ref,
     Assessment a,
     bool isPre,
+    AsyncValue<LaunchReadiness>? launchReadinessAsync,
   ) {
+    final launchReadiness = launchReadinessAsync?.asData?.value;
+    final isCheckingLaunchReadiness =
+        isPre &&
+        a.preTestAttemptCompleted &&
+        launchReadinessAsync is AsyncLoading;
+    final webXrRoute = LearningModule.webXrRouteForSceneSlug(moduleId);
+    final canLaunchFromReadiness =
+        isPre &&
+        a.preTestAttemptCompleted &&
+        launchReadiness?.canEnterWebXr == true;
+    final readinessHasDecision = launchReadiness != null;
+    final canLaunchFromIntro =
+        isPre && a.canLaunchCompletedPretestFromIntro && !readinessHasDecision;
+    final shouldLaunchWebXr =
+        (canLaunchFromReadiness || canLaunchFromIntro) && webXrRoute != null;
+
     Future<void> startAssessment() async {
       await ref.read(assessmentProvider.notifier).startSession(a);
       if (context.mounted) {
@@ -86,6 +114,34 @@ class AssessmentIntroScreen extends ConsumerWidget {
         }
       }
     }
+
+    Future<void> launchWebXr() async {
+      if (webXrRoute == null) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Route WebXR belum tersedia.')),
+          );
+        }
+        return;
+      }
+
+      await SecureWebXrLauncher.open(context, ref, routePath: webXrRoute);
+    }
+
+    final ctaEnabled = shouldLaunchWebXr || a.canStart;
+    final ctaLabel = shouldLaunchWebXr
+        ? (launchReadiness?.shouldResumeWebXr == true
+              ? 'Lanjutkan Sesi VR'
+              : 'Lanjut ke Simulasi')
+        : isCheckingLaunchReadiness
+        ? 'Memeriksa Kesiapan VR'
+        : a.recommendedAction;
+    final ctaIcon = shouldLaunchWebXr
+        ? Icons.open_in_new
+        : isCheckingLaunchReadiness
+        ? Icons.hourglass_empty
+        : Icons.play_arrow;
+    final ctaAction = shouldLaunchWebXr ? launchWebXr : startAssessment;
 
     return Stack(
       children: [
@@ -184,13 +240,13 @@ class AssessmentIntroScreen extends ConsumerWidget {
                               (isPre
                                       ? PharmColors.primary
                                       : PharmColors.success)
-                              .withValues(alpha: 0.08),
+                                  .withValues(alpha: 0.08),
                           border: Border.all(
                             color:
                                 (isPre
                                         ? PharmColors.primary
                                         : PharmColors.success)
-                              .withValues(alpha: 0.15),
+                                    .withValues(alpha: 0.15),
                           ),
                         ),
                         child: Icon(
@@ -274,7 +330,7 @@ class AssessmentIntroScreen extends ConsumerWidget {
                       const SizedBox(height: 20),
 
                       // Eligibility / Warning
-                      if (!a.isEligible)
+                      if (!a.isEligible && !shouldLaunchWebXr)
                         Container(
                           padding: const EdgeInsets.all(14),
                           decoration: BoxDecoration(
@@ -319,9 +375,11 @@ class AssessmentIntroScreen extends ConsumerWidget {
                         const SizedBox(height: 20),
                         _buildStartButton(
                           context,
-                          assessment: a,
                           isPre: isPre,
-                          onStart: startAssessment,
+                          enabled: ctaEnabled,
+                          label: ctaLabel,
+                          icon: ctaIcon,
+                          onStart: ctaAction,
                         ),
                       ],
                       const SizedBox(height: 32),
@@ -338,9 +396,11 @@ class AssessmentIntroScreen extends ConsumerWidget {
                   height: 52,
                   child: _buildStartButton(
                     context,
-                    assessment: a,
                     isPre: isPre,
-                    onStart: startAssessment,
+                    enabled: ctaEnabled,
+                    label: ctaLabel,
+                    icon: ctaIcon,
+                    onStart: ctaAction,
                   ),
                 ),
               ),
@@ -353,8 +413,10 @@ class AssessmentIntroScreen extends ConsumerWidget {
 
   Widget _buildStartButton(
     BuildContext context, {
-    required Assessment assessment,
     required bool isPre,
+    required bool enabled,
+    required String label,
+    required IconData icon,
     required Future<void> Function() onStart,
   }) {
     return SizedBox(
@@ -365,15 +427,15 @@ class AssessmentIntroScreen extends ConsumerWidget {
           borderRadius: BorderRadius.circular(14),
           gradient: LinearGradient(
             colors: [
-              !assessment.canStart
+              !enabled
                   ? Colors.grey
                   : (isPre ? PharmColors.primary : PharmColors.success),
-              !assessment.canStart
+              !enabled
                   ? Colors.grey.shade700
                   : (isPre ? PharmColors.primaryDark : const Color(0xFF00C853)),
             ],
           ),
-          boxShadow: assessment.canStart
+          boxShadow: enabled
               ? [
                   BoxShadow(
                     color: (isPre ? PharmColors.primary : PharmColors.success)
@@ -388,18 +450,18 @@ class AssessmentIntroScreen extends ConsumerWidget {
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
-            onTap: assessment.canStart ? onStart : null,
+            onTap: enabled ? onStart : null,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
-                  assessment.canStart ? Icons.play_arrow : Icons.lock_outline,
+                  enabled ? icon : Icons.lock_outline,
                   color: Colors.white,
                   size: 20,
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  assessment.recommendedAction.toUpperCase(),
+                  label.toUpperCase(),
                   style: PharmTextStyles.button.copyWith(
                     color: Colors.white,
                     letterSpacing: 1.2,

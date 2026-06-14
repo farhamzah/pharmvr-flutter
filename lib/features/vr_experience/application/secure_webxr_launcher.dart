@@ -33,10 +33,9 @@ class SecureWebXrLauncher {
     }
 
     try {
-      final response = await ref.read(dioProvider).post(
-        '/auth/webxr/handoff',
-        data: {'target_path': routePath},
-      );
+      final response = await ref
+          .read(dioProvider)
+          .post('/auth/webxr/handoff', data: {'target_path': routePath});
       final data = response.data is Map<String, dynamic>
           ? response.data['data'] as Map<String, dynamic>?
           : null;
@@ -84,13 +83,16 @@ class SecureWebXrLauncher {
       NetworkConstants.normalizeWebXrUrlForCurrentPlatform(rawUrl),
     );
     final expectedBase = Uri.parse(NetworkConstants.webXrBaseUrl);
-    final pointsToMainApp = parsed.host == 'pharmvr.cloud' ||
+    final pointsToMainApp =
+        parsed.host == 'pharmvr.cloud' ||
         parsed.host == 'www.pharmvr.cloud' ||
         parsed.host == 'admin.pharmvr.cloud';
-    final mismatchedPlatformBase = parsed.host != expectedBase.host ||
+    final mismatchedPlatformBase =
+        parsed.host != expectedBase.host ||
         parsed.scheme != expectedBase.scheme ||
         parsed.port != expectedBase.port;
-    final normalizedPath = (parsed.path == '/scene/lobby' || parsed.path.isEmpty)
+    final normalizedPath =
+        (parsed.path == '/scene/lobby' || parsed.path.isEmpty)
         ? routePath
         : parsed.path;
 
@@ -116,7 +118,7 @@ class SecureWebXrLauncher {
     final webXrUrl = await buildUrl(context, ref, routePath: routePath);
     if (webXrUrl == null) return;
     if (kDebugMode) {
-      debugPrint('[SecureWebXR] Opening $webXrUrl');
+      debugPrint('[SecureWebXR] Opening ${_redactHandoffQuery(webXrUrl)}');
     }
 
     final launched = await launchUrl(
@@ -135,5 +137,12 @@ class SecureWebXrLauncher {
 
   static Future<void> openLobby(BuildContext context, WidgetRef ref) {
     return open(context, ref, routePath: '/lobby');
+  }
+
+  static Uri _redactHandoffQuery(Uri url) {
+    if (!url.queryParameters.containsKey('handoff_token')) return url;
+    return url.replace(
+      queryParameters: {...url.queryParameters, 'handoff_token': 'REDACTED'},
+    );
   }
 }
