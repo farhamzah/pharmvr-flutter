@@ -26,8 +26,9 @@ class NetworkConstants {
         return productionBaseUrl;
       }
 
-      // Default for local development or other web hosts
-      return 'http://localhost:8000/api/v1';
+      // Default for local development. Use IPv4 loopback because Laravel
+      // `php artisan serve --host=0.0.0.0` may not listen on IPv6 localhost.
+      return 'http://127.0.0.1:8000/api/v1';
     }
 
     // For mobile builds, use production URL as default, with debug overrides for emulator/local testing
@@ -41,6 +42,18 @@ class NetworkConstants {
     }
 
     return productionBaseUrl;
+  }
+
+  static bool get isUsingLocalApi => isLocalApiUrl(baseUrl);
+
+  static bool isLocalApiUrl(String url) {
+    final parsed = Uri.tryParse(url);
+    if (parsed == null) return false;
+
+    return parsed.host == 'localhost' ||
+        parsed.host == '127.0.0.1' ||
+        parsed.host == '0.0.0.0' ||
+        parsed.host == '10.0.2.2';
   }
 
   static String get webXrBaseUrl {
@@ -96,7 +109,8 @@ class NetworkConstants {
     if (!kIsWeb) return trimmed;
 
     final currentHost = Uri.base.host;
-    final isLocalDesktopHost = currentHost == '127.0.0.1' ||
+    final isLocalDesktopHost =
+        currentHost == '127.0.0.1' ||
         currentHost == 'localhost' ||
         currentHost == '0.0.0.0';
     if (!isLocalDesktopHost) return trimmed;

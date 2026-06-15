@@ -83,19 +83,47 @@ ApiException _handleDioError(DioException e, Ref ref) {
   if (e.type == DioExceptionType.connectionTimeout ||
       e.type == DioExceptionType.sendTimeout ||
       e.type == DioExceptionType.receiveTimeout) {
+    if (NetworkConstants.isLocalApiUrl(e.requestOptions.uri.toString())) {
+      return NetworkException(
+        message:
+            'Backend lokal tidak dapat dijangkau. Pastikan Laravel berjalan di port 8000.',
+        originalError: e,
+      );
+    }
+
     return NetworkException(
       message: 'Connection timed out. Please check your internet.',
+      originalError: e,
     );
   }
 
   if (e.type == DioExceptionType.connectionError) {
-    return NetworkException();
+    if (NetworkConstants.isLocalApiUrl(e.requestOptions.uri.toString())) {
+      return NetworkException(
+        message:
+            'Backend lokal tidak dapat dijangkau. Pastikan Laravel berjalan di port 8000.',
+        originalError: e,
+      );
+    }
+
+    return NetworkException(originalError: e);
   }
 
   final response = e.response;
   if (response != null) {
     final statusCode = response.statusCode;
     final data = response.data;
+
+    if (statusCode == 401 && response.requestOptions.path == '/auth/login') {
+      final message = data is Map && data['message'] != null
+          ? data['message'].toString()
+          : 'Email atau password tidak sesuai.';
+      return ApiException(
+        message: message,
+        statusCode: statusCode,
+        originalError: e,
+      );
+    }
 
     if (statusCode == 401) {
       // Clear local session on any unauthorized API response. This also covers
