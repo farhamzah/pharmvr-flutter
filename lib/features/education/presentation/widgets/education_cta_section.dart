@@ -1,23 +1,60 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../assessment/domain/models/assessment_models.dart';
+import '../../../assessment/presentation/providers/assessment_provider.dart';
+import '../../../vr_experience/application/secure_webxr_launcher.dart';
 import '../../domain/models/learning_module.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
 import '../../../../core/theme/pharm_spacing.dart';
 
-class EducationCTASection extends StatelessWidget {
+@visibleForTesting
+bool shouldUseSecureWebXrDetailLaunch(LearningModule module) {
+  return module.type == 'module' && module.webXrRoute != null;
+}
+
+@visibleForTesting
+bool canLaunchSecureWebXrFromDetail(LaunchReadiness? readiness) {
+  return readiness?.canEnterWebXr == true;
+}
+
+@visibleForTesting
+String secureWebXrDetailCtaLabel(
+  LaunchReadiness? readiness, {
+  required bool isLoading,
+}) {
+  if (isLoading) return 'Memeriksa Kesiapan VR';
+  if (readiness == null || !readiness.canEnterWebXr) {
+    return 'Selesaikan Pre-Test Terlebih Dahulu';
+  }
+  return readiness.shouldResumeWebXr
+      ? 'Lanjutkan Sesi VR'
+      : 'Lanjut ke Simulasi';
+}
+
+class EducationCTASection extends ConsumerWidget {
   final LearningModule module;
 
-  const EducationCTASection({
-    super.key,
-    required this.module,
-  });
+  const EducationCTASection({super.key, required this.module});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isVideo = module.type == 'video';
     final isModule = module.type == 'module';
+    final moduleSlug = module.sceneSlug ?? module.slug;
+    final webXrRoute = module.webXrRoute;
+    final usesSecureWebXr = shouldUseSecureWebXrDetailLaunch(module);
+    final launchReadinessAsync = usesSecureWebXr
+        ? ref.watch(launchReadinessProvider(moduleSlug))
+        : null;
+    final launchReadiness = launchReadinessAsync?.asData?.value;
+    final isCheckingLaunchReadiness =
+        usesSecureWebXr && (launchReadinessAsync?.isLoading ?? false);
+    final canLaunchWebXr =
+        usesSecureWebXr && canLaunchSecureWebXrFromDetail(launchReadiness);
 
     return Padding(
       padding: PharmSpacing.allLg,
@@ -35,7 +72,9 @@ class EducationCTASection extends StatelessWidget {
                     context.push(module.route!);
                     return;
                   }
-                  context.push('/assessment/intro/${module.sceneSlug ?? module.slug}/pre');
+                  context.push(
+                    '/assessment/intro/${module.sceneSlug ?? module.slug}/pre',
+                  );
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: PharmColors.primary,
@@ -49,25 +88,45 @@ class EducationCTASection extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(module.route == null ? Icons.quiz_outlined : Icons.workspace_premium_outlined, size: 22),
+                    Icon(
+                      module.route == null
+                          ? Icons.quiz_outlined
+                          : Icons.workspace_premium_outlined,
+                      size: 22,
+                    ),
                     const SizedBox(width: 8),
-                    Text(module.route == null ? 'Mulai Pre-Test' : 'Lihat Report & Sertifikat', style: PharmTextStyles.button),
+                    Text(
+                      module.route == null
+                          ? 'Mulai Pre-Test'
+                          : 'Lihat Report & Sertifikat',
+                      style: PharmTextStyles.button,
+                    ),
                   ],
                 ),
               ),
             ),
             if (module.route == null) ...[
               const SizedBox(height: PharmSpacing.sm),
-              // Secondary: Connect VR Headset
+              // Secondary: secure WebXR launch for scene modules; legacy pairing remains for non-WebXR flows.
               SizedBox(
                 width: double.infinity,
                 height: 50,
                 child: OutlinedButton(
-                  onPressed: () {
-                    context.push('/vr/connect');
-                  },
+                  onPressed: usesSecureWebXr
+                      ? canLaunchWebXr
+                            ? () => SecureWebXrLauncher.open(
+                                context,
+                                ref,
+                                routePath: webXrRoute!,
+                              )
+                            : null
+                      : () {
+                          context.push('/vr/connect');
+                        },
                   style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: PharmColors.success.withValues(alpha: 0.5)),
+                    side: BorderSide(
+                      color: PharmColors.success.withValues(alpha: 0.5),
+                    ),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
@@ -78,8 +137,15 @@ class EducationCTASection extends StatelessWidget {
                       Icon(Icons.headset, size: 18, color: PharmColors.success),
                       const SizedBox(width: 8),
                       Text(
-                        'Hubungkan VR Headset',
-                        style: PharmTextStyles.button.copyWith(color: PharmColors.success),
+                        usesSecureWebXr
+                            ? secureWebXrDetailCtaLabel(
+                                launchReadiness,
+                                isLoading: isCheckingLaunchReadiness,
+                              )
+                            : 'Hubungkan VR Headset',
+                        style: PharmTextStyles.button.copyWith(
+                          color: PharmColors.success,
+                        ),
                       ),
                     ],
                   ),
@@ -101,7 +167,10 @@ class EducationCTASection extends StatelessWidget {
                     if (module.sourceType == 'external') {
                       final url = Uri.parse(module.fileUrl!);
                       if (await canLaunchUrl(url)) {
-                        await launchUrl(url, mode: LaunchMode.externalApplication);
+                        await launchUrl(
+                          url,
+                          mode: LaunchMode.externalApplication,
+                        );
                       }
                     } else {
                       context.push(
@@ -111,13 +180,17 @@ class EducationCTASection extends StatelessWidget {
                   }
                 },
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: isVideo ? PharmColors.primaryDark : PharmColors.info,
+                  backgroundColor: isVideo
+                      ? PharmColors.primaryDark
+                      : PharmColors.info,
                   foregroundColor: PharmColors.textPrimary,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                   elevation: 4,
-                  shadowColor: isVideo ? PharmColors.accentGlow : Colors.transparent,
+                  shadowColor: isVideo
+                      ? PharmColors.accentGlow
+                      : Colors.transparent,
                 ),
                 child: Ink(
                   decoration: BoxDecoration(
@@ -125,8 +198,11 @@ class EducationCTASection extends StatelessWidget {
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        (isVideo ? PharmColors.primaryLight : PharmColors.info).withValues(alpha: 0.9),
-                        isVideo ? PharmColors.primaryDark : PharmColors.info.withValues(alpha: 0.8),
+                        (isVideo ? PharmColors.primaryLight : PharmColors.info)
+                            .withValues(alpha: 0.9),
+                        isVideo
+                            ? PharmColors.primaryDark
+                            : PharmColors.info.withValues(alpha: 0.8),
                       ],
                     ),
                     borderRadius: BorderRadius.circular(16),
@@ -136,12 +212,16 @@ class EducationCTASection extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
-                          isVideo ? Icons.play_arrow_rounded : Icons.article_rounded,
+                          isVideo
+                              ? Icons.play_arrow_rounded
+                              : Icons.article_rounded,
                           size: 20,
                         ),
                         const SizedBox(width: 10),
                         Text(
-                          isVideo ? 'MULAI VIDEO SEKARANG' : 'BUKA DOKUMEN MATERI',
+                          isVideo
+                              ? 'MULAI VIDEO SEKARANG'
+                              : 'BUKA DOKUMEN MATERI',
                           style: PharmTextStyles.button.copyWith(
                             fontWeight: FontWeight.w900,
                             letterSpacing: 1.2,
@@ -163,11 +243,16 @@ class EducationCTASection extends StatelessWidget {
             height: 54,
             child: OutlinedButton(
               onPressed: () {
-                final prompt = Uri.encodeComponent('Halo AI, saya baru saja membaca materi "${module.title}". Bisakah kamu jelaskan lebih detail tentang topik ini?');
+                final prompt = Uri.encodeComponent(
+                  'Halo AI, saya baru saja membaca materi "${module.title}". Bisakah kamu jelaskan lebih detail tentang topik ini?',
+                );
                 context.push('/ai-assistant/chat/new?prompt=$prompt');
               },
               style: OutlinedButton.styleFrom(
-                side: BorderSide(color: PharmColors.primary.withValues(alpha: 0.35), width: 1.5),
+                side: BorderSide(
+                  color: PharmColors.primary.withValues(alpha: 0.35),
+                  width: 1.5,
+                ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -176,7 +261,11 @@ class EducationCTASection extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.auto_awesome, size: 18, color: PharmColors.primary),
+                  const Icon(
+                    Icons.auto_awesome,
+                    size: 18,
+                    color: PharmColors.primary,
+                  ),
                   const SizedBox(width: 10),
                   Text(
                     'TANYA AI TENTANG TOPIK INI',
