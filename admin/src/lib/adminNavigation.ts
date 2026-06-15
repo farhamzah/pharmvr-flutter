@@ -14,6 +14,7 @@ import {
   ScrollText,
   Settings,
   ShieldCheck,
+  SquareStack,
   UserCog,
   Users,
   Video,
@@ -77,6 +78,13 @@ export const adminNavigation: AdminNavigationItem[] = [
     icon: Library,
     allowedRoles: allAdminRoles,
     group: "Learning",
+  },
+  {
+    label: "VR Scene Content",
+    path: "/admin/vr-scene-contents",
+    icon: SquareStack,
+    allowedRoles: operatorRoles,
+    group: "Content",
   },
   {
     label: "Question Bank",
