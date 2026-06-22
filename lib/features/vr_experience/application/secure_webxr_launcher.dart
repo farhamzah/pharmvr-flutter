@@ -10,6 +10,8 @@ import '../../auth/presentation/providers/auth_provider.dart';
 class SecureWebXrLauncher {
   const SecureWebXrLauncher._();
 
+  static bool _launchInFlight = false;
+
   static Future<String?> _readAuthToken(WidgetRef ref) async {
     final authToken = ref.read(authProvider).token;
     if (authToken?.isNotEmpty == true) return authToken;
@@ -45,7 +47,7 @@ class SecureWebXrLauncher {
         debugPrint(
           '[SecureWebXR] Handoff created for $routePath. '
           'Has token: ${handoffToken?.isNotEmpty == true}. '
-          'Backend URL: ${webxrUrl ?? '(none)'}',
+          'Backend URL: ${webxrUrl == null ? '(none)' : _redactHandoffQuery(Uri.parse(webxrUrl))}',
         );
       }
 
@@ -115,23 +117,35 @@ class SecureWebXrLauncher {
     WidgetRef ref, {
     required String routePath,
   }) async {
-    final webXrUrl = await buildUrl(context, ref, routePath: routePath);
-    if (webXrUrl == null) return;
-    if (kDebugMode) {
-      debugPrint('[SecureWebXR] Opening ${_redactHandoffQuery(webXrUrl)}');
+    if (_launchInFlight) {
+      if (kDebugMode) {
+        debugPrint('[SecureWebXR] Ignoring duplicate launch for $routePath.');
+      }
+      return;
     }
 
-    final launched = await launchUrl(
-      webXrUrl,
-      mode: LaunchMode.externalApplication,
-    );
+    _launchInFlight = true;
+    try {
+      final webXrUrl = await buildUrl(context, ref, routePath: routePath);
+      if (webXrUrl == null) return;
+      if (kDebugMode) {
+        debugPrint('[SecureWebXR] Opening ${_redactHandoffQuery(webXrUrl)}');
+      }
 
-    if (!launched && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to open PharmVR WebXR. Please try again.'),
-        ),
+      final launched = await launchUrl(
+        webXrUrl,
+        mode: LaunchMode.externalApplication,
       );
+
+      if (!launched && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to open PharmVR WebXR. Please try again.'),
+          ),
+        );
+      }
+    } finally {
+      _launchInFlight = false;
     }
   }
 

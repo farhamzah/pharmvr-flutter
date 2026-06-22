@@ -41,7 +41,9 @@ final dioProvider = Provider<Dio>((ref) {
 
         if (kDebugMode) {
           debugPrint('HTTP Request: [${options.method}] ${options.uri}');
-          if (options.data != null) debugPrint('Data: ${options.data}');
+          if (options.data != null) {
+            debugPrint('Data: ${_redactSensitiveLogData(options.data)}');
+          }
         }
 
         return handler.next(options);
@@ -60,7 +62,9 @@ final dioProvider = Provider<Dio>((ref) {
             'HTTP Error: [${e.response?.statusCode}] ${e.requestOptions.uri}',
           );
           debugPrint('Message: ${e.message}');
-          if (e.response?.data != null) debugPrint('Data: ${e.response?.data}');
+          if (e.response?.data != null) {
+            debugPrint('Data: ${_redactSensitiveLogData(e.response?.data)}');
+          }
         }
 
         final exception = _handleDioError(e, ref);
@@ -78,6 +82,43 @@ final dioProvider = Provider<Dio>((ref) {
 
   return dio;
 });
+
+Object? _redactSensitiveLogData(Object? value) {
+  const sensitiveKeys = {
+    'access_token',
+    'api_token',
+    'authorization',
+    'handoff_token',
+    'id_token',
+    'password',
+    'refresh_token',
+    'token',
+  };
+
+  if (value is Map) {
+    return value.map((key, dynamic child) {
+      final keyText = key.toString().toLowerCase();
+      final isSensitive = sensitiveKeys.any(keyText.contains);
+      return MapEntry(
+        key,
+        isSensitive ? 'REDACTED' : _redactSensitiveLogData(child),
+      );
+    });
+  }
+
+  if (value is Iterable && value is! String) {
+    return value.map(_redactSensitiveLogData).toList();
+  }
+
+  if (value is String) {
+    return value.replaceAllMapped(
+      RegExp(r'(handoff_token=)[^&#\s]+', caseSensitive: false),
+      (match) => '${match.group(1)}REDACTED',
+    );
+  }
+
+  return value;
+}
 
 ApiException _handleDioError(DioException e, Ref ref) {
   if (e.type == DioExceptionType.connectionTimeout ||
