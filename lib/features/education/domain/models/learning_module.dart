@@ -197,7 +197,7 @@ class LearningModule {
       (
         'warehouse',
         'PH-CPOB-11',
-        'Warehouse / Gudang Produk Jadi',
+        'Finished Goods Staging / Transfer Produk Jadi',
         20,
         'warehouse',
       ),
@@ -221,6 +221,8 @@ class LearningModule {
               ? 'Ruang Standar CPOB untuk mempelajari lantai, dinding, sudut lengkung, HVAC, tekanan ruang, signage, airlock, dan kesiapan peralatan sebelum masuk Production Path.'
               : item.$1 == 'report_certificate'
               ? 'Review laporan Production Path 12/12 dan sertifikat digital setelah seluruh post-test selesai.'
+              : item.$1 == 'warehouse'
+              ? 'Staging produk jadi setelah Secondary Packing: verifikasi status QA, stock card, FEFO/FIFO, dan dispatch readiness. Ini bukan gudang bahan baku atau bahan kemas.'
               : 'Modul Production Path CPOB non-steril tablet untuk tahap ${item.$3}.',
           durationMinutes: item.$4,
           sceneSlug: item.$5.isEmpty ? null : item.$5,

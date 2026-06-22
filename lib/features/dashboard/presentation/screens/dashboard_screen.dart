@@ -99,10 +99,10 @@ const _productionPathSceneConfigs = [
   ),
   ProductionPathSceneConfig(
     slug: 'warehouse',
-    title: 'Warehouse',
+    title: 'Finished Goods Staging',
     order: 12,
     nextSlug: null,
-    routeLabel: 'Warehouse',
+    routeLabel: 'Finished Goods Staging',
   ),
 ];
 

@@ -74,9 +74,9 @@ class EdukasiItem {
       ),
       const EdukasiItem(
         id: 'PH-CPOB-11',
-        title: 'Warehouse / Gudang Produk Jadi',
+        title: 'Finished Goods Staging / Transfer Produk Jadi',
         description:
-            'Pelajari transfer produk jadi, segregasi quarantine/released/hold/reject, FEFO/FIFO, stock card, suhu/RH, dan dispatch readiness.',
+            'Pelajari staging produk jadi setelah Secondary Packing: verifikasi status QA, segregasi hold/released/reject, FEFO/FIFO, stock card, suhu/RH, dan dispatch readiness. Ini bukan gudang bahan baku atau bahan kemas.',
         thumbnailUrl: null,
         contentUrl: '',
         type: EdukasiType.module,
