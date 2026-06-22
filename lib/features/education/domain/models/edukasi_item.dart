@@ -53,7 +53,8 @@ class EdukasiItem {
       const EdukasiItem(
         id: 'PH-CPOB-01',
         title: 'Hygiene & Personnel Preparation',
-        description: 'Modul Production Path untuk hygiene personel, kebersihan tangan, dan persiapan sebelum memasuki area produksi tablet non-steril.',
+        description:
+            'Modul Production Path untuk hygiene personel, kebersihan tangan, dan persiapan sebelum memasuki area produksi tablet non-steril.',
         thumbnailUrl: null,
         contentUrl: '',
         type: EdukasiType.module,
@@ -63,7 +64,8 @@ class EdukasiItem {
       const EdukasiItem(
         id: 'PH-CPOB-07',
         title: 'Tabletting',
-        description: 'Pelajari setup mesin tablet, kontrol bobot dan kekerasan, inspeksi in-process, serta dokumentasi kompresi tablet.',
+        description:
+            'Pelajari setup mesin tablet, kontrol bobot dan kekerasan, inspeksi in-process, serta dokumentasi kompresi tablet.',
         thumbnailUrl: null,
         contentUrl: '',
         type: EdukasiType.module,
@@ -72,8 +74,20 @@ class EdukasiItem {
       ),
       const EdukasiItem(
         id: 'PH-CPOB-11',
+        title: 'Warehouse / Gudang Produk Jadi',
+        description:
+            'Pelajari transfer produk jadi, segregasi quarantine/released/hold/reject, FEFO/FIFO, stock card, suhu/RH, dan dispatch readiness.',
+        thumbnailUrl: null,
+        contentUrl: '',
+        type: EdukasiType.module,
+        durationMinutes: 20,
+        courseModule: 'CPOB Non-Sterile Tablet',
+      ),
+      const EdukasiItem(
+        id: 'PH-CPOB-12',
         title: 'Report & Certificate',
-        description: 'Review laporan Production Path 11/11 dan sertifikat digital setelah seluruh post-test selesai.',
+        description:
+            'Review laporan Production Path 12/12 dan sertifikat digital setelah seluruh post-test selesai.',
         thumbnailUrl: null,
         contentUrl: '',
         type: EdukasiType.module,
@@ -84,8 +98,10 @@ class EdukasiItem {
       const EdukasiItem(
         id: '1',
         title: 'Pengenalan CPOB Dasar',
-        description: 'Video pengenalan konsep dasar Cara Pembuatan Obat yang Baik.',
-        thumbnailUrl: 'https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?w=800&q=80',
+        description:
+            'Video pengenalan konsep dasar Cara Pembuatan Obat yang Baik.',
+        thumbnailUrl:
+            'https://images.unsplash.com/photo-1532187863486-abf9dbad1b69?w=800&q=80',
         contentUrl: 'https://example.com/video1.mp4',
         type: EdukasiType.video,
         durationMinutes: 12,
@@ -95,7 +111,8 @@ class EdukasiItem {
         id: '3',
         title: 'Peralatan Lab Kromatografi',
         description: 'Pengenalan alat dan tata cara kalibrasi dasar HPLC.',
-        thumbnailUrl: 'https://images.unsplash.com/photo-1581093458791-9f3c3900df4b?w=800&q=80',
+        thumbnailUrl:
+            'https://images.unsplash.com/photo-1581093458791-9f3c3900df4b?w=800&q=80',
         contentUrl: 'https://example.com/video2.mp4',
         type: EdukasiType.video,
         durationMinutes: 24,
@@ -104,8 +121,10 @@ class EdukasiItem {
       const EdukasiItem(
         id: '4',
         title: 'Panduan Gowning & Airlock',
-        description: 'Langkah demonstrasi gowning dan airlock untuk area produksi tablet non-steril.',
-        thumbnailUrl: 'https://images.unsplash.com/photo-1584036561566-baf8f5f1b144?w=800&q=80',
+        description:
+            'Langkah demonstrasi gowning dan airlock untuk area produksi tablet non-steril.',
+        thumbnailUrl:
+            'https://images.unsplash.com/photo-1584036561566-baf8f5f1b144?w=800&q=80',
         contentUrl: 'https://example.com/video3.mp4',
         type: EdukasiType.video,
         durationMinutes: 18,
@@ -115,7 +134,8 @@ class EdukasiItem {
       const EdukasiItem(
         id: '2',
         title: 'SOP Line Clearance Produksi Tablet',
-        description: 'Dokumen standar line clearance, status ruangan, dan pencegahan kontaminasi silang pada produksi tablet.',
+        description:
+            'Dokumen standar line clearance, status ruangan, dan pencegahan kontaminasi silang pada produksi tablet.',
         thumbnailUrl: null,
         contentUrl: 'https://example.com/doc1.pdf',
         type: EdukasiType.document,
@@ -125,7 +145,8 @@ class EdukasiItem {
       const EdukasiItem(
         id: '5',
         title: 'Checklist Validasi Mesin',
-        description: 'Formulir checklist untuk validasi kualifikasi Kinerja (PQ).',
+        description:
+            'Formulir checklist untuk validasi kualifikasi Kinerja (PQ).',
         thumbnailUrl: null,
         contentUrl: 'https://example.com/doc2.pdf',
         type: EdukasiType.document,

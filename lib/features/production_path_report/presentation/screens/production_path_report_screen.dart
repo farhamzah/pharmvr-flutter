@@ -155,7 +155,7 @@ class _HeaderCard extends StatelessWidget {
         ? 'Production Path Completed'
         : 'In Progress';
     final helperText = report.productionPathCompleted
-        ? '11/11 CPOB Non-Sterile Solid Dosage scenes completed. Certificate is ready when issued.'
+        ? '${report.completedScenes}/${report.totalScenes} CPOB Non-Sterile Solid Dosage scenes completed. Certificate is ready when issued.'
         : 'Complete every scene and post-test to unlock your certificate.';
 
     return Container(
@@ -471,7 +471,7 @@ class _CertificateCard extends StatelessWidget {
                     Text(
                       issued
                           ? 'Digital certificate ready to open.'
-                          : 'Generate after 11/11 scenes are complete.',
+                          : 'Generate after ${report.totalScenes}/${report.totalScenes} scenes are complete.',
                       style: PharmTextStyles.caption,
                     ),
                   ],

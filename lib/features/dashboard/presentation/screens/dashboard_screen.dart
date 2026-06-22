@@ -94,8 +94,15 @@ const _productionPathSceneConfigs = [
     slug: 'secondary_packing',
     title: 'Secondary Packing',
     order: 11,
-    nextSlug: null,
+    nextSlug: 'warehouse',
     routeLabel: 'Secondary Packing',
+  ),
+  ProductionPathSceneConfig(
+    slug: 'warehouse',
+    title: 'Warehouse',
+    order: 12,
+    nextSlug: null,
+    routeLabel: 'Warehouse',
   ),
 ];
 
@@ -544,7 +551,7 @@ class _ProductionPathEntryCard extends ConsumerWidget {
     final (statusText, buttonLabel, buttonEnabled) = readinessState.when(
       data: (state) => (
         state.completed
-            ? 'Selamat! Anda telah menyelesaikan 11/11 scene CPOB Non-Sterile Solid Dosage.'
+            ? 'Selamat! Anda telah menyelesaikan 12/12 scene CPOB Non-Sterile Solid Dosage.'
             : state.activeScene.statusText,
         state.completed
             ? 'Lihat Report & Sertifikat'

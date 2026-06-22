@@ -80,7 +80,7 @@ class _AssessmentResultScreenState
 
     final isPre = result.type == 'pre_test' || result.type == 'pretest';
     final isFinalProductionPathPostTest =
-        !isPre && widget.moduleId == 'secondary_packing';
+        !isPre && widget.moduleId == 'warehouse';
     final timeTakenSeconds = max(0, result.timeTakenSeconds);
     final mins = timeTakenSeconds ~/ 60;
     final secs = timeTakenSeconds % 60;
