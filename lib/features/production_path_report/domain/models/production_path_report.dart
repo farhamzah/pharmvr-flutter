@@ -29,6 +29,12 @@ class ProductionPathReport {
     required this.certificate,
   });
 
+  double? get averageScorePercent {
+    final value = averageScore;
+    if (value == null) return null;
+    return value.clamp(0, 100).toDouble();
+  }
+
   factory ProductionPathReport.fromJson(Map<String, dynamic> json) {
     final sceneResultsJson = json['scene_results'];
     final completedSlugsJson = json['completed_scene_slugs'];
@@ -86,6 +92,12 @@ class ProductionSceneResult {
     required this.score,
     required this.completionType,
   });
+
+  double? get scorePercent {
+    final value = score;
+    if (value == null) return null;
+    return value.clamp(0, 100).toDouble();
+  }
 
   factory ProductionSceneResult.fromJson(Map<String, dynamic> json) {
     return ProductionSceneResult(

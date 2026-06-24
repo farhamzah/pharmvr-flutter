@@ -244,9 +244,9 @@ class _MetricGrid extends StatelessWidget {
           ),
           _MetricCard(
             label: 'Avg Score',
-            value: report.averageScore == null
+            value: report.averageScorePercent == null
                 ? 'N/A'
-                : '${report.averageScore!.round()}%',
+                : '${report.averageScorePercent!.round()}%',
             icon: Icons.speed,
           ),
           _MetricCard(
@@ -366,7 +366,7 @@ class _SceneTile extends StatelessWidget {
             ),
             if (scene.score != null)
               Text(
-                '${scene.score!.round()}%',
+                '${scene.scorePercent!.round()}%',
                 style: PharmTextStyles.label.copyWith(
                   color: PharmColors.primary,
                 ),

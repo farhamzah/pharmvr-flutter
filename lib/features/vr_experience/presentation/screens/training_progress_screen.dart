@@ -38,11 +38,13 @@ class TrainingProgressScreen extends ConsumerWidget {
           loading: () => const Center(child: PharmLoadingIndicator()),
           error: (error, stack) => PharmErrorState.generic(
             message: error.toString(),
-            onRetry: () => ref.read(productionPathReportProvider.notifier).refresh(),
+            onRetry: () =>
+                ref.read(productionPathReportProvider.notifier).refresh(),
           ),
           data: (report) => RefreshIndicator(
             color: PharmColors.primary,
-            onRefresh: () => ref.read(productionPathReportProvider.notifier).refresh(),
+            onRefresh: () =>
+                ref.read(productionPathReportProvider.notifier).refresh(),
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(PharmSpacing.lg),
@@ -55,7 +57,9 @@ class TrainingProgressScreen extends ConsumerWidget {
                   const SizedBox(height: PharmSpacing.xl),
                   Text('Scene Checklist', style: PharmTextStyles.h3),
                   const SizedBox(height: PharmSpacing.md),
-                  ...report.sceneResults.map((scene) => _SceneTile(scene: scene)),
+                  ...report.sceneResults.map(
+                    (scene) => _SceneTile(scene: scene),
+                  ),
                   if (report.sceneResults.isEmpty)
                     _EmptySceneList(totalScenes: report.totalScenes),
                   const SizedBox(height: PharmSpacing.xl),
@@ -83,8 +87,9 @@ class _ProgressSummaryCard extends StatelessWidget {
     final progress = report.totalScenes == 0
         ? 0.0
         : (report.completedScenes / report.totalScenes).clamp(0.0, 1.0);
-    final statusColor =
-        report.productionPathCompleted ? PharmColors.success : PharmColors.primary;
+    final statusColor = report.productionPathCompleted
+        ? PharmColors.success
+        : PharmColors.primary;
 
     return Container(
       width: double.infinity,
@@ -106,14 +111,21 @@ class _ProgressSummaryCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+                  border: Border.all(
+                    color: statusColor.withValues(alpha: 0.35),
+                  ),
                 ),
                 child: Text(
-                  report.productionPathCompleted ? 'Completed ✓' : 'In Progress',
+                  report.productionPathCompleted
+                      ? 'Completed ✓'
+                      : 'In Progress',
                   style: PharmTextStyles.caption.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,
@@ -162,9 +174,9 @@ class _MetricsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scoreText = report.averageScore == null
+    final scoreText = report.averageScorePercent == null
         ? 'N/A'
-        : '${report.averageScore!.round()}%';
+        : '${report.averageScorePercent!.round()}%';
 
     return Row(
       children: [
@@ -216,7 +228,11 @@ class _MiniMetric extends StatelessWidget {
             Icon(icon, color: color, size: 22),
             const SizedBox(height: 6),
             Text(value, style: PharmTextStyles.h3.copyWith(fontSize: 18)),
-            Text(label, style: PharmTextStyles.caption, textAlign: TextAlign.center),
+            Text(
+              label,
+              style: PharmTextStyles.caption,
+              textAlign: TextAlign.center,
+            ),
           ],
         ),
       ),
@@ -233,8 +249,9 @@ class _SceneTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color =
-        scene.completed ? PharmColors.success : Theme.of(context).disabledColor;
+    final color = scene.completed
+        ? PharmColors.success
+        : Theme.of(context).disabledColor;
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -243,7 +260,9 @@ class _SceneTile extends StatelessWidget {
         child: Row(
           children: [
             Icon(
-              scene.completed ? Icons.check_circle : Icons.radio_button_unchecked,
+              scene.completed
+                  ? Icons.check_circle
+                  : Icons.radio_button_unchecked,
               color: color,
               size: 20,
             ),
@@ -270,7 +289,7 @@ class _SceneTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  '${scene.score!.round()}%',
+                  '${scene.scorePercent!.round()}%',
                   style: PharmTextStyles.caption.copyWith(
                     color: PharmColors.primary,
                     fontWeight: FontWeight.w700,
@@ -355,17 +374,22 @@ class _CertificateBanner extends StatelessWidget {
           Row(
             children: [
               Icon(
-                isIssued ? Icons.workspace_premium : Icons.workspace_premium_outlined,
-                color: isIssued ? PharmColors.warning : Theme.of(context).disabledColor,
+                isIssued
+                    ? Icons.workspace_premium
+                    : Icons.workspace_premium_outlined,
+                color: isIssued
+                    ? PharmColors.warning
+                    : Theme.of(context).disabledColor,
                 size: 26,
               ),
               const SizedBox(width: 10),
-              Expanded(
-                child: Text('Certificate', style: PharmTextStyles.h3),
-              ),
+              Expanded(child: Text('Certificate', style: PharmTextStyles.h3)),
               if (isIssued)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: PharmColors.success.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
@@ -384,10 +408,10 @@ class _CertificateBanner extends StatelessWidget {
           Text(
             isCompleted
                 ? (isIssued
-                    ? 'Certificate ID: ${cert.certificateId ?? "—"}'
-                    : isEligible
-                        ? 'You are eligible. Generate your certificate below.'
-                        : 'Certificate pending review.')
+                      ? 'Certificate ID: ${cert.certificateId ?? "—"}'
+                      : isEligible
+                      ? 'You are eligible. Generate your certificate below.'
+                      : 'Certificate pending review.')
                 : 'Complete all ${report.totalScenes} production scenes to unlock your certificate.',
             style: PharmTextStyles.bodySmall,
           ),
