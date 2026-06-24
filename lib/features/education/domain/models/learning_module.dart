@@ -181,6 +181,13 @@ class LearningModule {
         25,
         'production_corridor',
       ),
+      (
+        'raw_material_warehouse',
+        'PH-CPOB-03A',
+        'Raw Material Warehouse / Gudang Bahan Baku',
+        25,
+        'raw_material_warehouse',
+      ),
       ('weighing', 'PH-CPOB-04', 'Weighing & Dispensing', 30, 'weighing'),
       ('granulation', 'PH-CPOB-05', 'Granulation Process', 35, 'granulation'),
       ('final_mixing', 'PH-CPOB-06', 'Final Mixing', 30, 'final_mixing'),
@@ -221,6 +228,8 @@ class LearningModule {
               ? 'Ruang Standar CPOB untuk mempelajari lantai, dinding, sudut lengkung, HVAC, tekanan ruang, signage, airlock, dan kesiapan peralatan sebelum masuk Production Path.'
               : item.$1 == 'report_certificate'
               ? 'Review laporan Production Path 12/12 dan sertifikat digital setelah seluruh post-test selesai.'
+              : item.$1 == 'raw_material_warehouse'
+              ? 'Gudang bahan baku sebelum Weighing: receiving, quarantine, QC sampling, status released/rejected, FEFO, stock card, suhu/RH, dan transfer material.'
               : item.$1 == 'warehouse'
               ? 'Staging produk jadi setelah Secondary Packing: verifikasi status QA, stock card, FEFO/FIFO, dan dispatch readiness. Ini bukan gudang bahan baku atau bahan kemas.'
               : 'Modul Production Path CPOB non-steril tablet untuk tahap ${item.$3}.',

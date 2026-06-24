@@ -62,6 +62,17 @@ class EdukasiItem {
         courseModule: 'CPOB Non-Sterile Tablet',
       ),
       const EdukasiItem(
+        id: 'PH-CPOB-03A',
+        title: 'Raw Material Warehouse / Gudang Bahan Baku',
+        description:
+            'Pelajari receiving, quarantine, QC sampling, released/rejected status, FEFO, stock card, suhu/RH, dan transfer bahan baku menuju Weighing.',
+        thumbnailUrl: null,
+        contentUrl: '',
+        type: EdukasiType.module,
+        durationMinutes: 25,
+        courseModule: 'CPOB Non-Sterile Tablet',
+      ),
+      const EdukasiItem(
         id: 'PH-CPOB-07',
         title: 'Tabletting',
         description:
