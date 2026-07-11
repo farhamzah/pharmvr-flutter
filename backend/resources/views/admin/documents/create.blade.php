@@ -129,7 +129,7 @@
                     <div class="flex flex-col md:flex-row md:items-center gap-8 p-6 bg-slate-800/30 border border-slate-700 rounded-2xl">
                         <div class="flex-1">
                             <span class="text-[10px] font-black text-slate-400 font-bold uppercase tracking-widest italic">Primary Source Workflow</span>
-                            <p class="text-[9px] text-slate-500 italic mt-1 leading-relaxed">Educational documents are prioritized via Cloud/External links (Google Drive, PDF URL, etc) for flexible access.</p>
+                        <p class="text-[9px] text-slate-500 italic mt-1 leading-relaxed">Educational documents are prioritized via Cloud/External PDF links for flexible access.</p>
                         </div>
                         <div class="flex bg-slate-900 p-1.5 rounded-xl border border-slate-700 w-fit">
                             <label class="relative cursor-pointer">
@@ -148,13 +148,13 @@
                         <input type="url" id="external_url" name="external_url" value="{{ old('external_url') }}"
                             class="w-full px-6 py-4 bg-slate-800/50 border border-slate-700 rounded-2xl text-white font-bold focus:border-indigo-500 outline-none transition-all @error('external_url') border-red-500 @enderror"
                             placeholder="https://drive.google.com/file/d/...">
-                        <p class="text-[9px] text-slate-600 px-1 italic">Example: Google Drive PDF, Azure Blob Storage, or Public PDF URL.</p>
+                        <p class="text-[9px] text-slate-600 px-1 italic">Example: Google Drive PDF preview, Azure Blob Storage PDF, or public PDF URL.</p>
                     </div>
 
                     <div id="upload_source_ui" class="space-y-3 hidden">
                         <label for="document_file" class="text-[10px] font-black text-indigo-400 uppercase tracking-[0.2em] px-1">Upload PDF File</label>
                         <div class="relative">
-                            <input type="file" id="document_file" name="document_file"
+                            <input type="file" id="document_file" name="document_file" accept="application/pdf,.pdf"
                                 class="w-full px-6 py-4 bg-slate-800/50 border border-slate-700 rounded-2xl text-white font-bold focus:border-indigo-500 outline-none transition-all file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-[10px] file:font-black file:uppercase file:bg-indigo-500/10 file:text-indigo-400 hover:file:bg-indigo-500/20 cursor-pointer">
                         </div>
                         <p class="text-[9px] text-slate-600 px-1 italic">Maximum file size: 10MB (PDF Only). Transition to External Link is recommended for larger files.</p>

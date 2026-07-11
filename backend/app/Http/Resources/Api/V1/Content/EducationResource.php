@@ -4,7 +4,6 @@ namespace App\Http\Resources\Api\V1\Content;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 use App\Services\AssetUrlService;
 
 class EducationResource extends JsonResource
@@ -26,6 +25,7 @@ class EducationResource extends JsonResource
 
         // Resolve through AssetUrlService (handles all formats)
         $thumbnailUrl = AssetUrlService::resolve($thumbnailUrl);
+        $fileUrl = AssetUrlService::resolve($this->file_url);
 
         // Auto-generate YouTube thumbnail if missing
         if ($typeNormalized === 'video' && !$thumbnailUrl && $this->video_id && strtolower($this->platform ?? '') === 'youtube') {
@@ -49,11 +49,16 @@ class EducationResource extends JsonResource
             'title'              => $this->title,
             'slug'               => ($typeNormalized === 'module' && $this->trainingModule) ? $this->trainingModule->slug : $this->slug,
             'description'        => $this->description,
+            'short_summary'      => $this->short_summary,
             'code'               => $this->code,
-            'type'               => $this->type,
+            'type'               => $typeNormalized ?: $this->type,
             'source_type'        => $this->source_type,
             'category'           => $this->category,
+            'related_topic'      => $this->related_topic,
             'level'              => $this->level,
+            'prerequisites'      => $this->prerequisites,
+            'related_materials'  => $this->related_materials,
+            'ai_context'         => $this->ai_context,
             'scene_slug'         => $sceneSlug,
             'order'              => $order,
             'status'             => $this->is_active ? 'available' : 'locked',
@@ -61,7 +66,7 @@ class EducationResource extends JsonResource
             'route'              => $learningPath['route'] ?? null,
             'thumbnail_url'      => $thumbnailUrl,
             'image_url'          => $thumbnailUrl,
-            'file_url'           => $this->file_url,
+            'file_url'           => $fileUrl,
             'video_url'          => $this->video_url,
             'video_id'           => $this->video_id,
             'platform'           => $this->platform,

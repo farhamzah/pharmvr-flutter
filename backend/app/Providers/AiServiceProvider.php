@@ -7,6 +7,7 @@ use App\Services\Ai\Providers\AiProviderInterface;
 use App\Services\Ai\Providers\MockAiProvider;
 use App\Services\Ai\AiPromptBuilder;
 use App\Services\Ai\AiChatService;
+use App\Services\Ai\AiRetrievalService;
 use App\Services\Ai\VrAiGuideService;
 
 class AiServiceProvider extends ServiceProvider
@@ -28,7 +29,8 @@ class AiServiceProvider extends ServiceProvider
         $this->app->singleton(AiChatService::class, function ($app) {
             return new AiChatService(
                 $app->make(AiProviderInterface::class),
-                $app->make(AiPromptBuilder::class)
+                $app->make(AiPromptBuilder::class),
+                $app->make(AiRetrievalService::class)
             );
         });
 

@@ -2,6 +2,11 @@
 
 namespace Tests\Feature\Api\V1\Ai;
 
+use App\Enums\AiSourceStatus;
+use App\Enums\SourceType;
+use App\Enums\TrustLevel;
+use App\Models\AiKnowledgeChunk;
+use App\Models\AiKnowledgeSource;
 use App\Models\User;
 use App\Models\PharmaiConversation;
 use App\Models\VrDevice;
@@ -69,6 +74,51 @@ class PharmAiTest extends TestCase
         $this->assertDatabaseHas('pharmai_messages', [
             'conversation_id' => $conversation->id,
             'role' => 'assistant'
+        ]);
+    }
+
+    /** @test */
+    public function app_chat_response_includes_rag_citations_when_document_source_matches()
+    {
+        $source = AiKnowledgeSource::create([
+            'module_id' => $this->module->id,
+            'title' => 'Checklist Line Clearance',
+            'slug' => 'education-document-test-line-clearance',
+            'description' => 'Dokumen line clearance untuk produksi farmasi.',
+            'category' => 'SOP',
+            'topic' => 'Line clearance',
+            'source_type' => SourceType::MANUAL,
+            'trust_level' => TrustLevel::VERIFIED,
+            'status' => AiSourceStatus::ACTIVE,
+            'is_active' => true,
+            'content' => 'Line clearance memastikan area produksi bersih dari sisa material, label, dan dokumen batch sebelumnya.',
+        ]);
+
+        AiKnowledgeChunk::create([
+            'source_id' => $source->id,
+            'chunk_index' => 0,
+            'section_title' => 'Line Clearance',
+            'chunk_text' => 'Line clearance memastikan area produksi bersih dari sisa material, label, dan dokumen batch sebelumnya.',
+            'token_count' => 18,
+            'chunk_hash' => hash('sha256', 'line-clearance-test'),
+        ]);
+
+        $conversation = PharmaiConversation::create([
+            'user_id' => $this->user->id,
+            'title' => 'Line Clearance'
+        ]);
+
+        $response = $this->actingAs($this->user)->postJson("/api/v1/ai/conversations/{$conversation->id}/messages", [
+            'message' => 'Apa itu line clearance dalam produksi farmasi?'
+        ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.metadata.cited_sources.0.title', 'Checklist Line Clearance')
+            ->assertJsonPath('data.metadata.rag.no_source_reason', null);
+
+        $this->assertDatabaseHas('pharmai_messages', [
+            'conversation_id' => $conversation->id,
+            'role' => 'assistant',
         ]);
     }
 

@@ -17,12 +17,12 @@
     </div>
 
     <!-- Stats Overview -->
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
         <div class="bg-indigo-900/10 border border-indigo-500/20 rounded-2xl p-6 backdrop-blur-sm">
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-indigo-400 text-xs font-bold uppercase tracking-widest">Total Resources</p>
-                    <h3 class="text-3xl font-black text-white mt-1">{{ $contents->count() }}</h3>
+                    <h3 class="text-3xl font-black text-white mt-1">{{ $stats['total'] }}</h3>
                 </div>
                 <div class="w-12 h-12 bg-indigo-500/10 rounded-xl flex items-center justify-center border border-indigo-500/20 shadow-indigo-glow/20">
                     <svg class="w-6 h-6 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
@@ -33,7 +33,7 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-emerald-400 text-xs font-bold uppercase tracking-widest">Live / Active</p>
-                    <h3 class="text-3xl font-black text-white mt-1">{{ $contents->where('is_active', true)->count() }}</h3>
+                    <h3 class="text-3xl font-black text-white mt-1">{{ $stats['active'] }}</h3>
                 </div>
                 <div class="w-12 h-12 bg-emerald-500/10 rounded-xl flex items-center justify-center border border-emerald-500/20 shadow-emerald-glow/20">
                     <svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -44,14 +44,62 @@
             <div class="flex items-center justify-between">
                 <div>
                     <p class="text-amber-400 text-xs font-bold uppercase tracking-widest">Draft / Pending</p>
-                    <h3 class="text-3xl font-black text-white mt-1">{{ $contents->where('is_active', false)->count() }}</h3>
+                    <h3 class="text-3xl font-black text-white mt-1">{{ $stats['draft'] }}</h3>
                 </div>
                 <div class="w-12 h-12 bg-amber-500/10 rounded-xl flex items-center justify-center border border-amber-500/20 shadow-amber-glow/20">
                     <svg class="w-6 h-6 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
                 </div>
             </div>
         </div>
+        <div class="bg-cyan-900/10 border border-cyan-500/20 rounded-2xl p-6 backdrop-blur-sm">
+            <div class="flex items-center justify-between">
+                <div>
+                    <p class="text-cyan-400 text-xs font-bold uppercase tracking-widest">RAG Ready</p>
+                    <h3 class="text-3xl font-black text-white mt-1">{{ $stats['rag_ready'] }}</h3>
+                </div>
+                <div class="w-12 h-12 bg-cyan-500/10 rounded-xl flex items-center justify-center border border-cyan-500/20 shadow-cyan-glow/20">
+                    <svg class="w-6 h-6 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+                </div>
+            </div>
+        </div>
     </div>
+
+    <!-- Filter Bar -->
+    <form method="GET" action="{{ route('admin.documents.index') }}" class="bg-slate-900/40 border border-slate-800 rounded-[2rem] p-5 backdrop-blur-md">
+        <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+            <div class="lg:col-span-2">
+                <label for="search" class="sr-only">Search documents</label>
+                <input id="search" type="search" name="search" value="{{ request('search') }}"
+                       class="w-full px-5 py-3 bg-slate-950/70 border border-slate-800 rounded-2xl text-sm text-white placeholder:text-slate-600 focus:border-primary outline-none"
+                       placeholder="Search title, code, category, topic...">
+            </div>
+            <select name="module_id" class="w-full px-5 py-3 bg-slate-950/70 border border-slate-800 rounded-2xl text-sm text-white focus:border-primary outline-none">
+                <option value="">All Modules</option>
+                @foreach($modules as $module)
+                    <option value="{{ $module->id }}" {{ (string) request('module_id') === (string) $module->id ? 'selected' : '' }}>{{ $module->title }}</option>
+                @endforeach
+            </select>
+            <select name="status" class="w-full px-5 py-3 bg-slate-950/70 border border-slate-800 rounded-2xl text-sm text-white focus:border-primary outline-none">
+                <option value="">All Status</option>
+                <option value="published" {{ request('status') === 'published' ? 'selected' : '' }}>Published</option>
+                <option value="draft" {{ request('status') === 'draft' ? 'selected' : '' }}>Draft</option>
+            </select>
+            <div class="flex gap-3">
+                <select name="source_type" class="min-w-0 flex-1 px-5 py-3 bg-slate-950/70 border border-slate-800 rounded-2xl text-sm text-white focus:border-primary outline-none">
+                    <option value="">All Sources</option>
+                    <option value="external" {{ request('source_type') === 'external' ? 'selected' : '' }}>Cloud</option>
+                    <option value="upload" {{ request('source_type') === 'upload' ? 'selected' : '' }}>Local</option>
+                </select>
+                <button type="submit" class="px-5 py-3 bg-primary text-background rounded-2xl text-[10px] font-black uppercase tracking-widest">Filter</button>
+            </div>
+        </div>
+        @if(request()->hasAny(['search', 'module_id', 'status', 'source_type']))
+            <div class="mt-4 flex items-center justify-between gap-4 text-[10px] text-slate-500 uppercase tracking-widest font-black">
+                <span>{{ $contents->total() }} result(s) matching current filters</span>
+                <a href="{{ route('admin.documents.index') }}" class="text-primary hover:text-primary-light">Clear Filters</a>
+            </div>
+        @endif
+    </form>
 
     <!-- List Table -->
     <div class="bg-slate-900/40 border border-slate-800 rounded-[2rem] overflow-hidden backdrop-blur-md shadow-2xl">
@@ -63,12 +111,25 @@
                         <th class="px-8 py-5 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] italic">Learning Context</th>
                         <th class="px-8 py-5 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] italic">Associated Module</th>
                         <th class="px-8 py-5 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] italic">Origin / Source</th>
+                        <th class="px-8 py-5 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] italic">AI Readiness</th>
                         <th class="px-8 py-5 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] italic text-center">Lifecycle</th>
                         <th class="px-8 py-5 text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] italic text-right">Operations</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-800/50">
                     @forelse($contents as $doc)
+                    @php
+                        $knowledgeSource = $knowledgeSources["education-document-{$doc->id}"] ?? null;
+                        $sourceStatus = $knowledgeSource?->status?->value ?? null;
+                        $sourceChunks = $knowledgeSource?->chunks_count ?? $knowledgeSource?->total_chunks ?? 0;
+                        $aiBadge = match($sourceStatus) {
+                            'active' => ['RAG Ready', 'text-cyan-400', 'bg-cyan-500/10', 'border-cyan-500/20'],
+                            'ready', 'indexed' => ['Indexed', 'text-indigo-400', 'bg-indigo-500/10', 'border-indigo-500/20'],
+                            'processing', 'uploaded' => ['Processing', 'text-amber-400', 'bg-amber-500/10', 'border-amber-500/20'],
+                            'failed' => ['Needs Review', 'text-rose-400', 'bg-rose-500/10', 'border-rose-500/20'],
+                            default => ['Not Synced', 'text-slate-500', 'bg-slate-800', 'border-slate-700/50'],
+                        };
+                    @endphp
                     <tr class="hover:bg-slate-800/40 transition-all duration-300 group">
                         <!-- Resource (Thumb + Title) -->
                         <td class="px-8 py-5">
@@ -165,6 +226,25 @@
                             </div>
                         </td>
 
+                        <!-- AI Readiness -->
+                        <td class="px-8 py-5">
+                            <div class="flex flex-col gap-1.5">
+                                <div class="inline-flex items-center gap-2">
+                                    <span class="px-2.5 py-1 rounded-xl {{ $aiBadge[2] }} {{ $aiBadge[1] }} text-[9px] font-black uppercase tracking-[0.16em] border {{ $aiBadge[3] }}">
+                                        {{ $aiBadge[0] }}
+                                    </span>
+                                </div>
+                                <div class="text-[9px] text-slate-500 uppercase tracking-widest font-black">
+                                    {{ number_format($sourceChunks) }} chunk(s)
+                                </div>
+                                @if($knowledgeSource)
+                                    <a href="{{ route('admin.ai.sources.show', $knowledgeSource) }}" class="text-[9px] text-primary hover:text-primary-light uppercase tracking-widest font-black">
+                                        View Source
+                                    </a>
+                                @endif
+                            </div>
+                        </td>
+
                         <!-- Status -->
                         <td class="px-8 py-5 text-center">
                             @if($doc->is_active)
@@ -187,6 +267,21 @@
                         <!-- Actions -->
                         <td class="px-8 py-5 text-right">
                             <div class="flex items-center justify-end gap-2 translate-x-2 opacity-40 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300">
+                                @if($doc->file_url)
+                                <a href="{{ $doc->file_full_url }}" target="_blank" rel="noopener"
+                                   class="p-2.5 text-cyan-400 bg-cyan-500/5 border border-cyan-500/10 rounded-xl hover:bg-cyan-500 hover:text-white transition-all shadow-lg"
+                                   title="Preview Document">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12 18 18.75 12 18.75 2.25 12 2.25 12z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                                </a>
+                                @endif
+                                <form action="{{ route('admin.documents.sync-ai', $doc) }}" method="POST" class="inline">
+                                    @csrf
+                                    <button type="submit"
+                                            class="p-2.5 text-cyan-400 bg-cyan-500/5 border border-cyan-500/10 rounded-xl hover:bg-cyan-500 hover:text-white transition-all shadow-lg"
+                                            title="Sync to PharmAI RAG">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9M4.582 9H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                    </button>
+                                </form>
                                 <a href="{{ route('admin.documents.edit', $doc) }}" 
                                    class="p-2.5 text-slate-400 bg-slate-800/50 border border-slate-700/50 rounded-xl hover:bg-slate-800 hover:text-white transition-all shadow-lg" 
                                    title="Edit Detail">
@@ -221,7 +316,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="6" class="px-8 py-24 text-center">
+                            <td colspan="7" class="px-8 py-24 text-center">
                             <div class="flex flex-col items-center justify-center text-slate-500/40">
                                 <svg class="w-20 h-20 mb-6 border-2 border-slate-800/50 rounded-[2rem] p-5 border-dashed" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
                                 <p class="text-sm font-black uppercase tracking-[0.4em] italic">Library Is Empty</p>
@@ -233,6 +328,32 @@
                 </tbody>
             </table>
         </div>
+        @if($contents->hasPages())
+        <div class="px-8 py-6 border-t border-slate-800 bg-slate-900/30 pagination-premium">
+            {{ $contents->links() }}
+        </div>
+        @endif
     </div>
 </div>
 @endsection
+
+@push('styles')
+<style>
+    .pagination-premium nav { display: flex; justify-content: center; }
+    .pagination-premium a,
+    .pagination-premium span {
+        background: rgba(15, 23, 42, 0.75) !important;
+        border-color: rgba(30, 41, 59, 1) !important;
+        color: rgba(148, 163, 184, 1) !important;
+    }
+    .pagination-premium a:hover {
+        border-color: #00E5FF !important;
+        color: #00E5FF !important;
+    }
+    .pagination-premium .active span {
+        background: #00E5FF !important;
+        border-color: #00E5FF !important;
+        color: #0A0F14 !important;
+    }
+</style>
+@endpush

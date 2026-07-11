@@ -1,8 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../../assessment/domain/models/assessment_models.dart';
 import '../../../assessment/presentation/providers/assessment_provider.dart';
 import '../../../vr_experience/application/secure_webxr_launcher.dart';
@@ -164,19 +162,9 @@ class EducationCTASection extends ConsumerWidget {
                       '/education/detail/${module.id}/player/${module.videoId}?title=${Uri.encodeComponent(module.title)}',
                     );
                   } else if (!isVideo && module.fileUrl != null) {
-                    if (module.sourceType == 'external') {
-                      final url = Uri.parse(module.fileUrl!);
-                      if (await canLaunchUrl(url)) {
-                        await launchUrl(
-                          url,
-                          mode: LaunchMode.externalApplication,
-                        );
-                      }
-                    } else {
-                      context.push(
-                        '/education/detail/${module.id}/viewer?url=${Uri.encodeComponent(module.fileUrl!)}&title=${Uri.encodeComponent(module.title)}',
-                      );
-                    }
+                    context.push(
+                      '/education/detail/${module.slug}/viewer?url=${Uri.encodeComponent(module.fileUrl!)}&title=${Uri.encodeComponent(module.title)}',
+                    );
                   }
                 },
                 style: ElevatedButton.styleFrom(
@@ -243,9 +231,7 @@ class EducationCTASection extends ConsumerWidget {
             height: 54,
             child: OutlinedButton(
               onPressed: () {
-                final prompt = Uri.encodeComponent(
-                  'Halo AI, saya baru saja membaca materi "${module.title}". Bisakah kamu jelaskan lebih detail tentang topik ini?',
-                );
+                final prompt = Uri.encodeComponent(_buildAiPrompt(module));
                 context.push('/ai-assistant/chat/new?prompt=$prompt');
               },
               style: OutlinedButton.styleFrom(
@@ -283,5 +269,32 @@ class EducationCTASection extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  String _buildAiPrompt(LearningModule module) {
+    final buffer = StringBuffer()
+      ..write('Halo PharmAI, saya sedang mempelajari "${module.title}". ');
+
+    if (module.type == 'document') {
+      buffer.write(
+        'Tolong bantu jelaskan dokumen ini dengan bahasa sederhana. ',
+      );
+
+      final context = module.aiContext?.trim();
+      if (context != null && context.isNotEmpty) {
+        buffer.write('Konteks utama: $context. ');
+      }
+
+      final prerequisites = module.prerequisites?.trim();
+      if (prerequisites != null && prerequisites.isNotEmpty) {
+        buffer.write('Prasyarat/rekomendasi: $prerequisites. ');
+      }
+
+      buffer.write('Buatkan ringkasan, poin penting, dan checklist belajar.');
+      return buffer.toString();
+    }
+
+    buffer.write('Bisakah kamu jelaskan lebih detail tentang topik ini?');
+    return buffer.toString();
   }
 }

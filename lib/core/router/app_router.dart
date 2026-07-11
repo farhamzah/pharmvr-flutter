@@ -26,6 +26,8 @@ import '../../features/education/presentation/screens/education_screen.dart'
     deferred as education;
 import '../../features/education/presentation/screens/education_detail_screen.dart'
     deferred as education_detail;
+import '../../features/education/presentation/screens/document_viewer_screen.dart'
+    deferred as document_viewer;
 import '../../features/education/presentation/screens/video_player_screen.dart'
     deferred as video_player;
 import '../../features/ai_assistant/presentation/screens/ai_assistant_screen.dart'
@@ -266,6 +268,22 @@ class AppRouter {
                             video_player.loadLibrary,
                             () => video_player.VideoPlayerScreen(
                               videoId: videoId,
+                              title: title,
+                            ),
+                          );
+                        },
+                      ),
+                      GoRoute(
+                        path: 'viewer',
+                        builder: (context, state) {
+                          final url = state.uri.queryParameters['url'] ?? '';
+                          final title =
+                              state.uri.queryParameters['title'] ??
+                              'Dokumen Materi';
+                          return _deferred(
+                            document_viewer.loadLibrary,
+                            () => document_viewer.DocumentViewerScreen(
+                              url: url,
                               title: title,
                             ),
                           );

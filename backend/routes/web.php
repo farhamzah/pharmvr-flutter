@@ -48,6 +48,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin', 'throttle:a
         
         Route::resource('documents', \App\Http\Controllers\Admin\DocumentController::class);
         Route::patch('documents/{document}/toggle', [\App\Http\Controllers\Admin\DocumentController::class, 'toggleStatus'])->name('documents.toggle');
+        Route::post('documents/{document}/sync-ai', [\App\Http\Controllers\Admin\DocumentController::class, 'syncKnowledge'])->name('documents.sync-ai');
 
         Route::resource('news', \App\Http\Controllers\Admin\NewsController::class);
         
