@@ -5,7 +5,6 @@ import 'package:pharmvrpro/core/theme/pharm_colors.dart';
 import 'package:pharmvrpro/core/theme/pharm_text_styles.dart';
 import 'package:pharmvrpro/features/ai_assistant/presentation/widgets/glowing_cta_button.dart';
 import 'package:pharmvrpro/features/ai_assistant/presentation/widgets/ai_suggestion_chip.dart';
-import 'package:pharmvrpro/features/ai_assistant/presentation/widgets/category_card.dart';
 import 'package:pharmvrpro/features/ai_assistant/presentation/widgets/ai_mode_card.dart';
 
 class AiAssistantScreen extends ConsumerStatefulWidget {
@@ -47,10 +46,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
           gradient: RadialGradient(
             center: const Alignment(0, -0.4),
             radius: 1.2,
-            colors: [
-              PharmColors.primary.withOpacity(0.05),
-              Colors.transparent,
-            ],
+            colors: [PharmColors.primary.withOpacity(0.05), Colors.transparent],
           ),
         ),
         child: SingleChildScrollView(
@@ -58,11 +54,11 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
           child: Column(
             children: [
               const SizedBox(height: 10),
-              
+
               // ── Hero Section ──
               _buildHeroIcon(),
               const SizedBox(height: 24),
-              
+
               Text(
                 'PHARMVR AI ASSISTANT',
                 style: PharmTextStyles.h2.copyWith(
@@ -78,19 +74,25 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
               Text(
                 'Proprietary pharmaceutical intelligence for GMP standards, CPOB protocols, and manufacturing excellence.',
                 style: PharmTextStyles.bodyMedium.copyWith(
-                  color: Theme.of(context).textTheme.bodyMedium?.color?.withOpacity(0.6),
+                  color: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.color?.withOpacity(0.6),
                   height: 1.6,
                 ),
                 textAlign: TextAlign.center,
               ),
-              
+
               const SizedBox(height: 32),
 
-              _buildSectionHeader('SELECT NEURAL PROTOCOL'),
+              _buildSectionHeader('PILIH MODE PHARMAI'),
               const SizedBox(height: 4),
               Text(
-                'Choose a specialized AI mode to focus the retrieval logic.',
-                style: PharmTextStyles.caption.copyWith(color: Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.4)),
+                'Pilih mode agar jawaban dan pencarian sumber lebih fokus.',
+                style: PharmTextStyles.caption.copyWith(
+                  color: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.color?.withOpacity(0.4),
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 20),
@@ -138,7 +140,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
 
               const SizedBox(height: 12),
               Text(
-                'Choose a mode, then ask your own question or use a suggested starter.',
+                'Pilih mode, lalu ajukan pertanyaan sendiri atau gunakan contoh pertanyaan.',
                 style: PharmTextStyles.caption.copyWith(
                   color: PharmColors.primary.withOpacity(0.5),
                   fontSize: 10,
@@ -148,12 +150,12 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
               ),
 
               const SizedBox(height: 32),
-              
+
               // ── Suggestion Chips ──
               _buildSectionHeader(
-                _selectedMode == null 
-                  ? 'SUGGESTED QUESTIONS' 
-                  : 'TRY ASKING ${_selectedMode!.replaceAll('_', ' ').toUpperCase()}'
+                _selectedMode == null
+                    ? 'CONTOH PERTANYAAN'
+                    : 'COBA TANYA ${_selectedMode!.replaceAll('_', ' ').toUpperCase()}',
               ),
               const SizedBox(height: 16),
               AnimatedSwitcher(
@@ -163,22 +165,28 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
                   spacing: 8,
                   runSpacing: 10,
                   alignment: WrapAlignment.center,
-                  children: _suggestions.map((s) => AiSuggestionChip(
-                    label: s,
-                    onTap: () => _startChat(context, s),
-                  )).toList(),
+                  children: _suggestions
+                      .map(
+                        (s) => AiSuggestionChip(
+                          label: s,
+                          onTap: () => _startChat(context, s),
+                        ),
+                      )
+                      .toList(),
                 ),
               ),
-              
+
               const SizedBox(height: 48),
-              
+
               // ── Primary CTA ──
               GlowingCtaButton(
-                text: _selectedMode == null ? 'Start General Chat' : 'Initialize Mode Session',
+                text: _selectedMode == null
+                    ? 'Mulai Chat Umum'
+                    : 'Mulai Sesi Mode Ini',
                 icon: Icons.electric_bolt_rounded,
                 onTap: () => _startChat(context, null),
               ),
-              
+
               const SizedBox(height: 40),
             ],
           ),
@@ -190,7 +198,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
   void _startChat(BuildContext context, String? prompt) {
     final modeParam = _selectedMode != null ? '&mode=$_selectedMode' : '';
     final promptParam = prompt != null ? 'prompt=$prompt' : '';
-    
+
     // Combine params
     String path = '/ai-assistant/chat/new';
     if (promptParam.isNotEmpty || modeParam.isNotEmpty) {
@@ -202,7 +210,7 @@ class _AiAssistantScreenState extends ConsumerState<AiAssistantScreen> {
         path += modeParam.replaceFirst('&', '');
       }
     }
-    
+
     context.push(path);
   }
 

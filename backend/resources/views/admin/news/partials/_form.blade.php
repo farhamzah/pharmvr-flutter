@@ -1,6 +1,9 @@
 <div x-data="{ 
     content: @js(old('content', $news->content ?? '')),
+    summary: @js(old('summary', $news->summary ?? '')),
     title: @js(old('title', $news->title ?? '')),
+    category: @js(old('category', $news->category ?? 'General')),
+    tags: @js(old('tags', isset($news) ? implode(', ', $news->tags ?? []) : '')),
     status: @js(old('status', (isset($news) && $news->is_active) ? 'published' : (old('status') ?: 'draft'))),
     isDirty: false,
     isSaving: false,
@@ -9,6 +12,40 @@
     },
     get charCount() {
         return this.content.length;
+    },
+    get previewExcerpt() {
+        const source = this.summary.trim() || this.content.trim();
+        return source.length > 150 ? source.substring(0, 150).trim() + '...' : source;
+    },
+    get tagList() {
+        return this.tags.split(',').map((tag) => tag.trim()).filter(Boolean).slice(0, 5);
+    },
+    applyFormat(prefix, suffix = '') {
+        const editor = this.$refs.contentEditor;
+        if (!editor) return;
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        const selected = this.content.substring(start, end);
+        const replacement = prefix + (selected || 'teks') + suffix;
+        this.content = this.content.substring(0, start) + replacement + this.content.substring(end);
+        this.isDirty = true;
+        this.$nextTick(() => {
+            editor.focus();
+            editor.setSelectionRange(start + prefix.length, start + prefix.length + (selected || 'teks').length);
+        });
+    },
+    insertBlock(prefix) {
+        const editor = this.$refs.contentEditor;
+        if (!editor) return;
+        const start = editor.selectionStart;
+        const needsBreak = start > 0 && this.content[start - 1] !== '\n';
+        const insertion = (needsBreak ? '\n' : '') + prefix;
+        this.content = this.content.substring(0, start) + insertion + this.content.substring(start);
+        this.isDirty = true;
+        this.$nextTick(() => {
+            editor.focus();
+            editor.setSelectionRange(start + insertion.length, start + insertion.length);
+        });
     },
     publish() {
         const form = this.$el.closest('form');
@@ -78,6 +115,20 @@ class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start max-w-[1400px] mx-aut
                     </x-admin.input-group>
                 </div>
 
+                <!-- Editorial Excerpt -->
+                <div class="bg-surface rounded-3xl border border-divider p-8 shadow-premium focus-within:border-primary/40 transition-all">
+                    <x-admin.input-group label="Reader Hook / Excerpt" name="summary" helper="Ringkas manfaat berita dalam 1-2 kalimat. Ini yang muncul di card dan preview.">
+                        <textarea id="summary" name="summary" x-model="summary" maxlength="320"
+                            class="w-full px-0 py-2 bg-transparent border-none text-base font-semibold text-white focus:ring-0 outline-none transition-all placeholder-white/10 leading-relaxed font-sans resize-none"
+                            rows="3"
+                            placeholder="Contoh: Update singkat tentang tren GMP yang wajib diketahui sebelum masuk area produksi..."></textarea>
+                    </x-admin.input-group>
+                    <div class="mt-3 flex justify-between text-[10px] font-bold uppercase tracking-widest text-text-tertiary/40">
+                        <span>Appears on mobile cards</span>
+                        <span x-text="summary.length + '/320'">0/320</span>
+                    </div>
+                </div>
+
                 <!-- Article Content -->
                 <div class="bg-surface rounded-3xl border border-divider p-12 shadow-premium flex flex-col focus-within:border-primary/40 transition-all" style="min-height: 700px;">
                     <div class="flex justify-between items-center mb-10">
@@ -96,12 +147,22 @@ class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start max-w-[1400px] mx-aut
                             </div>
                         </div>
                     </div>
+
+                    <div class="mb-6 flex flex-wrap items-center gap-2">
+                        <button type="button" @click="insertBlock('# ')" class="px-4 py-2 rounded-xl bg-surface-light border border-divider text-[10px] font-black uppercase tracking-widest text-text-secondary hover:text-primary hover:border-primary/40 transition-all">H1</button>
+                        <button type="button" @click="insertBlock('## ')" class="px-4 py-2 rounded-xl bg-surface-light border border-divider text-[10px] font-black uppercase tracking-widest text-text-secondary hover:text-primary hover:border-primary/40 transition-all">H2</button>
+                        <button type="button" @click="applyFormat('**', '**')" class="px-4 py-2 rounded-xl bg-surface-light border border-divider text-[10px] font-black uppercase tracking-widest text-text-secondary hover:text-primary hover:border-primary/40 transition-all">Bold</button>
+                        <button type="button" @click="applyFormat('*', '*')" class="px-4 py-2 rounded-xl bg-surface-light border border-divider text-[10px] font-black uppercase tracking-widest text-text-secondary hover:text-primary hover:border-primary/40 transition-all">Italic</button>
+                        <button type="button" @click="insertBlock('- ')" class="px-4 py-2 rounded-xl bg-surface-light border border-divider text-[10px] font-black uppercase tracking-widest text-text-secondary hover:text-primary hover:border-primary/40 transition-all">List</button>
+                        <button type="button" @click="insertBlock('> ')" class="px-4 py-2 rounded-xl bg-surface-light border border-divider text-[10px] font-black uppercase tracking-widest text-text-secondary hover:text-primary hover:border-primary/40 transition-all">Quote</button>
+                        <button type="button" @click="applyFormat('[', '](https://)')" class="px-4 py-2 rounded-xl bg-surface-light border border-divider text-[10px] font-black uppercase tracking-widest text-text-secondary hover:text-primary hover:border-primary/40 transition-all">Link</button>
+                    </div>
                     
                     <div class="flex-grow flex flex-col w-full">
-                        <textarea id="content" name="content" x-model="content" required 
-                            class="flex-grow w-full px-0 py-6 bg-transparent border-none text-[24px] text-white focus:ring-0 outline-none transition-all placeholder-text-tertiary/10 leading-[1.8] font-medium font-sans resize-none" 
+                        <textarea id="content" name="content" x-model="content" x-ref="contentEditor" required
+                            class="flex-grow w-full px-0 py-6 bg-transparent border-none text-[24px] text-white focus:ring-0 outline-none transition-all placeholder-text-tertiary/10 leading-[1.8] font-medium font-sans resize-none"
                             style="min-height: 450px;"
-                            placeholder="Tuliskan gagasan, pembaruan, atau pengumuman Anda di sini..."></textarea>
+                            placeholder="Tuliskan artikel dengan format Markdown ringan: heading, bullet, quote, dan link..."></textarea>
                     </div>
                     
                     <div class="mt-8 pt-6 border-t border-divider/50 flex justify-between items-center">
@@ -134,9 +195,15 @@ class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start max-w-[1400px] mx-aut
                 </x-admin.input-group>
 
                 <x-admin.input-group label="Classification" name="category" helper="Select the appropriate category.">
-                    <input type="text" id="category" name="category" value="{{ old('category', $news->category ?? 'General') }}" 
-                        class="w-full px-6 py-4 bg-surface-light border border-divider rounded-2xl text-[11px] font-bold uppercase tracking-widest text-white focus:border-primary outline-none transition-all shadow-inner" 
+                    <input type="text" id="category" name="category" x-model="category"
+                        class="w-full px-6 py-4 bg-surface-light border border-divider rounded-2xl text-[11px] font-bold uppercase tracking-widest text-white focus:border-primary outline-none transition-all shadow-inner"
                         placeholder="e.g. SYSTEM UPDATE">
+                </x-admin.input-group>
+
+                <x-admin.input-group label="Reader Tags" name="tags" helper="Pisahkan dengan koma. Contoh: gmp, ai, regulasi.">
+                    <input type="text" id="tags" name="tags" x-model="tags"
+                        class="w-full px-6 py-4 bg-surface-light border border-divider rounded-2xl text-[11px] font-bold tracking-widest text-white focus:border-primary outline-none transition-all shadow-inner"
+                        placeholder="gmp, pharma, ai">
                 </x-admin.input-group>
 
                 <x-admin.input-group label="Release Date" name="published_at" helper="Schedule article appearance.">
@@ -148,12 +215,61 @@ class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start max-w-[1400px] mx-aut
                         </div>
                     </div>
                 </x-admin.input-group>
+
+                <div class="grid grid-cols-1 gap-3">
+                    <label class="flex items-center gap-4 rounded-2xl border border-divider bg-surface-light px-5 py-4 cursor-pointer hover:border-primary/40 transition-all">
+                        <input type="checkbox" name="is_featured" value="1"
+                            class="w-4 h-4 rounded border-divider bg-background text-primary focus:ring-primary"
+                            @checked(old('is_featured', $news->is_featured ?? false))>
+                        <span>
+                            <span class="block text-[11px] font-black uppercase tracking-widest text-white">Featured Story</span>
+                            <span class="block text-[10px] font-bold uppercase tracking-widest text-text-tertiary/50 mt-1">Eligible for highlighted feed treatment.</span>
+                        </span>
+                    </label>
+                    <label class="flex items-center gap-4 rounded-2xl border border-divider bg-surface-light px-5 py-4 cursor-pointer hover:border-primary/40 transition-all">
+                        <input type="checkbox" name="is_pinned" value="1"
+                            class="w-4 h-4 rounded border-divider bg-background text-primary focus:ring-primary"
+                            @checked(old('is_pinned', $news->is_pinned ?? false))>
+                        <span>
+                            <span class="block text-[11px] font-black uppercase tracking-widest text-white">Pinned Brief</span>
+                            <span class="block text-[10px] font-bold uppercase tracking-widest text-text-tertiary/50 mt-1">Prioritize as the top news hero.</span>
+                        </span>
+                    </label>
+                </div>
             </div>
         </x-admin.card>
 
         <!-- Image Control -->
         <x-admin.card title="Headline Image" helper="Requirements: 800x450px (16:9)." padding="p-6">
             <x-admin.image-upload name="image" :value="$news->image_url ?? null" :required="!isset($news)" />
+        </x-admin.card>
+
+        <!-- Mobile Preview -->
+        <x-admin.card title="Mobile Reader Preview" helper="Approximation of the news card in-app." padding="p-5">
+            <div class="mx-auto w-full max-w-[320px] rounded-[2rem] border border-divider bg-background p-3 shadow-premium">
+                <div class="aspect-[16/9] rounded-[1.35rem] bg-surface-light border border-divider overflow-hidden">
+                    @if(isset($news) && $news->image_url)
+                        <img src="{{ $news->image_full_url }}" alt="Preview image" class="w-full h-full object-cover">
+                    @else
+                        <div class="w-full h-full flex items-center justify-center text-primary/30">
+                            <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10l4 4v10a2 2 0 01-2 2z"></path></svg>
+                        </div>
+                    @endif
+                </div>
+                <div class="pt-4 space-y-3">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2.5 py-1 rounded-lg bg-primary/10 text-primary text-[9px] font-black uppercase tracking-widest" x-text="category || 'General'"></span>
+                        <span class="text-[10px] text-text-tertiary/60 font-bold">2 min read</span>
+                    </div>
+                    <h4 class="text-white text-lg font-black leading-tight tracking-tight" x-text="title || 'Judul berita akan tampil di sini'"></h4>
+                    <p class="text-text-secondary text-xs leading-relaxed" x-text="previewExcerpt || 'Excerpt singkat membantu pembaca cepat paham kenapa berita ini relevan.'"></p>
+                    <div class="flex flex-wrap gap-2" x-show="tagList.length">
+                        <template x-for="tag in tagList" :key="tag">
+                            <span class="px-2 py-1 rounded-full bg-surface-light text-[9px] font-bold text-text-tertiary" x-text="'#' + tag"></span>
+                        </template>
+                    </div>
+                </div>
+            </div>
         </x-admin.card>
 
         <!-- Editorial Actions -->
@@ -207,5 +323,3 @@ class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start max-w-[1400px] mx-aut
         }
     });
 </script>
-
-

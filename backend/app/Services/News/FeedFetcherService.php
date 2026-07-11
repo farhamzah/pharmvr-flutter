@@ -91,7 +91,7 @@ class FeedFetcherService
                     'image_url'       => $article->imageUrl,
                     'category'        => 'News', 
                     'published_at'    => $article->publishedAt,
-                    'is_active'       => true,
+                    'is_active'       => $source->auto_publish,
                     'content_type'    => 'external',
                     'news_source_id'  => $source->id,
                     'original_url'    => $article->originalUrl,

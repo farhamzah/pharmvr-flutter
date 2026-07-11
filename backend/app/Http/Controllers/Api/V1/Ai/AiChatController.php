@@ -66,6 +66,8 @@ class AiChatController extends Controller
             'response_time_ms' => $responseTimeMs,
             'confidence_score' => $answerData['confidence_score'] ?? null,
             'response_mode' => $answerData['response_mode'] ?? 'grounded',
+            'retrieval_method' => $answerData['retrieval_method'] ?? null,
+            'no_source_reason' => $answerData['no_source_reason'] ?? null,
             'suggested_followups' => $answerData['suggested_followups'] ?? [],
         ]);
 

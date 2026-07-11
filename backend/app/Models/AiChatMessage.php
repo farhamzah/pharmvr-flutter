@@ -19,6 +19,8 @@ class AiChatMessage extends Model
         'response_time_ms',
         'confidence_score',
         'response_mode',
+        'retrieval_method',
+        'no_source_reason',
         'suggested_followups',
     ];
 

@@ -1,8 +1,9 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:pharmvrpro/core/theme/pharm_colors.dart';
 import 'package:pharmvrpro/core/theme/pharm_text_styles.dart';
+import 'package:pharmvrpro/features/ai_assistant/domain/models/cited_source.dart';
 import 'package:pharmvrpro/features/ai_assistant/domain/models/ai_message.dart';
 import 'package:pharmvrpro/features/ai_assistant/presentation/providers/chat_provider.dart';
 import 'package:pharmvrpro/features/ai_assistant/presentation/widgets/ai_message_bubble.dart';
@@ -21,7 +22,8 @@ class AiChatSessionScreen extends ConsumerStatefulWidget {
   });
 
   @override
-  ConsumerState<AiChatSessionScreen> createState() => _AiChatSessionScreenState();
+  ConsumerState<AiChatSessionScreen> createState() =>
+      _AiChatSessionScreenState();
 }
 
 class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
@@ -34,12 +36,12 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
   void initState() {
     super.initState();
     _currentSessionId = widget.sessionId;
-    
+
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (_currentSessionId == null) {
         await _initializeSession();
       }
-      
+
       if (widget.initialPrompt != null) {
         _sendMessage(widget.initialPrompt!);
       }
@@ -48,10 +50,14 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
 
   Future<void> _initializeSession() async {
     try {
-      final session = await ref.read(aiAssistantRepositoryProvider).startSession(
-        title: widget.initialPrompt != null ? 'Chat: ${widget.initialPrompt}' : 'New Neural Session',
-        assistantMode: widget.assistantMode,
-      );
+      final session = await ref
+          .read(aiAssistantRepositoryProvider)
+          .startSession(
+            title: widget.initialPrompt != null
+                ? 'Chat: ${widget.initialPrompt}'
+                : 'Sesi PharmAI Baru',
+            assistantMode: widget.assistantMode,
+          );
       if (mounted) {
         setState(() {
           _currentSessionId = session.id;
@@ -62,7 +68,10 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to initialize session: $e')),
+          SnackBar(
+            content: Text(_friendlyErrorMessage(e)),
+            backgroundColor: Colors.redAccent,
+          ),
         );
       }
     }
@@ -70,7 +79,7 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
 
   Future<void> _sendMessage(String text) async {
     final trimmedText = text.trim();
-    
+
     // 1. Client-side Validation (Fix for Requirement 3)
     if (trimmedText.length < 3) {
       if (mounted && trimmedText.isNotEmpty) {
@@ -85,36 +94,23 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
     }
 
     if (_currentSessionId == null || _isSending) return;
-    
+
     setState(() => _isSending = true);
     // DO NOT clear yet (Fix for Requirement 3)
     _scrollToBottom();
 
     try {
-      await ref.read(chatControllerProvider(_currentSessionId!)).sendMessage(
-        text: trimmedText,
-        assistantMode: widget.assistantMode,
-      );
-      
+      await ref
+          .read(chatControllerProvider(_currentSessionId!))
+          .sendMessage(text: trimmedText, assistantMode: widget.assistantMode);
+
       // SUCCESS: Clear input (Requirement 3)
       _messageController.clear();
-      
     } catch (e) {
       if (mounted) {
-        String errorMsg = 'Signal loss: $e';
-        
-        // Error Mapping (Requirement 6)
-        if (e.toString().contains('422')) {
-          errorMsg = 'Permintaan tidak valid (min. 3 karakter)';
-        } else if (e.toString().contains('SocketException') || e.toString().contains('connection')) {
-          errorMsg = 'Koneksi ke server bermasalah';
-        } else if (e.toString().contains('404')) {
-          errorMsg = 'AI belum memiliki referensi yang sesuai';
-        }
-
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(errorMsg),
+            content: Text(_friendlyErrorMessage(e)),
             backgroundColor: Colors.redAccent,
           ),
         );
@@ -138,12 +134,53 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
     });
   }
 
+  String _friendlyErrorMessage(Object error) {
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+
+      if (status == 401) {
+        return 'Sesi login sudah habis. Silakan masuk ulang.';
+      }
+      if (status == 403) {
+        return 'Kamu tidak memiliki akses ke sesi chat ini.';
+      }
+      if (status == 404) {
+        return 'Sesi atau referensi AI tidak ditemukan.';
+      }
+      if (status == 422) {
+        return 'Pertanyaan belum valid. Coba tulis minimal 3 karakter dan lebih spesifik.';
+      }
+      if (status != null && status >= 500) {
+        return 'Server AI sedang bermasalah. Coba lagi beberapa saat lagi.';
+      }
+
+      if (error.type == DioExceptionType.connectionTimeout ||
+          error.type == DioExceptionType.receiveTimeout ||
+          error.type == DioExceptionType.sendTimeout) {
+        return 'Koneksi ke PharmAI terlalu lama. Periksa jaringan lalu coba lagi.';
+      }
+
+      if (error.type == DioExceptionType.connectionError) {
+        return 'Tidak bisa terhubung ke server PharmAI. Pastikan backend sedang aktif.';
+      }
+    }
+
+    final message = error.toString().toLowerCase();
+    if (message.contains('socket') || message.contains('connection')) {
+      return 'Koneksi ke server bermasalah. Pastikan backend sedang aktif.';
+    }
+
+    return 'PharmAI belum bisa menjawab sekarang. Coba ulangi beberapa saat lagi.';
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_currentSessionId == null) {
       return const Scaffold(
         backgroundColor: PharmColors.background,
-        body: Center(child: CircularProgressIndicator(color: PharmColors.primary)),
+        body: Center(
+          child: CircularProgressIndicator(color: PharmColors.primary),
+        ),
       );
     }
 
@@ -156,7 +193,7 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'NEURAL INTERFACE',
+              'PHARMAI ASSISTANT',
               style: PharmTextStyles.overline.copyWith(
                 color: PharmColors.primary,
                 letterSpacing: 2.0,
@@ -166,7 +203,7 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
             Row(
               children: [
                 Text(
-                  'ACTIVE_SESSION: ${(_currentSessionId!.length > 8 ? _currentSessionId!.substring(0, 8) : _currentSessionId!).toUpperCase()}',
+                  'Sesi aktif: ${(_currentSessionId!.length > 8 ? _currentSessionId!.substring(0, 8) : _currentSessionId!).toUpperCase()}',
                   style: PharmTextStyles.caption.copyWith(
                     color: Colors.white.withOpacity(0.5),
                     fontSize: 10,
@@ -176,15 +213,24 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
                 if (widget.assistantMode != null) ...[
                   const SizedBox(width: 8),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
                     decoration: BoxDecoration(
                       color: PharmColors.primary.withOpacity(0.15),
                       borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: PharmColors.primary.withOpacity(0.3)),
+                      border: Border.all(
+                        color: PharmColors.primary.withOpacity(0.3),
+                      ),
                     ),
                     child: Text(
                       widget.assistantMode!.toUpperCase().replaceAll('_', ' '),
-                      style: const TextStyle(color: PharmColors.primary, fontSize: 8, fontWeight: FontWeight.bold),
+                      style: const TextStyle(
+                        color: PharmColors.primary,
+                        fontSize: 8,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
@@ -206,18 +252,33 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
         children: [
           Expanded(
             child: messagesState.when(
-              loading: () => const Center(child: CircularProgressIndicator(color: PharmColors.primary)),
+              loading: () => const Center(
+                child: CircularProgressIndicator(color: PharmColors.primary),
+              ),
               error: (err, stack) => Center(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text('ERROR_LOST_SIGNAL', style: PharmTextStyles.overline.copyWith(color: Colors.red)),
+                    Text(
+                      'KONEKSI CHAT BERMASALAH',
+                      style: PharmTextStyles.overline.copyWith(
+                        color: Colors.red,
+                      ),
+                    ),
                     const SizedBox(height: 8),
-                    Text('$err', style: const TextStyle(color: Colors.white24, fontSize: 12)),
+                    Text(
+                      '$err',
+                      style: const TextStyle(
+                        color: Colors.white24,
+                        fontSize: 12,
+                      ),
+                    ),
                     const SizedBox(height: 16),
                     ElevatedButton(
-                      onPressed: () => ref.invalidate(chatMessagesProvider(_currentSessionId!)),
-                      child: const Text('RETRY'),
+                      onPressed: () => ref.invalidate(
+                        chatMessagesProvider(_currentSessionId!),
+                      ),
+                      child: const Text('Coba Lagi'),
                     ),
                   ],
                 ),
@@ -226,7 +287,7 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
                 if (messages.isEmpty && !_isSending) {
                   return _buildEmptyChat();
                 }
-                
+
                 // Auto-scroll when new message arrives
                 _scrollToBottom();
 
@@ -242,7 +303,8 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
                         return AiMessageBubble(
                           message: AiMessage(
                             id: 'typing',
-                            text: '...',
+                            text:
+                                'PharmAI sedang menelusuri sumber terpercaya...',
                             sender: AiSender.assistant,
                             timestamp: DateTime.now(),
                             isTyping: true,
@@ -254,8 +316,12 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
                         message: message,
                         onCitationTap: (source) => _showSourceDetail(source),
                         onSuggestionTap: (s) => _sendMessage(s),
-                        onRelatedTopicTap: () => _sendMessage('Can you show me related topics for this?'),
-                        onSupportedTopicsTap: () => _sendMessage('What topics are currently supported?'),
+                        onRelatedTopicTap: () => _sendMessage(
+                          'Tunjukkan topik farmasi terkait yang masih didukung PharmAI.',
+                        ),
+                        onSupportedTopicsTap: () => _sendMessage(
+                          'Topik apa saja yang saat ini didukung PharmAI?',
+                        ),
                       );
                     },
                   ),
@@ -274,13 +340,17 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.auto_awesome, color: PharmColors.primary.withOpacity(0.2), size: 64),
+          Icon(
+            Icons.auto_awesome,
+            color: PharmColors.primary.withOpacity(0.2),
+            size: 64,
+          ),
           const SizedBox(height: 16),
           Text(
-            'AWAITING INPUT...',
+            'Tulis pertanyaan untuk mulai',
             style: PharmTextStyles.overline.copyWith(
               color: PharmColors.primary.withOpacity(0.4),
-              letterSpacing: 4.0,
+              letterSpacing: 1.4,
             ),
           ),
         ],
@@ -292,16 +362,36 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
     final List<String> suggestions;
     switch (widget.assistantMode) {
       case 'gmp_expert':
-        suggestions = ['Process Validation', 'Cleanroom levels', 'Deviation handling', 'CPOB Standard 2024'];
+        suggestions = [
+          'Process Validation',
+          'Cleanroom levels',
+          'Deviation handling',
+          'CPOB Standard 2024',
+        ];
         break;
       case 'training_support':
-        suggestions = ['Gowning quiz', 'SOP summary', 'Calculation exam', 'Educational case study'];
+        suggestions = [
+          'Gowning quiz',
+          'SOP summary',
+          'Calculation exam',
+          'Educational case study',
+        ];
         break;
       case 'lab_procedures':
-        suggestions = ['Calibrating scale', 'Sample prep', 'Waste disposal', 'Safety protocols'];
+        suggestions = [
+          'Calibrating scale',
+          'Sample prep',
+          'Waste disposal',
+          'Safety protocols',
+        ];
         break;
       default:
-        suggestions = ['Tell me more', 'Give examples', 'GMP requirements', 'System overview'];
+        suggestions = [
+          'Tell me more',
+          'Give examples',
+          'GMP requirements',
+          'System overview',
+        ];
     }
 
     // Usability: Handle both Keyboard and Notch (Requirement 5)
@@ -320,7 +410,10 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
         color: PharmColors.surface.withOpacity(0.95),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
         border: Border(
-          top: BorderSide(color: PharmColors.primary.withOpacity(0.2), width: 1.5),
+          top: BorderSide(
+            color: PharmColors.primary.withOpacity(0.2),
+            width: 1.5,
+          ),
         ),
         boxShadow: [
           BoxShadow(
@@ -352,9 +445,10 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
                 },
               ),
             ),
-            
+
           Row(
-            crossAxisAlignment: CrossAxisAlignment.end, // Align to baseline as it grows
+            crossAxisAlignment:
+                CrossAxisAlignment.end, // Align to baseline as it grows
             children: [
               Expanded(
                 child: AnimatedContainer(
@@ -364,7 +458,9 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
                     color: PharmColors.background,
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: _isSending ? Colors.white12 : PharmColors.primary.withOpacity(0.3),
+                      color: _isSending
+                          ? Colors.white12
+                          : PharmColors.primary.withOpacity(0.3),
                       width: 1.5,
                     ),
                   ),
@@ -377,14 +473,17 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
                     textInputAction: TextInputAction.send,
                     style: const TextStyle(color: Colors.white, fontSize: 14),
                     decoration: InputDecoration(
-                      hintText: widget.assistantMode == 'gmp_expert' 
-                        ? 'Inquire for compliance...'
-                        : widget.assistantMode == 'training_support'
-                          ? 'Request learning aid...'
+                      hintText: widget.assistantMode == 'gmp_expert'
+                          ? 'Tanya tentang GMP/CPOB...'
+                          : widget.assistantMode == 'training_support'
+                          ? 'Minta bantuan belajar...'
                           : widget.assistantMode == 'lab_procedures'
-                            ? 'Ask for procedural steps...'
-                            : 'Transmit inquiry...',
-                      hintStyle: TextStyle(color: Colors.white.withOpacity(0.2), fontSize: 14),
+                          ? 'Tanya langkah SOP...'
+                          : 'Tulis pertanyaan...',
+                      hintStyle: TextStyle(
+                        color: Colors.white.withOpacity(0.2),
+                        fontSize: 14,
+                      ),
                       border: InputBorder.none,
                       contentPadding: const EdgeInsets.symmetric(vertical: 14),
                     ),
@@ -393,7 +492,9 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
               ),
               const SizedBox(width: 12),
               Padding(
-                padding: const EdgeInsets.only(bottom: 2), // Slight lift to align with single line input
+                padding: const EdgeInsets.only(
+                  bottom: 2,
+                ), // Slight lift to align with single line input
                 child: _buildSendButton(),
               ),
             ],
@@ -417,22 +518,35 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
         ],
       ),
       child: IconButton(
-        icon: _isSending 
-          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-          : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
-        onPressed: _isSending ? null : () => _sendMessage(_messageController.text),
+        icon: _isSending
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2,
+                ),
+              )
+            : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+        onPressed: _isSending
+            ? null
+            : () => _sendMessage(_messageController.text),
       ),
     );
   }
 
-  void _showSourceDetail(String? sourceTitle) {
-    if (sourceTitle == null) return;
-    // Show Source Detail Bottom Sheet
+  void _showSourceDetail(CitedSource source) {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) => _SourceDetailSheet(sourceTitle: sourceTitle),
+      builder: (context) => _SourceDetailSheet(
+        source: source,
+        onAskFromSource: () {
+          Navigator.pop(context);
+          _sendMessage('Jelaskan lagi berdasarkan sumber "${source.title}".');
+        },
+      ),
     );
   }
 
@@ -442,96 +556,133 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
 }
 
 class _SourceDetailSheet extends StatelessWidget {
-  final String sourceTitle;
+  final CitedSource source;
+  final VoidCallback onAskFromSource;
 
-  const _SourceDetailSheet({required this.sourceTitle});
+  const _SourceDetailSheet({
+    required this.source,
+    required this.onAskFromSource,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: const BoxDecoration(
-        color: PharmColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
-        border: Border(
-           top: BorderSide(color: PharmColors.primary, width: 2),
+    final pageLabel = source.pageNumber == null
+        ? 'Tidak tersedia'
+        : 'Hal. ${source.pageNumber}';
+    final topicLabel = source.topic?.trim().isNotEmpty == true
+        ? source.topic!
+        : source.category;
+
+    return SafeArea(
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.82,
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Row(
+        padding: const EdgeInsets.all(24),
+        decoration: const BoxDecoration(
+          color: PharmColors.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+          border: Border(top: BorderSide(color: PharmColors.primary, width: 2)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.verified_rounded, color: PharmColors.primary, size: 20),
-              const SizedBox(width: 10),
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.verified_rounded,
+                    color: PharmColors.primary,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Sumber Terverifikasi',
+                    style: PharmTextStyles.overline.copyWith(
+                      color: PharmColors.primary,
+                      letterSpacing: 1.6,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
               Text(
-                'VERIFIED_SOURCE',
-                style: PharmTextStyles.overline.copyWith(
-                  color: PharmColors.primary,
-                  letterSpacing: 2.0,
-                  fontWeight: FontWeight.w900,
+                source.title,
+                style: PharmTextStyles.h3.copyWith(
+                  color: Colors.white,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: PharmColors.background.withOpacity(0.5),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: PharmColors.cardBorder),
+                ),
+                child: Text(
+                  source.excerpt.trim().isEmpty
+                      ? 'Excerpt sumber belum tersedia dari backend.'
+                      : source.excerpt,
+                  style: PharmTextStyles.bodyMedium.copyWith(
+                    color: Colors.white.withOpacity(0.72),
+                    height: 1.6,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Wrap(
+                spacing: 24,
+                runSpacing: 16,
+                children: [
+                  _buildMeta('Kategori', source.category),
+                  _buildMeta('Topik', topicLabel),
+                  _buildMeta('Halaman', pageLabel),
+                  _buildMeta('Trust Level', source.trustLevel),
+                ],
+              ),
+              const SizedBox(height: 32),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: PharmColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  onPressed: onAskFromSource,
+                  icon: const Icon(Icons.chat_bubble_outline_rounded, size: 18),
+                  label: const Text('Tanya berdasarkan sumber ini'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Tutup'),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          Text(
-            sourceTitle.toUpperCase(),
-            style: PharmTextStyles.h3.copyWith(color: Colors.white, fontStyle: FontStyle.italic),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: PharmColors.background.withOpacity(0.5),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: PharmColors.cardBorder),
-            ),
-            child: Text(
-              'Supporting excerpt from the knowledge base would appear here, providing context and verification for the neural response delivered by PharmVR AI.',
-              style: PharmTextStyles.bodyMedium.copyWith(
-                color: Colors.white.withOpacity(0.7),
-                height: 1.6,
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _buildMeta('CATEGORY', 'GMP_PROTOCOL'),
-              _buildMeta('TRUST_INDEX', '99.8%'),
-              _buildMeta('PAGE', 'SEQ_142'),
-            ],
-          ),
-          const SizedBox(height: 32),
-          SizedBox(
-             width: double.infinity,
-             child: ElevatedButton(
-               style: ElevatedButton.styleFrom(
-                 backgroundColor: PharmColors.primary,
-                 foregroundColor: Colors.white,
-                 padding: const EdgeInsets.symmetric(vertical: 16),
-                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-               ),
-               onPressed: () => Navigator.pop(context),
-               child: const Text('DISMISS'),
-             ),
-          ),
-          const SizedBox(height: 12),
-        ],
+        ),
       ),
     );
   }
@@ -540,9 +691,21 @@ class _SourceDetailSheet extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: PharmTextStyles.overline.copyWith(fontSize: 8, color: Colors.white38)),
+        Text(
+          label,
+          style: PharmTextStyles.overline.copyWith(
+            fontSize: 8,
+            color: Colors.white38,
+          ),
+        ),
         const SizedBox(height: 4),
-        Text(value, style: PharmTextStyles.label.copyWith(color: PharmColors.primary, fontWeight: FontWeight.bold)),
+        Text(
+          value,
+          style: PharmTextStyles.label.copyWith(
+            color: PharmColors.primary,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
       ],
     );
   }

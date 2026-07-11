@@ -6,10 +6,11 @@ class NewsArticle {
   final String? content;
   final String? bannerUrl;
   final String category;
+  final List<String> tags;
   final DateTime publishedAt;
   final String author;
   final int readingTime;
-  
+
   // External News Properties
   final String contentType;
   final bool isPinned;
@@ -31,6 +32,7 @@ class NewsArticle {
     this.content,
     this.bannerUrl,
     required this.category,
+    this.tags = const [],
     required this.publishedAt,
     required this.author,
     required this.readingTime,
@@ -61,22 +63,31 @@ class NewsArticle {
       id: (json['id'] as num?)?.toInt() ?? 0,
       title: json['title'] as String? ?? 'No Title',
       slug: json['slug'] as String? ?? '',
-      excerpt: (json['excerpt'] as String?) ?? (json['summary'] as String?) ?? '',
+      excerpt:
+          (json['excerpt'] as String?) ?? (json['summary'] as String?) ?? '',
       content: json['content'] as String?,
-      bannerUrl: (json['banner_url'] as String?) ?? (json['image_url'] as String?),
+      bannerUrl:
+          (json['banner_url'] as String?) ?? (json['image_url'] as String?),
       category: json['category'] as String? ?? 'General',
-      publishedAt: json['published_at'] != null 
+      tags:
+          (json['tags'] as List<dynamic>?)?.map((e) => e.toString()).toList() ??
+          const [],
+      publishedAt: json['published_at'] != null
           ? DateTime.tryParse(json['published_at'] as String) ?? DateTime.now()
           : DateTime.now(),
       author: json['author'] as String? ?? 'PharmVR Team',
-      readingTime: parseReadingTime(json['read_time'] ?? json['reading_time'] ?? 5),
+      readingTime: parseReadingTime(
+        json['read_time'] ?? json['reading_time'] ?? 5,
+      ),
       contentType: json['content_type'] as String? ?? 'internal',
       isPinned: json['is_pinned'] as bool? ?? false,
       originalUrl: json['original_url'] as String?,
       sourceName: json['source_name'] as String?,
       sourceLogo: json['source_logo'] as String?,
       aiSummary: json['ai_summary'] as String?,
-      aiTags: (json['ai_tags'] as List<dynamic>?)?.map((e) => e.toString()).toList(),
+      aiTags: (json['ai_tags'] as List<dynamic>?)
+          ?.map((e) => e.toString())
+          .toList(),
       topicCategory: json['topic_category'] as String?,
     );
   }

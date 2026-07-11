@@ -38,6 +38,7 @@ class AiAnswerService
 
         // 2. Retrieval
         $chunks = $this->retrievalService->retrieveRelevantChunks($question, $session->module);
+        $retrievalStats = $this->retrievalService->lastStats();
         
         if ($chunks->isEmpty()) {
             return $this->handleNoSourceFound($session);
@@ -69,8 +70,10 @@ class AiAnswerService
             'answer' => $answerText,
             'cited_sources' => $citations,
             'suggested_followups' => $this->generateSuggestedFollowups($question, $session->assistant_mode),
-            'confidence_score' => 0.92, 
-            'response_mode' => $responseMode
+            'confidence_score' => $this->confidenceFromRetrieval($retrievalStats),
+            'response_mode' => $responseMode,
+            'retrieval_method' => $retrievalStats['method'] ?? 'hybrid_keyword',
+            'no_source_reason' => null,
         ];
     }
 
@@ -91,7 +94,10 @@ class AiAnswerService
             'answer' => "Maaf, saya hanya dapat membantu topik farmasi industri, GMP/CPOB, cleanroom, dan prosedur pembelajaran terkait dokumen yang tersedia.",
             'cited_sources' => [],
             'suggested_followups' => ['Apa itu GMP?', 'Jelaskan gowning di cleanroom'],
-            'response_mode' => 'restricted'
+            'confidence_score' => 0.0,
+            'response_mode' => 'restricted',
+            'retrieval_method' => 'none',
+            'no_source_reason' => 'out_of_domain',
         ];
     }
 
@@ -103,7 +109,10 @@ class AiAnswerService
             'answer' => "Pertanyaan Anda masuk dalam domain farmasi industri, namun saya tidak menemukan referensi spesifik dari dokumen terpercaya saat ini.",
             'cited_sources' => [],
             'suggested_followups' => ['Apa itu CPOB?'],
-            'response_mode' => $isVr ? 'vr_concise' : 'neutral'
+            'confidence_score' => 0.35,
+            'response_mode' => $isVr ? 'vr_concise' : 'neutral',
+            'retrieval_method' => 'hybrid_keyword',
+            'no_source_reason' => 'no_relevant_source',
         ];
     }
 
@@ -169,5 +178,20 @@ class AiAnswerService
             default:
                 return ["Jelaskan prosedur regulasinya", "Bagaimana cara verifikasi hasilnya?"];
         }
+    }
+
+    protected function confidenceFromRetrieval(array $stats): float
+    {
+        $topScore = (float) ($stats['top_score'] ?? 0);
+        $selectedCount = (int) ($stats['selected_count'] ?? 0);
+
+        if ($selectedCount === 0 || $topScore <= 0) {
+            return 0.35;
+        }
+
+        $scoreConfidence = min(0.45, $topScore / 100);
+        $coverageConfidence = min(0.15, $selectedCount * 0.025);
+
+        return round(min(0.95, 0.45 + $scoreConfidence + $coverageConfidence), 2);
     }
 }

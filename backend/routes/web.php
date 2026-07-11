@@ -52,7 +52,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin', 'throttle:a
         Route::resource('news', \App\Http\Controllers\Admin\NewsController::class);
         
         // News Sources
-        Route::get('news-sources', [\App\Http\Controllers\Admin\NewsSourceController::class, 'index'])->name('news-sources.index');
+        Route::resource('news-sources', \App\Http\Controllers\Admin\NewsSourceController::class)->except(['show']);
         Route::patch('news-sources/{news_source}/toggle', [\App\Http\Controllers\Admin\NewsSourceController::class, 'toggleActive'])->name('news-sources.toggle');
         Route::post('news-sources/{news_source}/sync', [\App\Http\Controllers\Admin\NewsSourceController::class, 'sync'])->name('news-sources.sync');
         Route::post('news-sources/sync-all', function () {

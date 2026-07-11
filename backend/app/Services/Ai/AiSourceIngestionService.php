@@ -43,19 +43,34 @@ class AiSourceIngestionService
             // Delete old chunks if re-processing
             $source->chunks()->delete();
 
-            $chunks = $this->chunkingService->splitIntoChunks($text);
+            $chunks = $this->chunkingService->splitIntoStructuredChunks($text);
             \Log::info("Source {$source->id} split into " . count($chunks) . " chunks.");
-            
+
+            $createdCount = 0;
+            $seenHashes = [];
+
             foreach ($chunks as $index => $chunkText) {
                 try {
+                    $text = trim($chunkText['text'] ?? '');
+                    $hash = hash('sha256', $text);
+
+                    if ($text === '' || isset($seenHashes[$hash])) {
+                        continue;
+                    }
+
+                    $seenHashes[$hash] = true;
+
                     AiKnowledgeChunk::create([
                         'source_id' => $source->id,
-                        'chunk_index' => $index,
-                        'chunk_text' => $chunkText,
-                        'token_count' => $this->chunkingService->estimateTokenCount($chunkText),
-                        'chunk_hash' => hash('sha256', $chunkText),
+                        'chunk_index' => $createdCount,
+                        'section_title' => $chunkText['section_title'] ?? null,
+                        'chunk_text' => $text,
+                        'token_count' => $this->chunkingService->estimateTokenCount($text),
+                        'chunk_hash' => $hash,
                         'embedding_status' => AiProcessingStatus::PENDING,
                     ]);
+
+                    $createdCount++;
                 } catch (\Exception $chunkError) {
                     \Log::error("Failed to create chunk {$index} for source {$source->id}: " . $chunkError->getMessage());
                     throw $chunkError;
@@ -64,7 +79,7 @@ class AiSourceIngestionService
 
             $source->update([
                 'parsing_status' => AiProcessingStatus::COMPLETED,
-                'total_chunks' => count($chunks),
+                'total_chunks' => $createdCount,
                 'indexing_status' => AiProcessingStatus::PENDING,
                 'status' => \App\Enums\AiSourceStatus::INDEXED,
             ]);

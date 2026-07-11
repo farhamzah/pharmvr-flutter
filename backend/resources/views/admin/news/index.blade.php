@@ -46,6 +46,25 @@
                     </select>
                 </div>
 
+                <!-- Content Type Filter -->
+                <div class="min-w-[150px]">
+                    <select name="type" class="w-full bg-background/50 border border-divider rounded-2xl px-4 py-3 text-xs text-text-secondary focus:ring-1 focus:ring-primary/40 transition-all font-sans appearance-none cursor-pointer hover:border-divider-light">
+                        <option value="">All Types</option>
+                        <option value="internal" {{ request('type') === 'internal' ? 'selected' : '' }}>Internal</option>
+                        <option value="external" {{ request('type') === 'external' ? 'selected' : '' }}>External</option>
+                    </select>
+                </div>
+
+                <!-- Source Filter -->
+                <div class="min-w-[180px]">
+                    <select name="source" class="w-full bg-background/50 border border-divider rounded-2xl px-4 py-3 text-xs text-text-secondary focus:ring-1 focus:ring-primary/40 transition-all font-sans appearance-none cursor-pointer hover:border-divider-light">
+                        <option value="">All Sources</option>
+                        @foreach($sources as $source)
+                            <option value="{{ $source->slug }}" {{ request('source') === $source->slug ? 'selected' : '' }}>{{ $source->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
                 <!-- Sort Control -->
                 <div class="min-w-[140px]">
                     <select name="sort" class="w-full bg-background/50 border border-divider rounded-2xl px-4 py-3 text-xs text-text-secondary focus:ring-1 focus:ring-primary/40 transition-all font-sans appearance-none cursor-pointer hover:border-divider-light">
@@ -61,7 +80,7 @@
                     <button type="submit" class="bg-surface-light border border-divider text-white px-5 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-divider transition-all active:scale-95 font-sans">
                         Filter
                     </button>
-                    @if(request()->anyFilled(['search', 'status', 'category', 'sort']))
+                    @if(request()->anyFilled(['search', 'status', 'category', 'type', 'source', 'sort']))
                         <a href="{{ route('admin.news.index') }}" class="p-3 bg-red-500/10 text-red-500 hover:bg-red-500 hover:text-white rounded-2xl border border-red-500/20 transition-all" title="Clear All Filters">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path></svg>
                         </a>
@@ -78,6 +97,23 @@
             </div>
         </form>
     </div>
+
+    @if($pendingExternalCount > 0)
+        <div class="bg-yellow-500/10 border border-yellow-500/20 rounded-3xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div class="flex items-start gap-4">
+                <div class="w-11 h-11 rounded-2xl bg-yellow-500/15 border border-yellow-500/20 flex items-center justify-center text-yellow-300">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                </div>
+                <div>
+                    <h3 class="text-white font-black uppercase tracking-widest text-sm">External review queue</h3>
+                    <p class="text-xs text-yellow-100/70 font-semibold mt-1">{{ $pendingExternalCount }} curated external article{{ $pendingExternalCount === 1 ? '' : 's' }} waiting for editorial review.</p>
+                </div>
+            </div>
+            <a href="{{ route('admin.news.index', ['status' => 'draft', 'type' => 'external']) }}" class="bg-yellow-300 hover:bg-yellow-200 text-background px-5 py-3 rounded-2xl text-[10px] font-black uppercase tracking-[0.2em] transition-all text-center">
+                Review Pending
+            </a>
+        </div>
+    @endif
 
     <!-- Article Index Table Card -->
     <div class="bg-surface rounded-[40px] border border-divider shadow-premium overflow-hidden backdrop-blur-sm">
@@ -122,7 +158,19 @@
                                 </div>
                                 <div class="min-w-0 space-y-1.5">
                                     <h4 class="text-xl font-bold text-white group-hover:text-primary transition-colors tracking-tight font-sans leading-tight line-clamp-2 max-w-[500px]">{{ $article->title }}</h4>
-                                    <div class="flex items-center gap-4">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        @if($article->content_type === 'external')
+                                            <span class="px-2.5 py-1 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20 text-[9px] font-black uppercase tracking-widest">
+                                                External
+                                            </span>
+                                            <span class="px-2.5 py-1 rounded-full bg-surface-light text-text-secondary border border-divider text-[9px] font-black uppercase tracking-widest max-w-[220px] truncate">
+                                                {{ $article->source_name ?? $article->source?->name ?? 'Source' }}
+                                            </span>
+                                        @else
+                                            <span class="px-2.5 py-1 rounded-full bg-primary/10 text-primary border border-primary/20 text-[9px] font-black uppercase tracking-widest">
+                                                Internal
+                                            </span>
+                                        @endif
                                         <span class="text-[10px] text-text-tertiary font-bold uppercase tracking-widest opacity-30 font-sans truncate max-w-[200px]">{{ $article->slug }}</span>
                                         <div class="w-1 h-1 bg-divider rounded-full"></div>
                                         <span class="text-[9px] text-text-tertiary font-black uppercase tracking-[0.2em] font-sans opacity-15">ID: {{ strtoupper(substr($article->slug, 0, 8)) }}</span>
@@ -147,9 +195,9 @@
                                     Published
                                 </span>
                             @else
-                                <span class="px-5 py-2 bg-divider/10 text-text-tertiary border border-divider/30 rounded-2xl text-[10px] font-black uppercase tracking-widest opacity-50 flex items-center justify-center gap-2 w-fit mx-auto">
+                                <span class="px-5 py-2 {{ $article->content_type === 'external' ? 'bg-yellow-500/10 text-yellow-300 border-yellow-500/20 opacity-100' : 'bg-divider/10 text-text-tertiary border-divider/30 opacity-50' }} border rounded-2xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 w-fit mx-auto">
                                     <span class="w-1.5 h-1.5 rounded-full bg-text-tertiary"></span>
-                                    Draft
+                                    {{ $article->content_type === 'external' ? 'Pending Review' : 'Draft' }}
                                 </span>
                             @endif
                         </td>
@@ -214,4 +262,3 @@
     </div>
 </div>
 @endsection
-

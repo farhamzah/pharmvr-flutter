@@ -33,9 +33,14 @@ class SyncExternalNews extends Command
         $this->info("Starting external news sync...");
 
         if ($sourceSlug !== 'all') {
-            $source = NewsSource::where('slug', $sourceSlug)->where('is_active', true)->first();
+            $query = NewsSource::where('slug', $sourceSlug);
+            if (!$force) {
+                $query->where('is_active', true);
+            }
+
+            $source = $query->first();
             if (!$source) {
-                $this->error("Active source with slug '{$sourceSlug}' not found.");
+                $this->error("Source with slug '{$sourceSlug}' not found or inactive.");
                 return 1;
             }
 

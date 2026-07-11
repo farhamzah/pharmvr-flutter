@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/dio_provider.dart';
 import '../../data/repositories/news_repository.dart';
 import '../../domain/models/news_article.dart';
@@ -21,11 +22,14 @@ class NewsFilter {
     String? search,
     bool clearType = false,
     bool clearTopicCategory = false,
+    bool clearSearch = false,
   }) {
     return NewsFilter(
       type: clearType ? null : (type ?? this.type),
-      topicCategory: clearTopicCategory ? null : (topicCategory ?? this.topicCategory),
-      search: search ?? this.search,
+      topicCategory: clearTopicCategory
+          ? null
+          : (topicCategory ?? this.topicCategory),
+      search: clearSearch ? null : (search ?? this.search),
     );
   }
 }
@@ -39,7 +43,9 @@ class NewsFilterNotifier extends Notifier<NewsFilter> {
   }
 }
 
-final newsFilterProvider = NotifierProvider<NewsFilterNotifier, NewsFilter>(NewsFilterNotifier.new);
+final newsFilterProvider = NotifierProvider<NewsFilterNotifier, NewsFilter>(
+  NewsFilterNotifier.new,
+);
 
 class NewsNotifier extends AsyncNotifier<List<NewsArticle>> {
   @override
@@ -71,7 +77,37 @@ final newsProvider = AsyncNotifierProvider<NewsNotifier, List<NewsArticle>>(() {
   return NewsNotifier();
 });
 
-final articleDetailProvider = FutureProvider.family<NewsDetail, String>((ref, slug) async {
+final articleDetailProvider = FutureProvider.family<NewsDetail, String>((
+  ref,
+  slug,
+) async {
   final repository = ref.watch(newsRepositoryProvider);
   return repository.getNewsDetail(slug);
 });
+
+class SavedNewsNotifier extends AsyncNotifier<Set<String>> {
+  static const _storageKey = 'saved_news_slugs';
+
+  @override
+  Future<Set<String>> build() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList(_storageKey) ?? const <String>[]).toSet();
+  }
+
+  Future<void> toggle(String slug) async {
+    final current = {...(state.value ?? <String>{})};
+    if (current.contains(slug)) {
+      current.remove(slug);
+    } else {
+      current.add(slug);
+    }
+
+    state = AsyncValue.data(current);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_storageKey, current.toList()..sort());
+  }
+}
+
+final savedNewsProvider = AsyncNotifierProvider<SavedNewsNotifier, Set<String>>(
+  SavedNewsNotifier.new,
+);

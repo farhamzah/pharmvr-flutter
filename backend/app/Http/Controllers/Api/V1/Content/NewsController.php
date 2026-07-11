@@ -56,7 +56,9 @@ class NewsController extends Controller
         if ($search) {
             $query->where(function ($q) use ($search) {
                 $q->where('title', 'like', "%{$search}%")
-                  ->orWhere('summary', 'like', "%{$search}%");
+                  ->orWhere('summary', 'like', "%{$search}%")
+                  ->orWhere('tags', 'like', "%{$search}%")
+                  ->orWhere('topic_category', 'like', "%{$search}%");
             });
         }
 

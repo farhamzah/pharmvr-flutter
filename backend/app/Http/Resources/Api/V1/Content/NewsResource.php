@@ -24,6 +24,7 @@ class NewsResource extends JsonResource
             'content' => $this->isExternal() ? null : $this->content,
             'image_url' => AssetUrlService::resolve($this->image_url),
             'category' => $this->category,
+            'tags' => !empty($this->tags) ? $this->tags : ($this->ai_tags ?? []),
             'is_featured' => $this->is_featured,
             'is_pinned' => $this->is_pinned ?? false,
             'published_at' => $this->published_at?->toIso8601String(),

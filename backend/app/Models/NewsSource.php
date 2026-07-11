@@ -19,6 +19,7 @@ class NewsSource extends Model
         'feed_type',
         'parser_class',
         'is_active',
+        'auto_publish',
         'min_relevance_score',
         'sync_interval_hours',
         'last_synced_at',
@@ -28,6 +29,7 @@ class NewsSource extends Model
 
     protected $casts = [
         'is_active' => 'boolean',
+        'auto_publish' => 'boolean',
         'last_synced_at' => 'datetime',
     ];
 
