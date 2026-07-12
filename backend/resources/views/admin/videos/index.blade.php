@@ -3,7 +3,7 @@
 @section('header', 'Educational Videos')
 
 @section('content')
-<div class="max-w-6xl mx-auto">
+<div class="max-w-7xl mx-auto flex flex-col gap-8">
     <div class="mb-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
             <h2 class="text-3xl font-black text-white tracking-tight font-display uppercase italic">Educational Videos</h2>
@@ -15,6 +15,60 @@
         </a>
     </div>
 
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-6">
+        <div class="bg-indigo-900/10 border border-indigo-500/20 rounded-2xl p-6 backdrop-blur-sm">
+            <p class="text-indigo-400 text-xs font-bold uppercase tracking-widest">Total Videos</p>
+            <h3 class="text-3xl font-black text-white mt-1">{{ $stats['total'] }}</h3>
+        </div>
+        <div class="bg-emerald-900/10 border border-emerald-500/20 rounded-2xl p-6 backdrop-blur-sm">
+            <p class="text-emerald-400 text-xs font-bold uppercase tracking-widest">Published</p>
+            <h3 class="text-3xl font-black text-white mt-1">{{ $stats['active'] }}</h3>
+        </div>
+        <div class="bg-amber-900/10 border border-amber-500/20 rounded-2xl p-6 backdrop-blur-sm">
+            <p class="text-amber-400 text-xs font-bold uppercase tracking-widest">Draft</p>
+            <h3 class="text-3xl font-black text-white mt-1">{{ $stats['draft'] }}</h3>
+        </div>
+        <div class="bg-cyan-900/10 border border-cyan-500/20 rounded-2xl p-6 backdrop-blur-sm">
+            <p class="text-cyan-400 text-xs font-bold uppercase tracking-widest">Total Minutes</p>
+            <h3 class="text-3xl font-black text-white mt-1">{{ $stats['duration'] }}</h3>
+        </div>
+        <div class="bg-sky-900/10 border border-sky-500/20 rounded-2xl p-6 backdrop-blur-sm">
+            <p class="text-sky-400 text-xs font-bold uppercase tracking-widest">RAG Ready</p>
+            <h3 class="text-3xl font-black text-white mt-1">{{ $stats['rag_ready'] }}</h3>
+        </div>
+    </div>
+
+    <form method="GET" action="{{ route('admin.videos.index') }}" class="bg-surface rounded-3xl border border-divider p-5 shadow-premium">
+        <div class="grid grid-cols-1 lg:grid-cols-5 gap-4">
+            <div class="lg:col-span-2">
+                <label for="search" class="sr-only">Search videos</label>
+                <input id="search" type="search" name="search" value="{{ request('search') }}"
+                       class="w-full px-5 py-3 bg-surface-light border border-divider rounded-2xl text-sm text-white placeholder:text-text-tertiary/40 focus:border-primary outline-none"
+                       placeholder="Search title, code, topic, YouTube ID...">
+            </div>
+            <select name="module_id" class="w-full px-5 py-3 bg-surface-light border border-divider rounded-2xl text-sm text-white focus:border-primary outline-none">
+                <option value="">All Modules</option>
+                @foreach($modules as $module)
+                    <option value="{{ $module->id }}" {{ (string) request('module_id') === (string) $module->id ? 'selected' : '' }}>{{ $module->title }}</option>
+                @endforeach
+            </select>
+            <select name="status" class="w-full px-5 py-3 bg-surface-light border border-divider rounded-2xl text-sm text-white focus:border-primary outline-none">
+                <option value="">All Status</option>
+                <option value="published" {{ request('status') === 'published' ? 'selected' : '' }}>Published</option>
+                <option value="draft" {{ request('status') === 'draft' ? 'selected' : '' }}>Draft</option>
+            </select>
+            <div class="flex gap-3">
+                <button type="submit" class="flex-1 px-5 py-3 bg-primary text-background rounded-2xl text-[10px] font-black uppercase tracking-widest">Filter</button>
+                <a href="{{ route('admin.videos.index') }}" class="px-5 py-3 bg-surface-light border border-divider text-text-tertiary rounded-2xl text-[10px] font-black uppercase tracking-widest hover:text-white transition-colors">Clear</a>
+            </div>
+        </div>
+        @if(request()->hasAny(['search', 'module_id', 'status']))
+            <div class="mt-4 flex items-center justify-between gap-4 text-[10px] text-text-tertiary uppercase tracking-widest font-black">
+                <span>{{ $videos->total() }} result(s) matching current filters</span>
+            </div>
+        @endif
+    </form>
+
     <div class="bg-surface rounded-4xl border border-divider shadow-premium overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse">
@@ -24,11 +78,24 @@
                         <th class="px-8 py-6 text-[10px] font-black text-text-tertiary uppercase tracking-[0.2em]">Video Info</th>
                         <th class="px-8 py-6 text-[10px] font-black text-text-tertiary uppercase tracking-[0.2em]">Linked Module</th>
                         <th class="px-8 py-6 text-[10px] font-black text-text-tertiary uppercase tracking-[0.2em]">Status</th>
+                        <th class="px-8 py-6 text-[10px] font-black text-text-tertiary uppercase tracking-[0.2em]">AI Readiness</th>
                         <th class="px-8 py-6 text-[10px] font-black text-text-tertiary uppercase tracking-[0.2em] text-right">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-divider/50">
                     @forelse($videos as $video)
+                    @php
+                        $knowledgeSource = $knowledgeSources["education-video-{$video->id}"] ?? null;
+                        $sourceStatus = $knowledgeSource?->status?->value ?? null;
+                        $sourceChunks = $knowledgeSource?->chunks_count ?? $knowledgeSource?->total_chunks ?? 0;
+                        $aiBadge = match($sourceStatus) {
+                            'active' => ['RAG Ready', 'text-cyan-400', 'bg-cyan-500/10', 'border-cyan-500/20'],
+                            'ready', 'indexed' => ['Indexed', 'text-indigo-400', 'bg-indigo-500/10', 'border-indigo-500/20'],
+                            'processing', 'uploaded' => ['Processing', 'text-amber-400', 'bg-amber-500/10', 'border-amber-500/20'],
+                            'failed' => ['Needs Review', 'text-rose-400', 'bg-rose-500/10', 'border-rose-500/20'],
+                            default => ['Not Synced', 'text-slate-500', 'bg-slate-800', 'border-slate-700/50'],
+                        };
+                    @endphp
                     <tr class="hover:bg-primary/5 transition-all duration-300 group {{ $video->is_active ? '' : 'opacity-60' }}">
                         <td class="px-8 py-6">
                             <div class="flex items-center gap-6">
@@ -79,8 +146,38 @@
                                 </button>
                             </form>
                         </td>
+                        <td class="px-8 py-6">
+                            <div class="flex flex-col gap-1.5">
+                                <span class="w-fit px-2.5 py-1 rounded-xl {{ $aiBadge[2] }} {{ $aiBadge[1] }} text-[9px] font-black uppercase tracking-[0.16em] border {{ $aiBadge[3] }}">
+                                    {{ $aiBadge[0] }}
+                                </span>
+                                <div class="text-[9px] text-slate-500 uppercase tracking-widest font-black">
+                                    {{ number_format($sourceChunks) }} chunk(s)
+                                </div>
+                                @if($knowledgeSource)
+                                    <a href="{{ route('admin.ai.sources.show', $knowledgeSource) }}" class="text-[9px] text-primary hover:text-primary-light uppercase tracking-widest font-black">
+                                        View Source
+                                    </a>
+                                @endif
+                            </div>
+                        </td>
                         <td class="px-8 py-6 text-right">
                             <div class="flex items-center justify-end gap-3">
+                                @if($video->video_id)
+                                <a href="https://www.youtube.com/watch?v={{ $video->video_id }}" target="_blank" rel="noopener"
+                                   class="p-3 bg-surface-light border border-divider text-primary hover:text-background hover:bg-primary hover:border-primary rounded-xl transition-all"
+                                   title="Preview on YouTube">
+                                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M23.5 6.2a3 3 0 00-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 00.5 6.2 31.4 31.4 0 000 12a31.4 31.4 0 00.5 5.8 3 3 0 002.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 002.1-2.1A31.4 31.4 0 0024 12a31.4 31.4 0 00-.5-5.8zM9.6 15.6V8.4L15.8 12l-6.2 3.6z"/></svg>
+                                </a>
+                                @endif
+                                <form action="{{ route('admin.videos.sync-ai', $video) }}" method="POST" class="inline">
+                                    @csrf
+                                    <button type="submit"
+                                            class="p-3 bg-surface-light border border-divider text-cyan-400 hover:text-background hover:bg-cyan-500 hover:border-cyan-500 rounded-xl transition-all"
+                                            title="Sync to PharmAI RAG">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9M4.582 9H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                                    </button>
+                                </form>
                                 <a href="{{ route('admin.videos.edit', $video) }}" class="p-3 bg-surface-light border border-divider text-text-tertiary hover:text-primary hover:border-primary rounded-xl transition-all">
                                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                                 </a>
@@ -95,7 +192,7 @@
                     </tr>
                     @empty
                     <tr>
-                        <td colspan="4" class="px-8 py-20 text-center text-text-tertiary font-bold uppercase tracking-[0.4em] opacity-30 italic">
+                        <td colspan="6" class="px-8 py-20 text-center text-text-tertiary font-bold uppercase tracking-[0.4em] opacity-30 italic">
                             No video content found.
                         </td>
                     </tr>

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pharmvrpro/features/assessment/domain/models/assessment_models.dart';
 import 'package:pharmvrpro/features/education/domain/models/learning_module.dart';
+import 'package:pharmvrpro/features/education/presentation/utils/youtube_video_utils.dart';
 import 'package:pharmvrpro/features/education/presentation/widgets/education_cta_section.dart';
 
 void main() {
@@ -91,6 +92,43 @@ void main() {
       expect(
         secureWebXrDetailCtaLabel(value, isLoading: false),
         'Selesaikan Pre-Test Terlebih Dahulu',
+      );
+    });
+  });
+
+  group('Education video CTA', () {
+    LearningModule videoModule({String? videoId = 'PWEPBGADqtU'}) {
+      return LearningModule(
+        id: 10,
+        code: 'EDU-VID-001',
+        title: 'CPOB Part 1',
+        slug: 'cpob-part-1',
+        type: 'video',
+        category: 'CPOB',
+        level: 'Beginner',
+        description: 'Video pengenalan CPOB.',
+        videoId: videoId,
+      );
+    }
+
+    test('accepts valid YouTube video IDs only', () {
+      expect(isValidYouTubeVideoId('PWEPBGADqtU'), isTrue);
+      expect(isValidYouTubeVideoId('PSNc2GGRbqo'), isTrue);
+      expect(isValidYouTubeVideoId(''), isFalse);
+      expect(isValidYouTubeVideoId('invalid'), isFalse);
+      expect(isValidYouTubeVideoId('PWEPBGADqtU?x=1'), isFalse);
+    });
+
+    test('only enables video CTA when YouTube ID is valid', () {
+      expect(canPlayEducationVideo(videoModule()), isTrue);
+      expect(canPlayEducationVideo(videoModule(videoId: 'invalid')), isFalse);
+      expect(canPlayEducationVideo(videoModule(videoId: null)), isFalse);
+    });
+
+    test('builds canonical YouTube watch URL', () {
+      expect(
+        youtubeWatchUri('PWEPBGADqtU').toString(),
+        'https://www.youtube.com/watch?v=PWEPBGADqtU',
       );
     });
   });

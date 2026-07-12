@@ -56,4 +56,43 @@ class EducationContentApiTest extends TestCase
             ->assertJsonPath('data.0.ai_context', 'line clearance, kontaminasi silang')
             ->assertJsonPath('data.0.related_topic', 'Line Clearance');
     }
+
+    #[Test]
+    public function video_resources_are_filterable_case_insensitively_for_the_mobile_app(): void
+    {
+        $module = TrainingModule::create([
+            'title' => 'CPOB Dasar',
+            'slug' => 'cpob-dasar',
+            'description' => 'Modul CPOB dasar',
+            'difficulty' => 'Beginner',
+            'is_active' => true,
+        ]);
+
+        EducationContent::create([
+            'training_module_id' => $module->id,
+            'title' => 'CPOB Part 1',
+            'slug' => 'cpob-part-1',
+            'type' => 'Video',
+            'source_type' => 'external',
+            'category' => 'CPOB',
+            'related_topic' => 'Quality System',
+            'level' => 'Beginner',
+            'description' => 'Video pengenalan CPOB.',
+            'video_id' => 'PWEPBGADqtU',
+            'platform' => 'YouTube',
+            'duration_minutes' => 15,
+            'is_active' => true,
+        ]);
+
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->getJson('/api/v1/education/modules?content_type=video');
+
+        $response->assertOk()
+            ->assertJsonPath('data.0.type', 'video')
+            ->assertJsonPath('data.0.video_id', 'PWEPBGADqtU')
+            ->assertJsonPath('data.0.platform', 'YouTube')
+            ->assertJsonPath('data.0.video_url', 'https://www.youtube.com/watch?v=PWEPBGADqtU')
+            ->assertJsonPath('data.0.thumbnail_url', 'https://i.ytimg.com/vi/PWEPBGADqtU/hqdefault.jpg');
+    }
 }

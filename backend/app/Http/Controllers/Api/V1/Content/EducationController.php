@@ -22,8 +22,7 @@ class EducationController extends Controller
         $query = EducationContent::query()->where('is_active', true);
 
         if ($type) {
-            $query->where('type', $type);
-            
+            $query->whereRaw('LOWER(type) = ?', [strtolower($type)]);
         }
 
         if ($search) {
@@ -72,7 +71,7 @@ class EducationController extends Controller
             ->where('is_active', true)
             ->where(function($q) use ($content) {
                 $q->where('category', $content->category)
-                  ->orWhere('type', $content->type);
+                  ->orWhereRaw('LOWER(type) = ?', [strtolower($content->type)]);
             })
             ->limit(3);
 

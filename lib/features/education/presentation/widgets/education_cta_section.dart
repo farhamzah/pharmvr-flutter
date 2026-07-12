@@ -5,6 +5,7 @@ import '../../../assessment/domain/models/assessment_models.dart';
 import '../../../assessment/presentation/providers/assessment_provider.dart';
 import '../../../vr_experience/application/secure_webxr_launcher.dart';
 import '../../domain/models/learning_module.dart';
+import '../utils/youtube_video_utils.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
 import '../../../../core/theme/pharm_spacing.dart';
@@ -17,6 +18,11 @@ bool shouldUseSecureWebXrDetailLaunch(LearningModule module) {
 @visibleForTesting
 bool canLaunchSecureWebXrFromDetail(LaunchReadiness? readiness) {
   return readiness?.canEnterWebXr == true;
+}
+
+@visibleForTesting
+bool canPlayEducationVideo(LearningModule module) {
+  return module.type == 'video' && isValidYouTubeVideoId(module.videoId);
 }
 
 @visibleForTesting
@@ -42,6 +48,7 @@ class EducationCTASection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final isVideo = module.type == 'video';
     final isModule = module.type == 'module';
+    final canPlayVideo = canPlayEducationVideo(module);
     final moduleSlug = module.sceneSlug ?? module.slug;
     final webXrRoute = module.webXrRoute;
     final usesSecureWebXr = shouldUseSecureWebXrDetailLaunch(module);
@@ -156,17 +163,19 @@ class EducationCTASection extends ConsumerWidget {
               width: double.infinity,
               height: 56,
               child: ElevatedButton(
-                onPressed: () async {
-                  if (isVideo && module.videoId != null) {
-                    context.push(
-                      '/education/detail/${module.id}/player/${module.videoId}?title=${Uri.encodeComponent(module.title)}',
-                    );
-                  } else if (!isVideo && module.fileUrl != null) {
-                    context.push(
-                      '/education/detail/${module.slug}/viewer?url=${Uri.encodeComponent(module.fileUrl!)}&title=${Uri.encodeComponent(module.title)}',
-                    );
-                  }
-                },
+                onPressed: isVideo && !canPlayVideo
+                    ? null
+                    : () async {
+                        if (isVideo && canPlayVideo) {
+                          context.push(
+                            '/education/detail/${module.id}/player/${module.videoId!.trim()}?title=${Uri.encodeComponent(module.title)}',
+                          );
+                        } else if (!isVideo && module.fileUrl != null) {
+                          context.push(
+                            '/education/detail/${module.slug}/viewer?url=${Uri.encodeComponent(module.fileUrl!)}&title=${Uri.encodeComponent(module.title)}',
+                          );
+                        }
+                      },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: isVideo
                       ? PharmColors.primaryDark

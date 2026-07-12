@@ -45,6 +45,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin', 'throttle:a
         
         Route::resource('videos', \App\Http\Controllers\Admin\VideoController::class);
         Route::patch('videos/{video}/toggle', [\App\Http\Controllers\Admin\VideoController::class, 'toggleStatus'])->name('videos.toggle');
+        Route::post('videos/{video}/sync-ai', [\App\Http\Controllers\Admin\VideoController::class, 'syncKnowledge'])->name('videos.sync-ai');
         
         Route::resource('documents', \App\Http\Controllers\Admin\DocumentController::class);
         Route::patch('documents/{document}/toggle', [\App\Http\Controllers\Admin\DocumentController::class, 'toggleStatus'])->name('documents.toggle');
