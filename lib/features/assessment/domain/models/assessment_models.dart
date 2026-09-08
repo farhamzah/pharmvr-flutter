@@ -53,7 +53,7 @@ class Assessment {
     final normalizedType = type.toLowerCase().replaceAll('_', '');
     final status = attemptInfo.status.toLowerCase();
     return normalizedType == 'pretest' &&
-        (status == 'completed' || attemptInfo.hasPassed);
+        (status == 'completed' || status == 'failed' || attemptInfo.hasPassed);
   }
 
   bool get backendRecommendsVrLaunch {
@@ -201,6 +201,7 @@ class AssessmentResult {
   final int correctCount;
   final int incorrectCount;
   final String recommendationAction;
+  final String recommendationRoute;
   final String journeyRelevance;
   final int timeTakenSeconds;
 
@@ -218,11 +219,14 @@ class AssessmentResult {
     required this.correctCount,
     required this.incorrectCount,
     required this.recommendationAction,
+    required this.recommendationRoute,
     required this.journeyRelevance,
     this.timeTakenSeconds = 0,
   });
 
   String get type => assessmentType;
+  bool get isPretest =>
+      assessmentType == 'pre_test' || assessmentType == 'pretest';
   int get correctAnswers => correctCount;
 
   factory AssessmentResult.fromJson(Map<String, dynamic> json) {
@@ -246,6 +250,7 @@ class AssessmentResult {
       correctCount: summary['correct_count'] as int? ?? 0,
       incorrectCount: summary['incorrect_count'] as int? ?? 0,
       recommendationAction: recommendation['action'] as String? ?? '',
+      recommendationRoute: recommendation['route'] as String? ?? '',
       journeyRelevance: json['journey_relevance'] as String? ?? '',
       timeTakenSeconds: summary['time_taken_seconds'] as int? ?? 0,
     );
@@ -322,7 +327,8 @@ class LaunchReadiness {
           .map((e) => LaunchChecklistItem.fromJson(e as Map<String, dynamic>))
           .toList(),
       blockingReasons: List<String>.from(json['blocking_reasons'] ?? []),
-      recommendedAction: nextAction,
+      recommendedAction:
+          json['recommended_next_action'] as String? ?? nextAction,
       recommendedRoute: json['recommended_next_route'] as String? ?? '',
     );
   }

@@ -39,6 +39,18 @@ void main() {
       expect(resume.shouldResumeWebXr, isTrue);
     });
 
+    test('keeps backend action text and route separate from action code', () {
+      final parsed = readiness({
+        'next_action': 'launch_vr',
+        'recommended_next_action': 'Luncurkan Pelatihan VR',
+        'recommended_next_route': '/vr/launch/gmp_standard_room',
+      });
+
+      expect(parsed.nextAction, 'launch_vr');
+      expect(parsed.recommendedAction, 'Luncurkan Pelatihan VR');
+      expect(parsed.recommendedRoute, '/vr/launch/gmp_standard_room');
+    });
+
     test('keeps pretest_required locked until backend readiness changes', () {
       final locked = readiness({
         'pretest_completed': false,
@@ -76,6 +88,33 @@ void main() {
 
       expect(assessment.preTestAttemptCompleted, isTrue);
     });
+
+    test(
+      'treats a submitted failed pretest as completed without marking it passed',
+      () {
+        final assessment = Assessment.fromJson({
+          'id': 1,
+          'type': 'pretest',
+          'title': 'Pre-Test GMP Standard Room',
+          'description': '',
+          'total_questions': 6,
+          'estimated_duration': '10 menit',
+          'passing_score': 70,
+          'module_summary': {
+            'slug': 'gmp_standard_room',
+            'title': 'GMP Standard Room',
+          },
+          'attempt_info': {'status': 'failed', 'has_passed': false},
+          'is_eligible': true,
+          'can_start': true,
+          'recommended_action': 'Ulangi Assessment',
+        });
+
+        expect(assessment.preTestAttemptCompleted, isTrue);
+        expect(assessment.attemptInfo.hasPassed, isFalse);
+        expect(assessment.canLaunchCompletedPretestFromIntro, isFalse);
+      },
+    );
 
     test('supports legacy pre_test assessment type spelling', () {
       final assessment = Assessment.fromJson({

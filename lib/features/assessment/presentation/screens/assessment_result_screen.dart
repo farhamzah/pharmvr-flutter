@@ -6,6 +6,7 @@ import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
 import '../../../education/domain/models/learning_module.dart';
 import '../../../vr_experience/application/secure_webxr_launcher.dart';
+import '../../application/assessment_result_navigation.dart';
 import '../providers/assessment_provider.dart';
 
 class AssessmentResultScreen extends ConsumerStatefulWidget {
@@ -78,7 +79,17 @@ class _AssessmentResultScreenState
       );
     }
 
-    final isPre = result.type == 'pre_test' || result.type == 'pretest';
+    final isPre = result.isPretest;
+    final launchReadinessAsync = isPre
+        ? ref.watch(launchReadinessProvider(widget.moduleId))
+        : null;
+    final launchReadiness = launchReadinessAsync?.asData?.value;
+    final nextAction = AssessmentResultNextAction.resolve(
+      result: result,
+      readiness: launchReadiness,
+      isLoadingReadiness: launchReadinessAsync is AsyncLoading,
+      hasReadinessError: launchReadinessAsync is AsyncError,
+    );
     final isFinalProductionPathPostTest =
         !isPre && widget.moduleId == 'warehouse';
     final timeTakenSeconds = max(0, result.timeTakenSeconds);
@@ -208,7 +219,7 @@ class _AssessmentResultScreenState
                                         ? 'Fondasi yang bagus! Anda siap untuk simulasi VR.'
                                         : 'Penguasaan materi luar biasa! Pelatihan VR Anda efektif.')
                                   : (isPre
-                                        ? 'Tinjau kembali materi dan coba lagi sebelum masuk VR.'
+                                        ? 'Pre-Test telah selesai. Tahap berikutnya mengikuti kesiapan modul dari backend.'
                                         : 'Pertimbangkan untuk meninjau modul atau mengulang sesi VR.')),
                         style: PharmTextStyles.bodySmall.copyWith(
                           color: color,
@@ -257,43 +268,45 @@ class _AssessmentResultScreenState
               Text('Langkah Selanjutnya', style: PharmTextStyles.h4),
               const SizedBox(height: 14),
 
-              if (isPre && result.passed)
+              if (isPre)
                 _RecommendationCard(
-                  icon: webXrRoute != null
-                      ? Icons.open_in_new
-                      : Icons.qr_code_scanner,
-                  color: PharmColors.primary,
-                  title: webXrRoute != null
-                      ? 'Lanjut Simulasi VR'
-                      : (result.recommendationAction.isNotEmpty
-                            ? result.recommendationAction
-                            : 'Hubungkan Meta Quest 3'),
-                  subtitle: webXrRoute != null
-                      ? 'Buka scene VR melalui handoff aman'
-                      : 'Scan QR Code untuk memulai sesi VR training',
-                  onTap: () {
-                    if (webXrRoute != null) {
-                      SecureWebXrLauncher.open(
+                  icon: switch (nextAction.kind) {
+                    AssessmentResultNextActionKind.launchVr ||
+                    AssessmentResultNextActionKind.resumeVr =>
+                      Icons.open_in_new,
+                    AssessmentResultNextActionKind.waitingForReadiness =>
+                      Icons.hourglass_empty,
+                    AssessmentResultNextActionKind.retryReadiness =>
+                      Icons.refresh,
+                    _ => Icons.lock_outline,
+                  },
+                  color: nextAction.enabled
+                      ? PharmColors.primary
+                      : PharmColors.warning,
+                  title: nextAction.title,
+                  subtitle:
+                      (nextAction.kind ==
+                                  AssessmentResultNextActionKind.launchVr ||
+                              nextAction.kind ==
+                                  AssessmentResultNextActionKind.resumeVr) &&
+                          webXrRoute == null
+                      ? 'Route WebXR untuk modul ini belum tersedia'
+                      : nextAction.subtitle,
+                  onTap: switch (nextAction.kind) {
+                    AssessmentResultNextActionKind.launchVr ||
+                    AssessmentResultNextActionKind.resumeVr
+                        when webXrRoute != null =>
+                      () => SecureWebXrLauncher.open(
                         context,
                         ref,
                         routePath: webXrRoute,
-                      );
-                      return;
-                    }
-                    context.go('/vr/connect');
+                      ),
+                    AssessmentResultNextActionKind.retryReadiness =>
+                      () => ref.invalidate(
+                        launchReadinessProvider(widget.moduleId),
+                      ),
+                    _ => null,
                   },
-                  isPrimary: true,
-                ),
-              if (isPre && !result.passed)
-                _RecommendationCard(
-                  icon: Icons.refresh,
-                  color: PharmColors.warning,
-                  title: result.recommendationAction.isNotEmpty
-                      ? result.recommendationAction
-                      : 'Ulangi Pre-Test',
-                  subtitle: 'Tinjau materi dan coba lagi',
-                  onTap: () =>
-                      context.go('/assessment/intro/${widget.moduleId}/pre'),
                   isPrimary: true,
                 ),
               if (!isPre && result.passed)
@@ -397,7 +410,7 @@ class _RecommendationCard extends StatelessWidget {
   final Color color;
   final String title;
   final String subtitle;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool isPrimary;
   const _RecommendationCard({
     required this.icon,
