@@ -335,12 +335,12 @@ class LearnerVrScreen extends ConsumerWidget {
               final active = _activeScene(scenes);
               final canCheck =
                   active != null &&
-                  active.unlocked &&
+                  active.unlocked == true &&
                   (active.nextAction == 'launch_vr' ||
                       active.nextAction == 'continue_vr');
               final needsPosttest =
                   active != null &&
-                  active.unlocked &&
+                  active.unlocked == true &&
                   (active.nextAction == 'take_posttest' ||
                       active.nextAction == 'retake_posttest');
               return _InfoCard(
@@ -536,38 +536,50 @@ EdgeInsets _pagePadding(BuildContext context) {
 
 String _sceneStatus(BuildContext context, LearnerScene scene) =>
     _t(context, scene.statusLabel, switch (scene.status) {
+      LearnerSceneStatus.unknown => 'Status belum diketahui',
       LearnerSceneStatus.locked => 'Terkunci',
       LearnerSceneStatus.available => 'Tersedia',
       LearnerSceneStatus.notStarted => 'Belum dimulai · Tersedia',
-      LearnerSceneStatus.inProgress => 'Sedang berlangsung',
-      LearnerSceneStatus.completed => 'Posttest lulus',
+      LearnerSceneStatus.inProgress =>
+        scene.posttestPassed == true ? 'Posttest lulus' : 'Sedang berlangsung',
+      LearnerSceneStatus.completed => 'Modul selesai',
     });
 
 String _assessmentStatus(BuildContext context, LearnerScene scene) => _t(
   context,
   scene.assessmentLabel,
-  scene.posttestPassed
+  scene.posttestPassed == true
       ? 'Posttest lulus'
       : scene.vrStatus == 'completed'
-      ? 'Posttest belum lulus'
-      : scene.pretestCompleted
+      ? (scene.posttestPassed == null
+            ? 'Status posttest belum diketahui'
+            : 'Posttest belum lulus')
+      : scene.pretestCompleted == true
       ? 'Pretest selesai'
-      : 'Pretest belum dimulai',
+      : scene.pretestCompleted == false
+      ? 'Pretest belum selesai'
+      : 'Status pretest belum diketahui',
 );
 
-String _vrStatus(BuildContext context, LearnerScene scene) =>
-    _t(context, scene.vrLabel, switch (scene.vrStatus) {
-      'completed' => 'Penyelesaian VR terverifikasi',
-      'in_progress' => 'VR sedang berlangsung',
-      _ => 'VR belum selesai',
-    });
+String _vrStatus(BuildContext context, LearnerScene scene) => _t(
+  context,
+  scene.vrLabel,
+  switch (scene.vrStatus) {
+    'completed' => 'Penyelesaian VR terverifikasi',
+    'in_progress' => 'VR sedang berlangsung',
+    'not_started' || 'available' || 'locked' || 'failed' => 'VR belum selesai',
+    _ => 'Status VR belum diketahui',
+  },
+);
 
 String _activity(BuildContext context, LearnerScene scene) => _t(
   context,
   scene.activityLabel,
-  !scene.unlocked
-      ? 'Selesaikan scene sebelumnya'
-      : scene.posttestPassed
+  scene.unlocked == null
+      ? 'Periksa status belajar'
+      : scene.unlocked == false
+      ? 'Scene terkunci sesuai persyaratan pelatihan'
+      : scene.posttestPassed == true
       ? 'Posttest lulus'
       : switch (scene.nextAction) {
           'take_pretest' => 'Mulai pretest',
@@ -581,14 +593,14 @@ String _activity(BuildContext context, LearnerScene scene) => _t(
 
 LearnerScene? _activeScene(List<LearnerScene> scenes) {
   for (final scene in scenes) {
-    if (!scene.posttestPassed) return scene;
+    if (scene.posttestPassed != true) return scene;
   }
   return null;
 }
 
 LearnerScene? _retakeScene(List<LearnerScene> scenes) {
   for (final scene in scenes) {
-    if (scene.unlocked && scene.nextAction == 'retake_posttest') {
+    if (scene.unlocked == true && scene.nextAction == 'retake_posttest') {
       return scene;
     }
   }
@@ -632,12 +644,16 @@ class _SceneCard extends StatelessWidget {
     eyebrow:
         '${_t(context, 'SCENE', 'SCENE')} $number · ${_sceneStatus(context, scene).toUpperCase()}',
     title: scene.title,
-    body: scene.unlocked
+    body: scene.unlocked == true
         ? '${_vrStatus(context, scene)} · ${_assessmentStatus(context, scene)}'
         : _t(
             context,
-            'Complete earlier scenes to unlock.',
-            'Selesaikan scene sebelumnya untuk membuka.',
+            scene.unlocked == null
+                ? 'Readiness is unavailable. Refresh to check this scene.'
+                : 'This scene is locked by training requirements.',
+            scene.unlocked == null
+                ? 'Kesiapan belum tersedia. Muat ulang status scene ini.'
+                : 'Scene terkunci sesuai persyaratan pelatihan.',
           ),
     action: scene.activityRoute == null ? null : _activity(context, scene),
     onTap: scene.activityRoute == null

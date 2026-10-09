@@ -1,3 +1,5 @@
+import '../../../../core/network/authoritative_fields.dart';
+
 class ProductionPathReport {
   final String productionPathSlug;
   final String productionPathTitle;
@@ -37,6 +39,11 @@ class ProductionPathReport {
 
   factory ProductionPathReport.fromJson(Map<String, dynamic> json) {
     final sceneResultsJson = json['scene_results'];
+    final total = requiredCount(json, 'total_scenes');
+    final completed = requiredCount(json, 'completed_scenes');
+    if (total == 0 || completed > total) {
+      throw const ContractDataException('scene_counts');
+    }
     final completedSlugsJson = json['completed_scene_slugs'];
 
     return ProductionPathReport(
@@ -46,9 +53,12 @@ class ProductionPathReport {
       productionPathTitle:
           json['production_path_title']?.toString() ??
           'Non-Sterile Solid Dosage Production Path',
-      productionPathCompleted: json['production_path_completed'] == true,
-      totalScenes: (json['total_scenes'] as num?)?.toInt() ?? 0,
-      completedScenes: (json['completed_scenes'] as num?)?.toInt() ?? 0,
+      productionPathCompleted: requiredFact<bool>(
+        json,
+        'production_path_completed',
+      ),
+      totalScenes: requiredCount(json, 'total_scenes'),
+      completedScenes: requiredCount(json, 'completed_scenes'),
       completedSceneSlugs: completedSlugsJson is List
           ? completedSlugsJson.map((item) => item.toString()).toList()
           : const [],
@@ -64,10 +74,11 @@ class ProductionPathReport {
                 )
                 .toList()
           : const [],
-      totalHotspotsVisited:
-          (json['total_hotspots_visited'] as num?)?.toInt() ?? 0,
-      totalReflectionsCompleted:
-          (json['total_reflections_completed'] as num?)?.toInt() ?? 0,
+      totalHotspotsVisited: requiredCount(json, 'total_hotspots_visited'),
+      totalReflectionsCompleted: requiredCount(
+        json,
+        'total_reflections_completed',
+      ),
       averageScore: (json['average_score'] as num?)?.toDouble(),
       certificate: ProductionPathCertificate.fromJson(
         Map<String, dynamic>.from((json['certificate'] as Map?) ?? const {}),
@@ -83,6 +94,10 @@ class ProductionSceneResult {
   final DateTime? completedAt;
   final double? score;
   final String? completionType;
+  final bool? vrCompleted;
+  final bool? posttestPassed;
+
+  bool? get mastery => null;
 
   const ProductionSceneResult({
     required this.sceneSlug,
@@ -91,6 +106,8 @@ class ProductionSceneResult {
     required this.completedAt,
     required this.score,
     required this.completionType,
+    this.vrCompleted,
+    this.posttestPassed,
   });
 
   double? get scorePercent {
@@ -106,10 +123,14 @@ class ProductionSceneResult {
           json['title']?.toString() ??
           json['scene_slug']?.toString() ??
           'Scene',
-      completed: json['completed'] == true,
+      completed: requiredFact<bool>(json, 'completed'),
       completedAt: DateTime.tryParse(json['completed_at']?.toString() ?? ''),
       score: (json['score'] as num?)?.toDouble(),
       completionType: json['completion_type']?.toString(),
+      vrCompleted: optionalBoolFact(json, 'vr_completed'),
+      posttestPassed: optionalBoolFact(json, 'post_test_passed', [
+        'posttest_passed',
+      ]),
     );
   }
 }
@@ -131,8 +152,8 @@ class ProductionPathCertificate {
 
   factory ProductionPathCertificate.fromJson(Map<String, dynamic> json) {
     return ProductionPathCertificate(
-      eligible: json['eligible'] == true,
-      status: json['status']?.toString() ?? 'not_eligible',
+      eligible: requiredFact<bool>(json, 'eligible'),
+      status: requiredFact<String>(json, 'status'),
       certificateId: json['certificate_id']?.toString(),
       issuedAt: DateTime.tryParse(json['issued_at']?.toString() ?? ''),
       downloadUrl: json['download_url']?.toString(),

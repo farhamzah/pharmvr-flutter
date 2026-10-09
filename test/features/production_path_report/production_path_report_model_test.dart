@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pharmvrpro/core/network/authoritative_fields.dart';
 import 'package:pharmvrpro/features/production_path_report/domain/models/production_path_report.dart';
 
 void main() {
@@ -47,32 +48,26 @@ void main() {
       expect(report.certificate.certificateId, 'CERT-001');
     });
 
-    test('is null-safe for partial backend JSON', () {
-      final report = ProductionPathReport.fromJson({
-        'production_path_completed': null,
-        'completed_scenes': null,
-        'scene_results': null,
-        'average_score': null,
-        'certificate': null,
-      });
-
-      expect(report.productionPathSlug, 'solid_dosage_non_sterile');
+    test('partial authoritative report data is unavailable, never zero', () {
       expect(
-        report.productionPathTitle,
-        'Non-Sterile Solid Dosage Production Path',
+        () => ProductionPathReport.fromJson({
+          'production_path_completed': null,
+          'completed_scenes': null,
+          'scene_results': null,
+          'average_score': null,
+          'certificate': null,
+        }),
+        throwsA(isA<ContractDataException>()),
       );
-      expect(report.productionPathCompleted, isFalse);
-      expect(report.totalScenes, 0);
-      expect(report.completedScenes, 0);
-      expect(report.completedSceneSlugs, isEmpty);
-      expect(report.sceneResults, isEmpty);
-      expect(report.averageScore, isNull);
-      expect(report.certificate.eligible, isFalse);
-      expect(report.certificate.status, 'not_eligible');
     });
 
     test('handles empty scene_results and null average_score', () {
       final report = ProductionPathReport.fromJson({
+        'total_scenes': 12,
+        'completed_scenes': 0,
+        'production_path_completed': false,
+        'total_hotspots_visited': 0,
+        'total_reflections_completed': 0,
         'scene_results': [],
         'average_score': null,
         'certificate': {'eligible': true, 'status': 'eligible'},
@@ -86,31 +81,39 @@ void main() {
   });
 
   group('ProductionSceneResult.fromJson', () {
-    test('falls back safely when fields are missing', () {
+    test('missing completion is an unavailable record, not false', () {
+      expect(
+        () => ProductionSceneResult.fromJson({
+          'scene_slug': 'airlock',
+          'completed': null,
+          'score': null,
+        }),
+        throwsA(isA<ContractDataException>()),
+      );
+    });
+    test('VR verification and posttest pass do not manufacture mastery', () {
       final scene = ProductionSceneResult.fromJson({
         'scene_slug': 'airlock',
-        'completed': null,
-        'score': null,
+        'completed': true,
+        'vr_completed': true,
+        'post_test_passed': true,
       });
-
-      expect(scene.sceneSlug, 'airlock');
-      expect(scene.title, 'airlock');
-      expect(scene.completed, isFalse);
-      expect(scene.completedAt, isNull);
-      expect(scene.score, isNull);
-      expect(scene.completionType, isNull);
+      expect(scene.completed, isTrue);
+      expect(scene.vrCompleted, isTrue);
+      expect(scene.posttestPassed, isTrue);
+      expect(scene.mastery, isNull);
     });
   });
 
   group('ProductionPathCertificate.fromJson', () {
-    test('falls back safely when fields are missing', () {
-      final certificate = ProductionPathCertificate.fromJson({});
-
-      expect(certificate.eligible, isFalse);
-      expect(certificate.status, 'not_eligible');
-      expect(certificate.certificateId, isNull);
-      expect(certificate.issuedAt, isNull);
-      expect(certificate.downloadUrl, isNull);
-    });
+    test(
+      'missing certificate authority is an error rather than not eligible',
+      () {
+        expect(
+          () => ProductionPathCertificate.fromJson({}),
+          throwsA(isA<ContractDataException>()),
+        );
+      },
+    );
   });
 }

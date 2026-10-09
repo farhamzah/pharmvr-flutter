@@ -1,0 +1,119 @@
+--- a/lib/web_student/student_web_pages.dart
++++ b/lib/web_student/student_web_pages.dart
+@@ -238,7 +238,7 @@
+                         const _Eyebrow('CONTINUE LEARNING'),
+                         const SizedBox(height: 10),
+                         Text(
+-                          active?.title ?? 'Production Path complete',
++                          active?.title ?? 'No next activity reported',
+                           style: Theme.of(context).textTheme.headlineMedium,
+                         ),
+                         const SizedBox(height: 9),
+@@ -469,11 +469,13 @@
+                       ),
+                       const SizedBox(height: 8),
+                       Text(
+-                        scene.unlocked
++                        scene.unlocked == true
+                             ? 'Next action: ${scene.activityLabel}'
+-                            : 'Complete the previous scene before starting this one.',
++                            : scene.unlocked == null
++                            ? 'Readiness is unavailable. Refresh to check this scene.'
++                            : 'This scene is locked by training requirements.',
+                       ),
+-                      if (scene.unlocked && scene.nextAction.isNotEmpty) ...[
++                      if (scene.unlocked == true && scene.nextAction.isNotEmpty) ...[
+                         const SizedBox(height: 16),
+                         FilledButton(
+                           onPressed: () => _openAction(context, scene),
+@@ -544,7 +546,7 @@
+ 
+ LearnerScene? _currentScene(List<LearnerScene> scenes) {
+   for (final scene in scenes) {
+-    if (!scene.posttestPassed) return scene;
++    if (scene.posttestPassed != true) return scene;
+   }
+   return null;
+ }
+@@ -636,7 +638,7 @@
+     child: Row(
+       children: [
+         CircleAvatar(
+-          backgroundColor: scene.unlocked
++          backgroundColor: scene.unlocked == true
+               ? StudentWebTheme.paleTeal
+               : StudentWebTheme.canvas,
+           child: Text(
+@@ -658,13 +660,13 @@
+             ],
+           ),
+         ),
+-        if (scene.unlocked)
++        if (scene.unlocked == true)
+           OutlinedButton(
+             onPressed: () => context.go('/module/${scene.slug}'),
+             child: const Text('Open'),
+           )
+         else
+-          const Icon(Icons.lock_outline, color: StudentWebTheme.muted),
++          Icon(scene.unlocked == null ? Icons.help_outline : Icons.lock_outline, color: StudentWebTheme.muted),
+       ],
+     ),
+   );
+@@ -681,14 +683,14 @@
+       if (hasMaterial) (label: 'Learn', status: 'Material available'),
+       (
+         label: 'Pre-test',
+-        status: scene.pretestCompleted ? 'Completed' : 'Not completed',
++        status: scene.pretestLabel,
+       ),
+       (label: 'Simulation', status: scene.vrStatus),
+       (
+         label: 'Post-test',
+-        status: scene.posttestPassed ? 'Passed' : 'Not passed',
++        status: scene.posttestLabel,
+       ),
+-      if (scene.posttestPassed) (label: 'Result', status: 'Recorded'),
++      if (scene.posttestPassed == true) (label: 'Result', status: 'Recorded'),
+       if (scene.nextAction == 'retake_posttest')
+         (label: 'Remediation', status: 'Retake advised'),
+     ];
+--- a/lib/web_student/student_web_workspaces.dart
++++ b/lib/web_student/student_web_workspaces.dart
+@@ -29,7 +29,7 @@
+                 children: [
+                   for (final (index, scene) in scenes.indexed) ...[
+                     _SceneTile(scene: scene, index: index + 1),
+-                    if (scene.unlocked &&
++                    if (scene.unlocked == true &&
+                         (scene.nextAction == 'launch_vr' ||
+                             scene.nextAction == 'continue_vr'))
+                       Align(
+@@ -86,8 +86,7 @@
+           ),
+           data: (state) {
+             final canLaunch =
+-                state.canLaunchVr &&
+-                state.eligibleToLaunch &&
++                state.canEnterWebXr &&
+                 state.quest3Connected;
+             return Column(
+               crossAxisAlignment: CrossAxisAlignment.start,
+@@ -238,7 +237,7 @@
+                           runSpacing: 10,
+                           children: [
+                             OutlinedButton(
+-                              onPressed: scene.unlocked
++                              onPressed: scene.unlocked == true
+                                   ? () => context.go(
+                                       '/assessments/${scene.slug}/pre',
+                                     )
+@@ -246,7 +245,7 @@
+                               child: const Text('Pre-test details'),
+                             ),
+                             OutlinedButton(
+-                              onPressed: scene.unlocked
++                              onPressed: scene.unlocked == true
+                                   ? () => context.go(
+                                       '/assessments/${scene.slug}/post',
+                                     )

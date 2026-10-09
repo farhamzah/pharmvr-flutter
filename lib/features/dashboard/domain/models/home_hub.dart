@@ -1,3 +1,5 @@
+import '../../../../core/network/authoritative_fields.dart';
+
 import '../../../news/domain/models/news_article.dart';
 
 class HomeHubData {
@@ -26,19 +28,28 @@ class HomeHubData {
     return HomeHubData(
       userGreeting: json['user_greeting'] as Map<String, dynamic>? ?? {},
       bannerUrl: json['banner_url'] as String?,
-      vrStatusHeader: VrStatusHeader.fromJson(json['vr_status_header'] as Map<String, dynamic>? ?? {}),
-      heroModuleCard: json['hero_module_card'] != null 
-          ? HeroModuleCard.fromJson(json['hero_module_card'] as Map<String, dynamic>) 
+      vrStatusHeader: VrStatusHeader.fromJson(
+        json['vr_status_header'] as Map<String, dynamic>? ?? {},
+      ),
+      heroModuleCard: json['hero_module_card'] != null
+          ? HeroModuleCard.fromJson(
+              json['hero_module_card'] as Map<String, dynamic>,
+            )
           : null,
       progressSummary: {
-        'total_modules': (summary['total_modules'] as num?)?.toInt() ?? 0,
-        'completed_modules': (summary['completed_modules'] as num?)?.toInt() ?? 0,
-        'progress_percentage': (summary['progress_percentage'] as num?)?.toInt() ?? 0,
-        'vr_sessions_count': (summary['vr_sessions_count'] as num?)?.toInt() ?? (summary['sessions_count'] as num?)?.toInt() ?? 0,
-        'total_xp': (summary['total_xp'] as num?)?.toInt() ?? 0,
+        'total_modules': (summary['total_modules'] as num?)?.toInt(),
+        'completed_modules': (summary['completed_modules'] as num?)?.toInt(),
+        'progress_percentage': (summary['progress_percentage'] as num?)
+            ?.toInt(),
+        'vr_sessions_count':
+            (summary['vr_sessions_count'] as num?)?.toInt() ??
+            (summary['sessions_count'] as num?)?.toInt(),
+        'total_xp': (summary['total_xp'] as num?)?.toInt(),
       },
-      featuredLearningPreview: json['featured_learning_preview'] as Map<String, dynamic>? ?? {},
-      latestNewsPreview: (json['latest_news_preview'] as List<dynamic>?)
+      featuredLearningPreview:
+          json['featured_learning_preview'] as Map<String, dynamic>? ?? {},
+      latestNewsPreview:
+          (json['latest_news_preview'] as List<dynamic>?)
               ?.map((e) => NewsArticle.fromJson(e as Map<String, dynamic>))
               .toList() ??
           [],
@@ -76,17 +87,19 @@ class VrStatusHeader {
 
   factory VrStatusHeader.fromJson(Map<String, dynamic> json) {
     return VrStatusHeader(
-      isPaired: json['is_paired'] as bool? ?? false,
+      isPaired: requiredFact<bool>(json, 'is_paired'),
       deviceType: json['device_type'] as String? ?? 'meta_quest_3',
       connectionStatus: json['connection_status'] as String? ?? 'offline',
       pairedStatus: json['paired_status'] as String? ?? 'inactive',
       headsetName: json['headset_name'] as String? ?? 'No Device Paired',
       lastSeen: json['last_seen'] as String?,
-      readyToEnter: json['ready_to_enter'] as bool? ?? false,
+      readyToEnter: requiredFact<bool>(json, 'ready_to_enter'),
       activeSession: json['active_session'] as Map<String, dynamic>?,
-      launchReadinessHints: List<String>.from(json['launch_readiness_hints'] ?? []),
-      recommendedNextAction: json['recommended_next_action'] as String? ?? 'Connect VR',
-      recommendedNextRoute: json['recommended_next_route'] as String? ?? '/vr/connect',
+      launchReadinessHints: List<String>.from(
+        json['launch_readiness_hints'] ?? [],
+      ),
+      recommendedNextAction: json['recommended_next_action'] as String? ?? '',
+      recommendedNextRoute: json['recommended_next_route'] as String? ?? '',
     );
   }
 }

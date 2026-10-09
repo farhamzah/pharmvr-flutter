@@ -32,6 +32,8 @@ void main() {
         'can_launch_vr': false,
         'eligible_to_launch': false,
         'next_action': 'take_pretest',
+        'quest3_paired': false,
+        'quest3_connected': false,
         'checklist': const [],
         'blocking_reasons': const [],
         ...overrides,
@@ -55,12 +57,14 @@ void main() {
 
     test('enables secure launch when backend readiness is eligible', () {
       expect(
-        canLaunchSecureWebXrFromDetail(readiness({'eligible_to_launch': true})),
+        canLaunchSecureWebXrFromDetail(
+          readiness({'eligible_to_launch': true, 'can_launch_vr': true}),
+        ),
         isTrue,
       );
       expect(
         secureWebXrDetailCtaLabel(
-          readiness({'eligible_to_launch': true}),
+          readiness({'eligible_to_launch': true, 'can_launch_vr': true}),
           isLoading: false,
         ),
         'Lanjut ke Simulasi',

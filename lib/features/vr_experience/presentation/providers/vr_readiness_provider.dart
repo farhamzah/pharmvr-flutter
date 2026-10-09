@@ -1,16 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/authoritative_fields.dart';
 import '../../data/repositories/vr_repository.dart';
 
 class VrReadinessState {
   final bool isLoading;
-  final bool isEligible;
+  final bool? isEligible;
   final List<VrChecklistItem> checklist;
   final List<String> blockingReasons;
   final String? error;
 
   VrReadinessState({
     this.isLoading = false,
-    this.isEligible = false,
+    this.isEligible,
     this.checklist = const [],
     this.blockingReasons = const [],
     this.error,
@@ -63,6 +64,13 @@ class VrReadinessNotifier extends Notifier<VrReadinessState> {
           .read(vrRepositoryProvider)
           .getLaunchReadiness(moduleSlug);
 
+      final eligible = optionalBoolFact(data, 'can_launch_vr', [
+        'eligible_to_launch',
+      ]);
+      if (eligible == null) {
+        throw const ContractDataException('launch_readiness');
+      }
+
       final checklist = (data['checklist'] as List)
           .map((item) => VrChecklistItem.fromJson(item as Map<String, dynamic>))
           .toList();
@@ -71,7 +79,7 @@ class VrReadinessNotifier extends Notifier<VrReadinessState> {
 
       state = state.copyWith(
         isLoading: false,
-        isEligible: data['eligible_to_launch'] as bool,
+        isEligible: eligible,
         checklist: checklist,
         blockingReasons: List<String>.from(data['blocking_reasons'] ?? []),
       );

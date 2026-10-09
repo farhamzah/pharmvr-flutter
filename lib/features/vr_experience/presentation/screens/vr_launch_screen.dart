@@ -153,7 +153,7 @@ class _VrLaunchScreenState extends ConsumerState<VrLaunchScreen>
         connected &&
         !readiness.isLoading &&
         readiness.error == null &&
-        readiness.isEligible;
+        readiness.isEligible == true;
     return Scaffold(
       appBar: AppBar(title: Text(id ? 'Pelatihan VR' : 'VR training')),
       body: Center(
@@ -779,7 +779,7 @@ class _VrLaunchScreenState extends ConsumerState<VrLaunchScreen>
         isConnected &&
         !readiness.isLoading &&
         readiness.error == null &&
-        readiness.isEligible;
+        readiness.isEligible == true;
 
     return Column(
       children: [

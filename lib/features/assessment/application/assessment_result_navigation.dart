@@ -43,9 +43,13 @@ class AssessmentResultNextAction {
               kind: AssessmentResultNextActionKind.posttestRemediation,
               title: result.recommendationAction.isNotEmpty
                   ? result.recommendationAction
-                  : 'Ulangi Sesi VR',
-              subtitle: 'Berlatih lagi untuk meningkatkan skor Anda',
-              enabled: true,
+                  : 'Rekomendasi belum tersedia',
+              subtitle: result.recommendationAction.isNotEmpty
+                  ? 'Ikuti rekomendasi pelatihan yang tercatat'
+                  : 'Muat ulang hasil untuk memeriksa rekomendasi',
+              enabled:
+                  result.recommendationAction.isNotEmpty &&
+                  result.recommendationRoute.isNotEmpty,
             );
     }
 

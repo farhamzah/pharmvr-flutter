@@ -11,9 +11,9 @@ void main() {
     expect(productionScenes.last.slug, 'warehouse');
   });
 
-  test('missing authorization remains locked', () {
+  test('missing authorization remains unknown', () {
     final scene = LearnerScene.fromReadiness(hygiene, const {});
-    expect(scene.status, LearnerSceneStatus.locked);
+    expect(scene.status, LearnerSceneStatus.unknown);
     expect(scene.activityRoute, isNull);
   });
 

@@ -12,6 +12,8 @@ void main() {
         'can_launch_vr': false,
         'eligible_to_launch': false,
         'next_action': 'take_pretest',
+        'quest3_paired': false,
+        'quest3_connected': false,
         'checklist': const [],
         'blocking_reasons': const [],
         ...overrides,
@@ -19,24 +21,36 @@ void main() {
     }
 
     test('allows launch when backend can_launch_vr is true', () {
-      expect(readiness({'can_launch_vr': true}).canEnterWebXr, isTrue);
+      expect(
+        readiness({
+          'can_launch_vr': true,
+          'eligible_to_launch': true,
+        }).canEnterWebXr,
+        isTrue,
+      );
     });
 
-    test('allows launch when backend eligible_to_launch is true', () {
-      expect(readiness({'eligible_to_launch': true}).canEnterWebXr, isTrue);
+    test('rejects contradictory launch alias', () {
+      expect(
+        () => readiness({'eligible_to_launch': true}),
+        throwsA(isA<Exception>()),
+      );
     });
 
     test('allows launch and resume canonical next actions', () {
-      expect(readiness({'next_action': 'launch_vr'}).canEnterWebXr, isTrue);
-      final resume = readiness({'next_action': 'continue_vr'});
+      expect(readiness({'next_action': 'launch_vr'}).canEnterWebXr, isFalse);
+      final resume = readiness({
+        'next_action': 'continue_vr',
+        'vr_status': 'in_progress',
+      });
       expect(resume.canEnterWebXr, isTrue);
       expect(resume.shouldResumeWebXr, isTrue);
     });
 
-    test('allows resume when backend reports in_progress', () {
+    test('in_progress alone never grants resume', () {
       final resume = readiness({'vr_status': 'in_progress'});
-      expect(resume.canEnterWebXr, isTrue);
-      expect(resume.shouldResumeWebXr, isTrue);
+      expect(resume.canEnterWebXr, isFalse);
+      expect(resume.shouldResumeWebXr, isFalse);
     });
 
     test('keeps backend action text and route separate from action code', () {
@@ -80,7 +94,12 @@ void main() {
           'slug': 'gmp_standard_room',
           'title': 'GMP Standard Room',
         },
-        'attempt_info': {'status': 'completed', 'has_passed': true},
+        'attempt_info': {
+          'has_previous_attempt': true,
+          'vr_completed': false,
+          'status': 'completed',
+          'has_passed': true,
+        },
         'is_eligible': true,
         'can_start': false,
         'recommended_action': 'Lanjut ke Simulasi',
@@ -104,7 +123,12 @@ void main() {
             'slug': 'gmp_standard_room',
             'title': 'GMP Standard Room',
           },
-          'attempt_info': {'status': 'failed', 'has_passed': false},
+          'attempt_info': {
+            'has_previous_attempt': true,
+            'vr_completed': false,
+            'status': 'failed',
+            'has_passed': false,
+          },
           'is_eligible': true,
           'can_start': true,
           'recommended_action': 'Ulangi Assessment',
@@ -129,7 +153,12 @@ void main() {
           'slug': 'gmp_standard_room',
           'title': 'GMP Standard Room',
         },
-        'attempt_info': {'status': 'completed', 'has_passed': true},
+        'attempt_info': {
+          'has_previous_attempt': true,
+          'vr_completed': false,
+          'status': 'completed',
+          'has_passed': true,
+        },
         'is_eligible': true,
         'can_start': false,
         'recommended_action': 'Lanjut ke Simulasi',
@@ -153,7 +182,12 @@ void main() {
             'slug': 'gmp_standard_room',
             'title': 'GMP Standard Room',
           },
-          'attempt_info': {'status': 'completed', 'has_passed': true},
+          'attempt_info': {
+            'has_previous_attempt': true,
+            'vr_completed': false,
+            'status': 'completed',
+            'has_passed': true,
+          },
           'is_eligible': true,
           'can_start': false,
           'recommended_action': 'Lanjut ke Simulasi',
@@ -178,7 +212,12 @@ void main() {
             'slug': 'compression',
             'title': 'Compression Process',
           },
-          'attempt_info': {'status': 'completed', 'has_passed': true},
+          'attempt_info': {
+            'has_previous_attempt': true,
+            'vr_completed': false,
+            'status': 'completed',
+            'has_passed': true,
+          },
           'is_eligible': false,
           'can_start': false,
           'recommended_action': 'Selesaikan modul sebelumnya',

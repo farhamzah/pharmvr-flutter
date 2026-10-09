@@ -46,7 +46,7 @@ void main() {
           .fetchReadiness('gowning');
       final pending = container.read(vrReadinessProvider);
       expect(pending.isLoading, isTrue);
-      expect(pending.isEligible, isFalse);
+      expect(pending.isEligible, isNull);
       expect(pending.checklist, isEmpty);
 
       repository.responses['gowning']!.complete({

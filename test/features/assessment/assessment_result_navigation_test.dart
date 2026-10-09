@@ -51,6 +51,8 @@ void main() {
       'recommended_next_action': recommendedAction,
       'recommended_next_route': '/vr/launch/tablet-production',
       'blocking_reasons': blockingReasons,
+      'quest3_paired': false,
+      'quest3_connected': false,
       'checklist': const [],
     });
   }

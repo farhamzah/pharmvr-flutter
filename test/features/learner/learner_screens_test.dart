@@ -129,6 +129,23 @@ Widget _app(
 );
 
 void main() {
+  testWidgets('unknown readiness never renders a locked or failed scene', (
+    tester,
+  ) async {
+    final unknown = LearnerScene.fromReadiness((
+      slug: 'hygiene',
+      title: 'Hygiene',
+    ), const {});
+    await tester.pumpWidget(
+      _app(const LearnerLearnScreen(), scenes: [unknown]),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('STATUS UNKNOWN'), findsOneWidget);
+    expect(find.textContaining('Readiness is unavailable'), findsOneWidget);
+    expect(find.textContaining('LOCKED'), findsNothing);
+    expect(find.textContaining('Post-test not passed'), findsNothing);
+  });
+
   testWidgets('Home prioritizes real next activity and progress', (
     tester,
   ) async {
@@ -145,7 +162,7 @@ void main() {
     await tester.pumpWidget(_app(const LearnerLearnScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Hygiene'), findsOneWidget);
-    expect(find.textContaining('NOT STARTED'), findsOneWidget);
+    expect(find.textContaining('AVAILABLE'), findsOneWidget);
     expect(find.text('Learning materials'), findsOneWidget);
   });
 

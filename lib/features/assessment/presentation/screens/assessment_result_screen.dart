@@ -429,8 +429,10 @@ class _AssessmentResultScreenState
       next = () => context.go(
         finalPosttest ? '/vr/production-path-report' : '/vr/summary',
       );
-    } else {
-      next = () => context.go('/vr/connect');
+    } else if (nextAction.enabled) {
+      // The result may recommend a retake. Opening its intro still requires
+      // the backend canStart/isEligible decision before starting an attempt.
+      next = () => context.go('/assessment/intro/${widget.moduleId}/post');
     }
     final actionLabel = switch (nextAction.kind) {
       AssessmentResultNextActionKind.launchVr =>
@@ -446,7 +448,11 @@ class _AssessmentResultScreenState
       AssessmentResultNextActionKind.posttestComplete =>
         id ? 'Lihat ringkasan' : 'View summary',
       AssessmentResultNextActionKind.posttestRemediation =>
-        id ? 'Tinjau pelatihan VR' : 'Review VR training',
+        nextAction.enabled
+            ? (id ? 'Periksa langkah berikutnya' : 'Check next activity')
+            : (id
+                  ? 'Rekomendasi belum tersedia'
+                  : 'Recommendation unavailable'),
     };
     return Scaffold(
       appBar: AppBar(title: Text(id ? 'Hasil asesmen' : 'Assessment result')),

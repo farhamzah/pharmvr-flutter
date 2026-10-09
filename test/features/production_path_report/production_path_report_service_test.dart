@@ -23,6 +23,8 @@ void main() {
                 'total_scenes': 11,
                 'completed_scenes': 11,
                 'scene_results': [],
+                'total_hotspots_visited': 0,
+                'total_reflections_completed': 0,
                 'certificate': {'eligible': true, 'status': 'issued'},
               },
             },
