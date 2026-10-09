@@ -122,7 +122,7 @@ class _SimulationDetail extends ConsumerWidget {
                       ),
                       const SizedBox(height: 20),
                       FilledButton.icon(
-                        onPressed: canLaunch
+                        onPressed: canLaunch && !studentQaPresentation
                             ? () => SecureWebXrLauncher.open(
                                 context,
                                 ref,
@@ -131,7 +131,9 @@ class _SimulationDetail extends ConsumerWidget {
                             : null,
                         icon: const Icon(Icons.open_in_new),
                         label: Text(
-                          state.shouldResumeWebXr
+                          studentQaPresentation
+                              ? 'Launch disabled in QA preview'
+                              : state.shouldResumeWebXr
                               ? 'Resume in WebXR'
                               : 'Launch in WebXR',
                         ),
@@ -389,12 +391,19 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
                       const SizedBox(height: 18),
                       FilledButton(
                         onPressed:
-                            assessment.canStart &&
+                            !studentQaPresentation &&
+                                assessment.canStart &&
                                 assessment.isEligible &&
                                 !_busy
                             ? () => _start(assessment)
                             : null,
-                        child: Text(_busy ? 'Starting…' : 'Start assessment'),
+                        child: Text(
+                          studentQaPresentation
+                              ? 'Attempt disabled in QA preview'
+                              : _busy
+                              ? 'Starting…'
+                              : 'Start assessment',
+                        ),
                       ),
                     ],
                   ),

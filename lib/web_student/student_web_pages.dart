@@ -15,6 +15,7 @@ import '../features/production_path_report/presentation/providers/production_pat
 import '../features/vr_experience/application/secure_webxr_launcher.dart';
 import 'student_web_shell.dart';
 import 'student_web_theme.dart';
+import 'student_qa_fixture.dart';
 
 part 'student_web_workspaces.dart';
 

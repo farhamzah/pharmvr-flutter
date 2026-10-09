@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/auth/presentation/providers/auth_provider.dart';
 import 'student_web_theme.dart';
+import 'student_qa_fixture.dart';
 
 const studentSections = <({String path, String label, IconData icon})>[
   (
@@ -35,14 +36,20 @@ class StudentWebShell extends ConsumerStatefulWidget {
 class _StudentWebShellState extends ConsumerState<StudentWebShell> {
   bool _collapsed = false;
 
+  String get _activeSectionPath =>
+      widget.location == '/journey' || widget.location.startsWith('/module/')
+      ? '/learn'
+      : widget.location;
+
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final desktop = width >= 1024;
+    final tablet = width >= 600 && !desktop;
+    final sectionPath = _activeSectionPath;
     final section = studentSections.firstWhere(
       (item) =>
-          widget.location == item.path ||
-          widget.location.startsWith('${item.path}/'),
+          sectionPath == item.path || sectionPath.startsWith('${item.path}/'),
       orElse: () => studentSections.first,
     );
     final title = switch (widget.location) {
@@ -61,12 +68,49 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
           children: [
             if (desktop)
               SizedBox(
-                width: _collapsed ? 82 : 252,
+                width: _collapsed ? 82 : 240,
                 child: _navigation(context, _collapsed),
+              ),
+            if (tablet)
+              NavigationRail(
+                backgroundColor: StudentWebTheme.surface,
+                selectedIndex: studentSections.indexOf(section),
+                labelType: NavigationRailLabelType.none,
+                minWidth: 72,
+                onDestinationSelected: (index) =>
+                    context.go(studentSections[index].path),
+                destinations: [
+                  for (final item in studentSections)
+                    NavigationRailDestination(
+                      icon: Tooltip(
+                        message: item.label,
+                        child: Icon(item.icon),
+                      ),
+                      label: Text(item.label),
+                    ),
+                ],
               ),
             Expanded(
               child: Column(
                 children: [
+                  if (studentQaPresentation)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 7,
+                      ),
+                      color: StudentWebTheme.warningBackground,
+                      child: const Text(
+                        'SYNTHETIC QA PREVIEW  ·  No learner record or backend request',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: StudentWebTheme.warning,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
                   Container(
                     height: 82,
                     padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -137,6 +181,7 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
 
   Widget _navigation(BuildContext context, bool collapsed) {
     final auth = ref.watch(authProvider);
+    final activeSectionPath = _activeSectionPath;
     return Container(
       color: StudentWebTheme.surface,
       child: Column(
@@ -211,13 +256,13 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
                       message: item.label,
                       child: Semantics(
                         selected:
-                            widget.location == item.path ||
-                            widget.location.startsWith('${item.path}/'),
+                            activeSectionPath == item.path ||
+                            activeSectionPath.startsWith('${item.path}/'),
                         child: ListTile(
                           dense: true,
                           selected:
-                              widget.location == item.path ||
-                              widget.location.startsWith('${item.path}/'),
+                              activeSectionPath == item.path ||
+                              activeSectionPath.startsWith('${item.path}/'),
                           selectedTileColor: StudentWebTheme.paleTeal,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(11),

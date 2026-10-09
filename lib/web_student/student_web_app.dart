@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/auth/presentation/providers/auth_provider.dart';
 import 'student_web_pages.dart';
+import 'student_qa_fixture.dart';
 import 'student_web_shell.dart';
 import 'student_web_theme.dart';
 
@@ -11,7 +12,11 @@ final studentWebRouter = GoRouter(
   initialLocation: '/dashboard',
   routes: [
     GoRoute(path: '/', redirect: (_, _) => '/dashboard'),
-    GoRoute(path: '/login', builder: (_, _) => const StudentLoginPage()),
+    GoRoute(
+      path: '/login',
+      redirect: studentQaPresentation ? (_, _) => '/dashboard' : null,
+      builder: (_, _) => const StudentLoginPage(),
+    ),
     ShellRoute(
       builder: (context, state, child) => StudentWebGate(
         child: StudentWebShell(location: state.uri.path, child: child),
@@ -63,6 +68,12 @@ final studentWebRouter = GoRouter(
           path: '/profile',
           builder: (_, _) => const StudentProfilePage(),
         ),
+        if (studentQaPresentation)
+          GoRoute(
+            path: '/qa/:kind',
+            builder: (_, state) =>
+                StudentQaStatePage(kind: state.pathParameters['kind']!),
+          ),
       ],
     ),
   ],
@@ -130,4 +141,26 @@ class StudentWebGate extends ConsumerWidget {
     }
     return child;
   }
+}
+
+class StudentQaStatePage extends StatelessWidget {
+  const StudentQaStatePage({required this.kind, super.key});
+  final String kind;
+
+  @override
+  Widget build(BuildContext context) => StudentPageLayout(
+    children: [
+      StudentSectionHeading(
+        kind == 'loading' ? 'Loading state' : 'Error state',
+        subtitle: 'Synthetic presentation preview · no backend call',
+      ),
+      StudentAsyncState(
+        message: kind == 'loading'
+            ? 'Checking your training record…'
+            : 'Your training record could not be loaded.',
+        loading: kind == 'loading',
+        onRetry: kind == 'loading' ? null : () {},
+      ),
+    ],
+  );
 }

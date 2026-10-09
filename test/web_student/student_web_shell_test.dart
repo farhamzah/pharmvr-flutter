@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pharmvrpro/features/auth/presentation/providers/auth_provider.dart';
+import 'package:pharmvrpro/web_student/student_web_app.dart';
+import 'package:pharmvrpro/web_student/student_web_pages.dart';
 import 'package:pharmvrpro/web_student/student_web_shell.dart';
 
 class _SignedInAuth extends AuthNotifier {
   @override
   AuthState build() => const AuthState(isAuthenticated: true);
+
+  void expire() => state = const AuthState();
+
+  @override
+  Future<void> logout() async => expire();
 }
 
 void main() {
@@ -15,15 +23,17 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(ProviderScope(
-      overrides: [authProvider.overrideWith(_SignedInAuth.new)],
-      child: const MaterialApp(
-        home: StudentWebShell(
-          location: '/dashboard',
-          child: Center(child: Text('Dashboard content')),
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [authProvider.overrideWith(_SignedInAuth.new)],
+        child: const MaterialApp(
+          home: StudentWebShell(
+            location: '/dashboard',
+            child: Center(child: Text('Dashboard content')),
+          ),
         ),
       ),
-    ));
+    );
   }
 
   testWidgets('desktop shell keeps its persistent navigation', (tester) async {
@@ -34,12 +44,78 @@ void main() {
     expect(find.byTooltip('Collapse sidebar'), findsOneWidget);
   });
 
-  testWidgets('mobile fallback exposes keyboard accessible drawer', (tester) async {
-    await pumpShell(tester, 600);
-    expect(find.text('Dashboard content'), findsOneWidget);
-    expect(find.byTooltip('Open navigation'), findsOneWidget);
-    await tester.tap(find.byTooltip('Open navigation'));
+  for (final width in [1280.0, 1024.0]) {
+    testWidgets('desktop navigation at ${width.toInt()}px', (tester) async {
+      await pumpShell(tester, width);
+      expect(find.byTooltip('Collapse sidebar'), findsOneWidget);
+      expect(find.text('Dashboard content'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final width in [768.0, 390.0]) {
+    testWidgets('responsive drawer at ${width.toInt()}px', (tester) async {
+      await pumpShell(tester, width);
+      expect(find.text('Dashboard content'), findsOneWidget);
+      expect(find.byTooltip('Open navigation'), findsOneWidget);
+      await tester.tap(find.byTooltip('Open navigation'));
+      await tester.pumpAndSettle();
+      expect(find.text('Knowledge'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('session expiry protects the current deep link', (tester) async {
+    final container = ProviderContainer(
+      overrides: [authProvider.overrideWith(_SignedInAuth.new)],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          home: StudentWebGate(child: Text('Protected workspace')),
+        ),
+      ),
+    );
+    expect(find.text('Protected workspace'), findsOneWidget);
+    (container.read(authProvider.notifier) as _SignedInAuth).expire();
     await tester.pumpAndSettle();
-    expect(find.text('Knowledge'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Protected workspace'), findsNothing);
+  });
+
+  testWidgets('logout sends the learner to sign in', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final router = GoRouter(
+      initialLocation: '/dashboard',
+      routes: [
+        GoRoute(path: '/login', builder: (_, _) => const StudentLoginPage()),
+        GoRoute(
+          path: '/dashboard',
+          builder: (_, _) => const StudentWebGate(
+            child: StudentWebShell(
+              location: '/dashboard',
+              child: Text('Protected workspace'),
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [authProvider.overrideWith(_SignedInAuth.new)],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Log out'));
+    await tester.pumpAndSettle();
+    expect(router.routeInformationProvider.value.uri.path, '/login');
+    expect(find.text('Welcome back'), findsOneWidget);
   });
 }
