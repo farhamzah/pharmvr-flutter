@@ -65,12 +65,12 @@ class LearnerHomeScreen extends ConsumerWidget {
                   final active = _activeScene(scenes);
                   return _InfoCard(
                     title: active == null
-                        ? 'Production Path complete'
+                        ? 'All scene post-tests passed'
                         : active.title,
                     eyebrow: 'CONTINUE LEARNING',
                     body: active == null
-                        ? 'Your scene journey is complete. Review the report for recorded results.'
-                        : '${active.statusLabel} · ${active.assessmentLabel}\n${active.activityLabel}',
+                        ? 'Review the training report for recorded module completion. Mastery is not yet established.'
+                        : '${active.statusLabel} · ${active.assessmentLabel}\n${active.vrLabel} · ${active.activityLabel}',
                     action: active == null
                         ? 'View progress'
                         : active.activityLabel,
@@ -275,7 +275,7 @@ class LearnerVrScreen extends ConsumerWidget {
                   (active.nextAction == 'take_posttest' ||
                       active.nextAction == 'retake_posttest');
               return _InfoCard(
-                title: active?.title ?? 'Journey complete',
+                title: active?.title ?? 'All scene post-tests passed',
                 eyebrow: 'SCENE READINESS',
                 body: active == null
                     ? 'All scene post-tests are passed.'
@@ -350,6 +350,12 @@ class LearnerProgressScreen extends ConsumerWidget {
                     : 'No scene completion summary is available yet.',
               ),
               const SizedBox(height: 12),
+              const _InfoCard(
+                title: 'Mastery',
+                body:
+                    'Mastery not yet established. Scene completion and assessment results are shown separately.',
+              ),
+              const SizedBox(height: 12),
               _InfoCard(
                 title: 'Assessment performance',
                 body: data.averageScorePercent == null
@@ -415,7 +421,7 @@ class _HomeSummary extends StatelessWidget {
     final completed = data.progressSummary['completed_modules'];
     final total = data.progressSummary['total_modules'];
     return _InfoCard(
-      title: 'Progress summary',
+      title: 'Module completion',
       body: completed is int && total is int && total > 0
           ? '$completed of $total learning modules completed'
           : 'No module completion summary is available yet.',
@@ -435,7 +441,7 @@ class _SceneCard extends StatelessWidget {
     eyebrow: 'SCENE $number · ${scene.statusLabel.toUpperCase()}',
     title: scene.title,
     body: scene.unlocked
-        ? scene.assessmentLabel
+        ? '${scene.vrLabel} · ${scene.assessmentLabel}'
         : 'Complete earlier scenes to unlock.',
     action: scene.activityRoute == null ? null : scene.activityLabel,
     onTap: scene.activityRoute == null

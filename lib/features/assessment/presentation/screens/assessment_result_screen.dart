@@ -216,8 +216,8 @@ class _AssessmentResultScreenState
                             ? result.journeyRelevance
                             : (result.passed
                                   ? (isPre
-                                        ? 'Fondasi yang bagus! Anda siap untuk simulasi VR.'
-                                        : 'Penguasaan materi luar biasa! Pelatihan VR Anda efektif.')
+                                        ? 'Pre-Test selesai. Kesiapan VR diperiksa sebelum peluncuran.'
+                                        : 'Post-Test lulus. Penyelesaian modul dicatat terpisah.')
                                   : (isPre
                                         ? 'Pre-Test telah selesai. Tahap berikutnya mengikuti kesiapan modul dari backend.'
                                         : 'Pertimbangkan untuk meninjau modul atau mengulang sesi VR.')),

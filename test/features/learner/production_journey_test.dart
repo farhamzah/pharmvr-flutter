@@ -27,6 +27,7 @@ void main() {
     });
     expect(scene.status, LearnerSceneStatus.inProgress);
     expect(scene.assessmentLabel, 'Post-test not passed');
+    expect(scene.vrLabel, 'VR completion verified');
     expect(scene.activityRoute, '/assessment/intro/hygiene/post');
   });
 
@@ -70,14 +71,15 @@ void main() {
     expect(retake.activityRoute, '/assessment/intro/hygiene/post');
   });
 
-  test('only backend post-test pass marks scene completed', () {
+  test('post-test pass is distinct from module completion and mastery', () {
     final scene = LearnerScene.fromReadiness(hygiene, const {
       'scene_unlocked': true,
       'pre_test_completed': true,
       'vr_status': 'completed',
       'post_test_passed': true,
     });
-    expect(scene.statusLabel, 'Completed');
+    expect(scene.statusLabel, 'Post-test passed');
+    expect(scene.vrLabel, 'VR completion verified');
     expect(scene.activityRoute, isNull);
   });
 }

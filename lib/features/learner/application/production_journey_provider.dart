@@ -66,7 +66,13 @@ class LearnerScene {
     LearnerSceneStatus.available => 'Available',
     LearnerSceneStatus.notStarted => 'Not Started · Available',
     LearnerSceneStatus.inProgress => 'In Progress',
-    LearnerSceneStatus.completed => 'Completed',
+    LearnerSceneStatus.completed => 'Post-test passed',
+  };
+
+  String get vrLabel => switch (vrStatus) {
+    'completed' => 'VR completion verified',
+    'in_progress' => 'VR in progress',
+    _ => 'VR not yet completed',
   };
 
   String get assessmentLabel {
@@ -88,7 +94,7 @@ class LearnerScene {
 
   String get activityLabel {
     if (!unlocked) return 'Complete the previous scene';
-    if (posttestPassed) return 'Completed';
+    if (posttestPassed) return 'Post-test passed';
     return switch (nextAction) {
       'take_pretest' => 'Start pre-test',
       'launch_vr' => 'Check VR readiness',
