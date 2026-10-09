@@ -1,9 +1,12 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
+import '../../../../core/theme/learner_theme.dart';
+import '../../domain/models/assessment_models.dart';
 import '../../../education/domain/models/learning_module.dart';
 import '../../../vr_experience/application/secure_webxr_launcher.dart';
 import '../../application/assessment_result_navigation.dart';
@@ -97,6 +100,17 @@ class _AssessmentResultScreenState
     final secs = timeTakenSeconds % 60;
     final color = result.passed ? PharmColors.success : PharmColors.error;
     final webXrRoute = LearningModule.webXrRouteForSceneSlug(widget.moduleId);
+
+    if (!kIsWeb) {
+      return _buildAndroidResult(
+        result,
+        nextAction,
+        webXrRoute,
+        mins,
+        secs,
+        isFinalProductionPathPostTest,
+      );
+    }
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -374,6 +388,166 @@ class _AssessmentResultScreenState
       ),
     );
   }
+
+  Widget _buildAndroidResult(
+    AssessmentResult result,
+    AssessmentResultNextAction nextAction,
+    String? webXrRoute,
+    int mins,
+    int secs,
+    bool finalPosttest,
+  ) {
+    final id = Localizations.localeOf(context).languageCode == 'id';
+    final width = MediaQuery.sizeOf(context).width;
+    final isPre = result.isPretest;
+    final status = isPre
+        ? (id ? 'Pretest selesai' : 'Pretest completed')
+        : result.passed
+        ? (id ? 'Posttest lulus' : 'Posttest passed')
+        : (id ? 'Posttest belum lulus' : 'Posttest not passed');
+    final statusColor = isPre
+        ? LearnerTheme.blue
+        : result.passed
+        ? LearnerTheme.green
+        : LearnerTheme.warning;
+    VoidCallback? next;
+    if (isPre) {
+      switch (nextAction.kind) {
+        case AssessmentResultNextActionKind.launchVr:
+        case AssessmentResultNextActionKind.resumeVr:
+          if (webXrRoute != null) {
+            next = () =>
+                SecureWebXrLauncher.open(context, ref, routePath: webXrRoute);
+          }
+          break;
+        case AssessmentResultNextActionKind.retryReadiness:
+          next = () => ref.invalidate(launchReadinessProvider(widget.moduleId));
+        default:
+          break;
+      }
+    } else if (result.passed) {
+      next = () => context.go(
+        finalPosttest ? '/vr/production-path-report' : '/vr/summary',
+      );
+    } else {
+      next = () => context.go('/vr/connect');
+    }
+    final actionLabel = switch (nextAction.kind) {
+      AssessmentResultNextActionKind.launchVr =>
+        id ? 'Buka simulasi VR' : 'Open VR simulation',
+      AssessmentResultNextActionKind.resumeVr =>
+        id ? 'Lanjutkan sesi VR' : 'Resume VR session',
+      AssessmentResultNextActionKind.retryReadiness =>
+        id ? 'Periksa ulang kesiapan' : 'Retry readiness check',
+      AssessmentResultNextActionKind.waitingForReadiness =>
+        id ? 'Memeriksa kesiapan' : 'Checking readiness',
+      AssessmentResultNextActionKind.blockedByBackend =>
+        id ? 'VR belum tersedia' : 'VR unavailable',
+      AssessmentResultNextActionKind.posttestComplete =>
+        id ? 'Lihat ringkasan' : 'View summary',
+      AssessmentResultNextActionKind.posttestRemediation =>
+        id ? 'Tinjau pelatihan VR' : 'Review VR training',
+    };
+    return Scaffold(
+      appBar: AppBar(title: Text(id ? 'Hasil asesmen' : 'Assessment result')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: LearnerTheme.maxReadingWidth,
+          ),
+          child: ListView(
+            padding: EdgeInsets.all(LearnerTheme.gutterFor(width)),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: isPre
+                      ? LearnerTheme.tealSubtle
+                      : result.passed
+                      ? LearnerTheme.greenSubtle
+                      : LearnerTheme.warningSubtle,
+                  borderRadius: BorderRadius.circular(LearnerTheme.radius),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      status,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.headlineMedium?.copyWith(color: statusColor),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      isPre
+                          ? (id
+                                ? 'Penyelesaian pretest tidak menyatakan kelulusan posttest atau penguasaan modul.'
+                                : 'Completing the pretest does not establish posttest passage or module mastery.')
+                          : (id
+                                ? 'Hasil ini berasal dari penilaian server.'
+                                : 'This result comes from server assessment.'),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      _androidStat(
+                        id ? 'Skor dari server' : 'Server score',
+                        '${result.score}%',
+                      ),
+                      const Divider(height: 24),
+                      _androidStat(
+                        id ? 'Jawaban benar' : 'Correct answers',
+                        '${result.correctAnswers} / ${result.totalQuestions}',
+                      ),
+                      const Divider(height: 24),
+                      _androidStat(id ? 'Waktu' : 'Time', '${mins}m ${secs}s'),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                id ? 'Langkah berikutnya' : 'Next step',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                isPre
+                    ? (id
+                          ? 'Akses VR mengikuti keputusan kesiapan server.'
+                          : 'VR access follows the server readiness decision.')
+                    : (id
+                          ? 'Penyelesaian modul dicatat terpisah dari hasil asesmen.'
+                          : 'Module completion is recorded separately from assessment results.'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(onPressed: next, child: Text(actionLabel)),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => context.go('/dashboard'),
+                child: Text(id ? 'Kembali ke beranda' : 'Back to home'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _androidStat(String label, String value) => Row(
+    children: [
+      Expanded(child: Text(label)),
+      Text(value, style: Theme.of(context).textTheme.labelLarge),
+    ],
+  );
 
   Widget _statRow(BuildContext context, String label, String value) {
     return Padding(

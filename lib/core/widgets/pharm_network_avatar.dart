@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../config/network_constants.dart';
 import '../theme/pharm_text_styles.dart';
+import '../theme/learner_theme.dart';
 
 class PharmNetworkAvatar extends StatelessWidget {
   final String? url;
@@ -25,7 +26,9 @@ class PharmNetworkAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final effectiveBorderColor = borderColor ?? theme.primaryColor.withOpacity(0.35);
+    final effectiveBorderColor =
+        borderColor ??
+        (kIsWeb ? theme.primaryColor.withOpacity(0.35) : LearnerTheme.line);
 
     return Container(
       width: size,
@@ -33,17 +36,17 @@ class PharmNetworkAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(color: effectiveBorderColor, width: borderWidth),
-        boxShadow: [
-          BoxShadow(
-            color: theme.primaryColor.withOpacity(0.1),
-            blurRadius: size * 0.2,
-            spreadRadius: 1,
-          )
-        ],
+        boxShadow: kIsWeb
+            ? [
+                BoxShadow(
+                  color: theme.primaryColor.withOpacity(0.1),
+                  blurRadius: size * 0.2,
+                  spreadRadius: 1,
+                ),
+              ]
+            : null,
       ),
-      child: ClipOval(
-        child: _buildImage(context),
-      ),
+      child: ClipOval(child: _buildImage(context)),
     );
   }
 
@@ -61,7 +64,7 @@ class PharmNetworkAvatar extends StatelessWidget {
     }
 
     final sanitizedUrl = NetworkConstants.sanitizeUrl(url!);
-    
+
     // Debug logging for Web environments to help troubleshoot VPS asset issues
     if (kIsWeb) {
       debugPrint('PharmNetworkAvatar: Loading from $sanitizedUrl');
@@ -106,7 +109,9 @@ class PharmNetworkAvatar extends StatelessWidget {
   }
 
   Widget _buildFallback(BuildContext context) {
-    final initials = displayName.isNotEmpty ? displayName[0].toUpperCase() : 'U';
+    final initials = displayName.isNotEmpty
+        ? displayName[0].toUpperCase()
+        : 'U';
     return Container(
       color: Theme.of(context).primaryColor.withOpacity(0.1),
       child: Center(

@@ -43,8 +43,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('START POST-TEST'), findsOneWidget);
-    expect(find.text('Not Started'), findsOneWidget);
+    expect(find.text('Start post-test'), findsOneWidget);
+    expect(find.text('Not started'), findsOneWidget);
     expect(find.text('NOT_STARTED'), findsNothing);
     expect(tester.takeException(), isNull);
   });

@@ -104,11 +104,53 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     });
 
     final navigationShell = widget.navigationShell;
-    final isAiRoute = GoRouterState.of(context).uri.path.startsWith('/ai-assistant');
+    final isAiRoute = GoRouterState.of(
+      context,
+    ).uri.path.startsWith('/ai-assistant');
     final size = MediaQuery.of(context).size;
     final isDesktop =
         size.width >=
         768; // Lowered from 900 to ensure side rail on tablets/laptops
+
+    if (!kIsWeb && !isDesktop) {
+      final l10n = AppLocalizations.of(context)!;
+      return Scaffold(
+        body: navigationShell,
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: navigationShell.currentIndex,
+          onDestinationSelected: (index) => _onTap(context, index),
+          destinations: [
+            NavigationDestination(
+              icon: const Icon(Icons.home_outlined),
+              selectedIcon: const Icon(Icons.home),
+              label: l10n.home,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.menu_book_outlined),
+              selectedIcon: const Icon(Icons.menu_book),
+              label: l10n.education,
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.view_in_ar_outlined),
+              selectedIcon: Icon(Icons.view_in_ar),
+              label: 'VR',
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.insights_outlined),
+              selectedIcon: const Icon(Icons.insights),
+              label: Localizations.localeOf(context).languageCode == 'id'
+                  ? 'Progres'
+                  : 'Progress',
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.person_outline),
+              selectedIcon: const Icon(Icons.person),
+              label: l10n.profile,
+            ),
+          ],
+        ),
+      );
+    }
 
     if (isDesktop) {
       return Scaffold(

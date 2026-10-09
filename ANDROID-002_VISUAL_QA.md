@@ -1,0 +1,24 @@
+# ANDROID-002 visual QA
+
+All images below are actual Android emulator captures of production Flutter widgets under synthetic, network-blocked fixture data. The before images are from the accepted Android-001A checkpoint at the exact ANDROID-002 baseline. The Result before image was captured separately from the same baseline SHA using a temporary fixture that was removed afterward. Fixture score and readiness values are synthetic visual samples, never live user records.
+
+| Screen | Phone before | Phone after | Tablet before | Tablet after | Review |
+|---|---|---|---|---|---|
+| Login | [before](qa/android-001a/after/login-small.png) | [after](qa/android-002/after/login-small.png) | [before](qa/android-001a/after/login-large.png) | [after](qa/android-002/after/login-large.png) | Neutral surface, one sign-in action, readable inputs |
+| Home | [before](qa/android-001a/after/home-small.png) | [after](qa/android-002/after/home-small.png) | [before](qa/android-001a/after/home-large.png) | [after](qa/android-002/after/home-large.png) | Backend activity and status split; outlined secondary actions |
+| Learn | [before](qa/android-001a/after/learn-small.png) | [after](qa/android-002/after/learn-small.png) | [before](qa/android-001a/after/learn-large.png) | [after](qa/android-002/after/learn-large.png) | Ordered scene cards and locked state |
+| Journey | [before](qa/android-001a/after/journey-small.png) | [after](qa/android-002/after/journey-small.png) | [before](qa/android-001a/after/journey-large.png) | [after](qa/android-002/after/journey-large.png) | Same Learn journey, checked in both viewports |
+| Assessment intro | [before](qa/android-001a/after/assessment-small.png) | [after](qa/android-002/after/assessment-small.png) | [before](qa/android-001a/after/assessment-large.png) | [after](qa/android-002/after/assessment-large.png) | One primary CTA; no premature VR denial before pretest |
+| Questions | [before](qa/android-001a/after/questions-small.png) | [after](qa/android-002/after/questions-small.png) | [before](qa/android-001a/after/questions-large.png) | [after](qa/android-002/after/questions-large.png) | Progress, timer, option selection, disabled Next |
+| Result | [before](qa/android-002/before/result-small.png) | [after](qa/android-002/after/result-small.png) | [before](qa/android-002/before/result-large.png) | [after](qa/android-002/after/result-large.png) | Pretest completion separated from pass/mastery |
+| VR hub | [before](qa/android-001a/after/vr-small.png) | [after](qa/android-002/after/vr-small.png) | [before](qa/android-001a/after/vr-large.png) | [after](qa/android-002/after/vr-large.png) | Supported device and next activity |
+| VR readiness | [before](qa/android-001a/after/vr-readiness-small.png) | [after](qa/android-002/after/vr-readiness-small.png) | [before](qa/android-001a/after/vr-readiness-large.png) | [after](qa/android-002/after/vr-readiness-large.png) | Server checklist and no client unlock |
+| Progress | [before](qa/android-001a/after/progress-small.png) | [after](qa/android-002/after/progress-small.png) | [before](qa/android-001a/after/progress-large.png) | [after](qa/android-002/after/progress-large.png) | Learning, scores, VR, remediation separate |
+| Profile | [before](qa/android-001a/after/profile-small.png) | [after](qa/android-002/after/profile-small.png) | [before](qa/android-001a/after/profile-large.png) | [after](qa/android-002/after/profile-large.png) | Identity and settings grouped; notification state no longer guessed |
+| Offline | [before](qa/android-001a/after/offline-error-small.png) | [after](qa/android-002/after/offline-error-small.png) | [before](qa/android-001a/after/offline-error-large.png) | [after](qa/android-002/after/offline-error-large.png) | Friendly retry state |
+| Session expired | [before](qa/android-001a/after/session-error-small.png) | [after](qa/android-002/after/session-error-small.png) | [before](qa/android-001a/after/session-error-large.png) | [after](qa/android-002/after/session-error-large.png) | Sign-in route, no raw exception |
+| VR unavailable | [before](qa/android-001a/after/vr-error-small.png) | [after](qa/android-002/after/vr-error-small.png) | [before](qa/android-001a/after/vr-error-large.png) | [after](qa/android-002/after/vr-error-large.png) | Clear unavailable state |
+
+The emulator was restored to its original 1080×2400 / 420 dpi setting after tablet capture. Large screenshots show centered content rather than stretched reading columns. The 200% text case is covered by a narrow viewport widget test.
+
+The revised Appearance screen was also captured at [phone](qa/android-002/after/appearance-small.png), [tablet](qa/android-002/after/appearance-large.png), and [phone dark mode](qa/android-002/after/appearance-dark-small.png). ARCH-002 has no approved dark palette, so the dark colors remain provisional.

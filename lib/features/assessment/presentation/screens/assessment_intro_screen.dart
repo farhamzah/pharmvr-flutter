@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
+import '../../../../core/theme/learner_theme.dart';
 import '../../../education/domain/models/learning_module.dart';
 import '../../../vr_experience/application/secure_webxr_launcher.dart';
 import '../../domain/models/assessment_models.dart';
@@ -122,6 +124,19 @@ class AssessmentIntroScreen extends ConsumerWidget {
         ? Icons.hourglass_empty
         : Icons.play_arrow;
     final ctaAction = shouldLaunchWebXr ? launchWebXr : startAssessment;
+
+    if (!kIsWeb) {
+      return _buildAndroidIntro(
+        context,
+        a,
+        isPre,
+        launchReadiness,
+        isCheckingLaunchReadiness,
+        ctaEnabled,
+        ctaLabel,
+        ctaAction,
+      );
+    }
 
     return Stack(
       children: [
@@ -389,6 +404,186 @@ class AssessmentIntroScreen extends ConsumerWidget {
       ],
     );
   }
+
+  Widget _buildAndroidIntro(
+    BuildContext context,
+    Assessment assessment,
+    bool isPre,
+    LaunchReadiness? readiness,
+    bool checkingReadiness,
+    bool enabled,
+    String actionLabel,
+    Future<void> Function() action,
+  ) {
+    final id = Localizations.localeOf(context).languageCode == 'id';
+    final width = MediaQuery.sizeOf(context).width;
+    final visibleActionLabel = !id
+        ? actionLabel
+        : checkingReadiness
+        ? 'Memeriksa kesiapan VR'
+        : isPre && assessment.preTestAttemptCompleted
+        ? actionLabel
+        : enabled
+        ? (isPre ? 'Mulai pretest' : 'Mulai posttest')
+        : 'Belum tersedia';
+    final status = switch (assessment.attemptInfo.status) {
+      'not_started' => id ? 'Belum dimulai' : 'Not started',
+      'in_progress' => id ? 'Sedang berlangsung' : 'In progress',
+      'completed' => id ? 'Percobaan selesai' : 'Attempt completed',
+      'passed' => id ? 'Lulus' : 'Passed',
+      'failed' => id ? 'Belum lulus' : 'Not passed',
+      _ => id ? 'Status belum tersedia' : 'Status unavailable',
+    };
+    return SafeArea(
+      child: Column(
+        children: [
+          AppBar(
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              tooltip: id ? 'Kembali' : 'Back',
+              onPressed: () => context.pop(),
+            ),
+            title: Text(
+              isPre
+                  ? (id ? 'Pretest' : 'Pretest')
+                  : (id ? 'Posttest' : 'Posttest'),
+            ),
+          ),
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: LearnerTheme.maxReadingWidth,
+                ),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.all(LearnerTheme.gutterFor(width)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        assessment.moduleTitle,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        assessment.title,
+                        style: Theme.of(context).textTheme.headlineLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        assessment.description,
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
+                      const SizedBox(height: 24),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            children: [
+                              _androidInfoRow(
+                                context,
+                                id ? 'Pertanyaan' : 'Questions',
+                                '${assessment.totalQuestions}',
+                              ),
+                              const Divider(height: 24),
+                              _androidInfoRow(
+                                context,
+                                id ? 'Perkiraan waktu' : 'Estimated time',
+                                assessment.estimatedDuration,
+                              ),
+                              const Divider(height: 24),
+                              _androidInfoRow(
+                                context,
+                                id ? 'Status percobaan' : 'Attempt status',
+                                status,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      if (!assessment.isEligible)
+                        Card(
+                          color: LearnerTheme.warningSubtle,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Text(
+                              assessment.eligibilityMessage ??
+                                  (id
+                                      ? 'Asesmen belum tersedia.'
+                                      : 'Assessment is not available.'),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: LearnerTheme.warning),
+                            ),
+                          ),
+                        ),
+                      if (checkingReadiness)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Text(
+                            id
+                                ? 'Memeriksa kesiapan VR dari server…'
+                                : 'Checking VR readiness with the server…',
+                          ),
+                        ),
+                      if (assessment.preTestAttemptCompleted &&
+                          readiness != null &&
+                          !readiness.canEnterWebXr)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Text(
+                            id
+                                ? 'VR belum tersedia. Ikuti langkah yang diminta server.'
+                                : 'VR is not available yet. Follow the server guidance.',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Container(
+            width: double.infinity,
+            padding: EdgeInsets.all(LearnerTheme.gutterFor(width)),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              border: Border(
+                top: BorderSide(color: Theme.of(context).dividerColor),
+              ),
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: LearnerTheme.maxReadingWidth,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: enabled ? action : null,
+                    child: Text(visibleActionLabel),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _androidInfoRow(BuildContext context, String label, String value) =>
+      Row(
+        children: [
+          Expanded(
+            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+          Text(value, style: Theme.of(context).textTheme.labelLarge),
+        ],
+      );
 
   Widget _buildStartButton(
     BuildContext context, {

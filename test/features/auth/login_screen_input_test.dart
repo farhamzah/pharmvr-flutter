@@ -49,8 +49,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pump();
 
-    await tester.ensureVisible(find.text('LOGIN'));
-    await tester.tap(find.text('LOGIN'));
+    await tester.ensureVisible(find.text('Sign in').last);
+    await tester.tap(find.text('Sign in').last);
     await tester.pump();
     expect(find.text('Email address is required'), findsOneWidget);
 

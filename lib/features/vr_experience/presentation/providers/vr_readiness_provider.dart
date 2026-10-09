@@ -48,20 +48,27 @@ class VrChecklistItem {
 }
 
 class VrReadinessNotifier extends Notifier<VrReadinessState> {
+  int _requestId = 0;
+
   @override
   VrReadinessState build() {
     return VrReadinessState();
   }
 
   Future<void> fetchReadiness(String moduleSlug) async {
-    state = state.copyWith(isLoading: true, error: null);
+    final requestId = ++_requestId;
+    state = VrReadinessState(isLoading: true);
     try {
-      final data = await ref.read(vrRepositoryProvider).getLaunchReadiness(moduleSlug);
-      
+      final data = await ref
+          .read(vrRepositoryProvider)
+          .getLaunchReadiness(moduleSlug);
+
       final checklist = (data['checklist'] as List)
           .map((item) => VrChecklistItem.fromJson(item as Map<String, dynamic>))
           .toList();
-      
+
+      if (requestId != _requestId) return;
+
       state = state.copyWith(
         isLoading: false,
         isEligible: data['eligible_to_launch'] as bool,
@@ -69,11 +76,13 @@ class VrReadinessNotifier extends Notifier<VrReadinessState> {
         blockingReasons: List<String>.from(data['blocking_reasons'] ?? []),
       );
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      if (requestId != _requestId) return;
+      state = VrReadinessState(error: e.toString());
     }
   }
 }
 
-final vrReadinessProvider = NotifierProvider<VrReadinessNotifier, VrReadinessState>(() {
-  return VrReadinessNotifier();
-});
+final vrReadinessProvider =
+    NotifierProvider<VrReadinessNotifier, VrReadinessState>(() {
+      return VrReadinessNotifier();
+    });

@@ -7,6 +7,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
+import '../../../../core/theme/learner_theme.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/utils/error_handler.dart';
 import '../../../../core/widgets/pharm_responsive_wrapper.dart';
@@ -116,6 +117,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     });
 
     final authState = ref.watch(authProvider);
+    if (!kIsWeb) return _buildAndroidLogin(authState);
     final screenHeight = MediaQuery.of(context).size.height;
 
     return PharmResponsiveWrapper(
@@ -142,6 +144,160 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   // ── BOTTOM HELPER ──
                   _buildBottomHelper(),
                   const SizedBox(height: 16),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAndroidLogin(AuthState authState) {
+    final id = Localizations.localeOf(context).languageCode == 'id';
+    final width = MediaQuery.sizeOf(context).width;
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: LearnerTheme.gutterFor(width),
+              vertical: 24,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Image.asset(
+                      'assets/images/Pharmvrlogo.png',
+                      width: 72,
+                      height: 72,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'PharmVR',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    id
+                        ? 'Pembelajaran farmasi yang terarah'
+                        : 'Structured pharmaceutical learning',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                  const SizedBox(height: 32),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Form(
+                        key: _formKey,
+                        autovalidateMode: _autovalidateMode,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              id ? 'Masuk' : 'Sign in',
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              id
+                                  ? 'Lanjutkan perjalanan belajar Anda.'
+                                  : 'Continue your learning journey.',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: 24),
+                            TextFormField(
+                              controller: _emailController,
+                              focusNode: _emailFocus,
+                              keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.email],
+                              decoration: InputDecoration(
+                                labelText: id ? 'Email' : 'Email',
+                                prefixIcon: const Icon(Icons.email_outlined),
+                              ),
+                              validator: ValidatorBuilder.validateEmail,
+                              onFieldSubmitted: (_) =>
+                                  _passwordFocus.requestFocus(),
+                            ),
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _passwordController,
+                              focusNode: _passwordFocus,
+                              obscureText: true,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [AutofillHints.password],
+                              decoration: InputDecoration(
+                                labelText: id ? 'Kata sandi' : 'Password',
+                                prefixIcon: const Icon(Icons.lock_outline),
+                              ),
+                              validator: ValidatorBuilder.validateLoginPassword,
+                              onFieldSubmitted: (_) => _handleLogin(),
+                            ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: () =>
+                                    context.push('/auth/forgot-password'),
+                                child: Text(
+                                  id ? 'Lupa kata sandi?' : 'Forgot password?',
+                                ),
+                              ),
+                            ),
+                            CheckboxListTile(
+                              value: _rememberMe,
+                              onChanged: (value) =>
+                                  setState(() => _rememberMe = value ?? false),
+                              title: Text(
+                                id ? 'Ingat email saya' : 'Remember my email',
+                              ),
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              dense: true,
+                            ),
+                            const SizedBox(height: 12),
+                            ElevatedButton(
+                              onPressed: authState.isLoading
+                                  ? null
+                                  : _handleLogin,
+                              child: authState.isLoading
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Text(id ? 'Masuk' : 'Sign in'),
+                            ),
+                            const SizedBox(height: 12),
+                            _buildGoogleMobileButton(authState),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: () {
+                      _resetForm();
+                      context.go('/auth/register');
+                    },
+                    child: Text(
+                      id
+                          ? 'Belum punya akun? Daftar'
+                          : 'Need an account? Sign up',
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -409,9 +565,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
   /// Mobile: renders a custom Flutter button that calls signIn().
   Widget _buildGoogleMobileButton(AuthState authState) {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
       child: OutlinedButton(
         onPressed: authState.isLoading
             ? null
@@ -424,7 +579,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               },
         style: OutlinedButton.styleFrom(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(LearnerTheme.controlRadius),
           ),
           side: BorderSide(
             color: Theme.of(context).brightness == Brightness.dark
@@ -438,30 +593,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.white,
-              ),
-              child: Image.network(
-                'https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png',
-                height: 18,
-                width: 18,
-                errorBuilder: (context, error, stackTrace) => const Icon(
-                  Icons.g_mobiledata,
-                  color: Colors.blue,
-                  size: 18,
-                ),
-              ),
+            Icon(
+              Icons.g_mobiledata,
+              color: Theme.of(context).colorScheme.primary,
+              size: 24,
             ),
             const SizedBox(width: 12),
-            Text(
-              'SIGN IN WITH GOOGLE',
-              style: PharmTextStyles.button.copyWith(
-                color: Theme.of(context).textTheme.bodyLarge?.color,
-                letterSpacing: 1.1,
-                fontSize: 13,
+            Flexible(
+              child: Text(
+                Localizations.localeOf(context).languageCode == 'id'
+                    ? 'Masuk dengan Google'
+                    : 'Sign in with Google',
+                textAlign: TextAlign.center,
+                softWrap: true,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
               ),
             ),
           ],

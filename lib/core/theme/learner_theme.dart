@@ -1,20 +1,255 @@
 import 'package:flutter/material.dart';
 
-/// Provisional Android learner tokens. Keep the design decisions in one place.
+/// Android student tokens mapped from the proposed PHVR-ARCH-002 contract.
+/// This is the only source for new Android presentation values.
 abstract final class LearnerTheme {
-  static const canvas = Color(0xFFF5F8F8);
-  static const ink = Color(0xFF17323B);
-  static const muted = Color(0xFF577079);
-  static const teal = Color(0xFF087E83);
-  static const blue = Color(0xFF315F85);
-  static const green = Color(0xFF2E755C);
-  static const line = Color(0xFFDCE7E6);
-  static const radius = 20.0;
-  static const pagePadding = 20.0;
+  static const canvas = Color(0xFFF6F8FA);
+  static const surface = Color(0xFFFFFFFF);
+  static const surfaceSubtle = Color(0xFFEEF2F6);
+  static const ink = Color(0xFF172B3A);
+  static const muted = Color(0xFF465A69);
+  static const teal = Color(0xFF006B73);
+  static const tealPressed = Color(0xFF004B52);
+  static const tealSubtle = Color(0xFFE5F3F2);
+  static const blue = Color(0xFF175CD3);
+  static const green = Color(0xFF176544);
+  static const greenSubtle = Color(0xFFECFDF3);
+  static const warning = Color(0xFF854A0E);
+  static const warningSubtle = Color(0xFFFFF6DF);
+  static const danger = Color(0xFFB42318);
+  static const dangerSubtle = Color(0xFFFEF3F2);
+  static const line = Color(0xFFD7E0E7);
+  static const disabled = Color(0xFFE6EBEF);
+  static const disabledInk = Color(0xFF536573);
+  // Dark appearance is a provisional Android mapping until ARCH-002 defines it.
+  static const darkCanvas = Color(0xFF101D24);
+  static const darkSurface = Color(0xFF172B34);
+  static const darkInk = Color(0xFFF4F7F9);
+  static const darkMuted = Color(0xFFB5C5CE);
+  static const darkLine = Color(0xFF344A56);
+  static const darkTeal = Color(0xFF78D7D5);
+  static const darkTealSubtle = Color(0xFF21464B);
+  static const radius = 12.0;
+  static const controlRadius = 8.0;
+  static const pagePadding = 16.0;
+  static const tabletPadding = 24.0;
+  static const maxContentWidth = 960.0;
+  static const maxReadingWidth = 720.0;
+  static const minTouchTarget = 48.0;
+
+  static ThemeData get androidTheme => ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.light,
+    scaffoldBackgroundColor: canvas,
+    colorScheme: const ColorScheme.light(
+      primary: teal,
+      onPrimary: surface,
+      secondary: blue,
+      onSecondary: surface,
+      secondaryContainer: tealSubtle,
+      onSecondaryContainer: tealPressed,
+      surface: surface,
+      onSurface: ink,
+      error: danger,
+      onError: surface,
+      outline: line,
+    ),
+    textTheme: const TextTheme(
+      displayLarge: TextStyle(
+        fontSize: 36,
+        height: 44 / 36,
+        fontWeight: FontWeight.w600,
+        color: ink,
+      ),
+      headlineLarge: TextStyle(
+        fontSize: 28,
+        height: 36 / 28,
+        fontWeight: FontWeight.w600,
+        color: ink,
+      ),
+      headlineMedium: TextStyle(
+        fontSize: 22,
+        height: 30 / 22,
+        fontWeight: FontWeight.w600,
+        color: ink,
+      ),
+      titleLarge: TextStyle(
+        fontSize: 18,
+        height: 26 / 18,
+        fontWeight: FontWeight.w600,
+        color: ink,
+      ),
+      bodyLarge: TextStyle(fontSize: 16, height: 1.5, color: ink),
+      bodyMedium: TextStyle(fontSize: 14, height: 20 / 14, color: muted),
+      labelLarge: TextStyle(
+        fontSize: 14,
+        height: 20 / 14,
+        fontWeight: FontWeight.w600,
+      ),
+      bodySmall: TextStyle(fontSize: 12, height: 1.5, color: muted),
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: surface,
+      foregroundColor: ink,
+      elevation: 0,
+    ),
+    cardTheme: CardThemeData(
+      color: surface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: const BorderSide(color: line),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        minimumSize: const Size(minTouchTarget, minTouchTarget),
+        backgroundColor: teal,
+        foregroundColor: surface,
+        disabledBackgroundColor: disabled,
+        disabledForegroundColor: disabledInk,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(minTouchTarget, minTouchTarget),
+        foregroundColor: teal,
+        side: const BorderSide(color: line),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+        ),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(controlRadius),
+        borderSide: const BorderSide(color: line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(controlRadius),
+        borderSide: const BorderSide(color: line),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(controlRadius),
+        borderSide: const BorderSide(color: blue, width: 2),
+      ),
+    ),
+    navigationBarTheme: const NavigationBarThemeData(
+      backgroundColor: surface,
+      indicatorColor: tealSubtle,
+      height: 72,
+    ),
+    navigationRailTheme: const NavigationRailThemeData(
+      backgroundColor: surface,
+      indicatorColor: tealSubtle,
+    ),
+    dividerColor: line,
+    dividerTheme: const DividerThemeData(color: line, thickness: 1),
+  );
+
+  static ThemeData get androidDarkTheme => androidTheme.copyWith(
+    brightness: Brightness.dark,
+    scaffoldBackgroundColor: darkCanvas,
+    colorScheme: const ColorScheme.dark(
+      primary: darkTeal,
+      onPrimary: darkCanvas,
+      secondary: darkTeal,
+      onSecondary: darkCanvas,
+      secondaryContainer: darkTealSubtle,
+      onSecondaryContainer: darkInk,
+      surface: darkSurface,
+      onSurface: darkInk,
+      error: Color(0xFFFFB4AB),
+      onError: darkCanvas,
+      outline: darkLine,
+    ),
+    textTheme: androidTheme.textTheme
+        .apply(bodyColor: darkInk, displayColor: darkInk)
+        .copyWith(
+          bodyMedium: androidTheme.textTheme.bodyMedium?.copyWith(
+            color: darkMuted,
+          ),
+          bodySmall: androidTheme.textTheme.bodySmall?.copyWith(
+            color: darkMuted,
+          ),
+        ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: darkSurface,
+      foregroundColor: darkInk,
+      elevation: 0,
+    ),
+    cardTheme: CardThemeData(
+      color: darkSurface,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: const BorderSide(color: darkLine),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        minimumSize: const Size(minTouchTarget, minTouchTarget),
+        backgroundColor: darkTeal,
+        foregroundColor: darkCanvas,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(minTouchTarget, minTouchTarget),
+        foregroundColor: darkTeal,
+        side: const BorderSide(color: darkLine),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(controlRadius),
+        ),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: darkSurface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(controlRadius),
+        borderSide: const BorderSide(color: darkLine),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(controlRadius),
+        borderSide: const BorderSide(color: darkLine),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(controlRadius),
+        borderSide: const BorderSide(color: darkTeal, width: 2),
+      ),
+    ),
+    navigationBarTheme: const NavigationBarThemeData(
+      backgroundColor: darkSurface,
+      indicatorColor: darkTealSubtle,
+      height: 72,
+    ),
+    navigationRailTheme: const NavigationRailThemeData(
+      backgroundColor: darkSurface,
+      indicatorColor: darkTealSubtle,
+    ),
+    dividerColor: darkLine,
+    dividerTheme: const DividerThemeData(color: darkLine, thickness: 1),
+  );
+
+  static double gutterFor(double width) =>
+      width >= 600 ? tabletPadding : pagePadding;
 
   static BoxDecoration card(BuildContext context) => BoxDecoration(
     color: Theme.of(context).colorScheme.surface,
     borderRadius: BorderRadius.circular(radius),
-    border: Border.all(color: line),
+    border: Border.all(color: Theme.of(context).dividerColor),
   );
 }
