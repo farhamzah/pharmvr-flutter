@@ -56,7 +56,7 @@ class _AssessmentResultScreenState
               ),
               const SizedBox(height: 16),
               Text(
-                'Gagal memuat hasil: ${state.error}',
+                'Unable to load your result. Please try again.',
                 style: PharmTextStyles.bodyMedium,
               ),
               const SizedBox(height: 24),

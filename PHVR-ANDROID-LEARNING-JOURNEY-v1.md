@@ -16,6 +16,6 @@ Canonical sequence from PHVR-LD-001:
 12. Secondary Packing
 13. Finished Goods Warehouse (`warehouse` backend slug)
 
-Each scene shows its backend readiness status. A missing `scene_unlocked` field stays locked. After the first scene without a passed post-test, later scenes are presented conservatively as locked and are never offered as launch targets. Pre-test completion is shown separately from post-test pass. VR access passes through the existing launch readiness and session gate. Scientific storyboard draft text is not copied into the learner experience.
+Each scene shows its backend readiness status. A missing `scene_unlocked` field stays locked. After the first scene without a passed post-test, later scenes are presented conservatively as locked and are never offered as launch targets. Pre-test completion is shown separately from post-test pass. Direct action buttons follow only recognized backend `next_action` codes; unknown codes remain view-only. VR access passes through the existing launch readiness and session gate. Scientific storyboard draft text is not copied into the learner experience.
 
 Status words are **Not Started**, **In Progress**, **Completed**, **Locked**, and **Available**. “Completed” means the backend reports the scene post-test passed. It is not presented as mastery.

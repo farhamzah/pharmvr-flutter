@@ -31,8 +31,10 @@ class LearnerHomeScreen extends ConsumerWidget {
       ),
       body: home.when(
         loading: () => const _LearnerLoading(),
-        error: (_, __) => PharmErrorState.network(
+        error: (error, __) => PharmErrorState.fromFailure(
+          error,
           onRetry: () => ref.invalidate(dashboardProvider),
+          onSignIn: () => context.go('/auth/login'),
         ),
         data: (data) => RefreshIndicator(
           onRefresh: () async {
@@ -137,8 +139,10 @@ class LearnerLearnScreen extends ConsumerWidget {
             const SizedBox(height: 20),
             journey.when(
               loading: () => const _LearnerLoading(compact: true),
-              error: (_, __) => PharmErrorState.network(
+              error: (error, __) => PharmErrorState.fromFailure(
+                error,
                 onRetry: () => ref.invalidate(productionJourneyProvider),
+                onSignIn: () => context.go('/auth/login'),
               ),
               data: (scenes) => Column(
                 children: [
@@ -234,33 +238,42 @@ class LearnerVrScreen extends ConsumerWidget {
             'Use a supported headset. The launch screen checks backend readiness before opening WebXR.',
           ),
           const SizedBox(height: 22),
-          _InfoCard(
-            title: connection.headsetName ?? 'Supported headset',
-            eyebrow: 'DEVICE',
-            body: connection.isPaired
-                ? 'Paired · ${connection.status.name}'
-                : 'No headset paired',
-            action: 'Connect device',
-            onTap: () => context.push('/vr/connect'),
-          ),
+          if (connection.error != null)
+            PharmErrorState.vrUnavailable(
+              onRetry: () => ref
+                  .read(vrConnectionProvider.notifier)
+                  .syncConnectionStatus(),
+            )
+          else
+            _InfoCard(
+              title: connection.headsetName ?? 'Supported headset',
+              eyebrow: 'DEVICE',
+              body: connection.isPaired
+                  ? 'Paired · ${connection.status.name}'
+                  : 'No headset paired',
+              action: 'Connect device',
+              onTap: () => context.push('/vr/connect'),
+            ),
           const SizedBox(height: 14),
           journey.when(
             loading: () => const _LearnerLoading(compact: true),
-            error: (_, __) => PharmErrorState.network(
+            error: (error, __) => PharmErrorState.fromFailure(
+              error,
               onRetry: () => ref.invalidate(productionJourneyProvider),
+              onSignIn: () => context.go('/auth/login'),
             ),
             data: (scenes) {
               final active = _activeScene(scenes);
               final canCheck =
                   active != null &&
                   active.unlocked &&
-                  active.pretestCompleted &&
-                  active.vrStatus != 'completed';
+                  (active.nextAction == 'launch_vr' ||
+                      active.nextAction == 'continue_vr');
               final needsPosttest =
                   active != null &&
                   active.unlocked &&
-                  active.vrStatus == 'completed' &&
-                  !active.posttestPassed;
+                  (active.nextAction == 'take_posttest' ||
+                      active.nextAction == 'retake_posttest');
               return _InfoCard(
                 title: active?.title ?? 'Journey complete',
                 eyebrow: 'SCENE READINESS',
@@ -306,16 +319,22 @@ class LearnerProgressScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final report = ref.watch(productionPathReportProvider);
+    final journey = ref.watch(productionJourneyProvider);
+    final remediation = _retakeScene(journey.asData?.value ?? const []);
     return Scaffold(
       appBar: AppBar(title: const Text('Progress')),
       body: report.when(
         loading: () => const _LearnerLoading(),
-        error: (_, __) => PharmErrorState.network(
+        error: (error, __) => PharmErrorState.fromFailure(
+          error,
           onRetry: () => ref.invalidate(productionPathReportProvider),
+          onSignIn: () => context.go('/auth/login'),
         ),
         data: (data) => RefreshIndicator(
-          onRefresh: () =>
-              ref.read(productionPathReportProvider.notifier).refresh(),
+          onRefresh: () async {
+            ref.invalidate(productionJourneyProvider);
+            await ref.read(productionPathReportProvider.notifier).refresh();
+          },
           child: ListView(
             padding: const EdgeInsets.all(LearnerTheme.pagePadding),
             children: [
@@ -346,10 +365,14 @@ class LearnerProgressScreen extends ConsumerWidget {
               const SizedBox(height: 12),
               _InfoCard(
                 title: 'Remediation',
-                body:
-                    'Review scenes and assessment results that still need attention.',
-                action: 'Open learning journey',
-                onTap: () => context.go('/education'),
+                body: remediation == null
+                    ? 'Check your learning journey for actions that need attention.'
+                    : '${remediation.title}: the backend recommends a post-test retake.',
+                action: remediation == null
+                    ? 'Open learning journey'
+                    : 'Retake post-test',
+                onTap: () =>
+                    context.push(remediation?.activityRoute ?? '/education'),
               ),
               const SizedBox(height: 12),
               _InfoCard(
@@ -370,6 +393,15 @@ class LearnerProgressScreen extends ConsumerWidget {
 LearnerScene? _activeScene(List<LearnerScene> scenes) {
   for (final scene in scenes) {
     if (!scene.posttestPassed) return scene;
+  }
+  return null;
+}
+
+LearnerScene? _retakeScene(List<LearnerScene> scenes) {
+  for (final scene in scenes) {
+    if (scene.unlocked && scene.nextAction == 'retake_posttest') {
+      return scene;
+    }
   }
   return null;
 }
@@ -459,9 +491,71 @@ class _InfoCard extends StatelessWidget {
 class _LearnerLoading extends StatelessWidget {
   const _LearnerLoading({this.compact = false});
   final bool compact;
+
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.all(compact ? 12 : 32),
-    child: const Center(child: CircularProgressIndicator()),
+    padding: EdgeInsets.all(compact ? 8 : LearnerTheme.pagePadding),
+    child: Semantics(
+      key: const ValueKey('learner_loading_skeleton'),
+      label: 'Loading learner content',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ExcludeSemantics(
+            child: Container(
+              height: compact ? 82 : 124,
+              decoration: LearnerTheme.card(context),
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _SkeletonLine(width: compact ? 140 : 200),
+                  const SizedBox(height: 14),
+                  const _SkeletonLine(width: 240),
+                  if (!compact) ...[
+                    const SizedBox(height: 14),
+                    const _SkeletonLine(width: 180),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (!compact) ...[
+            const SizedBox(height: 16),
+            ExcludeSemantics(
+              child: Container(
+                height: 92,
+                decoration: LearnerTheme.card(context),
+                padding: const EdgeInsets.all(18),
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _SkeletonLine(width: 160),
+                    SizedBox(height: 14),
+                    _SkeletonLine(width: 220),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+class _SkeletonLine extends StatelessWidget {
+  const _SkeletonLine({required this.width});
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: width,
+    height: 12,
+    decoration: BoxDecoration(
+      color: LearnerTheme.line,
+      borderRadius: BorderRadius.circular(8),
+    ),
   );
 }

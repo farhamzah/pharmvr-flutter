@@ -73,7 +73,7 @@ class _AiQuickChatModalState extends ConsumerState<AiQuickChatModal> {
       _controller.clear(); 
     } catch (e) {
       if (mounted) {
-        String errorMsg = 'Signal loss: $e';
+        String errorMsg = 'Unable to send your message. Please try again.';
         if (e.toString().contains('422')) {
           errorMsg = 'Permintaan tidak valid (min. 3 karakter)';
         }

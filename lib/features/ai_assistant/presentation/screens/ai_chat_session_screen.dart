@@ -267,7 +267,7 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '$err',
+                      'Unable to load this conversation. Please try again.',
                       style: const TextStyle(
                         color: Colors.white24,
                         fontSize: 12,

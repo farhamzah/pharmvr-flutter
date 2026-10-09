@@ -149,7 +149,6 @@ class VrConnectionNotifier extends Notifier<VrConnectionState> {
         isPaired: status['paired'] ?? false,
         headsetName: status['headset_name'],
         activeModuleSlug: status['active_module_summary']?['slug'] ?? state.activeModuleSlug,
-        batteryLevel: 85, // Placeholder as real battery is not yet in API
       );
 
       // If active session exists, start session polling

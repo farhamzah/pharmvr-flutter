@@ -78,17 +78,25 @@ class LearnerScene {
 
   String? get activityRoute {
     if (!unlocked || posttestPassed) return null;
-    if (!pretestCompleted) return '/assessment/intro/$slug/pre';
-    if (vrStatus != 'completed') return '/vr/launch?scene=$slug';
-    return '/assessment/intro/$slug/post';
+    return switch (nextAction) {
+      'take_pretest' => '/assessment/intro/$slug/pre',
+      'launch_vr' || 'continue_vr' => '/vr/launch?scene=$slug',
+      'take_posttest' || 'retake_posttest' => '/assessment/intro/$slug/post',
+      _ => null,
+    };
   }
 
   String get activityLabel {
     if (!unlocked) return 'Complete the previous scene';
     if (posttestPassed) return 'Completed';
-    if (!pretestCompleted) return 'Start pre-test';
-    if (vrStatus != 'completed') return 'Check VR readiness';
-    return 'Continue post-test';
+    return switch (nextAction) {
+      'take_pretest' => 'Start pre-test',
+      'launch_vr' => 'Check VR readiness',
+      'continue_vr' => 'Resume VR session',
+      'take_posttest' => 'Continue post-test',
+      'retake_posttest' => 'Retake post-test',
+      _ => 'Check learning status',
+    };
   }
 }
 

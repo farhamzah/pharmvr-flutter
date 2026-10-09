@@ -7,6 +7,7 @@ import '../../../education/domain/models/learning_module.dart';
 import '../../../vr_experience/application/secure_webxr_launcher.dart';
 import '../../domain/models/assessment_models.dart';
 import '../providers/assessment_provider.dart';
+import '../../../../core/widgets/states/pharm_error_state.dart';
 
 class AssessmentIntroScreen extends ConsumerWidget {
   final String moduleId; // This is the module slug
@@ -41,35 +42,12 @@ class AssessmentIntroScreen extends ConsumerWidget {
           launchReadinessAsync,
         ),
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, stack) => Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.error_outline,
-                color: PharmColors.error,
-                size: 48,
-              ),
-              const SizedBox(height: 16),
-              Text('Gagal memuat assessment', style: PharmTextStyles.h3),
-              const SizedBox(height: 8),
-              Text(
-                err.toString(),
-                style: PharmTextStyles.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: () => ref.refresh(
-                  assessmentIntroProvider((
-                    moduleSlug: moduleId,
-                    type: backendType,
-                  )),
-                ),
-                child: const Text('Coba Lagi'),
-              ),
-            ],
+        error: (err, stack) => PharmErrorState.fromFailure(
+          err,
+          onRetry: () => ref.invalidate(
+            assessmentIntroProvider((moduleSlug: moduleId, type: backendType)),
           ),
+          onSignIn: () => context.go('/auth/login'),
         ),
       ),
     );
@@ -105,7 +83,9 @@ class AssessmentIntroScreen extends ConsumerWidget {
         if (currentState.error != null) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(currentState.error!),
+              content: const Text(
+                'Unable to start the assessment. Please try again.',
+              ),
               backgroundColor: PharmColors.error,
             ),
           );

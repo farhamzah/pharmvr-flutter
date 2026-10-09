@@ -351,7 +351,7 @@ class _VrConnectScreenState extends ConsumerState<VrConnectScreen>
           ),
           const SizedBox(height: 6),
           Text(
-            vrState.headsetName ?? 'Meta Quest 3 SIAP DIGUNAKAN',
+            vrState.headsetName ?? 'Headset connected',
             style: PharmTextStyles.bodySmall.copyWith(color: Theme.of(context).textTheme.bodySmall?.color),
           ),
           const SizedBox(height: 20),
@@ -359,13 +359,9 @@ class _VrConnectScreenState extends ConsumerState<VrConnectScreen>
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.battery_std, size: 14, color: PharmColors.success),
+              const Icon(Icons.link, size: 14, color: PharmColors.success),
               const SizedBox(width: 4),
-              Text('85%', style: PharmTextStyles.caption.copyWith(color: PharmColors.success)),
-              const SizedBox(width: 16),
-              const Icon(Icons.wifi, size: 14, color: PharmColors.success),
-              const SizedBox(width: 4),
-              Text('Stabil', style: PharmTextStyles.caption.copyWith(color: PharmColors.success)),
+              Text('Connected', style: PharmTextStyles.caption.copyWith(color: PharmColors.success)),
             ],
           ),
         ],

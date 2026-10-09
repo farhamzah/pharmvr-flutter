@@ -35,7 +35,7 @@ class _VrSummaryScreenState extends ConsumerState<VrSummaryScreen> {
       });
     } catch (e) {
       setState(() {
-        _error = e.toString();
+        _error = 'Unable to load the session summary. Please try again.';
         _isLoading = false;
       });
     }

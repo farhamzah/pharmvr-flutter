@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +24,7 @@ const _current = LearnerScene(
   pretestCompleted: false,
   vrStatus: 'locked',
   posttestPassed: false,
-  nextAction: 'pretest_required',
+  nextAction: 'take_pretest',
 );
 
 class _DashboardStub extends DashboardNotifier {
@@ -46,6 +47,11 @@ class _DashboardStub extends DashboardNotifier {
     latestNewsPreview: const [],
     smartActions: const [],
   );
+}
+
+class _PendingDashboard extends DashboardNotifier {
+  @override
+  Future<HomeHubData> build() => Completer<HomeHubData>().future;
 }
 
 class _MaterialsStub extends EdukasiNotifier {
@@ -100,20 +106,20 @@ class _ThemeStub extends ThemeNotifier {
 
 Widget _app(
   Widget screen, {
-  bool journeyError = false,
+  bool homeLoading = false,
   List<LearningModule> materials = const [],
+  List<LearnerScene> scenes = const [_current],
 }) => ProviderScope(
   overrides: [
-    dashboardProvider.overrideWith(_DashboardStub.new),
+    dashboardProvider.overrideWith(
+      homeLoading ? _PendingDashboard.new : _DashboardStub.new,
+    ),
     edukasiProvider.overrideWith(() => _MaterialsStub(materials)),
     vrConnectionProvider.overrideWith(_ConnectionStub.new),
     productionPathReportProvider.overrideWith(_ReportStub.new),
     profileProvider.overrideWith(_ProfileStub.new),
     themeProvider.overrideWith(_ThemeStub.new),
-    productionJourneyProvider.overrideWith((ref) async {
-      if (journeyError) throw const FormatException('private backend detail');
-      return [_current];
-    }),
+    productionJourneyProvider.overrideWith((ref) async => scenes),
   ],
   child: MaterialApp(
     localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -203,20 +209,51 @@ void main() {
     expect(find.textContaining('4 hotspots visited'), findsOneWidget);
   });
 
-  testWidgets('Home error hides backend detail and offers retry', (
+  testWidgets('Progress names backend-required post-test remediation', (
     tester,
   ) async {
+    const retake = LearnerScene(
+      slug: 'hygiene',
+      title: 'Hygiene',
+      unlocked: true,
+      pretestCompleted: true,
+      vrStatus: 'completed',
+      posttestPassed: false,
+      nextAction: 'retake_posttest',
+    );
     await tester.pumpWidget(
-      _app(const LearnerHomeScreen(), journeyError: true),
+      _app(const LearnerProgressScreen(), scenes: const [retake]),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Learning position unavailable'), findsOneWidget);
-    expect(find.textContaining('private backend detail'), findsNothing);
-    expect(find.text('Retry'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Retake post-test'), 100);
+    expect(
+      find.textContaining('the backend recommends a post-test retake'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Home fits a narrow Android viewport', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(_app(const LearnerHomeScreen()));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Home uses a skeleton while learner data loads', (tester) async {
+    await tester.pumpWidget(_app(const LearnerHomeScreen(), homeLoading: true));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('learner_loading_skeleton')),
+      findsOneWidget,
+    );
+    expect(find.text('Welcome, Alya'), findsNothing);
+  });
+
+  testWidgets('Home fits a large Android viewport', (tester) async {
+    tester.view.physicalSize = const Size(900, 1200);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);

@@ -8,4 +8,4 @@ Primary navigation has five destinations: **Home**, **Learn**, **VR**, **Progres
 - Progress: scene completion, reported assessment score, VR activity, remediation and detailed report.
 - Profile: identity, security, appearance, language, notification, help and about.
 
-Existing auth, assessment, VR session, module detail and settings routes remain. The backend readiness response supplies `scene_unlocked`, `pre_test_completed`, `vr_status` and `post_test_passed`; only the existing launch/assessment flows can authorize an action. No local passing threshold is used for access.
+Existing auth, assessment, VR session, module detail and settings routes remain. The backend readiness response supplies `scene_unlocked`, `pre_test_completed`, `vr_status`, `post_test_passed` and `next_action`. Action buttons route only recognized backend codes: `take_pretest`, `launch_vr`, `continue_vr`, `take_posttest`, `retake_posttest`. Unknown codes offer no direct route. The existing launch/assessment flows make the final access decision. No local passing threshold is used for access.

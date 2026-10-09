@@ -395,13 +395,20 @@ class _VrLaunchScreenState extends ConsumerState<VrLaunchScreen>
             children: [
               const Icon(Icons.error_outline, size: 14, color: PharmColors.error),
               const SizedBox(width: 8),
-              Expanded(child: Text(r, style: PharmTextStyles.caption.copyWith(color: PharmColors.error))),
+              Expanded(child: Text(_readinessReason(r), style: PharmTextStyles.caption.copyWith(color: PharmColors.error))),
             ],
           ),
         )).toList(),
       ),
     );
   }
+
+  String _readinessReason(String code) => switch (code) {
+    'previous_scene_posttest_required' =>
+      'Pass the previous scene post-test before continuing.',
+    'pretest_required' => 'Complete this scene pre-test before VR.',
+    _ => 'A training requirement is not yet met. Refresh your readiness.',
+  };
 
   Widget _aiRecommendation() {
     return Container(

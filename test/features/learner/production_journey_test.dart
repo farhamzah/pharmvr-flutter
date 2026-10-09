@@ -23,6 +23,7 @@ void main() {
       'pre_test_completed': true,
       'vr_status': 'completed',
       'post_test_passed': false,
+      'next_action': 'take_posttest',
     });
     expect(scene.status, LearnerSceneStatus.inProgress);
     expect(scene.assessmentLabel, 'Post-test not passed');
@@ -35,8 +36,38 @@ void main() {
       'pre_test_completed': true,
       'vr_status': 'available',
       'post_test_passed': false,
+      'next_action': 'launch_vr',
     });
     expect(scene.activityRoute, '/vr/launch?scene=hygiene');
+  });
+
+  test('unknown backend action offers no direct activity route', () {
+    final scene = LearnerScene.fromReadiness(hygiene, const {
+      'scene_unlocked': true,
+      'pre_test_completed': true,
+      'vr_status': 'available',
+      'next_action': 'pending_review',
+    });
+    expect(scene.activityRoute, isNull);
+    expect(scene.activityLabel, 'Check learning status');
+  });
+
+  test('backend retake and resume remain distinct actions', () {
+    final resume = LearnerScene.fromReadiness(hygiene, const {
+      'scene_unlocked': true,
+      'pre_test_completed': true,
+      'next_action': 'continue_vr',
+    });
+    final retake = LearnerScene.fromReadiness(hygiene, const {
+      'scene_unlocked': true,
+      'pre_test_completed': true,
+      'vr_status': 'completed',
+      'next_action': 'retake_posttest',
+    });
+    expect(resume.activityLabel, 'Resume VR session');
+    expect(resume.activityRoute, '/vr/launch?scene=hygiene');
+    expect(retake.activityLabel, 'Retake post-test');
+    expect(retake.activityRoute, '/assessment/intro/hygiene/post');
   });
 
   test('only backend post-test pass marks scene completed', () {

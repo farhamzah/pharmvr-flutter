@@ -87,7 +87,7 @@ class _AssessmentQuestionScreenState extends ConsumerState<AssessmentQuestionScr
                         Navigator.pop(ctx);
                         if (currentState.error != null) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(currentState.error!), backgroundColor: PharmColors.error)
+                            const SnackBar(content: Text('Unable to submit your answers. Please try again.'), backgroundColor: PharmColors.error)
                           );
                         } else {
                           context.go('/assessment/result/${widget.moduleId}/${widget.type}');

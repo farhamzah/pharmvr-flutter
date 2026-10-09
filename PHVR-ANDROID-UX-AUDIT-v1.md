@@ -13,9 +13,9 @@ Baseline: Flutter `4f08d034276ec0ce259a36c612ed8be88f924ae9`. Review target: And
 | VR readiness | Launch UI had static gowning content and a fallback slug | Active scene slug passed to the existing backend gate; static scientific claim removed | Quest and phone review |
 | Progress | Report detail mixed completion, scores and activity | Summary separates learning, assessment, VR activity and remediation | Review live records |
 | Profile | Settings already grouped | Preserved; placeholder email removed | Visual review |
-| Loading | Spinner in multiple routes | Consistent learner loading state | Skeleton design remains open |
-| Error | Several raw exception strings | New learner screens use retry copy; shared generic error no longer prints raw messages | Audit remaining legacy dialogs |
-| Small-screen Android | Five ornate tabs risked crowding | Short labels and reduced nav padding | Physical 320–360 dp verification open |
-| Large-screen Android | Existing rail at 768 dp | Rail now matches five learner destinations | Tablet screenshot and hardware review open |
+| Loading | Spinner in multiple routes | Shared learner skeleton with an accessible loading label | Visual timing review open |
+| Error | Several raw exception strings | Safe generic, offline, expired-session, maintenance and VR-unavailable states; assessment, VR summary and contextual AI errors sanitized | Live server-state review open |
+| Small-screen Android | Five ornate tabs risked crowding | Short labels, reduced nav padding and 320 dp Home widget check | Physical 320–360 dp verification open |
+| Large-screen Android | Existing rail at 768 dp | Rail matches five learner destinations; 900 dp Home widget check | Tablet screenshot and hardware review open |
 
 No screenshot or physical Android pass is claimed. This table is a source-level before/after review inventory.
