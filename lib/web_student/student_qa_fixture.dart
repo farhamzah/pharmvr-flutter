@@ -13,11 +13,16 @@ import '../features/education/presentation/providers/education_provider.dart';
 import '../features/learner/application/production_journey_provider.dart';
 import '../features/production_path_report/domain/models/production_path_report.dart';
 import '../features/production_path_report/presentation/providers/production_path_report_provider.dart';
+import 'student_web_resume.dart';
 
 /// Compiled in only for explicit QA builds. The normal web build defaults false.
 const studentQaPresentation = bool.fromEnvironment(
   'PHVR_STUDENT_QA_PRESENTATION',
 );
+// URL scenario selection exists only in a deliberately flagged QA build.
+String get studentQaScenario => studentQaPresentation
+    ? Uri.base.queryParameters['qa_scenario'] ?? 'resume'
+    : 'disabled';
 
 class _QaAuthNotifier extends AuthNotifier {
   @override
@@ -80,19 +85,37 @@ class _QaReportNotifier extends ProductionPathReportNotifier {
 
 final qaScenes = <LearnerScene>[
   for (final (index, config) in productionScenes.indexed)
-    LearnerScene(
-      slug: config.slug,
-      title: config.title,
-      unlocked: index <= 2,
-      pretestCompleted: index <= 2,
-      vrStatus: index <= 1
-          ? 'completed'
-          : index == 2
-          ? 'in_progress'
-          : 'locked',
-      posttestPassed: index <= 1,
-      nextAction: index == 2 ? 'continue_vr' : '',
-    ),
+    if (index == 2 && studentQaScenario == 'status_unknown')
+      LearnerScene.fromReadiness(config, const {})
+    else if (index == 2 && studentQaScenario == 'scene_locked')
+      LearnerScene.fromReadiness(config, const {
+        'is_unlocked': false,
+        'pretest_completed': false,
+        'vr_status': 'locked',
+        'posttest_passed': false,
+      })
+    else if (index == 2 && studentQaScenario == 'scene_available')
+      LearnerScene.fromReadiness(config, const {
+        'is_unlocked': true,
+        'pretest_completed': false,
+        'vr_status': 'not_started',
+        'posttest_passed': null,
+        'next_action': 'take_pretest',
+      })
+    else
+      LearnerScene(
+        slug: config.slug,
+        title: config.title,
+        unlocked: index <= 2,
+        pretestCompleted: index <= 2,
+        vrStatus: index <= 1
+            ? 'completed'
+            : index == 2
+            ? 'in_progress'
+            : 'locked',
+        posttestPassed: index <= 1,
+        nextAction: index == 2 ? 'continue_vr' : '',
+      ),
 ];
 
 final qaMaterials = <LearningModule>[
@@ -106,7 +129,7 @@ final qaMaterials = <LearningModule>[
     'category': 'Production pathway',
     'level': 'Foundation',
     'description':
-        'Synthetic preview of an approved-resource card. No real course document is attached.',
+        'Synthetic preview of an available resource card. No real course document is attached.',
     'scene_slug': 'airlock',
     'status': 'available',
   }),
@@ -161,20 +184,57 @@ LaunchReadiness qaReadiness(String slug) => LaunchReadiness.fromJson({
   },
   'pre_test_completed': true,
   'pre_test_passed': false,
-  'can_launch_vr': true,
-  'eligible_to_launch': true,
-  'quest3_paired': true,
-  'quest3_connected': true,
-  'vr_status': 'in_progress',
-  'next_action': 'continue_vr',
-  'recommended_next_action': 'Resume VR session',
+  'can_launch_vr':
+      studentQaScenario == 'start' ||
+      studentQaScenario == 'desktop' ||
+      studentQaScenario == 'quest_active',
+  'eligible_to_launch':
+      studentQaScenario == 'start' ||
+      studentQaScenario == 'desktop' ||
+      studentQaScenario == 'quest_active',
+  'quest3_paired': studentQaScenario != 'desktop',
+  'quest3_connected': studentQaScenario != 'desktop',
+  'vr_status':
+      studentQaScenario == 'start' ||
+          studentQaScenario == 'desktop' ||
+          studentQaScenario == 'quest_active'
+      ? 'not_started'
+      : 'in_progress',
+  'next_action':
+      studentQaScenario == 'start' ||
+          studentQaScenario == 'desktop' ||
+          studentQaScenario == 'quest_active'
+      ? 'launch_vr'
+      : 'continue_vr',
   'checklist': [
     {'label': 'Pre-test completed', 'status': true},
-    {'label': 'Quest 3 connected', 'status': true},
+    if (studentQaScenario == 'desktop')
+      {'label': 'Desktop WebXR available', 'status': true}
+    else
+      {'label': 'Quest 3 connected', 'status': true},
     {'label': 'Scene available', 'status': true},
   ],
   'blocking_reasons': <String>[],
 });
+
+WebXrSessionContext? qaCurrentSession() => switch (studentQaScenario) {
+  'start' || 'desktop' || 'quest_active' => null,
+  'expired' => const WebXrSessionContext(
+    id: 7101,
+    sceneSlug: 'airlock',
+    status: 'interrupted',
+  ),
+  'wrong' => const WebXrSessionContext(
+    id: 7102,
+    sceneSlug: 'gowning',
+    status: 'playing',
+  ),
+  _ => const WebXrSessionContext(
+    id: 7103,
+    sceneSlug: 'airlock',
+    status: 'playing',
+  ),
+};
 
 Assessment qaAssessment(String slug, String type) => Assessment.fromJson({
   'id': type == 'pre' ? 930 : 931,
@@ -183,12 +243,24 @@ Assessment qaAssessment(String slug, String type) => Assessment.fromJson({
   'description':
       'Synthetic presentation metadata. Starting an official attempt is disabled in QA mode.',
   'total_questions': 8,
+  'passing_score': 70,
   'estimated_duration': '12 minutes',
   'module_summary': {'title': 'Airlock', 'slug': slug},
   'attempt_info': {
-    'has_previous_attempt': type == 'pre',
-    'latest_score': type == 'pre' ? 72 : null,
-    'status': type == 'pre' ? 'completed' : 'not_started',
+    'has_previous_attempt':
+        type == 'pre' || studentQaScenario == 'historical_fail',
+    'latest_score': type == 'pre'
+        ? 38
+        : studentQaScenario == 'historical_fail'
+        ? 20
+        : null,
+    'has_passed': type == 'post' && studentQaScenario == 'historical_fail',
+    'vr_completed': studentQaScenario == 'historical_fail',
+    'status': type == 'pre'
+        ? 'completed'
+        : studentQaScenario == 'historical_fail'
+        ? 'failed'
+        : 'not_started',
   },
   'is_eligible': true,
   'can_start': true,
@@ -224,6 +296,19 @@ final studentQaOverrides = [
   productionPathReportProvider.overrideWith(_QaReportNotifier.new),
   productionJourneyProvider.overrideWith((ref) async => qaScenes),
   launchReadinessProvider.overrideWith((ref, slug) async => qaReadiness(slug)),
+  studentWebCurrentSessionProvider.overrideWith(
+    (ref) async => qaCurrentSession(),
+  ),
+  studentWebSessionSnapshotProvider.overrideWith(
+    (ref) async => (
+      webXrSession: qaCurrentSession(),
+      activeSessionId: studentQaScenario == 'quest_active'
+          ? 8011
+          : qaCurrentSession()?.active == true
+          ? qaCurrentSession()?.id
+          : null,
+    ),
+  ),
   assessmentIntroProvider.overrideWith(
     (ref, arg) async => qaAssessment(arg.moduleSlug, arg.type),
   ),

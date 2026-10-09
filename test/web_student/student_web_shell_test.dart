@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:pharmvrpro/features/auth/presentation/providers/auth_provider.dart';
 import 'package:pharmvrpro/web_student/student_web_app.dart';
 import 'package:pharmvrpro/web_student/student_web_pages.dart';
+import 'package:pharmvrpro/web_student/student_qa_fixture.dart';
 import 'package:pharmvrpro/web_student/student_web_shell.dart';
 
 class _SignedInAuth extends AuthNotifier {
@@ -64,6 +65,51 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('mobile shell remains usable with 200% text', (tester) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [authProvider.overrideWith(_SignedInAuth.new)],
+        child: const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: StudentWebShell(
+              location: '/journey',
+              child: Center(child: Text('Journey content')),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Journey content'), findsOneWidget);
+    expect(find.byTooltip('Open navigation'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('journey cards fit 390px at 200% text', (tester) async {
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: studentQaOverrides,
+        child: const MaterialApp(
+          home: MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: Scaffold(body: StudentJourneyPage()),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Learning journey'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('session expiry protects the current deep link', (tester) async {
     final container = ProviderContainer(

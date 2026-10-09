@@ -19,6 +19,18 @@ abstract final class StudentWebTheme {
   static const successBackground = Color(0xFFECFDF3);
   static const warningBackground = Color(0xFFFFF6DF);
 
+  static final _filledFocusBorder = WidgetStateProperty.resolveWith<BorderSide>(
+    (states) => states.contains(WidgetState.focused)
+        ? const BorderSide(color: blue, width: 3)
+        : BorderSide.none,
+  );
+  static final _outlinedFocusBorder =
+      WidgetStateProperty.resolveWith<BorderSide>(
+        (states) => states.contains(WidgetState.focused)
+            ? const BorderSide(color: blue, width: 3)
+            : const BorderSide(color: line),
+      );
+
   static ThemeData get theme => ThemeData(
     useMaterial3: true,
     colorScheme: ColorScheme.fromSeed(
@@ -28,6 +40,18 @@ abstract final class StudentWebTheme {
     ),
     scaffoldBackgroundColor: canvas,
     dividerColor: line,
+    focusColor: paleTeal,
+    visualDensity: VisualDensity.standard,
+    materialTapTargetSize: MaterialTapTargetSize.padded,
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: _StudentPageTransitionsBuilder(),
+        TargetPlatform.iOS: _StudentPageTransitionsBuilder(),
+        TargetPlatform.windows: _StudentPageTransitionsBuilder(),
+        TargetPlatform.macOS: _StudentPageTransitionsBuilder(),
+        TargetPlatform.linux: _StudentPageTransitionsBuilder(),
+      },
+    ),
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
         fontSize: 36,
@@ -72,7 +96,7 @@ abstract final class StudentWebTheme {
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
+      ).copyWith(side: _filledFocusBorder),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
@@ -81,7 +105,13 @@ abstract final class StudentWebTheme {
         minimumSize: const Size(48, 48),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
+      ).copyWith(side: _outlinedFocusBorder),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: deepTeal,
+        minimumSize: const Size(48, 48),
+      ).copyWith(side: _filledFocusBorder),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
@@ -93,4 +123,26 @@ abstract final class StudentWebTheme {
       ),
     ),
   );
+}
+
+class _StudentPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _StudentPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (MediaQuery.maybeOf(context)?.disableAnimations == true) return child;
+    return const FadeUpwardsPageTransitionsBuilder().buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
+  }
 }
