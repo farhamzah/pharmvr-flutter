@@ -63,6 +63,7 @@ class _SimulationDetail extends ConsumerWidget {
       );
     }
     final readiness = ref.watch(launchReadinessProvider(slug));
+    final session = ref.watch(studentWebSessionSnapshotProvider);
     return StudentPageLayout(
       children: [
         TextButton.icon(
@@ -84,110 +85,156 @@ class _SimulationDetail extends ConsumerWidget {
                 'Launch readiness is unavailable. No launch can be offered.',
             onRetry: () => ref.invalidate(launchReadinessProvider(slug)),
           ),
-          data: (state) {
-            final canLaunch =
-                state.canLaunchVr &&
-                state.eligibleToLaunch &&
-                state.quest3Connected;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                StudentPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const _Eyebrow('SESSION'),
-                      const SizedBox(height: 12),
-                      Text(
-                        state.shouldResumeWebXr
-                            ? 'Resume immersive session'
-                            : 'Launch immersive session',
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'Mode: WebXR · Device: ${state.quest3Connected
-                            ? 'Quest 3 connected'
-                            : state.quest3Paired
-                            ? 'Quest 3 paired, not connected'
-                            : 'No Quest 3 paired'}',
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Pre-test: ${state.preTestCompleted ? 'complete' : 'not complete'} · VR status: ${state.vrStatus}',
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Backend recommendation: ${state.recommendedAction.isEmpty ? 'No action available' : state.recommendedAction}',
-                      ),
-                      const SizedBox(height: 20),
-                      FilledButton.icon(
-                        onPressed: canLaunch && !studentQaPresentation
-                            ? () => SecureWebXrLauncher.open(
-                                context,
-                                ref,
-                                routePath: '/scene/$slug',
-                              )
-                            : null,
-                        icon: const Icon(Icons.open_in_new),
-                        label: Text(
-                          studentQaPresentation
-                              ? 'Launch disabled in QA preview'
-                              : state.shouldResumeWebXr
-                              ? 'Resume in WebXR'
-                              : 'Launch in WebXR',
+          data: (state) => session.when(
+            loading: () => const StudentAsyncState(
+              message: 'Checking the current WebXR session…',
+              loading: true,
+            ),
+            error: (_, _) => StudentAsyncState(
+              message:
+                  'Session status unavailable. Refresh before opening WebXR.',
+              onRetry: () {
+                ref.invalidate(studentWebCurrentSessionProvider);
+                ref.invalidate(studentWebSessionSnapshotProvider);
+              },
+            ),
+            data: (snapshot) {
+              final intent = sessionIntent(
+                requestedSlug: slug,
+                readiness: state,
+                current: snapshot.webXrSession,
+                activeSessionId: snapshot.activeSessionId,
+              );
+              final canOpen =
+                  intent == StudentWebSessionIntent.start ||
+                  intent == StudentWebSessionIntent.resume;
+              final isResume = intent == StudentWebSessionIntent.resume;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  StudentPanel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _Eyebrow('SESSION'),
+                        const SizedBox(height: 12),
+                        Text(
+                          isResume
+                              ? 'Resume immersive session'
+                              : intent == StudentWebSessionIntent.start
+                              ? 'Start new immersive session'
+                              : 'Session status needs review',
+                          style: Theme.of(context).textTheme.headlineMedium,
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'A secure backend handoff opens the existing WebXR application.',
-                        style: TextStyle(
-                          color: StudentWebTheme.muted,
-                          fontSize: 12,
+                        const SizedBox(height: 10),
+                        Text(
+                          'Mode: Desktop WebXR · Quest 3: ${state.quest3Connected
+                              ? 'connected'
+                              : state.quest3Paired
+                              ? 'paired, disconnected'
+                              : 'not paired'}',
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Readiness checklist',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 10),
-                StudentPanel(
-                  child: Column(
-                    children: [
-                      if (state.checklist.isEmpty)
-                        const Text('No checklist was supplied by the backend.'),
-                      for (final item in state.checklist)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(
-                            item.status
-                                ? Icons.check_circle_outline
-                                : Icons.radio_button_unchecked,
-                            color: item.status
-                                ? StudentWebTheme.green
-                                : StudentWebTheme.warning,
+                        const SizedBox(height: 8),
+                        Text(
+                          'Pre-test: ${state.preTestCompleted ? 'Complete' : 'not complete'} · ${vrStatusLabel(state.vrStatus)}',
+                        ),
+                        const SizedBox(height: 8),
+                        Text(switch (intent) {
+                          StudentWebSessionIntent.resume =>
+                            'The current WebXR session matches this scene. WebXR will validate it again after handoff.',
+                          StudentWebSessionIntent.start =>
+                            'The backend permits a new WebXR session for this scene.',
+                          StudentWebSessionIntent.refresh =>
+                            'The active session could not be verified. Refresh session status before continuing.',
+                          StudentWebSessionIntent.unavailable =>
+                            'A new session or matching active session is unavailable for this scene.',
+                        }),
+                        const SizedBox(height: 20),
+                        if (intent == StudentWebSessionIntent.refresh)
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              ref.invalidate(studentWebCurrentSessionProvider);
+                              ref.invalidate(studentWebSessionSnapshotProvider);
+                              ref.invalidate(launchReadinessProvider(slug));
+                            },
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Refresh session status'),
+                          )
+                        else
+                          FilledButton.icon(
+                            onPressed: canOpen && !studentQaPresentation
+                                ? () => SecureWebXrLauncher.open(
+                                    context,
+                                    ref,
+                                    routePath: '/scene/$slug',
+                                  )
+                                : null,
+                            icon: const Icon(Icons.open_in_new),
+                            label: Text(
+                              !canOpen
+                                  ? 'Session unavailable'
+                                  : studentQaPresentation
+                                  ? isResume
+                                        ? 'Resume disabled in QA preview'
+                                        : 'Start disabled in QA preview'
+                                  : isResume
+                                  ? 'Resume in WebXR'
+                                  : 'Start in WebXR',
+                            ),
                           ),
-                          title: Text(item.label),
-                        ),
-                      for (final reason in state.blockingReasons)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const Icon(
-                            Icons.warning_amber,
-                            color: StudentWebTheme.warning,
+                        const SizedBox(height: 8),
+                        const Text(
+                          'A secure backend handoff opens the existing WebXR application.',
+                          style: TextStyle(
+                            color: StudentWebTheme.muted,
+                            fontSize: 12,
                           ),
-                          title: Text(reason),
                         ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            );
-          },
+                  const SizedBox(height: 20),
+                  Text(
+                    'Readiness checklist',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 10),
+                  StudentPanel(
+                    child: Column(
+                      children: [
+                        if (state.checklist.isEmpty)
+                          const Text(
+                            'No checklist was supplied by the backend.',
+                          ),
+                        for (final item in state.checklist)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              item.status
+                                  ? Icons.check_circle_outline
+                                  : Icons.radio_button_unchecked,
+                              color: item.status
+                                  ? StudentWebTheme.green
+                                  : StudentWebTheme.warning,
+                            ),
+                            title: Text(item.label),
+                          ),
+                        for (final reason in state.blockingReasons)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(
+                              Icons.warning_amber,
+                              color: StudentWebTheme.warning,
+                            ),
+                            title: Text(readinessReasonLabel(reason)),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ],
     );
@@ -229,8 +276,8 @@ class StudentAssessmentsPage extends ConsumerWidget {
                         ),
                         const SizedBox(height: 9),
                         Text(
-                          'Pre-test: ${scene.pretestCompleted ? 'completed' : 'not completed'}  •  '
-                          'Post-test: ${scene.posttestPassed ? 'passed' : 'not passed'}',
+                          'Pre-test: ${scene.pretestCompleted ? 'Complete' : 'not complete'}  •  '
+                          'Post-test: ${scene.posttestPassed ? 'Passed' : 'Status unavailable'}',
                         ),
                         const SizedBox(height: 12),
                         Wrap(
@@ -349,13 +396,11 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
                         style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       Text(
-                        'Score: ${_result!.percentage} · Attempt ${_result!.attemptNumber}',
+                        'Score: ${_result!.totalQuestions > 0 && _result!.percentage.isNotEmpty ? _result!.percentage : 'Status unavailable'} · Attempt ${_result!.attemptNumber}',
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        _result!.recommendationAction.isEmpty
-                            ? 'Return to your learning journey for the next action.'
-                            : _result!.recommendationAction,
+                        'Return to your learning journey to review the next available action.',
                       ),
                       const SizedBox(height: 16),
                       OutlinedButton(
@@ -377,7 +422,7 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Previous attempt: ${assessment.attemptInfo.status}',
+                        'Previous attempt: ${attemptStatusLabel(assessment.attemptInfo.status)}',
                       ),
                       if (assessment.attemptInfo.hasPreviousAttempt)
                         Text(
@@ -576,18 +621,19 @@ class StudentProgressPage extends ConsumerWidget {
                       const _Eyebrow('PRODUCTION PATH'),
                       const SizedBox(height: 10),
                       Text(
-                        '${report.completedScenes} of ${report.totalScenes} scenes completed',
+                        report.totalScenes > 0
+                            ? 'Module Completion: ${report.completedScenes} of ${report.totalScenes} scenes'
+                            : 'Module Completion: Status unavailable',
                         style: Theme.of(context).textTheme.headlineMedium,
                       ),
                       const SizedBox(height: 14),
-                      LinearProgressIndicator(
-                        value: report.totalScenes > 0
-                            ? (report.completedScenes / report.totalScenes)
-                                  .clamp(0.0, 1.0)
-                            : 0,
-                      ),
+                      if (report.totalScenes > 0)
+                        LinearProgressIndicator(
+                          value: (report.completedScenes / report.totalScenes)
+                              .clamp(0.0, 1.0),
+                        ),
                       const SizedBox(height: 10),
-                      Text('Certificate status: ${report.certificate.status}'),
+                      Text(certificateStatusLabel(report.certificate.status)),
                     ],
                   ),
                 ),
@@ -673,7 +719,7 @@ class StudentProgressPage extends ConsumerWidget {
                     .when(
                       loading: () => const SizedBox.shrink(),
                       error: (_, _) => const StudentAsyncState(
-                        message: 'Remediation status unavailable.',
+                        message: 'Retake status unavailable.',
                       ),
                       data: (scenes) {
                         final remediation = scenes
@@ -686,21 +732,21 @@ class StudentProgressPage extends ConsumerWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                'Remediation',
+                                'Retake options',
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                               const SizedBox(height: 8),
                               Text(
                                 remediation == null
-                                    ? 'No post-test retake is currently recommended by the backend.'
-                                    : '${remediation.title}: a post-test retake is recommended.',
+                                    ? 'No retake action is currently reported.'
+                                    : '${remediation.title}: post-test retake options are available.',
                               ),
                               if (remediation != null)
                                 TextButton(
                                   onPressed: () => context.go(
                                     '/assessments/${remediation.slug}/post',
                                   ),
-                                  child: const Text('Review post-test'),
+                                  child: const Text('Review retake options'),
                                 ),
                             ],
                           ),
@@ -728,7 +774,7 @@ class StudentKnowledgePage extends ConsumerWidget {
           .watch(edukasiProvider)
           .when(
             loading: () => const StudentAsyncState(
-              message: 'Loading approved resources…',
+              message: 'Loading available resources…',
               loading: true,
             ),
             error: (_, _) => StudentAsyncState(
@@ -739,13 +785,13 @@ class StudentKnowledgePage extends ConsumerWidget {
               if (items.any((item) => item.sourceType == 'local_fallback')) {
                 return const StudentAsyncState(
                   message:
-                      'The education service is unavailable. Approved resources cannot be verified right now.',
+                      'The education service is unavailable. Resources cannot be verified right now.',
                 );
               }
               final visible = items.where(_visibleMaterial).toList();
               if (visible.isEmpty) {
                 return const StudentAsyncState(
-                  message: 'No approved resources are available yet.',
+                  message: 'No resources are available yet.',
                 );
               }
               return Column(
@@ -773,7 +819,7 @@ class StudentKnowledgePage extends ConsumerWidget {
                                 ),
                               ),
                               Text(
-                                item.type.toUpperCase(),
+                                resourceTypeLabel(item.type),
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
                             ],

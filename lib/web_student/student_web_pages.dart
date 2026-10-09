@@ -16,6 +16,8 @@ import '../features/vr_experience/application/secure_webxr_launcher.dart';
 import 'student_web_shell.dart';
 import 'student_web_theme.dart';
 import 'student_qa_fixture.dart';
+import 'student_web_resume.dart';
+import 'student_web_status.dart';
 
 part 'student_web_workspaces.dart';
 
@@ -245,7 +247,7 @@ class StudentDashboardPage extends ConsumerWidget {
                         Text(
                           active == null
                               ? 'Review your recorded results and learning resources.'
-                              : '${active.statusLabel}  •  ${active.assessmentLabel}',
+                              : '${sceneProgressLabel(active)}  •  ${sceneAssessmentLabel(active)}',
                         ),
                         const SizedBox(height: 18),
                         FilledButton.icon(
@@ -299,7 +301,7 @@ class StudentDashboardPage extends ConsumerWidget {
                     icon: Icons.library_books_outlined,
                     title: 'Learning resources',
                     body:
-                        'Browse approved materials and documents linked to your course.',
+                        'Browse available materials and documents linked to your course.',
                     button: 'Open knowledge',
                     route: '/knowledge',
                   ),
@@ -455,7 +457,7 @@ class StudentModulePage extends ConsumerWidget {
                 StudentSectionHeading(
                   scene.title,
                   subtitle:
-                      'Scene ${productionScenes.indexWhere((item) => item.slug == slug) + 1} of 13 · ${scene.statusLabel}',
+                      'Scene ${productionScenes.indexWhere((item) => item.slug == slug) + 1} of 13 · ${sceneProgressLabel(scene)}',
                 ),
                 StudentPanel(
                   child: Column(
@@ -464,20 +466,27 @@ class StudentModulePage extends ConsumerWidget {
                       const _Eyebrow('BACKEND READINESS'),
                       const SizedBox(height: 9),
                       Text(
-                        scene.assessmentLabel,
+                        sceneAssessmentLabel(scene),
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
                       const SizedBox(height: 8),
                       Text(
                         scene.unlocked
-                            ? 'Next action: ${scene.activityLabel}'
+                            ? 'Next action: ${nextActivityLabel(scene)}'
                             : 'Complete the previous scene before starting this one.',
                       ),
-                      if (scene.unlocked && scene.nextAction.isNotEmpty) ...[
+                      if (scene.unlocked &&
+                          const [
+                            'take_pretest',
+                            'take_posttest',
+                            'retake_posttest',
+                            'launch_vr',
+                            'continue_vr',
+                          ].contains(scene.nextAction)) ...[
                         const SizedBox(height: 16),
                         FilledButton(
                           onPressed: () => _openAction(context, scene),
-                          child: Text(scene.activityLabel),
+                          child: Text(nextActivityLabel(scene)),
                         ),
                       ],
                     ],
@@ -495,7 +504,7 @@ class StudentModulePage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 22),
                 Text(
-                  'Approved material for this scene',
+                  'Available resources for this scene',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 10),
@@ -511,7 +520,7 @@ class StudentModulePage extends ConsumerWidget {
                   data: (items) => sceneMaterials.isEmpty
                       ? const StudentAsyncState(
                           message:
-                              'No approved material is linked to this scene yet.',
+                              'No available resource is linked to this scene yet.',
                         )
                       : Column(
                           children: [
@@ -652,7 +661,7 @@ class _SceneTile extends StatelessWidget {
               Text(scene.title, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 4),
               Text(
-                '${scene.statusLabel}  •  ${scene.assessmentLabel}',
+                '${sceneProgressLabel(scene)}  •  ${sceneAssessmentLabel(scene)}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -683,14 +692,14 @@ class _StageStrip extends StatelessWidget {
         label: 'Pre-test',
         status: scene.pretestCompleted ? 'Completed' : 'Not completed',
       ),
-      (label: 'Simulation', status: scene.vrStatus),
+      (label: 'Simulation', status: vrStatusLabel(scene.vrStatus)),
       (
         label: 'Post-test',
         status: scene.posttestPassed ? 'Passed' : 'Not passed',
       ),
       if (scene.posttestPassed) (label: 'Result', status: 'Recorded'),
       if (scene.nextAction == 'retake_posttest')
-        (label: 'Remediation', status: 'Retake advised'),
+        (label: 'Retake', status: 'Review options'),
     ];
     return Wrap(
       spacing: 10,
@@ -727,7 +736,7 @@ class _MaterialTile extends StatelessWidget {
             children: [
               Text(item.title, style: Theme.of(context).textTheme.titleMedium),
               Text(
-                '${item.type} · ${item.category}',
+                '${resourceTypeLabel(item.type)} · ${item.category}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

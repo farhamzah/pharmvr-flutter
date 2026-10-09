@@ -112,8 +112,11 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
                       ),
                     ),
                   Container(
-                    height: 82,
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    constraints: const BoxConstraints(minHeight: 82),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
                     decoration: const BoxDecoration(
                       color: StudentWebTheme.surface,
                       border: Border(
@@ -154,7 +157,7 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
                               ),
                               Text(
                                 title,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
@@ -259,7 +262,7 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
                             activeSectionPath == item.path ||
                             activeSectionPath.startsWith('${item.path}/'),
                         child: ListTile(
-                          dense: true,
+                          minVerticalPadding: 12,
                           selected:
                               activeSectionPath == item.path ||
                               activeSectionPath.startsWith('${item.path}/'),
