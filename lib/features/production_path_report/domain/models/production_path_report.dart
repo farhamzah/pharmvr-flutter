@@ -47,7 +47,7 @@ class ProductionPathReport {
           json['production_path_title']?.toString() ??
           'Non-Sterile Solid Dosage Production Path',
       productionPathCompleted: json['production_path_completed'] == true,
-      totalScenes: (json['total_scenes'] as num?)?.toInt() ?? 12,
+      totalScenes: (json['total_scenes'] as num?)?.toInt() ?? 0,
       completedScenes: (json['completed_scenes'] as num?)?.toInt() ?? 0,
       completedSceneSlugs: completedSlugsJson is List
           ? completedSlugsJson.map((item) => item.toString()).toList()

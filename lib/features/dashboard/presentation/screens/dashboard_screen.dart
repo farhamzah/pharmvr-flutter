@@ -199,7 +199,7 @@ class _ProductionSceneReadiness {
   ) {
     return _ProductionSceneReadiness(
       config: config,
-      sceneUnlocked: json['scene_unlocked'] as bool? ?? true,
+      sceneUnlocked: json['scene_unlocked'] == true,
       preTestCompleted: json['pre_test_completed'] as bool? ?? false,
       postTestPassed:
           json['post_test_passed'] as bool? ??
@@ -558,7 +558,7 @@ class _ProductionPathEntryCard extends ConsumerWidget {
     final (statusText, buttonLabel, buttonEnabled) = readinessState.when(
       data: (state) => (
         state.completed
-            ? 'Selamat! Anda telah menyelesaikan 12/12 scene CPOB Non-Sterile Solid Dosage.'
+            ? 'Selamat! Anda telah menyelesaikan Production Path.'
             : state.activeScene.statusText,
         state.completed
             ? 'Lihat Report & Sertifikat'

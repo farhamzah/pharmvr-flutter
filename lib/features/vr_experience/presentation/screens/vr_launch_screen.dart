@@ -7,7 +7,8 @@ import '../providers/vr_connection_provider.dart';
 import '../providers/vr_readiness_provider.dart';
 
 class VrLaunchScreen extends ConsumerStatefulWidget {
-  const VrLaunchScreen({super.key});
+  const VrLaunchScreen({super.key, this.moduleSlug});
+  final String? moduleSlug;
 
   @override
   ConsumerState<VrLaunchScreen> createState() => _VrLaunchScreenState();
@@ -40,7 +41,7 @@ class _VrLaunchScreenState extends ConsumerState<VrLaunchScreen>
   @override
   Widget build(BuildContext context) {
     final vrState = ref.watch(vrConnectionProvider);
-    final moduleSlug = vrState.activeModuleSlug ?? 'cleanroom-gowning';
+    final moduleSlug = widget.moduleSlug ?? vrState.activeModuleSlug ?? 'hygiene';
     final readinessState = ref.watch(vrReadinessProvider);
 
     // Listen for connection changes to refresh readiness
@@ -101,7 +102,7 @@ class _VrLaunchScreenState extends ConsumerState<VrLaunchScreen>
                         _buildHeroBanner(vrState),
                         const SizedBox(height: 24),
                         // Module info
-                        _buildModuleInfo(),
+                        _buildModuleInfo(moduleSlug),
                         const SizedBox(height: 24),
                         // Readiness checklist
                         _buildReadinessChecklist(vrState, readinessState, moduleSlug),
@@ -235,7 +236,7 @@ class _VrLaunchScreenState extends ConsumerState<VrLaunchScreen>
   }
 
   // ── Module Info ──
-  Widget _buildModuleInfo() {
+  Widget _buildModuleInfo(String moduleSlug) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -254,48 +255,19 @@ class _VrLaunchScreenState extends ConsumerState<VrLaunchScreen>
                   color: PharmColors.primary.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: Text('MOD-01', style: PharmTextStyles.caption.copyWith(color: PharmColors.primary, fontWeight: FontWeight.w600)),
+                child: Text('CURRENT SCENE', style: PharmTextStyles.caption.copyWith(color: PharmColors.primary, fontWeight: FontWeight.w600)),
               ),
               const Spacer(),
-              Text('~15 min', style: PharmTextStyles.caption.copyWith(color: Theme.of(context).textTheme.labelSmall?.color)),
+              const Icon(Icons.verified_user_outlined, size: 18),
             ],
           ),
           const SizedBox(height: 12),
-          Text('Protocol Gowning Cleanroom', style: PharmTextStyles.h4.copyWith(color: Theme.of(context).textTheme.displaySmall?.color)),
+          Text(moduleSlug.replaceAll('_', ' '), style: PharmTextStyles.h4.copyWith(color: Theme.of(context).textTheme.displaySmall?.color)),
           const SizedBox(height: 6),
           Text(
-            'Latih urutan gowning lengkap untuk masuk ke cleanroom ISO Kelas 5 sesuai GMP Annex 1.',
+            'Launch access is checked against your current training record.',
             style: PharmTextStyles.bodySmall.copyWith(color: Theme.of(context).textTheme.bodySmall?.color, height: 1.5),
           ),
-          const SizedBox(height: 14),
-          // Tags
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              _tag('GMP Annex 1', Icons.verified_outlined),
-              _tag('Intermediate', Icons.signal_cellular_alt),
-              _tag('Hands-on', Icons.pan_tool_outlined),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _tag(String label, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: Theme.of(context).brightness == Brightness.dark ? PharmColors.surfaceLight : PharmColors.backgroundLight,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: Theme.of(context).textTheme.labelSmall?.color),
-          const SizedBox(width: 5),
-          Text(label, style: PharmTextStyles.caption.copyWith(color: Theme.of(context).textTheme.bodySmall?.color)),
         ],
       ),
     );

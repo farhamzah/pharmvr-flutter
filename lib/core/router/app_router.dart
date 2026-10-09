@@ -6,8 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../features/landing/presentation/screens/landing_screen.dart';
 import '../../features/dashboard/presentation/screens/main_shell_screen.dart'
     deferred as main_shell;
-import '../../features/dashboard/presentation/screens/dashboard_screen.dart'
-    deferred as dashboard;
+import '../../features/learner/presentation/learner_screens.dart'
+    deferred as learner;
 import '../../features/auth/presentation/screens/splash_screen.dart'
     deferred as splash;
 import '../../features/auth/presentation/screens/login_screen.dart'
@@ -22,8 +22,6 @@ import '../../features/news/presentation/screens/news_detail_screen.dart'
     deferred as news_detail;
 import '../../features/news/presentation/screens/news_external_detail_screen.dart'
     deferred as news_external_detail;
-import '../../features/education/presentation/screens/education_screen.dart'
-    deferred as education;
 import '../../features/education/presentation/screens/education_detail_screen.dart'
     deferred as education_detail;
 import '../../features/education/presentation/screens/document_viewer_screen.dart'
@@ -174,7 +172,10 @@ class AppRouter {
         path: '/vr/launch',
         pageBuilder: (context, state) => _fadeSlide(
           state,
-          _deferred(vr_launch.loadLibrary, () => vr_launch.VrLaunchScreen()),
+          _deferred(
+            vr_launch.loadLibrary,
+            () => vr_launch.VrLaunchScreen(moduleSlug: state.uri.queryParameters['scene']),
+          ),
         ),
       ),
       GoRoute(
@@ -228,8 +229,8 @@ class AppRouter {
               GoRoute(
                 path: '/dashboard',
                 builder: (context, state) => _deferred(
-                  dashboard.loadLibrary,
-                  () => dashboard.DashboardScreen(),
+                  learner.loadLibrary,
+                  () => learner.LearnerHomeScreen(),
                 ),
               ),
             ],
@@ -241,8 +242,8 @@ class AppRouter {
               GoRoute(
                 path: '/education',
                 builder: (context, state) => _deferred(
-                  education.loadLibrary,
-                  () => education.EducationScreen(),
+                  learner.loadLibrary,
+                  () => learner.LearnerLearnScreen(),
                 ),
                 routes: [
                   GoRoute(
@@ -300,6 +301,13 @@ class AppRouter {
             navigatorKey: shellNavigatorAiKey,
             routes: [
               GoRoute(
+                path: '/vr',
+                builder: (context, state) => _deferred(
+                  learner.loadLibrary,
+                  () => learner.LearnerVrScreen(),
+                ),
+              ),
+              GoRoute(
                 path: '/ai-assistant',
                 builder: (context, state) => _deferred(
                   ai_assistant.loadLibrary,
@@ -337,6 +345,13 @@ class AppRouter {
           StatefulShellBranch(
             navigatorKey: shellNavigatorNewsKey,
             routes: [
+              GoRoute(
+                path: '/progress',
+                builder: (context, state) => _deferred(
+                  learner.loadLibrary,
+                  () => learner.LearnerProgressScreen(),
+                ),
+              ),
               GoRoute(
                 path: '/news',
                 builder: (context, state) =>

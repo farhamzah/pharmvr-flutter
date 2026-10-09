@@ -39,9 +39,9 @@ class ProfileScreen extends ConsumerWidget {
                 // Header
                 _ProfileHeader(
                   name: user?.name ?? 'PharmVR User',
-                  email: user?.email ?? 'user@pharmvr.cloud',
+                  email: user?.email ?? '',
                   avatarUrl: user?.profile?.avatarUrl,
-                  role: user?.role ?? 'VR Learner',
+                  role: user?.role ?? 'Learner',
                   university: user?.profile?.university,
                   nim: user?.profile?.nim,
                 ),

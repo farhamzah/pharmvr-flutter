@@ -300,7 +300,7 @@ class _AssessmentQuestionScreenState extends ConsumerState<AssessmentQuestionScr
                                             if (mounted) {
                                               ScaffoldMessenger.of(context).showSnackBar(
                                                 SnackBar(
-                                                  content: Text('Gagal mengirim jawaban: ${e.toString()}'),
+                                                  content: const Text('Unable to submit your answers. Please try again.'),
                                                   backgroundColor: PharmColors.error,
                                                 )
                                               );

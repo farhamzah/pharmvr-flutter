@@ -31,7 +31,7 @@ class PharmErrorState extends StatelessWidget {
       icon: Icons.error_outline,
       iconColor: PharmColors.error,
       title: 'Something Went Wrong',
-      message: message,
+      message: 'We could not load this content. Please try again.',
       onRetry: onRetry,
     );
   }

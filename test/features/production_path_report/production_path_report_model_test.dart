@@ -62,7 +62,7 @@ void main() {
         'Non-Sterile Solid Dosage Production Path',
       );
       expect(report.productionPathCompleted, isFalse);
-      expect(report.totalScenes, 11);
+      expect(report.totalScenes, 0);
       expect(report.completedScenes, 0);
       expect(report.completedSceneSlugs, isEmpty);
       expect(report.sceneResults, isEmpty);

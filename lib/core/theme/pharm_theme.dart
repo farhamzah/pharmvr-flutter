@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'pharm_colors.dart';
 import 'pharm_text_styles.dart';
+import 'learner_theme.dart';
 
 class PharmTheme {
   static ThemeData get darkTheme {
@@ -90,12 +91,12 @@ class PharmTheme {
   static ThemeData get lightTheme {
     return ThemeData(
       brightness: Brightness.light,
-      scaffoldBackgroundColor: const Color(0xFFF8FAFC), // Softer white/slate background
-      primaryColor: const Color(0xFF0097A7), // Cyan 700 - better contrast on light mode
+      scaffoldBackgroundColor: LearnerTheme.canvas,
+      primaryColor: LearnerTheme.teal,
       dividerColor: PharmColors.dividerLight,
       colorScheme: const ColorScheme.light(
-        primary: Color(0xFF0097A7),
-        secondary: Color(0xFF006064),
+        primary: LearnerTheme.teal,
+        secondary: LearnerTheme.blue,
         surface: PharmColors.surfaceWhite,
         error: PharmColors.error,
       ),
@@ -118,7 +119,7 @@ class PharmTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF0097A7),
+          backgroundColor: LearnerTheme.teal,
           foregroundColor: Colors.white,
           textStyle: PharmTextStyles.button,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),

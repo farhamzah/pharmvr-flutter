@@ -104,7 +104,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     });
 
     final navigationShell = widget.navigationShell;
-    final isAiTab = navigationShell.currentIndex == 2;
+    final isAiRoute = GoRouterState.of(context).uri.path.startsWith('/ai-assistant');
     final size = MediaQuery.of(context).size;
     final isDesktop =
         size.width >=
@@ -127,7 +127,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
       child: Scaffold(
         extendBody: true,
         body: navigationShell,
-        floatingActionButton: isAiTab
+        floatingActionButton: isAiRoute
             ? null
             : Container(
                 margin: const EdgeInsets.only(bottom: 70),
@@ -200,14 +200,14 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           label: Text(l10n.education),
         ),
         NavigationRailDestination(
-          icon: const Icon(Icons.auto_awesome_outlined),
-          selectedIcon: const Icon(Icons.auto_awesome),
-          label: Text(l10n.pharmai),
+          icon: const Icon(Icons.view_in_ar_outlined),
+          selectedIcon: const Icon(Icons.view_in_ar),
+          label: const Text('VR'),
         ),
         NavigationRailDestination(
-          icon: const Icon(Icons.newspaper_outlined),
-          selectedIcon: const Icon(Icons.newspaper),
-          label: Text(l10n.news),
+          icon: const Icon(Icons.insights_outlined),
+          selectedIcon: const Icon(Icons.insights),
+          label: const Text('Progress'),
         ),
         NavigationRailDestination(
           icon: const Icon(Icons.person_outline),
@@ -228,8 +228,8 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(context).padding.bottom + 12,
             top: 12,
-            left: 16,
-            right: 16,
+            left: 4,
+            right: 4,
           ),
           decoration: BoxDecoration(
             color: Theme.of(
@@ -262,16 +262,16 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
               _buildNavItem(
                 context,
                 2,
-                Icons.auto_awesome_outlined,
-                Icons.auto_awesome,
-                l10n.pharmai,
+                Icons.view_in_ar_outlined,
+                Icons.view_in_ar,
+                'VR',
               ),
               _buildNavItem(
                 context,
                 3,
-                Icons.newspaper_outlined,
-                Icons.newspaper,
-                l10n.news,
+                Icons.insights_outlined,
+                Icons.insights,
+                'Progress',
               ),
               _buildNavItem(
                 context,
@@ -302,7 +302,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeOutQuint,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         decoration: BoxDecoration(
           color: isSelected
               ? Theme.of(context).primaryColor.withValues(alpha: 0.12)
