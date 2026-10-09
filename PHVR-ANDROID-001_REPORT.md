@@ -20,8 +20,8 @@ No backend scoring, readiness, VR session API, auth, secure storage, provider ar
 
 ## Checkpoint and backup
 
-The code is in the isolated task branch. Security preflight checks the explicit task files for secrets, credentials, private data and unrelated changes before local commit. The remote `origin` URL matches the workspace map, but `git ls-remote` could not connect to GitHub, and the connected GitHub API returned 404 for the repository. Private visibility and the destination branch cannot be verified. **No push is attempted; local SHA equals remote SHA is unverified.** No main push, merge or deploy occurred.
+The code is in the isolated task branch. Security preflight checked the explicit task files for secrets, credentials, private data and unrelated changes before the local commit. The remote `origin` URL matches the workspace map. Authenticated Git read succeeded; anonymous Git read failed and the anonymous GitHub API returned 404, supporting the private destination check. Only `codex/phvr-android-001` was pushed. The first checkpoint was `f3cc9209da33dde7deb92490ea9dcaafbb5cbf2b`, with local and live remote SHA equal. The final documentation checkpoint is verified separately after push. No main push, merge or deploy occurred.
 
 ## Remaining review
 
-Live backend E2E, before/after screenshots, physical Android and headset QA, and private remote backup are open. Roll back by reverting this task branch commit in its isolated worktree; do not reset the dirty primary checkout.
+Live backend E2E, before/after screenshots, and physical Android and headset QA are open. Roll back by reverting the task branch commits in its isolated worktree; do not reset the dirty primary checkout.
