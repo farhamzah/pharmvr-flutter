@@ -1,0 +1,12 @@
+# Student Web integrity gaps — PHVR-WEB-001
+
+| ID | Source observation | Impact / treatment |
+| --- | --- | --- |
+| INTEGRITY_GAP-01 | `lib/features/education/data/repositories/education_repository.dart` returns `LearningModule.productionPathFallback()` after any module-list exception. | Offline/local fixtures could look like approved materials. Student Web suppresses `local_fallback` resources and shows an unavailable state. Shared repository behavior remains for Android. |
+| INTEGRITY_GAP-02 | `lib/features/learner/application/production_journey_provider.dart` stops requests after the first scene without `posttestPassed` and generates later locked scenes from empty JSON. | Later scenes are not independently confirmed in that response. Student Web never treats the ordered list as an unlock grant. Exact per-scene readiness requires shared contract work outside this allocation. |
+| INTEGRITY_GAP-03 | `lib/features/assessment/domain/models/assessment_models.dart` defaults missing `passing_score` to 70. | Student Web does not use the client score threshold to authorize start, pass, or simulation. Assessment start uses backend `canStart` and `isEligible`; results use backend `passed`. |
+| INTEGRITY_GAP-04 | `lib/features/vr_experience/presentation/screens/vr_launch_session_screen.dart` contains `finalScore: 92` on a client completion path. | This is a local score presentation risk in shared code. Student Web does not invoke that screen and displays only backend report/result values. Shared fix needs separate ownership allocation. |
+| INTEGRITY_GAP-05 | PHVR-LD-001 read-only audit reports WebXR client auto-answer, local final score, and auto-reflection paths, particularly Secondary Packing and some mobile handlers. | Student Web does not call these paths directly. They still require WebXR owner remediation and backend evidence review; telemetry is not labeled mastery here. |
+| INTEGRITY_GAP-06 | The shared assessment question model has `isCorrect`, but the live question UI need not expose it. | Student Web renders only labels and question text before submission; no correct-answer indicators or explanations are shown. Authorized review is withheld until the backend review permission contract is verified. |
+
+No official scoring or backend readiness rules were changed in this branch. These are source observations, not claims that a specific learner received an incorrect official score.
