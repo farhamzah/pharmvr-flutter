@@ -33,8 +33,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       duration: const Duration(seconds: 2),
     )..repeat();
 
-    // 1. Start auth check
-    _initAuth();
+    // Session restoration updates providers and router listeners. Start after
+    // the initial widget build so those updates are safe on ordinary app boot.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _initAuth();
+    });
   }
 
   Future<void> _initAuth() async {

@@ -1,3 +1,4 @@
+import '../../../../core/network/session_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/dio_provider.dart';
 import '../../data/data_sources/profile_data_source.dart';
@@ -38,28 +39,32 @@ class EditProfileNotifier extends Notifier<EditProfileState> {
   }
 
   Future<void> submitProfileChange(EditProfileRequest request) async {
+    final task = SessionTask(ref);
     state = state.copyWith(isLoading: true, clearError: true, isSuccess: false);
-    
+
     try {
       final repository = ref.read(profileRepositoryProvider);
-      
+
       final data = request.toJson();
       if (request.imagePath != null) {
         data['avatar_path'] = request.imagePath;
       }
 
       await ref.read(profileProvider.notifier).updateProfile(data);
-      
+      if (!task.isCurrent) return;
+
       // Sync Dashboard greeting
       ref.invalidate(dashboardProvider);
 
       state = state.copyWith(isLoading: false, isSuccess: true);
     } catch (e) {
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
 }
 
-final editProfileProvider = NotifierProvider<EditProfileNotifier, EditProfileState>(() {
-  return EditProfileNotifier();
-});
+final editProfileProvider =
+    NotifierProvider<EditProfileNotifier, EditProfileState>(() {
+      return EditProfileNotifier();
+    });

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:go_router/go_router.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../features/auth/presentation/providers/auth_provider.dart';
 
 // Shell & Screens
 import '../../features/landing/presentation/screens/landing_screen.dart';
@@ -84,10 +86,31 @@ final GlobalKey<NavigatorState> shellNavigatorAiKey = GlobalKey<NavigatorState>(
 final GlobalKey<NavigatorState> shellNavigatorProfileKey =
     GlobalKey<NavigatorState>(debugLabel: 'profile');
 
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final router = AppRouter.create(ref);
+  ref.listen(
+    authProvider.select((s) => (s.isAuthenticated, s.sessionGeneration)),
+    (_, _) => router.refresh(),
+  );
+  ref.onDispose(router.dispose);
+  return router;
+});
+
 class AppRouter {
-  static final GoRouter router = GoRouter(
+  static GoRouter create(Ref ref) => GoRouter(
     navigatorKey: rootNavigatorKey,
     initialLocation: kIsWeb ? '/' : '/splash',
+    redirect: (_, route) {
+      const publicPaths = {
+        '/',
+        '/splash',
+        '/auth/login',
+        '/auth/register',
+        '/auth/forgot-password',
+      };
+      if (publicPaths.contains(route.uri.path)) return null;
+      return ref.read(authProvider).isAuthenticated ? null : '/auth/login';
+    },
     routes: [
       GoRoute(path: '/', builder: (context, state) => const LandingScreen()),
       GoRoute(
@@ -174,7 +197,9 @@ class AppRouter {
           state,
           _deferred(
             vr_launch.loadLibrary,
-            () => vr_launch.VrLaunchScreen(moduleSlug: state.uri.queryParameters['scene']),
+            () => vr_launch.VrLaunchScreen(
+              moduleSlug: state.uri.queryParameters['scene'],
+            ),
           ),
         ),
       ),

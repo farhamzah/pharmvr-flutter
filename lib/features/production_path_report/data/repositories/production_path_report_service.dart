@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/network/dio_provider.dart';
+import '../../../../core/network/session_task.dart';
 import '../../../../core/services/secure_storage_service.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../domain/models/production_path_report.dart';
@@ -16,14 +17,18 @@ import 'production_path_certificate_utils.dart';
 
 class ProductionPathReportService {
   final Dio _dio;
-  final SecureStorageService _secureStorage;
+  final bool Function() _isSessionCurrent;
+  final void Function()? _onUnauthorized;
   final String? Function() _tokenResolver;
 
   ProductionPathReportService(
     this._dio,
-    this._secureStorage,
-    this._tokenResolver,
-  );
+    SecureStorageService storage,
+    this._tokenResolver, {
+    bool Function()? isSessionCurrent,
+    void Function()? onUnauthorized,
+  }) : _isSessionCurrent = isSessionCurrent ?? (() => true),
+       _onUnauthorized = onUnauthorized;
 
   Future<ProductionPathReport> getProductionPathReport() async {
     try {
@@ -52,6 +57,7 @@ class ProductionPathReportService {
   Future<CertificateOpenResult> downloadOrOpenCertificate() async {
     try {
       final download = await fetchProductionPathCertificate();
+      _ensureSessionCurrent();
       final contentType = download.contentType.trim().isEmpty
           ? 'application/pdf'
           : download.contentType;
@@ -123,15 +129,13 @@ class ProductionPathReportService {
 
   Future<ProductionPathCertificateDownload>
   fetchProductionPathCertificate() async {
-    final memoryToken = _tokenResolver();
-    final token = memoryToken != null && memoryToken.isNotEmpty
-        ? memoryToken
-        : await _secureStorage.getToken();
+    _ensureSessionCurrent();
+    final token = _tokenResolver();
 
     try {
       debugPrint(
         'PharmVR certificate transport: GET /vr/certificates/production-path/download '
-        'tokenSource=${memoryToken != null && memoryToken.isNotEmpty ? 'memory' : 'secure-storage'} '
+        'tokenSource=active-session '
         'hasToken=${token != null && token.isNotEmpty}',
       );
 
@@ -145,6 +149,7 @@ class ProductionPathReportService {
         ),
       );
 
+      _ensureSessionCurrent();
       final statusCode = response.statusCode ?? 0;
       final contentType = response.headers.value('content-type') ?? '';
       final contentLength = response.headers.value('content-length') ?? '';
@@ -191,6 +196,8 @@ class ProductionPathReportService {
         ),
       );
     } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) rethrow;
+      _ensureSessionCurrent();
       final statusCode = e.response?.statusCode;
       final contentType = e.response?.headers.value('content-type') ?? '';
       final data = e.response?.data;
@@ -237,7 +244,9 @@ class ProductionPathReportService {
   ) async {
     final baseUrl = _dio.options.baseUrl.replaceFirst(RegExp(r'/$'), '');
     final uri = Uri.parse('$baseUrl/vr/certificates/production-path/download');
+    _ensureSessionCurrent();
     final response = await downloadCertificatePdfRaw(uri: uri, token: token);
+    _ensureSessionCurrent();
     final bytes = response.bytes;
     final firstBytes = _firstBytesPreview(bytes);
 
@@ -248,6 +257,7 @@ class ProductionPathReportService {
     );
 
     if (response.statusCode == 401) {
+      _onUnauthorized?.call();
       throw Exception('Session expired. Please login again.');
     }
 
@@ -281,6 +291,18 @@ class ProductionPathReportService {
     );
   }
 
+  void _ensureSessionCurrent() {
+    if (!_isSessionCurrent()) {
+      throw DioException(
+        requestOptions: RequestOptions(
+          path: '/vr/certificates/production-path/download',
+        ),
+        type: DioExceptionType.cancel,
+        message: 'Request belongs to a closed session.',
+      );
+    }
+  }
+
   /// Maps DioException to user-friendly messages.
   Exception _mapDioError(DioException e) {
     return mapProductionPathDioError(e);
@@ -289,10 +311,17 @@ class ProductionPathReportService {
 
 final productionPathReportServiceProvider =
     Provider<ProductionPathReportService>((ref) {
+      final task = SessionTask(ref);
+      final auth = ref.read(authProvider.notifier);
+      final generation = ref.read(authProvider).sessionGeneration;
       return ProductionPathReportService(
         ref.watch(dioProvider),
         ref.watch(secureStorageProvider),
-        () => ref.read(authProvider).token,
+        () => task.isCurrent ? ref.read(authProvider).token : null,
+        isSessionCurrent: () => task.isCurrent,
+        onUnauthorized: () {
+          auth.expireSession(generation: generation);
+        },
       );
     });
 

@@ -1,3 +1,4 @@
+import '../../../../core/network/session_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/authoritative_fields.dart';
 import '../../data/repositories/vr_repository.dart';
@@ -57,6 +58,7 @@ class VrReadinessNotifier extends Notifier<VrReadinessState> {
   }
 
   Future<void> fetchReadiness(String moduleSlug) async {
+    final task = SessionTask(ref);
     final requestId = ++_requestId;
     state = VrReadinessState(isLoading: true);
     try {
@@ -75,7 +77,7 @@ class VrReadinessNotifier extends Notifier<VrReadinessState> {
           .map((item) => VrChecklistItem.fromJson(item as Map<String, dynamic>))
           .toList();
 
-      if (requestId != _requestId) return;
+      if (!task.isCurrent || requestId != _requestId) return;
 
       state = state.copyWith(
         isLoading: false,
@@ -84,7 +86,7 @@ class VrReadinessNotifier extends Notifier<VrReadinessState> {
         blockingReasons: List<String>.from(data['blocking_reasons'] ?? []),
       );
     } catch (e) {
-      if (requestId != _requestId) return;
+      if (!task.isCurrent || requestId != _requestId) return;
       state = VrReadinessState(error: e.toString());
     }
   }

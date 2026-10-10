@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/secure_storage_service.dart';
 import '../config/network_constants.dart';
 import 'api_exception.dart';
+import 'session_request.dart';
 import '../../features/auth/presentation/providers/auth_provider.dart';
 
 final secureStorageProvider = Provider<SecureStorageService>((ref) {
@@ -11,8 +12,6 @@ final secureStorageProvider = Provider<SecureStorageService>((ref) {
 });
 
 final dioProvider = Provider<Dio>((ref) {
-  final secureStorage = ref.watch(secureStorageProvider);
-
   final dio = Dio(
     BaseOptions(
       baseUrl: NetworkConstants.baseUrl,
@@ -27,20 +26,26 @@ final dioProvider = Provider<Dio>((ref) {
 
   dio.interceptors.add(
     InterceptorsWrapper(
-      onRequest: (options, handler) async {
-        // Try getting token from memory first (authProvider)
-        final memToken = ref.read(authProvider).token;
-        String? token = memToken;
-
-        // Fallback to secure storage if memToken is null
-        token ??= await secureStorage.getToken();
-
-        if (token != null) {
-          options.headers['Authorization'] = 'Bearer $token';
+      onRequest: (options, handler) {
+        final auth = ref.read(authProvider);
+        final explicitLogout =
+            options.path == '/auth/logout' &&
+            options.extra[SessionRequest.logoutKey] == true;
+        if (!explicitLogout) {
+          options.extra[SessionRequest.extraKey] = SessionRequest(
+            auth.sessionGeneration,
+            authenticated: auth.token != null,
+          );
+          // Secure storage is hydrated only by checkAuth. Falling back here
+          // could resurrect a token while logout cleanup is still pending.
+          options.headers.remove('Authorization');
+          if (auth.token != null) {
+            options.headers['Authorization'] = 'Bearer ${auth.token}';
+          }
         }
 
         if (kDebugMode) {
-          debugPrint('HTTP Request: [${options.method}] ${options.uri}');
+          debugPrint('HTTP Request: [${options.method}] ${options.path}');
           if (options.data != null) {
             debugPrint('Data: ${_redactSensitiveLogData(options.data)}');
           }
@@ -49,17 +54,38 @@ final dioProvider = Provider<Dio>((ref) {
         return handler.next(options);
       },
       onResponse: (response, handler) {
+        if (_isStale(response.requestOptions, ref)) {
+          return handler.reject(_staleResponse(response.requestOptions));
+        }
+        if (response.statusCode == 401) {
+          final error = DioException(
+            requestOptions: response.requestOptions,
+            response: response,
+            type: DioExceptionType.badResponse,
+          );
+          return handler.reject(
+            DioException(
+              requestOptions: response.requestOptions,
+              response: response,
+              type: DioExceptionType.badResponse,
+              error: _handleDioError(error, ref),
+            ),
+          );
+        }
         if (kDebugMode) {
           debugPrint(
-            'HTTP Response: [${response.statusCode}] ${response.requestOptions.uri}',
+            'HTTP Response: [${response.statusCode}] ${response.requestOptions.path}',
           );
         }
         return handler.next(response);
       },
       onError: (e, handler) {
+        if (_isStale(e.requestOptions, ref)) {
+          return handler.next(_staleResponse(e.requestOptions));
+        }
         if (kDebugMode) {
           debugPrint(
-            'HTTP Error: [${e.response?.statusCode}] ${e.requestOptions.uri}',
+            'HTTP Error: [${e.response?.statusCode}] ${e.requestOptions.path}',
           );
           debugPrint('Message: ${e.message}');
           if (e.response?.data != null) {
@@ -82,6 +108,22 @@ final dioProvider = Provider<Dio>((ref) {
 
   return dio;
 });
+
+bool _isStale(RequestOptions options, Ref ref) {
+  if (options.path == '/auth/logout' &&
+      options.extra[SessionRequest.logoutKey] == true) {
+    return false;
+  }
+  final request = options.extra[SessionRequest.extraKey];
+  return request is SessionRequest &&
+      request.generation != ref.read(authProvider).sessionGeneration;
+}
+
+DioException _staleResponse(RequestOptions options) => DioException(
+  requestOptions: options,
+  type: DioExceptionType.cancel,
+  message: 'Request belongs to a closed session.',
+);
 
 Object? _redactSensitiveLogData(Object? value) {
   const sensitiveKeys = {
@@ -167,11 +209,14 @@ ApiException _handleDioError(DioException e, Ref ref) {
     }
 
     if (statusCode == 401) {
-      // Clear local session on any unauthorized API response. This also covers
-      // stale tokens restored from secure storage before auth state is hydrated.
-      try {
-        ref.read(authProvider.notifier).expireSession();
-      } catch (_) {}
+      final request = e.requestOptions.extra[SessionRequest.extraKey];
+      if (request is SessionRequest &&
+          request.authenticated &&
+          e.requestOptions.extra[SessionRequest.logoutKey] != true) {
+        ref
+            .read(authProvider.notifier)
+            .expireSession(generation: request.generation);
+      }
       return UnauthorizedException(originalError: e);
     }
 

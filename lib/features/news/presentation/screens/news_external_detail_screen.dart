@@ -83,7 +83,8 @@ class _NewsExternalDetailScreenState
     );
     final savedState = ref.watch(savedNewsProvider);
     final isSaved =
-        article != null && (savedState.value ?? {}).contains(article.slug);
+        article != null &&
+        (savedState.asData?.value ?? {}).contains(article.slug);
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,

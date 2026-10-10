@@ -13,9 +13,8 @@ class SecureWebXrLauncher {
   static bool _launchInFlight = false;
 
   static Future<String?> _readAuthToken(WidgetRef ref) async {
-    final authToken = ref.read(authProvider).token;
-    if (authToken?.isNotEmpty == true) return authToken;
-    return ref.read(secureStorageProvider).getToken();
+    final auth = ref.read(authProvider);
+    return auth.isAuthenticated ? auth.token : null;
   }
 
   static Future<Uri?> buildUrl(
@@ -23,7 +22,12 @@ class SecureWebXrLauncher {
     WidgetRef ref, {
     required String routePath,
   }) async {
+    final generation = ref.read(authProvider).sessionGeneration;
     final token = await _readAuthToken(ref);
+    if (!context.mounted ||
+        ref.read(authProvider).sessionGeneration != generation) {
+      return null;
+    }
 
     if (token == null || token.isEmpty) {
       if (context.mounted) {
@@ -38,6 +42,10 @@ class SecureWebXrLauncher {
       final response = await ref
           .read(dioProvider)
           .post('/auth/webxr/handoff', data: {'target_path': routePath});
+      if (!context.mounted ||
+          ref.read(authProvider).sessionGeneration != generation) {
+        return null;
+      }
       final data = response.data is Map<String, dynamic>
           ? response.data['data'] as Map<String, dynamic>?
           : null;
@@ -124,10 +132,15 @@ class SecureWebXrLauncher {
       return;
     }
 
+    final generation = ref.read(authProvider).sessionGeneration;
     _launchInFlight = true;
     try {
       final webXrUrl = await buildUrl(context, ref, routePath: routePath);
-      if (webXrUrl == null) return;
+      if (webXrUrl == null ||
+          !context.mounted ||
+          ref.read(authProvider).sessionGeneration != generation) {
+        return;
+      }
       if (kDebugMode) {
         debugPrint('[SecureWebXR] Opening ${_redactHandoffQuery(webXrUrl)}');
       }

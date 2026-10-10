@@ -1,3 +1,4 @@
+import '../../../../core/network/session_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../domain/models/vr_ai_interaction.dart';
 import '../../data/repositories/vr_repository.dart';
@@ -13,6 +14,7 @@ class VrAiNotifier extends Notifier<VrAiInteraction?> {
     double? progressPercentage,
     required List<Map<String, dynamic>> recentEvents,
   }) async {
+    final task = SessionTask(ref);
     try {
       final repo = ref.read(vrRepositoryProvider);
       final data = await repo.generateAiHint(
@@ -22,7 +24,7 @@ class VrAiNotifier extends Notifier<VrAiInteraction?> {
         progressPercentage: progressPercentage,
         recentEvents: recentEvents,
       );
-      state = VrAiInteraction.fromJson(data);
+      if (task.isCurrent) state = VrAiInteraction.fromJson(data);
     } catch (_) {
       // Keep existing state on error or handle as needed
     }
@@ -35,6 +37,7 @@ class VrAiNotifier extends Notifier<VrAiInteraction?> {
     String? currentStep,
     double? progressPercentage,
   }) async {
+    final task = SessionTask(ref);
     try {
       final repo = ref.read(vrRepositoryProvider);
       final data = await repo.generateAiReminder(
@@ -44,7 +47,7 @@ class VrAiNotifier extends Notifier<VrAiInteraction?> {
         currentStep: currentStep,
         progressPercentage: progressPercentage,
       );
-      state = VrAiInteraction.fromJson(data);
+      if (task.isCurrent) state = VrAiInteraction.fromJson(data);
     } catch (_) {}
   }
 

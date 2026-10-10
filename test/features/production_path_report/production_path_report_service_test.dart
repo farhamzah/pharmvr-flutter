@@ -6,6 +6,55 @@ import 'package:pharmvrpro/features/production_path_report/data/repositories/pro
 
 void main() {
   group('ProductionPathReportService smoke tests', () {
+    test('closed session cannot start a certificate download', () async {
+      final service = ProductionPathReportService(
+        _fakeDio((_) => throw StateError('Transport must not be reached')),
+        _FakeSecureStorageService(token: 'old-synthetic-token'),
+        () => null,
+        isSessionCurrent: () => false,
+      );
+      await expectLater(
+        service.fetchProductionPathCertificate(),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.type,
+            'type',
+            DioExceptionType.cancel,
+          ),
+        ),
+      );
+    });
+
+    test('stale certificate response is cancelled without raw retry', () async {
+      var current = true;
+      var requests = 0;
+      final service = ProductionPathReportService(
+        _fakeDio((options) {
+          requests++;
+          current = false;
+          return Response<dynamic>(
+            requestOptions: options,
+            statusCode: 200,
+            data: <int>[37, 80, 68, 70],
+          );
+        }),
+        _FakeSecureStorageService(),
+        () => 'synthetic-token',
+        isSessionCurrent: () => current,
+      );
+      await expectLater(
+        service.fetchProductionPathCertificate(),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.type,
+            'type',
+            DioExceptionType.cancel,
+          ),
+        ),
+      );
+      expect(requests, 1);
+    });
+
     test('getProductionPathReport parses successful response', () async {
       final service = _service(
         _fakeDio((options) {

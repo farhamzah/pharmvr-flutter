@@ -1,3 +1,5 @@
+import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../../core/network/session_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/dio_provider.dart';
@@ -60,8 +62,9 @@ class NewsNotifier extends AsyncNotifier<List<NewsArticle>> {
   }
 
   Future<void> refresh() async {
+    final task = SessionTask(ref);
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    final result = await AsyncValue.guard(() async {
       final filter = ref.read(newsFilterProvider);
       final repository = ref.read(newsRepositoryProvider);
       return repository.getNews(
@@ -70,6 +73,7 @@ class NewsNotifier extends AsyncNotifier<List<NewsArticle>> {
         search: filter.search,
       );
     });
+    if (task.isCurrent) state = result;
   }
 }
 
@@ -86,16 +90,23 @@ final articleDetailProvider = FutureProvider.family<NewsDetail, String>((
 });
 
 class SavedNewsNotifier extends AsyncNotifier<Set<String>> {
-  static const _storageKey = 'saved_news_slugs';
+  String? _storageKey;
 
   @override
   Future<Set<String>> build() async {
+    final userId = ref.watch(authProvider.select((s) => s.user?.id));
+    _storageKey = userId == null ? null : 'saved_news_slugs_user_$userId';
+    final key = _storageKey;
+    if (key == null) return <String>{};
     final prefs = await SharedPreferences.getInstance();
-    return (prefs.getStringList(_storageKey) ?? const <String>[]).toSet();
+    return (prefs.getStringList(key) ?? const <String>[]).toSet();
   }
 
   Future<void> toggle(String slug) async {
-    final current = {...(state.value ?? <String>{})};
+    final task = SessionTask(ref);
+    final key = _storageKey;
+    if (key == null) return;
+    final current = {...(state.asData?.value ?? <String>{})};
     if (current.contains(slug)) {
       current.remove(slug);
     } else {
@@ -104,7 +115,9 @@ class SavedNewsNotifier extends AsyncNotifier<Set<String>> {
 
     state = AsyncValue.data(current);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_storageKey, current.toList()..sort());
+    if (task.isCurrent) {
+      await prefs.setStringList(key, current.toList()..sort());
+    }
   }
 }
 

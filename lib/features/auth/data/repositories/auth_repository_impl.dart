@@ -42,9 +42,13 @@ class AuthRepository {
     );
   }
 
-  Future<void> logout() => _dataSource.logout();
+  Future<void> logout({
+    required String token,
+    required int sessionGeneration,
+  }) => _dataSource.logout(token: token, sessionGeneration: sessionGeneration);
 
-  Future<void> forgotPassword(String email) => _dataSource.forgotPassword(email);
+  Future<void> forgotPassword(String email) =>
+      _dataSource.forgotPassword(email);
 
   Future<User> getMe() async {
     final data = await _dataSource.getMe();

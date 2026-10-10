@@ -1,3 +1,4 @@
+import '../../../../core/network/session_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/production_path_report_service.dart';
@@ -12,24 +13,29 @@ class ProductionPathReportNotifier extends AsyncNotifier<ProductionPathReport> {
   }
 
   Future<void> refresh() async {
+    final task = SessionTask(ref);
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() {
+    final result = await AsyncValue.guard(() {
       return ref
           .read(productionPathReportServiceProvider)
           .getProductionPathReport();
     });
+    if (task.isCurrent) state = result;
   }
 
   Future<void> generateCertificate() async {
+    final task = SessionTask(ref);
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    final result = await AsyncValue.guard(() async {
       await ref
           .read(productionPathReportServiceProvider)
           .generateProductionPathCertificate();
+      if (!task.isCurrent) throw StateError("Session changed");
       return ref
           .read(productionPathReportServiceProvider)
           .getProductionPathReport();
     });
+    if (task.isCurrent) state = result;
   }
 }
 

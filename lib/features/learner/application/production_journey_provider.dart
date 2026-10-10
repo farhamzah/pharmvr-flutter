@@ -1,3 +1,4 @@
+import '../../../core/network/session_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 import '../../../core/network/authoritative_fields.dart';
@@ -153,13 +154,16 @@ class LearnerScene {
 final productionJourneyProvider = FutureProvider<List<LearnerScene>>((
   ref,
 ) async {
+  final task = SessionTask(ref);
   final dio = ref.watch(dioProvider);
   final scenes = <LearnerScene>[];
   for (final config in productionScenes) {
+    if (!task.isCurrent) return const [];
     try {
       final response = await dio.get(
         '/vr/modules/${config.slug}/launch-readiness',
       );
+      if (!task.isCurrent) return const [];
       final envelope = response.data;
       if (envelope is! Map || envelope['data'] is! Map) {
         throw const ContractDataException('readiness');

@@ -1,3 +1,4 @@
+import '../../../../core/network/session_task.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/dio_provider.dart';
@@ -20,14 +21,18 @@ class DashboardNotifier extends AsyncNotifier<HomeHubData> {
   }
 
   Future<void> refresh() async {
+    final task = SessionTask(ref);
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    final result = await AsyncValue.guard(() async {
       final repository = ref.read(homeRepositoryProvider);
       return repository.getHomeData();
     });
+    if (task.isCurrent) state = result;
   }
 }
 
-final dashboardProvider = AsyncNotifierProvider<DashboardNotifier, HomeHubData>(() {
-  return DashboardNotifier();
-});
+final dashboardProvider = AsyncNotifierProvider<DashboardNotifier, HomeHubData>(
+  () {
+    return DashboardNotifier();
+  },
+);

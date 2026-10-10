@@ -1,3 +1,4 @@
+import '../../../../core/network/session_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/repositories/assessment_repository.dart';
 import '../../domain/models/assessment_models.dart';
@@ -69,7 +70,7 @@ class AssessmentState {
 
 /// Manages a live assessment session.
 class AssessmentNotifier extends Notifier<AssessmentState> {
-  late final AssessmentRepository _repository;
+  late AssessmentRepository _repository;
 
   @override
   AssessmentState build() {
@@ -79,11 +80,14 @@ class AssessmentNotifier extends Notifier<AssessmentState> {
 
   /// Start a real assessment session
   Future<void> startSession(Assessment assessment) async {
+    final task = SessionTask(ref);
     state = AssessmentState(assessment: assessment, isLoading: true);
     try {
       final attemptData = await _repository.startAttempt(assessment.id);
+      if (!task.isCurrent) return;
       final attemptId = attemptData['id'] as int;
       final questions = await _repository.getQuestions(attemptId);
+      if (!task.isCurrent) return;
 
       state = state.copyWith(
         assessment: assessment,
@@ -96,6 +100,7 @@ class AssessmentNotifier extends Notifier<AssessmentState> {
         elapsedSeconds: 0,
       );
     } catch (e) {
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
@@ -132,6 +137,7 @@ class AssessmentNotifier extends Notifier<AssessmentState> {
 
   /// Submit and grade the assessment.
   Future<void> submitAssessment() async {
+    final task = SessionTask(ref);
     if (state.isSubmitted || state.attemptId == null) return;
 
     state = state.copyWith(isLoading: true, error: null);
@@ -140,12 +146,14 @@ class AssessmentNotifier extends Notifier<AssessmentState> {
         state.attemptId!,
         state.selectedAnswers,
       );
+      if (!task.isCurrent) return;
       state = state.copyWith(
         isSubmitted: true,
         result: result,
         isLoading: false,
       );
     } catch (e) {
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, error: e.toString());
       // Re-throw to let the UI handle it if needed
       rethrow;
@@ -154,17 +162,20 @@ class AssessmentNotifier extends Notifier<AssessmentState> {
 
   /// Load results for a specific attempt (recovery)
   Future<void> loadResult(int attemptId) async {
+    final task = SessionTask(ref);
     // An unavailable result for a new attempt must not display the previous
     // attempt's score or passage while loading or after a contract failure.
     state = AssessmentState(attemptId: attemptId, isLoading: true);
     try {
       final result = await _repository.getResults(attemptId);
+      if (!task.isCurrent) return;
       state = state.copyWith(
         result: result,
         isLoading: false,
         isSubmitted: true,
       );
     } catch (e) {
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
