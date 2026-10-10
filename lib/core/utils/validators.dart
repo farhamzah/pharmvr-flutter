@@ -7,7 +7,7 @@ class ValidatorBuilder {
       return 'Email address is required';
     }
     final trimmed = value.trim();
-    final emailRegExp = RegExp(r'^[\w\-\.]+@([\w\-]+\.)+[\w\-]{2,4}$');
+    final emailRegExp = RegExp(r'^[\w\-\.]+@([\w\-]+\.)+[\w\-]{2,63}$');
     if (!emailRegExp.hasMatch(trimmed)) {
       return 'Please enter a valid email address';
     }

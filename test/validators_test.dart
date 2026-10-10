@@ -16,6 +16,8 @@ void main() {
     test('validateEmail should return null for valid email', () {
       expect(ValidatorBuilder.validateEmail('test@example.com'), null);
       expect(ValidatorBuilder.validateEmail('john.doe@company.org'), null);
+      expect(ValidatorBuilder.validateEmail('qa-android@example.invalid'), null);
+      expect(ValidatorBuilder.validateEmail('learner@example.technology'), null);
     });
 
     test('validatePassword should enforce minimum length constraints', () {
