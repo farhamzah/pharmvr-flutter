@@ -13,6 +13,7 @@ import '../features/education/presentation/providers/education_provider.dart';
 import '../features/learner/application/production_journey_provider.dart';
 import '../features/production_path_report/presentation/providers/production_path_report_provider.dart';
 import '../features/vr_experience/application/secure_webxr_launcher.dart';
+import 'student_assessment_type.dart';
 import 'student_web_shell.dart';
 import 'student_web_theme.dart';
 import 'student_qa_fixture.dart';

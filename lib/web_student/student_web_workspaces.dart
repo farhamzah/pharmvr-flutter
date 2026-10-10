@@ -338,15 +338,18 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
 
   @override
   Widget build(BuildContext context) {
+    final assessmentType = StudentAssessmentType.fromRoute(widget.type);
     if (!productionScenes.any((item) => item.slug == widget.slug) ||
-        (widget.type != 'pre' && widget.type != 'post')) {
+        assessmentType == null) {
       return const StudentPageLayout(
         children: [StudentAsyncState(message: 'Assessment not found.')],
       );
     }
-    final metadata = ref.watch(
-      assessmentIntroProvider((moduleSlug: widget.slug, type: widget.type)),
+    final introRequest = (
+      moduleSlug: widget.slug,
+      type: assessmentType.backendType,
     );
+    final metadata = ref.watch(assessmentIntroProvider(introRequest));
     return StudentPageLayout(
       children: [
         TextButton.icon(
@@ -361,20 +364,15 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
           ),
           error: (_, _) => StudentAsyncState(
             message: 'Assessment details are unavailable.',
-            onRetry: () => ref.invalidate(
-              assessmentIntroProvider((
-                moduleSlug: widget.slug,
-                type: widget.type,
-              )),
-            ),
+            onRetry: () =>
+                ref.invalidate(assessmentIntroProvider(introRequest)),
           ),
           data: (assessment) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               StudentSectionHeading(
                 assessment.title,
-                subtitle:
-                    '${assessment.moduleTitle} · ${widget.type == 'pre' ? 'Pre-test' : 'Post-test'}',
+                subtitle: '${assessment.moduleTitle} · ${assessmentType.label}',
               ),
               if (_error != null) ...[
                 StudentAsyncState(
@@ -417,7 +415,7 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
                       Text(assessment.description),
                       const SizedBox(height: 12),
                       Text(
-                        '${assessment.totalQuestions} questions · ${assessment.estimatedDuration}',
+                        '${assessment.totalQuestions} ${assessment.totalQuestions == 1 ? 'question' : 'questions'} · ${assessment.estimatedDuration}',
                       ),
                       const SizedBox(height: 8),
                       Text(
