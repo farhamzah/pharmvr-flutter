@@ -1,4 +1,8 @@
 import 'dart:math';
+import 'package:dio/dio.dart';
+import '../../../../core/network/authoritative_fields.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
+import '../providers/saved_assessment_result_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,10 +19,12 @@ import '../providers/assessment_provider.dart';
 class AssessmentResultScreen extends ConsumerStatefulWidget {
   final String moduleId;
   final String type;
+  final bool recoverSaved;
   const AssessmentResultScreen({
     super.key,
     required this.moduleId,
     required this.type,
+    this.recoverSaved = false,
   });
 
   @override
@@ -32,6 +38,7 @@ class _AssessmentResultScreenState
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.recoverSaved) return;
       final state = ref.read(assessmentProvider);
       if (state.result == null && state.attemptId != null) {
         ref.read(assessmentProvider.notifier).loadResult(state.attemptId!);
@@ -42,44 +49,15 @@ class _AssessmentResultScreenState
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(assessmentProvider);
-    final result = state.result;
-
-    if (state.error != null && result == null) {
-      return Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        appBar: AppBar(title: const Text('Assessment Result')),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.error_outline,
-                color: PharmColors.error,
-                size: 48,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Unable to load your result. Please try again.',
-                style: PharmTextStyles.bodyMedium,
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: () => context.go('/dashboard'),
-                child: const Text('KEMBALI KE DASHBOARD'),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    final recovery = widget.recoverSaved
+        ? ref.watch(savedAssessmentResultProvider(_recoveryContext))
+        : null;
+    final result = widget.recoverSaved ? recovery?.asData?.value : state.result;
+    final loading = widget.recoverSaved ? recovery is AsyncLoading : state.isLoading;
+    final error = widget.recoverSaved ? recovery?.asError?.error : state.error;
 
     if (result == null) {
-      return Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        body: const Center(
-          child: CircularProgressIndicator(color: PharmColors.primary),
-        ),
-      );
+      return _resultState(loading: loading, error: error);
     }
 
     final isPre = result.isPretest;
@@ -389,6 +367,66 @@ class _AssessmentResultScreenState
     );
   }
 
+  ({String moduleSlug, String type}) get _recoveryContext => (
+    moduleSlug: widget.moduleId,
+    type: widget.type == 'post' ? 'post_test' : 'pre_test',
+  );
+
+  Widget _resultState({required bool loading, Object? error}) {
+    final authenticated = ref.watch(authProvider).isAuthenticated;
+    final status = error is DioException ? error.response?.statusCode : null;
+    final expired = !authenticated || status == 401;
+    final inaccessible = status == 404 || status == 409 || error is ContractDataException;
+    final message = expired
+        ? 'Sesi berakhir. Silakan masuk kembali.'
+        : inaccessible
+        ? 'Hasil tidak lagi dapat diakses. Kembali ke pretest atau posttest untuk memeriksa ketersediaannya.'
+        : error != null
+        ? 'Hasil belum dapat dimuat. Periksa koneksi lalu coba lagi.'
+        : 'Belum ada hasil tersimpan yang tersedia.';
+    return Scaffold(
+      appBar: AppBar(title: const Text('Hasil asesmen')),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (loading && authenticated) ...[
+                const CircularProgressIndicator(),
+                const SizedBox(height: 16),
+                const Text('Memuat hasil tersimpan…'),
+              ] else ...[
+                Text(message, textAlign: TextAlign.center),
+                if (expired)
+                  TextButton(
+                    onPressed: () => context.go('/auth/login'),
+                    child: const Text('Masuk kembali'),
+                  )
+                else if (error != null && !inaccessible)
+                  OutlinedButton(
+                    onPressed: () {
+                      if (widget.recoverSaved) {
+                        ref.invalidate(savedAssessmentResultProvider(_recoveryContext));
+                      } else if (ref.read(assessmentProvider).attemptId case final int id) {
+                        ref.read(assessmentProvider.notifier).loadResult(id);
+                      }
+                    },
+                    child: const Text('Coba lagi'),
+                  ),
+              ],
+              const SizedBox(height: 16),
+              TextButton(
+                onPressed: () => context.go(authenticated ? '/education' : '/auth/login'),
+                child: const Text('Kembali'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildAndroidResult(
     AssessmentResult result,
     AssessmentResultNextAction nextAction,
@@ -498,6 +536,11 @@ class _AssessmentResultScreenState
                 ),
               ),
               const SizedBox(height: 20),
+              if (result.moduleTitle != null)
+                Text(result.moduleTitle!, style: Theme.of(context).textTheme.titleMedium),
+              Text('${id ? 'Percobaan' : 'Attempt'} ${result.attemptNumber} · ${result.status}'),
+              Text(result.passed ? (id ? 'Lulus' : 'Passed') : (id ? 'Belum lulus' : 'Not passed')),
+              const SizedBox(height: 12),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(20),
@@ -537,6 +580,10 @@ class _AssessmentResultScreenState
               const SizedBox(height: 16),
               ElevatedButton(onPressed: next, child: Text(actionLabel)),
               const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => context.go('/education'),
+                child: Text(id ? 'Kembali ke perjalanan belajar' : 'Return to learning journey'),
+              ),
               TextButton(
                 onPressed: () => context.go('/dashboard'),
                 child: Text(id ? 'Kembali ke beranda' : 'Back to home'),

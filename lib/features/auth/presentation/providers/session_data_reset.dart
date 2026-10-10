@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../ai_assistant/presentation/providers/chat_provider.dart';
 import '../../../assessment/presentation/providers/assessment_provider.dart';
+import '../../../assessment/presentation/providers/saved_assessment_result_provider.dart';
 import '../../../dashboard/presentation/providers/dashboard_provider.dart';
 import '../../../education/presentation/providers/education_provider.dart';
 import '../../../learner/application/production_journey_provider.dart';
@@ -30,6 +31,7 @@ final sessionDataResetProvider = Provider<void Function()>(
     ref.invalidate(productionPathReportServiceProvider, asReload: true);
     ref.invalidate(productionPathReportProvider, asReload: true);
     ref.invalidate(assessmentProvider, asReload: true);
+    ref.invalidate(savedAssessmentResultProvider, asReload: true);
     ref.invalidate(assessmentIntroProvider, asReload: true);
     ref.invalidate(launchReadinessProvider, asReload: true);
     ref.invalidate(profileProvider, asReload: true);

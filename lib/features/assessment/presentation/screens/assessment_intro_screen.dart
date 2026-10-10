@@ -504,6 +504,14 @@ class AssessmentIntroScreen extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 16),
+                      if (assessment.attemptInfo.latestCompletedResult != null)
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.receipt_long_outlined),
+                          onPressed: () => context.push(
+                            '/assessment/result/$moduleId/$type?saved=true',
+                          ),
+                          label: const Text('Lihat Hasil'),
+                        ),
                       if (!assessment.isEligible)
                         Card(
                           color: LearnerTheme.warningSubtle,

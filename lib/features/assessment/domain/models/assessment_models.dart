@@ -100,6 +100,38 @@ class Assessment {
   }
 }
 
+/// An owned, readable final attempt discovered in an authenticated Intro.
+/// This reference never substitutes for authorization on the result GET.
+class SavedAssessmentResultReference {
+  final int attemptId;
+  final String status;
+  final int attemptNumber;
+
+  const SavedAssessmentResultReference({
+    required this.attemptId,
+    required this.status,
+    required this.attemptNumber,
+  });
+
+  static SavedAssessmentResultReference? parse(Object? value) {
+    if (value == null) return null;
+    if (value is! Map<String, dynamic>) {
+      throw const ContractDataException('latest_completed_result');
+    }
+    final attemptId = value['attempt_id'];
+    final ordinal = value['attempt_number'];
+    final status = value['status'];
+    if (attemptId is! int || attemptId <= 0 ||
+        ordinal is! int || ordinal <= 0 ||
+        (status != 'completed' && status != 'failed')) {
+      throw const ContractDataException('latest_completed_result');
+    }
+    return SavedAssessmentResultReference(
+      attemptId: attemptId, status: status as String, attemptNumber: ordinal,
+    );
+  }
+}
+
 class AssessmentAttemptInfo {
   final bool hasPreviousAttempt;
   final int? latestScore;
@@ -107,6 +139,7 @@ class AssessmentAttemptInfo {
   final String status;
   final bool hasPassed;
   final bool vrCompleted;
+  final SavedAssessmentResultReference? latestCompletedResult;
 
   const AssessmentAttemptInfo({
     required this.hasPreviousAttempt,
@@ -115,6 +148,7 @@ class AssessmentAttemptInfo {
     required this.status,
     required this.hasPassed,
     required this.vrCompleted,
+    this.latestCompletedResult,
   });
 
   factory AssessmentAttemptInfo.fromJson(Map<String, dynamic> json) {
@@ -125,6 +159,9 @@ class AssessmentAttemptInfo {
       status: requiredFact<String>(json, 'status'),
       hasPassed: requiredFact<bool>(json, 'has_passed'),
       vrCompleted: requiredFact<bool>(json, 'vr_completed'),
+      latestCompletedResult: SavedAssessmentResultReference.parse(
+        json['latest_completed_result'],
+      ),
     );
   }
 }
@@ -209,6 +246,11 @@ class AssessmentResult {
   final String recommendationRoute;
   final String journeyRelevance;
   final int timeTakenSeconds;
+  final String? moduleSlug;
+  final String? moduleTitle;
+  final String? provenance;
+  final String? integrityState;
+  final int? snapshotVersion;
 
   const AssessmentResult({
     required this.attemptId,
@@ -227,6 +269,11 @@ class AssessmentResult {
     required this.recommendationRoute,
     required this.journeyRelevance,
     this.timeTakenSeconds = 0,
+    this.moduleSlug,
+    this.moduleTitle,
+    this.provenance,
+    this.integrityState,
+    this.snapshotVersion,
   });
 
   String get type => assessmentType;
@@ -258,6 +305,11 @@ class AssessmentResult {
       recommendationRoute: recommendation['route'] as String? ?? '',
       journeyRelevance: json['journey_relevance'] as String? ?? '',
       timeTakenSeconds: requiredCount(summary, 'time_taken_seconds'),
+      moduleSlug: (json['module_summary'] as Map<String, dynamic>?)?['slug'] as String?,
+      moduleTitle: (json['module_summary'] as Map<String, dynamic>?)?['title'] as String?,
+      provenance: (json['integrity'] as Map<String, dynamic>?)?['provenance'] as String?,
+      integrityState: (json['integrity'] as Map<String, dynamic>?)?['state'] as String?,
+      snapshotVersion: (json['integrity'] as Map<String, dynamic>?)?['snapshot_version'] as int?,
     );
   }
 }

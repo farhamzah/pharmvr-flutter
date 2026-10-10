@@ -185,6 +185,7 @@ class AppRouter {
             () => assessment_result.AssessmentResultScreen(
               moduleId: state.pathParameters['moduleId']!,
               type: state.pathParameters['type']!,
+              recoverSaved: state.uri.queryParameters['saved'] == 'true',
             ),
           ),
         ),

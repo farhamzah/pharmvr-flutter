@@ -659,6 +659,12 @@ class _SceneCard extends StatelessWidget {
     onTap: scene.activityRoute == null
         ? null
         : () => context.push(scene.activityRoute!),
+    secondary: scene.pretestCompleted == true
+        ? TextButton(
+            onPressed: () => context.push('/assessment/intro/${scene.slug}/pre'),
+            child: Text(_t(context, 'Completed pretest', 'Pretest selesai')),
+          )
+        : null,
   );
 }
 
@@ -669,7 +675,9 @@ class _InfoCard extends StatelessWidget {
     this.eyebrow,
     this.action,
     this.onTap,
+    this.secondary,
   });
+  final Widget? secondary;
   final String title;
   final String body;
   final String? eyebrow;
@@ -701,6 +709,7 @@ class _InfoCard extends StatelessWidget {
           const SizedBox(height: 14),
           OutlinedButton(onPressed: onTap, child: Text(action!)),
         ],
+        if (secondary != null) secondary!,
       ],
     ),
   );
