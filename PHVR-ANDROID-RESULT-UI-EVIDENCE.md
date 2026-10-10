@@ -2,11 +2,16 @@
 
 Task: PHVR-FLT-QA-005A | AGENT-B / ANDROID + SHARED FLUTTER | 2026-10-10
 
-Repository: `farhamzah/pharmvr-flutter`  
-Branch: `codex/phvr-flt-qa-005a-result-ui`  
-Worktree: `E:/Flutter/pharmvrpro/.worktrees/phvr-flt-qa-005a-result-ui`  
-Accepted base: `e40ff552e9c1a50a34bd3a2533f174914d6eeb8e`  
-Tested source checkpoint: `f3f5326ca719d7d8e9c5515334b3e3674aa87a4e`  
+Repository: `farhamzah/pharmvr-flutter`
+
+Branch: `codex/phvr-flt-qa-005a-result-ui`
+
+Worktree: `E:/Flutter/pharmvrpro/.worktrees/phvr-flt-qa-005a-result-ui`
+
+Accepted base: `e40ff552e9c1a50a34bd3a2533f174914d6eeb8e`
+
+Tested source checkpoint: `f3f5326ca719d7d8e9c5515334b3e3674aa87a4e`
+
 Disposable backend source: `ff5435039665bbc5b3e5c768e0ea39ba962a2d2e`
 
 ## Device and authentication
@@ -41,7 +46,7 @@ Disposable backend source: `ff5435039665bbc5b3e5c768e0ea39ba962a2d2e`
 
 The app was force-stopped while the result was open. The old process was absent before normal launcher start. The new process restored auth through GET `/auth/me` 200. Ordinary taps then opened Learn → Completed pretest → Intro → Lihat Hasil. The new process made fresh GET Intro 200 and GET discovered result 200, and rendered the same score/duration without a second attempt.
 
-[Process identities](qa-evidence/phvr-flt-qa-005a/cold-start.json), [cold-start Home](qa-evidence/phvr-flt-qa-005a/08a-cold-start-home.png), [fresh Intro](qa-evidence/phvr-flt-qa-005a/08b-cold-intro.png), [sanitized cold request log](qa-evidence/phvr-flt-qa-005a/runtime-cold-requests.log).
+[Process identities](qa-evidence/phvr-flt-qa-005a/cold-start.json), [cold-start Home](qa-evidence/phvr-flt-qa-005a/08a-cold-start-home.png), [fresh Intro](qa-evidence/phvr-flt-qa-005a/08b-cold-intro.png), [sanitized cold request log](qa-evidence/phvr-flt-qa-005a/runtime-cold-requests.txt).
 
 The protected result after logout was an explicit Android VIEW deep-link test. Result retrieval before logout used ordinary taps, not externally injected navigation.
 
