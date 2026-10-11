@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/auth/presentation/providers/auth_provider.dart';
 import 'student_web_pages.dart';
+import 'student_saved_result_page.dart';
 import 'student_qa_fixture.dart';
 import 'student_web_shell.dart';
 import 'student_web_theme.dart';
@@ -51,10 +52,15 @@ final studentWebRouter = GoRouter(
         ),
         GoRoute(
           path: '/assessments/:slug/:type',
-          builder: (_, state) => StudentAssessmentPage(
-            slug: state.pathParameters['slug']!,
-            type: state.pathParameters['type']!,
-          ),
+          builder: (_, state) => state.uri.queryParameters['saved'] == 'true'
+              ? StudentSavedResultPage(
+                  slug: state.pathParameters['slug']!,
+                  type: state.pathParameters['type']!,
+                )
+              : StudentAssessmentPage(
+                  slug: state.pathParameters['slug']!,
+                  type: state.pathParameters['type']!,
+                ),
         ),
         GoRoute(
           path: '/progress',
@@ -139,7 +145,7 @@ class StudentWebGate extends ConsumerWidget {
     if (!auth.isAuthenticated) {
       return const StudentLoginPage();
     }
-    return child;
+    return KeyedSubtree(key: ValueKey(auth.sessionGeneration), child: child);
   }
 }
 

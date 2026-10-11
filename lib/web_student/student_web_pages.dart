@@ -492,6 +492,14 @@ class StudentModulePage extends ConsumerWidget {
                           child: Text(nextActivityLabel(scene)),
                         ),
                       ],
+                      if (scene.pretestCompleted == true) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton(
+                          onPressed: () =>
+                              context.go('/assessments/${scene.slug}/pre'),
+                          child: const Text('Pre-test details'),
+                        ),
+                      ],
                     ],
                   ),
                 ),

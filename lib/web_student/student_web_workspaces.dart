@@ -435,6 +435,20 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
                             assessment.recommendedAction,
                       ),
                       const SizedBox(height: 18),
+                      if (assessment.attemptInfo.latestCompletedResult !=
+                          null) ...[
+                        OutlinedButton.icon(
+                          onPressed: () => context.go(
+                            '/assessments/${widget.slug}/${widget.type}?saved=true',
+                          ),
+                          icon: const Icon(Icons.history),
+                          label: const Text('Lihat Hasil'),
+                        ),
+                        const SizedBox(height: 12),
+                      ] else ...[
+                        const Text('Belum ada hasil tersimpan yang tersedia.'),
+                        const SizedBox(height: 12),
+                      ],
                       FilledButton(
                         onPressed:
                             !studentQaPresentation &&
