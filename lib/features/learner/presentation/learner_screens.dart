@@ -11,269 +11,19 @@ import '../../production_path_report/presentation/providers/production_path_repo
 import '../../vr_experience/presentation/providers/vr_connection_provider.dart';
 import '../application/production_journey_provider.dart';
 
+part 'atlas_pilot.dart';
+part 'atlas_components.dart';
+
 class LearnerHomeScreen extends ConsumerWidget {
   const LearnerHomeScreen({super.key});
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final home = ref.watch(dashboardProvider);
-    final journey = ref.watch(productionJourneyProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_t(context, 'Home', 'Beranda')),
-        actions: [
-          IconButton(
-            tooltip: _t(context, 'Ask VIRA', 'Tanya VIRA'),
-            onPressed: () => context.push('/ai-assistant'),
-            icon: const Icon(Icons.auto_awesome_outlined),
-          ),
-        ],
-      ),
-      body: home.when(
-        loading: () => const _LearnerLoading(),
-        error: (error, __) => PharmErrorState.fromFailure(
-          error,
-          onRetry: () => ref.invalidate(dashboardProvider),
-          onSignIn: () => context.go('/auth/login'),
-        ),
-        data: (data) => RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(productionJourneyProvider);
-            await ref.read(dashboardProvider.notifier).refresh();
-          },
-          child: ListView(
-            padding: _pagePadding(context),
-            children: [
-              Text(
-                '${_t(context, 'Welcome', 'Selamat datang')}, ${data.userGreeting['full_name'] ?? _t(context, 'learner', 'peserta')}',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _t(
-                  context,
-                  'Your next step in pharmaceutical production training',
-                  'Langkah berikutnya dalam pelatihan produksi farmasi',
-                ),
-              ),
-              const SizedBox(height: 24),
-              journey.when(
-                loading: () => const _LearnerLoading(compact: true),
-                error: (_, __) => _InfoCard(
-                  title: _t(
-                    context,
-                    'Learning position unavailable',
-                    'Posisi belajar belum tersedia',
-                  ),
-                  body: _t(
-                    context,
-                    'Connect to check your authorized next activity.',
-                    'Hubungkan perangkat untuk memeriksa aktivitas berikutnya dari server.',
-                  ),
-                  action: _t(context, 'Retry', 'Coba lagi'),
-                  onTap: () => ref.invalidate(productionJourneyProvider),
-                ),
-                data: (scenes) {
-                  final active = _activeScene(scenes);
-                  return _InfoCard(
-                    title: active == null
-                        ? _t(
-                            context,
-                            'All scene post-tests passed',
-                            'Semua posttest scene lulus',
-                          )
-                        : active.title,
-                    eyebrow: _t(
-                      context,
-                      'CONTINUE LEARNING',
-                      'LANJUTKAN BELAJAR',
-                    ),
-                    body: active == null
-                        ? _t(
-                            context,
-                            'Review the training report for recorded module completion. Mastery is not yet established.',
-                            'Tinjau laporan pelatihan untuk penyelesaian modul. Penguasaan belum ditetapkan.',
-                          )
-                        : '${_sceneStatus(context, active)} · ${_assessmentStatus(context, active)}\n${_vrStatus(context, active)} · ${_activity(context, active)}',
-                    action: active == null
-                        ? _t(context, 'View progress', 'Lihat progres')
-                        : _activity(context, active),
-                    onTap: () => context.push(
-                      active?.activityRoute ??
-                          (active == null ? '/progress' : '/education'),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              _HomeSummary(data: data),
-              const SizedBox(height: 16),
-              _InfoCard(
-                title: _t(context, 'VR session', 'Sesi VR'),
-                body: data.vrStatusHeader.activeSession != null
-                    ? _t(
-                        context,
-                        'A session is in progress.',
-                        'Sesi sedang berlangsung.',
-                      )
-                    : data.vrStatusHeader.readyToEnter
-                    ? _t(
-                        context,
-                        'Device connected. Check launch readiness for your scene.',
-                        'Perangkat terhubung. Periksa kesiapan scene Anda.',
-                      )
-                    : _t(
-                        context,
-                        'Connect a supported headset and check scene readiness.',
-                        'Hubungkan headset yang didukung dan periksa kesiapan scene.',
-                      ),
-                action: _t(context, 'Open VR', 'Buka VR'),
-                onTap: () => context.go('/vr'),
-              ),
-              const SizedBox(height: 16),
-              _InfoCard(
-                title: _t(context, 'Important notice', 'Pemberitahuan penting'),
-                body: _t(
-                  context,
-                  'Assessment results and scene access come from your training record. Sync before starting a new activity.',
-                  'Hasil asesmen dan akses scene berasal dari catatan pelatihan Anda. Sinkronkan sebelum memulai aktivitas baru.',
-                ),
-                action: _t(
-                  context,
-                  'See learning journey',
-                  'Lihat perjalanan belajar',
-                ),
-                onTap: () => context.go('/education'),
-              ),
-              const SizedBox(height: 100),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => const _AtlasHome();
 }
 
 class LearnerLearnScreen extends ConsumerWidget {
   const LearnerLearnScreen({super.key});
-
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final journey = ref.watch(productionJourneyProvider);
-    final materials = ref.watch(edukasiProvider);
-    return Scaffold(
-      appBar: AppBar(title: Text(_t(context, 'Learn', 'Belajar'))),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(productionJourneyProvider);
-          await ref.read(edukasiProvider.notifier).refresh();
-        },
-        child: ListView(
-          padding: _pagePadding(context),
-          children: [
-            Text(
-              _t(context, 'Production Path', 'Alur Produksi'),
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _t(
-                context,
-                'Follow the 13 scenes in order. Access is checked by the training service.',
-                'Ikuti 13 scene secara berurutan. Akses diperiksa oleh server pelatihan.',
-              ),
-            ),
-            const SizedBox(height: 20),
-            journey.when(
-              loading: () => const _LearnerLoading(compact: true),
-              error: (error, __) => PharmErrorState.fromFailure(
-                error,
-                onRetry: () => ref.invalidate(productionJourneyProvider),
-                onSignIn: () => context.go('/auth/login'),
-              ),
-              data: (scenes) => Column(
-                children: [
-                  for (var i = 0; i < scenes.length; i++) ...[
-                    _SceneCard(number: i + 1, scene: scenes[i]),
-                    const SizedBox(height: 10),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-            Text(
-              _t(context, 'Learning materials', 'Materi belajar'),
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
-            materials.when(
-              loading: () => const _LearnerLoading(compact: true),
-              error: (_, __) => _InfoCard(
-                title: _t(
-                  context,
-                  'Materials unavailable',
-                  'Materi belum tersedia',
-                ),
-                body: _t(
-                  context,
-                  'Check your connection and try again.',
-                  'Periksa koneksi lalu coba lagi.',
-                ),
-                action: _t(context, 'Retry', 'Coba lagi'),
-                onTap: () => ref.invalidate(edukasiProvider),
-              ),
-              data: (items) {
-                final visible = items
-                    .where(
-                      (item) =>
-                          !'${item.status} ${item.title} ${item.description} ${item.shortSummary ?? ''}'
-                              .contains('CONTENT_VALIDATION_REQUIRED'),
-                    )
-                    .toList();
-                if (visible.isEmpty) {
-                  return _InfoCard(
-                    title: _t(context, 'No materials yet', 'Belum ada materi'),
-                    body: _t(
-                      context,
-                      'Your course materials will appear here.',
-                      'Materi kursus akan muncul di sini.',
-                    ),
-                  );
-                }
-                return Column(
-                  children: [
-                    for (final item in visible)
-                      ListTile(
-                        leading: Icon(
-                          item.type == 'video'
-                              ? Icons.play_circle_outline
-                              : Icons.menu_book_outlined,
-                        ),
-                        title: Text(item.title),
-                        subtitle: Text(
-                          item.status.toLowerCase() == 'locked'
-                              ? _t(context, 'Locked', 'Terkunci')
-                              : '${item.type} · ${_t(context, 'Available', 'Tersedia')}',
-                        ),
-                        trailing: item.status.toLowerCase() == 'locked'
-                            ? const Icon(Icons.lock_outline)
-                            : const Icon(Icons.chevron_right),
-                        onTap: item.status.toLowerCase() == 'locked'
-                            ? null
-                            : () => context.push(
-                                '/education/detail/${item.slug}',
-                              ),
-                      ),
-                  ],
-                );
-              },
-            ),
-            const SizedBox(height: 100),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => const _AtlasJourney();
 }
 
 class LearnerVrScreen extends ConsumerWidget {
@@ -634,40 +384,6 @@ class _HomeSummary extends StatelessWidget {
   }
 }
 
-class _SceneCard extends StatelessWidget {
-  const _SceneCard({required this.number, required this.scene});
-  final int number;
-  final LearnerScene scene;
-
-  @override
-  Widget build(BuildContext context) => _InfoCard(
-    eyebrow:
-        '${_t(context, 'SCENE', 'SCENE')} $number · ${_sceneStatus(context, scene).toUpperCase()}',
-    title: scene.title,
-    body: scene.unlocked == true
-        ? '${_vrStatus(context, scene)} · ${_assessmentStatus(context, scene)}'
-        : _t(
-            context,
-            scene.unlocked == null
-                ? 'Readiness is unavailable. Refresh to check this scene.'
-                : 'This scene is locked by training requirements.',
-            scene.unlocked == null
-                ? 'Kesiapan belum tersedia. Muat ulang status scene ini.'
-                : 'Scene terkunci sesuai persyaratan pelatihan.',
-          ),
-    action: scene.activityRoute == null ? null : _activity(context, scene),
-    onTap: scene.activityRoute == null
-        ? null
-        : () => context.push(scene.activityRoute!),
-    secondary: scene.pretestCompleted == true
-        ? TextButton(
-            onPressed: () => context.push('/assessment/intro/${scene.slug}/pre'),
-            child: Text(_t(context, 'Completed pretest', 'Pretest selesai')),
-          )
-        : null,
-  );
-}
-
 class _InfoCard extends StatelessWidget {
   const _InfoCard({
     required this.title,
@@ -675,9 +391,7 @@ class _InfoCard extends StatelessWidget {
     this.eyebrow,
     this.action,
     this.onTap,
-    this.secondary,
   });
-  final Widget? secondary;
   final String title;
   final String body;
   final String? eyebrow;
@@ -709,7 +423,6 @@ class _InfoCard extends StatelessWidget {
           const SizedBox(height: 14),
           OutlinedButton(onPressed: onTap, child: Text(action!)),
         ],
-        if (secondary != null) secondary!,
       ],
     ),
   );

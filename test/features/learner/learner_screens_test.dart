@@ -49,6 +49,16 @@ class _DashboardStub extends DashboardNotifier {
   );
 }
 
+class _RecoveringDashboard extends _DashboardStub {
+  _RecoveringDashboard(this.attempt);
+  final int Function() attempt;
+  @override
+  Future<HomeHubData> build() async {
+    if (attempt() == 1) throw Exception('offline');
+    return super.build();
+  }
+}
+
 class _PendingDashboard extends DashboardNotifier {
   @override
   Future<HomeHubData> build() => Completer<HomeHubData>().future;
@@ -107,9 +117,13 @@ class _ThemeStub extends ThemeNotifier {
 Widget _app(
   Widget screen, {
   bool homeLoading = false,
+  Locale? locale,
+  double textScale = 1,
+  bool journeyError = false,
   List<LearningModule> materials = const [],
   List<LearnerScene> scenes = const [_current],
 }) => ProviderScope(
+  retry: (_, _) => null,
   overrides: [
     dashboardProvider.overrideWith(
       homeLoading ? _PendingDashboard.new : _DashboardStub.new,
@@ -119,16 +133,193 @@ Widget _app(
     productionPathReportProvider.overrideWith(_ReportStub.new),
     profileProvider.overrideWith(_ProfileStub.new),
     themeProvider.overrideWith(_ThemeStub.new),
-    productionJourneyProvider.overrideWith((ref) async => scenes),
+    productionJourneyProvider.overrideWith((ref) async {
+      if (journeyError) throw Exception('private raw backend detail');
+      return scenes;
+    }),
   ],
   child: MaterialApp(
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
+    locale: locale,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(
+        context,
+      ).copyWith(textScaler: TextScaler.linear(textScale)),
+      child: child!,
+    ),
     home: screen,
   ),
 );
 
 void main() {
+  testWidgets(
+    'Home retry refreshes readiness as well as dashboard after offline',
+    (tester) async {
+      var homeReads = 0;
+      var readinessReads = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (_, _) => null,
+          overrides: [
+            dashboardProvider.overrideWith(
+              () => _RecoveringDashboard(() => ++homeReads),
+            ),
+            productionJourneyProvider.overrideWith((ref) async {
+              readinessReads++;
+              return readinessReads == 1 ? <LearnerScene>[] : [_current];
+            }),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const LearnerHomeScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Try again'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(homeReads, 2);
+      expect(readinessReads, 2);
+      expect(find.text('Start pre-test'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'pilot keeps all 13 canonical rooms searchable without granting access',
+    (tester) async {
+      final scenes = productionScenes
+          .map((s) => LearnerScene.fromReadiness(s, const {}))
+          .toList();
+      await tester.pumpWidget(_app(const LearnerLearnScreen(), scenes: scenes));
+      await tester.pumpAndSettle();
+      for (final scene in productionScenes) {
+        await tester.enterText(find.byType(TextField), scene.title);
+        await tester.pumpAndSettle();
+        expect(
+          find.byWidgetPredicate((w) => w is Text && w.data == scene.title),
+          findsOneWidget,
+        );
+        expect(find.text('STATUS UNKNOWN'), findsOneWidget);
+        expect(find.text('AVAILABLE'), findsNothing);
+      }
+      await tester.enterText(find.byType(TextField), 'no matching scene');
+      await tester.pumpAndSettle();
+      expect(find.text('No matching rooms'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Home uses authorized non-Hygiene scene and separates Resume', (
+    tester,
+  ) async {
+    const gowning = LearnerScene(
+      slug: 'gowning',
+      title: 'Gowning',
+      unlocked: true,
+      pretestCompleted: true,
+      vrStatus: 'in_progress',
+      posttestPassed: false,
+      nextAction: 'continue_vr',
+    );
+    await tester.pumpWidget(_app(const LearnerHomeScreen(), scenes: [gowning]));
+    await tester.pumpAndSettle();
+    expect(find.text('Gowning'), findsOneWidget);
+    expect(find.text('Resume VR session'), findsOneWidget);
+    expect(find.text('Hygiene'), findsNothing);
+    expect(find.text('Start pre-test'), findsNothing);
+  });
+
+  testWidgets('empty Home never claims all posttests passed', (tester) async {
+    await tester.pumpWidget(_app(const LearnerHomeScreen(), scenes: []));
+    await tester.pumpAndSettle();
+    expect(find.text('Learning position unavailable'), findsOneWidget);
+    expect(find.text('All scene post-tests passed'), findsNothing);
+  });
+
+  testWidgets(
+    'scene inspection preserves saved pretest entry without fabricating VR',
+    (tester) async {
+      const scene = LearnerScene(
+        slug: 'hygiene',
+        title: 'Hygiene',
+        unlocked: true,
+        pretestCompleted: true,
+        vrStatus: 'not_started',
+        posttestPassed: false,
+        nextAction: 'launch_vr',
+      );
+      await tester.pumpWidget(
+        _app(const LearnerLearnScreen(), scenes: [scene]),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hygiene'));
+      await tester.pumpAndSettle();
+      expect(find.text('Completed pretest'), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(FilledButton)).height,
+        greaterThanOrEqualTo(48),
+      );
+      expect(
+        tester.getSize(find.byType(OutlinedButton).last).height,
+        greaterThanOrEqualTo(48),
+      );
+      expect(find.text('Check VR readiness'), findsOneWidget);
+      expect(find.text('VR completion verified'), findsNothing);
+      expect(find.text('Passed'), findsNothing);
+    },
+  );
+
+  testWidgets('error is safe and retryable', (tester) async {
+    await tester.pumpWidget(
+      _app(const LearnerLearnScreen(), journeyError: true),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('private raw backend detail'), findsNothing);
+    expect(find.text('Try again'), findsOneWidget);
+  });
+
+  for (final width in [390.0, 900.0]) {
+    for (final screen in [
+      const LearnerHomeScreen(),
+      const LearnerLearnScreen(),
+    ]) {
+      testWidgets(
+        'Atlas ${screen.runtimeType} Indonesian 200% font at $width',
+        (tester) async {
+          tester.view.physicalSize = Size(width, 844);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          await tester.pumpWidget(
+            _app(
+              screen,
+              locale: const Locale('id'),
+              textScale: 2,
+              scenes: productionScenes
+                  .map((s) => LearnerScene.fromReadiness(s, const {}))
+                  .toList(),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.bySemanticsLabel('PharmVR'), findsOneWidget);
+          final scroll = find
+              .descendant(
+                of: find.byType(ListView).first,
+                matching: find.byType(Scrollable),
+              )
+              .first;
+          for (var i = 0; i < 14; i++) {
+            await tester.drag(scroll, const Offset(0, -500));
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+          }
+        },
+      );
+    }
+  }
+
   testWidgets('unknown readiness never renders a locked or failed scene', (
     tester,
   ) async {
@@ -153,6 +344,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Welcome, Alya'), findsOneWidget);
     expect(find.text('Start pre-test'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('2 of 13 learning modules completed'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('2 of 13 learning modules completed'), findsOneWidget);
   });
 
@@ -204,7 +405,16 @@ void main() {
       _app(const LearnerLearnScreen(), materials: materials),
     );
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Locked module'), 100);
+    await tester.scrollUntilVisible(
+      find.text('Locked module'),
+      100,
+      scrollable: find
+          .descendant(
+            of: find.byType(ListView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.text('Draft module'), findsNothing);
     expect(find.text('Locked'), findsOneWidget);
     final tile = tester.widget<ListTile>(

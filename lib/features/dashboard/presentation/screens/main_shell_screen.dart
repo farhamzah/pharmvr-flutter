@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
+import '../../../../core/theme/learner_theme.dart';
 import '../../../../core/widgets/pharm_responsive_wrapper.dart';
 import '../../../ai_assistant/presentation/widgets/ai_quick_chat_modal.dart';
 import 'package:pharmvrpro/l10n/app_localizations.dart';
@@ -111,6 +112,45 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
     final isDesktop =
         size.width >=
         768; // Lowered from 900 to ensure side rail on tablets/laptops
+
+    if (!kIsWeb && navigationShell.currentIndex < 2) {
+      return Theme(data: LearnerTheme.atlasTheme(Theme.of(context)),
+        child: Builder(builder: (context) {
+          final id = Localizations.localeOf(context).languageCode == 'id';
+          final labels = [id ? 'Beranda' : 'Home', id ? 'Belajar' : 'Learn', 'VR',
+            id ? 'Progres' : 'Progress', id ? 'Profil' : 'Profile'];
+          const icons = [Icons.home_outlined, Icons.menu_book_outlined,
+            Icons.view_in_ar_outlined, Icons.insights_outlined, Icons.person_outline];
+          final rail = size.width >= 600;
+          return Scaffold(
+            body: Row(children: [
+              if (rail) SafeArea(child: NavigationRail(
+                backgroundColor: LearnerTheme.atlasNavy,
+                indicatorColor: LearnerTheme.atlasTeal,
+                selectedIconTheme: const IconThemeData(color: Colors.white),
+                unselectedIconTheme: const IconThemeData(color: LearnerTheme.atlasCyan),
+                selectedLabelTextStyle: const TextStyle(color: Colors.white, fontFamily: 'AtlasManrope'),
+                unselectedLabelTextStyle: const TextStyle(color: LearnerTheme.atlasCyan, fontFamily: 'AtlasManrope'),
+                extended: size.width >= 840 && MediaQuery.textScalerOf(context).scale(1) < 1.5,
+                labelType: size.width >= 840 && MediaQuery.textScalerOf(context).scale(1) < 1.5
+                  ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+                selectedIndex: navigationShell.currentIndex,
+                onDestinationSelected: (index) => _onTap(context, index),
+                destinations: [for (var i = 0; i < 5; i++) NavigationRailDestination(
+                  icon: Icon(icons[i]), label: Text(labels[i]))],
+              )),
+              Expanded(child: navigationShell),
+            ]),
+            bottomNavigationBar: rail ? null : NavigationBar(
+              selectedIndex: navigationShell.currentIndex,
+              onDestinationSelected: (index) => _onTap(context, index),
+              destinations: [for (var i = 0; i < 5; i++) NavigationDestination(
+                icon: Icon(icons[i]), label: labels[i])],
+            ),
+          );
+        }),
+      );
+    }
 
     if (!kIsWeb && !isDesktop) {
       final l10n = AppLocalizations.of(context)!;

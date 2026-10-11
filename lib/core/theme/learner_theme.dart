@@ -3,6 +3,67 @@ import 'package:flutter/material.dart';
 /// Android student tokens mapped from the proposed PHVR-ARCH-002 contract.
 /// This is the only source for new Android presentation values.
 abstract final class LearnerTheme {
+  // DES-002A pilot: scoped to native Home/Journey, not the global app theme.
+  static const atlasCanvas = Color(0xFFF4F6F3);
+  static const atlasInk = Color(0xFF12333E);
+  static const atlasMuted = Color(0xFF4B626A);
+  static const atlasTeal = Color(0xFF006A70);
+  static const atlasNavy = Color(0xFF082B36);
+  static const atlasCyan = Color(0xFF88E1DC);
+  static const atlasLine = Color(0xFFD3DEDA);
+  static const atlasUnknown = Color(0xFF36505B);
+  static const atlasUnknownSurface = Color(0xFFE7EEEE);
+  static const atlasComplete = Color(0xFF1B527F);
+  static const atlasCompleteSurface = Color(0xFFE8F0FB);
+  static const atlasPending = Color(0xFF784C19);
+  static const atlasPendingSurface = Color(0xFFF5EDDF);
+  static const atlasError = Color(0xFFAC2A23);
+  static const atlasGroups = [
+    Color(0xFFE3EEEA), Color(0xFFECF0E4),
+    Color(0xFFE6EEF4), Color(0xFFEEECE5),
+  ];
+
+  static ThemeData atlasTheme(ThemeData inherited) {
+    // Dark appearance retains the existing Android mapping; DES-002A is light-only.
+    if (inherited.brightness == Brightness.dark) return inherited;
+    final body = inherited.textTheme.apply(fontFamily: 'AtlasManrope',
+      bodyColor: atlasInk, displayColor: atlasInk);
+    final text = body.copyWith(
+      headlineLarge: const TextStyle(fontFamily: 'AtlasSora', fontSize: 28,
+        height: 1.22, fontWeight: FontWeight.w600, letterSpacing: -0.8, color: atlasInk),
+      headlineMedium: const TextStyle(fontFamily: 'AtlasSora', fontSize: 24,
+        height: 1.25, fontWeight: FontWeight.w600, letterSpacing: -0.7, color: atlasInk),
+      titleLarge: const TextStyle(fontFamily: 'AtlasSora', fontSize: 18,
+        height: 1.4, fontWeight: FontWeight.w600, color: atlasInk),
+      titleMedium: const TextStyle(fontFamily: 'AtlasManrope', fontSize: 15,
+        height: 1.4, fontWeight: FontWeight.w700, color: atlasInk),
+      bodyMedium: const TextStyle(fontFamily: 'AtlasManrope', fontSize: 14,
+        height: 1.55, color: atlasMuted),
+      bodySmall: const TextStyle(fontFamily: 'AtlasManrope', fontSize: 12,
+        height: 1.5, color: atlasMuted),
+    );
+    return inherited.copyWith(
+      scaffoldBackgroundColor: atlasCanvas, textTheme: text,
+      colorScheme: inherited.colorScheme.copyWith(primary: atlasTeal,
+        onPrimary: surface, surface: surface, onSurface: atlasInk, error: atlasError),
+      dividerColor: atlasLine,
+      appBarTheme: inherited.appBarTheme.copyWith(backgroundColor: surface,
+        foregroundColor: atlasInk, surfaceTintColor: Colors.transparent,
+        titleTextStyle: text.titleMedium),
+      navigationBarTheme: inherited.navigationBarTheme.copyWith(
+        indicatorColor: atlasGroups.first, backgroundColor: surface,
+        labelTextStyle: WidgetStatePropertyAll(text.bodySmall)),
+      filledButtonTheme: FilledButtonThemeData(style: inherited.filledButtonTheme.style?.copyWith(
+        minimumSize: const WidgetStatePropertyAll(Size(minTouchTarget, minTouchTarget))) ??
+        FilledButton.styleFrom(minimumSize: const Size(minTouchTarget, minTouchTarget))),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: inherited.outlinedButtonTheme.style?.copyWith(
+        minimumSize: const WidgetStatePropertyAll(Size(minTouchTarget, minTouchTarget))) ??
+        OutlinedButton.styleFrom(minimumSize: const Size(minTouchTarget, minTouchTarget))),
+      textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(
+        minimumSize: const Size(minTouchTarget, minTouchTarget))),
+    );
+  }
+
   static const canvas = Color(0xFFF6F8FA);
   static const surface = Color(0xFFFFFFFF);
   static const surfaceSubtle = Color(0xFFEEF2F6);
