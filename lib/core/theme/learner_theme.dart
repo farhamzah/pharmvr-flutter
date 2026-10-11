@@ -10,6 +10,8 @@ abstract final class LearnerTheme {
   static const atlasTeal = Color(0xFF006A70);
   static const atlasNavy = Color(0xFF082B36);
   static const atlasCyan = Color(0xFF88E1DC);
+  static const pharmHeroDepth = Color(0xFF124850);
+  static const pharmArtLine = Color(0xFF36727A);
   static const atlasLine = Color(0xFFD3DEDA);
   static const atlasUnknown = Color(0xFF36505B);
   static const atlasUnknownSurface = Color(0xFFE7EEEE);

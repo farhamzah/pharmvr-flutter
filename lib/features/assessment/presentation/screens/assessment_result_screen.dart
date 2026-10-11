@@ -538,7 +538,11 @@ class _AssessmentResultScreenState
               const SizedBox(height: 20),
               if (result.moduleTitle != null)
                 Text(result.moduleTitle!, style: Theme.of(context).textTheme.titleMedium),
-              Text('${id ? 'Percobaan' : 'Attempt'} ${result.attemptNumber} · ${result.status}'),
+              Text('${id ? 'Percobaan' : 'Attempt'} ${result.attemptNumber} · ${switch (result.status) {
+                'completed' => id ? 'Selesai' : 'Completed',
+                'failed' => id ? 'Gagal' : 'Failed',
+                _ => id ? 'Status belum tersedia' : 'Status unavailable',
+              }}'),
               Text(result.passed ? (id ? 'Lulus' : 'Passed') : (id ? 'Belum lulus' : 'Not passed')),
               const SizedBox(height: 12),
               Card(

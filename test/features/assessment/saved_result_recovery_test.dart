@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:pharmvrpro/l10n/app_localizations.dart';
 import 'package:pharmvrpro/core/network/authoritative_fields.dart';
 import 'package:pharmvrpro/features/assessment/data/repositories/assessment_repository.dart';
 import 'package:pharmvrpro/features/assessment/domain/models/assessment_models.dart';
@@ -360,6 +361,7 @@ void main() {
     Object? error,
     AssessmentResult? result,
     bool saved = true,
+    Locale locale = const Locale('en'),
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -374,6 +376,9 @@ void main() {
           ),
         ],
         child: MaterialApp(
+          locale: locale,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: AssessmentResultScreen(
             moduleId: 'hygiene',
             type: 'pre',
@@ -438,9 +443,32 @@ void main() {
       expect(find.text('100%'), findsOneWidget);
       expect(find.text('0m 18s'), findsOneWidget);
       expect(find.text('Pretest completed'), findsOneWidget);
-      expect(find.text('Attempt 3 · completed'), findsOneWidget);
+      expect(find.text('Attempt 3 · Completed'), findsOneWidget);
     },
   );
+  for (final status in ['completed', 'failed']) {
+    testWidgets(
+      'Indonesian display localizes $status without altering result',
+      (tester) async {
+        final fixture = resultFixture()..['status'] = status;
+        if (status == 'failed') {
+          fixture['passed'] = false;
+        }
+        final result = AssessmentResult.fromJson(fixture);
+        await mount(tester, result: result, locale: const Locale('id'));
+        expect(
+          find.text(
+            'Percobaan 3 · ${status == 'completed' ? 'Selesai' : 'Gagal'}',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('100%'), findsOneWidget);
+        expect(find.text('0m 18s'), findsOneWidget);
+        expect(result.status, status);
+        expect(result.attemptId, 83);
+      },
+    );
+  }
   testWidgets(
     'ordinary Intro Lihat Hasil tap navigates without start/submit or IDs in route',
     (tester) async {

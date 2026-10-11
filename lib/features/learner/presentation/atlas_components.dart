@@ -34,7 +34,7 @@ class _AtlasPage extends StatelessWidget {
             const SizedBox(width: 8),
           ],
         ),
-        body: builder(context),
+        body: SafeArea(top: false, child: builder(context)),
       ),
     ),
   );
@@ -339,7 +339,7 @@ class _AtlasProcessGroup extends StatelessWidget {
       Icons.inventory_2_outlined,
     ];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.only(bottom: 24),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: Container(
@@ -389,8 +389,11 @@ class _AtlasProcessGroup extends StatelessWidget {
                   child: InkWell(
                     onTap: () => onSelect(scene),
                     child: Container(
-                      padding: const EdgeInsets.all(14),
-                      constraints: const BoxConstraints(minHeight: 84),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 18,
+                      ),
+                      constraints: const BoxConstraints(minHeight: 88),
                       decoration: const BoxDecoration(
                         border: Border(
                           top: BorderSide(color: LearnerTheme.atlasLine),
@@ -405,10 +408,8 @@ class _AtlasProcessGroup extends StatelessWidget {
                               height: 32,
                               alignment: Alignment.center,
                               decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: LearnerTheme.atlasLine,
-                                ),
+                                color: LearnerTheme.atlasGroups[group],
+                                borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
                                 (productionScenes.indexWhere(
@@ -437,27 +438,12 @@ class _AtlasProcessGroup extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 6),
                                 _AtlasStatus(scene: scene),
-                                if (scene.unlocked == null) ...[
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _t(
-                                      context,
-                                      'Readiness is unavailable',
-                                      'Kesiapan belum tersedia',
-                                    ),
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      height: 1.5,
-                                      color: LearnerTheme.atlasMuted,
-                                    ),
-                                  ),
-                                ],
                               ],
                             ),
                           ),
                           const SizedBox(width: 12),
                           const Icon(
-                            Icons.arrow_forward,
+                            Icons.chevron_right,
                             size: 20,
                             color: LearnerTheme.atlasInk,
                           ),
@@ -481,16 +467,28 @@ class _AtlasStatus extends StatelessWidget {
   Widget build(BuildContext context) {
     final completed = scene.status == LearnerSceneStatus.completed;
     final locked = scene.status == LearnerSceneStatus.locked;
+    final active = scene.status == LearnerSceneStatus.inProgress;
     final ink = completed
         ? LearnerTheme.atlasComplete
         : locked
         ? LearnerTheme.atlasPending
+        : active
+        ? LearnerTheme.atlasTeal
         : LearnerTheme.atlasUnknown;
     final fill = completed
         ? LearnerTheme.atlasCompleteSurface
         : locked
         ? LearnerTheme.atlasPendingSurface
+        : active
+        ? LearnerTheme.tealSubtle
         : LearnerTheme.atlasUnknownSurface;
+    final icon = switch (scene.status) {
+      LearnerSceneStatus.completed => Icons.check_circle_outline,
+      LearnerSceneStatus.locked => Icons.lock_outline,
+      LearnerSceneStatus.unknown => Icons.help_outline,
+      LearnerSceneStatus.inProgress => Icons.timelapse,
+      _ => Icons.radio_button_unchecked,
+    };
     return Align(
       alignment: Alignment.centerLeft,
       child: Container(
@@ -499,14 +497,23 @@ class _AtlasStatus extends StatelessWidget {
           color: fill,
           borderRadius: BorderRadius.circular(4),
         ),
-        child: Text(
-          _sceneStatus(context, scene).toUpperCase(),
-          style: TextStyle(
-            fontSize: 10,
-            height: 1.5,
-            fontWeight: FontWeight.w600,
-            color: ink,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(child: Icon(icon, size: 14, color: ink)),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                _sceneStatus(context, scene),
+                style: TextStyle(
+                  fontSize: 12,
+                  height: 1.4,
+                  fontWeight: FontWeight.w600,
+                  color: ink,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

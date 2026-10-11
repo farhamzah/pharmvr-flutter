@@ -13,6 +13,7 @@ import '../application/production_journey_provider.dart';
 
 part 'atlas_pilot.dart';
 part 'atlas_components.dart';
+part 'pharmvr_illustration.dart';
 
 class LearnerHomeScreen extends ConsumerWidget {
   const LearnerHomeScreen({super.key});

@@ -27,14 +27,18 @@ class _AtlasHome extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             children: [
               _AtlasEyebrow(
-                _t(context, 'ATLAS / LEARNING SPACE', 'ATLAS / RUANG BELAJAR'),
+                _t(
+                  context,
+                  'PHARMVR / LEARNING SPACE',
+                  'PHARMVR / RUANG BELAJAR',
+                ),
               ),
               const SizedBox(height: 8),
               Text(
                 _t(
                   context,
-                  'Know the process.\nBuild understanding.',
-                  'Kenali proses.\nBangun pemahaman.',
+                  'Explore pharmacy.\nLearn through VR.',
+                  'Jelajahi dunia farmasi.\nBelajar lewat VR.',
                 ),
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
@@ -136,7 +140,11 @@ class _AtlasLearningLens extends StatelessWidget {
     final route = active?.activityRoute;
     return Container(
       decoration: BoxDecoration(
-        color: LearnerTheme.atlasNavy,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [LearnerTheme.atlasNavy, LearnerTheme.pharmHeroDepth],
+        ),
         borderRadius: BorderRadius.circular(LearnerTheme.radius),
         border: const Border(
           top: BorderSide(color: LearnerTheme.atlasCyan, width: 3),
@@ -146,6 +154,14 @@ class _AtlasLearningLens extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const SizedBox(
+            height: 96,
+            width: double.infinity,
+            child: ExcludeSemantics(
+              child: CustomPaint(painter: _PharmVrIllustration()),
+            ),
+          ),
+          const SizedBox(height: 16),
           Text(
             _t(
               context,
@@ -309,19 +325,15 @@ class _AtlasJourneyState extends ConsumerState<_AtlasJourney> {
             ),
             const SizedBox(height: 8),
             Text(
-              _t(
-                context,
-                'One journey.\nMany perspectives.',
-                'Satu perjalanan.\nBanyak sudut pandang.',
-              ),
+              _t(context, 'Your learning journey', 'Perjalanan belajar Anda'),
               style: Theme.of(context).textTheme.headlineMedium,
             ),
             const SizedBox(height: 12),
             Text(
               _t(
                 context,
-                '13 rooms in canonical order. Select a room to check its learning status.',
-                '13 ruang dalam urutan kanonis. Pilih ruang untuk memeriksa status belajarnya.',
+                'Explore 13 rooms. Select a room to view its learning record and available activities.',
+                'Jelajahi 13 ruang. Pilih ruang untuk melihat catatan belajar dan aktivitas yang tersedia.',
               ),
             ),
             const SizedBox(height: 24),
@@ -468,7 +480,12 @@ class _AtlasJourneyState extends ConsumerState<_AtlasJourney> {
           maxHeight: MediaQuery.sizeOf(sheet).height * .88,
         ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          padding: EdgeInsets.fromLTRB(
+            24,
+            0,
+            24,
+            24 + MediaQuery.viewPaddingOf(sheet).bottom,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -514,9 +531,7 @@ class _AtlasJourneyState extends ConsumerState<_AtlasJourney> {
                     Navigator.pop(sheet);
                     context.push('/assessment/intro/${scene.slug}/pre');
                   },
-                  child: Text(
-                    _t(context, 'Completed pretest', 'Pretest selesai'),
-                  ),
+                  child: Text(_t(context, 'View pretest result', 'Lihat hasil pretest')),
                 ),
               if (scene.unlocked == null)
                 OutlinedButton(

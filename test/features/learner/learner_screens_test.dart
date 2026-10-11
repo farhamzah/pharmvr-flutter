@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:pharmvrpro/features/dashboard/domain/models/home_hub.dart';
 import 'package:pharmvrpro/features/dashboard/presentation/providers/dashboard_provider.dart';
 import 'package:pharmvrpro/features/education/domain/models/learning_module.dart';
@@ -154,6 +155,54 @@ Widget _app(
 
 void main() {
   testWidgets(
+    'View pretest result retains Intro discovery and closes native sheet',
+    (tester) async {
+      const scene = LearnerScene(
+        slug: 'gowning',
+        title: 'Gowning',
+        unlocked: true,
+        pretestCompleted: true,
+        vrStatus: 'not_started',
+        posttestPassed: false,
+        nextAction: 'launch_vr',
+      );
+      final router = GoRouter(
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const LearnerLearnScreen()),
+          GoRoute(
+            path: '/assessment/intro/:slug/pre',
+            builder: (_, state) =>
+                Scaffold(body: Text('Intro ${state.uri.path}')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            productionJourneyProvider.overrideWith((ref) async => [scene]),
+            edukasiProvider.overrideWith(() => _MaterialsStub([])),
+          ],
+          child: MaterialApp.router(
+            routerConfig: router,
+            locale: const Locale('id'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gowning'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Lihat hasil pretest'));
+      await tester.tap(find.text('Lihat hasil pretest'));
+      await tester.pumpAndSettle();
+      expect(find.text('Intro /assessment/intro/gowning/pre'), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+    },
+  );
+
+  testWidgets(
     'Home retry refreshes readiness as well as dashboard after offline',
     (tester) async {
       var homeReads = 0;
@@ -202,8 +251,8 @@ void main() {
           find.byWidgetPredicate((w) => w is Text && w.data == scene.title),
           findsOneWidget,
         );
-        expect(find.text('STATUS UNKNOWN'), findsOneWidget);
-        expect(find.text('AVAILABLE'), findsNothing);
+        expect(find.text('Status unknown'), findsOneWidget);
+        expect(find.text('Available'), findsNothing);
       }
       await tester.enterText(find.byType(TextField), 'no matching scene');
       await tester.pumpAndSettle();
@@ -229,6 +278,8 @@ void main() {
     expect(find.text('Resume VR session'), findsOneWidget);
     expect(find.text('Hygiene'), findsNothing);
     expect(find.text('Start pre-test'), findsNothing);
+    expect(find.text('PHARMVR / LEARNING SPACE'), findsOneWidget);
+    expect(find.textContaining('ATLAS'), findsNothing);
   });
 
   testWidgets('empty Home never claims all posttests passed', (tester) async {
@@ -256,7 +307,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Hygiene'));
       await tester.pumpAndSettle();
-      expect(find.text('Completed pretest'), findsOneWidget);
+      expect(find.text('View pretest result'), findsOneWidget);
       expect(
         tester.getSize(find.byType(FilledButton)).height,
         greaterThanOrEqualTo(48),
@@ -331,9 +382,9 @@ void main() {
       _app(const LearnerLearnScreen(), scenes: [unknown]),
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('STATUS UNKNOWN'), findsOneWidget);
-    expect(find.textContaining('Readiness is unavailable'), findsOneWidget);
-    expect(find.textContaining('LOCKED'), findsNothing);
+    expect(find.textContaining('Status unknown'), findsOneWidget);
+    expect(find.byIcon(Icons.help_outline), findsOneWidget);
+    expect(find.textContaining('Locked'), findsNothing);
     expect(find.textContaining('Post-test not passed'), findsNothing);
   });
 
@@ -363,7 +414,7 @@ void main() {
     await tester.pumpWidget(_app(const LearnerLearnScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Hygiene'), findsOneWidget);
-    expect(find.textContaining('AVAILABLE'), findsOneWidget);
+    expect(find.textContaining('Available'), findsOneWidget);
     expect(find.text('Learning materials'), findsOneWidget);
   });
 
