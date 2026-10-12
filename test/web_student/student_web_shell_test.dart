@@ -40,15 +40,15 @@ void main() {
   testWidgets('desktop shell keeps its persistent navigation', (tester) async {
     await pumpShell(tester, 1440);
     expect(find.text('Dashboard content'), findsOneWidget);
-    expect(find.text('WORKSPACE'), findsOneWidget);
-    expect(find.text('Assessments'), findsOneWidget);
-    expect(find.byTooltip('Collapse sidebar'), findsOneWidget);
+    expect(find.text('RUANG BELAJAR'), findsOneWidget);
+    expect(find.text('Asesmen'), findsOneWidget);
+    expect(find.byTooltip('Ringkas sidebar'), findsOneWidget);
   });
 
   for (final width in [1280.0, 1024.0]) {
     testWidgets('desktop navigation at ${width.toInt()}px', (tester) async {
       await pumpShell(tester, width);
-      expect(find.byTooltip('Collapse sidebar'), findsOneWidget);
+      expect(find.byTooltip('Ringkas sidebar'), findsOneWidget);
       expect(find.text('Dashboard content'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -58,10 +58,10 @@ void main() {
     testWidgets('responsive drawer at ${width.toInt()}px', (tester) async {
       await pumpShell(tester, width);
       expect(find.text('Dashboard content'), findsOneWidget);
-      expect(find.byTooltip('Open navigation'), findsOneWidget);
-      await tester.tap(find.byTooltip('Open navigation'));
+      expect(find.byTooltip('Buka navigasi'), findsOneWidget);
+      await tester.tap(find.byTooltip('Buka navigasi'));
       await tester.pumpAndSettle();
-      expect(find.text('Knowledge'), findsWidgets);
+      expect(find.text('Pengetahuan'), findsWidgets);
       expect(tester.takeException(), isNull);
     });
   }
@@ -86,7 +86,7 @@ void main() {
       ),
     );
     expect(find.text('Journey content'), findsOneWidget);
-    expect(find.byTooltip('Open navigation'), findsOneWidget);
+    expect(find.byTooltip('Buka navigasi'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -107,7 +107,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Learning journey'), findsOneWidget);
+    expect(find.text('Perjalanan belajar'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -159,7 +159,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Log out'));
+    await tester.tap(find.text('Keluar'));
     await tester.pumpAndSettle();
     expect(router.routeInformationProvider.value.uri.path, '/login');
     expect(find.text('Welcome back'), findsOneWidget);

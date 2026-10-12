@@ -205,8 +205,8 @@ void main() {
         'vr_status': 'in_progress',
       },
     );
-    expect(sceneAssessmentLabel(scene), 'Pre-test Complete');
-    expect(sceneProgressLabel(scene), 'VR Session In Progress');
+    expect(sceneAssessmentLabel(scene), 'Pretest selesai');
+    expect(sceneProgressLabel(scene), 'Sesi VR berlangsung');
   });
 
   test('7 posttest pass is shown independently', () {
@@ -219,7 +219,7 @@ void main() {
         'vr_status': 'completed',
       },
     );
-    expect(sceneProgressLabel(scene), 'Post-test Passed');
+    expect(sceneProgressLabel(scene), 'Posttest lulus');
   });
 
   test('8 retake copy makes no formal remediation claim', () {
@@ -232,14 +232,14 @@ void main() {
       posttestPassed: false,
       nextAction: 'retake_posttest',
     );
-    expect(nextActivityLabel(scene), 'Review retake options');
+    expect(nextActivityLabel(scene), 'Tinjau opsi pengulangan');
   });
 
   test('9 absent and unexpected enums have safe presentation', () {
-    expect(vrStatusLabel(null), 'Status unavailable');
-    expect(vrStatusLabel('alien_status'), 'Status unavailable');
-    expect(attemptStatusLabel('alien_status'), 'Status unavailable');
-    expect(certificateStatusLabel('alien_status'), 'Status unavailable');
+    expect(vrStatusLabel(null), 'Status belum tersedia');
+    expect(vrStatusLabel('alien_status'), 'Status belum tersedia');
+    expect(attemptStatusLabel('alien_status'), 'Status belum tersedia');
+    expect(certificateStatusLabel('alien_status'), 'Status belum tersedia');
     expect(
       readinessReasonLabel('raw_api_enum'),
       isNot(contains('raw_api_enum')),

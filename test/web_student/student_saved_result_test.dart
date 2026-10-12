@@ -173,9 +173,9 @@ void main() {
       await mount(tester, transport, width: width);
       await tester.pumpAndSettle();
       expect(find.text('Hygiene · Pre-test'), findsOneWidget);
-      expect(find.text('Assessment ID: 37'), findsOneWidget);
-      expect(find.text('Attempt: 3'), findsOneWidget);
-      expect(find.text('Skor backend: 100 / 100'), findsOneWidget);
+      expect(find.text('ID asesmen: 37'), findsOneWidget);
+      expect(find.text('Percobaan: 3'), findsOneWidget);
+      expect(find.text('100 / 100'), findsOneWidget);
       expect(find.text('Durasi: 18 detik'), findsOneWidget);
       expect(find.text('Hasil: Lulus'), findsOneWidget);
       expect(find.textContaining('ANSWER_KEY_MUST_NOT_RENDER'), findsNothing);
@@ -200,7 +200,7 @@ void main() {
         '/assessments/hygiene/pre?saved=true',
       );
       expect(find.text('Durasi: 18 detik'), findsOneWidget);
-      await tester.tap(find.text('Kembali ke Assessment'));
+      await tester.tap(find.text('Kembali ke Asesmen'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lihat Hasil'));
       await tester.pumpAndSettle();
@@ -227,7 +227,7 @@ void main() {
         completedScene: true,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Pre-test details'));
+      await tester.tap(find.text('Detail pretest'));
       await tester.pumpAndSettle();
       expect(find.text('Lihat Hasil'), findsOneWidget);
       expect(
@@ -261,8 +261,8 @@ void main() {
     await mount(tester, ResultTransport()..failed = true);
     await tester.pumpAndSettle();
     expect(find.text('Hasil: Tidak lulus'), findsOneWidget);
-    expect(find.text('Status attempt: Gagal'), findsOneWidget);
-    expect(find.text('Skor backend: 0 / 100'), findsOneWidget);
+    expect(find.text('Status pengerjaan: Gagal'), findsOneWidget);
+    expect(find.text('0 / 100'), findsOneWidget);
     expect(find.text('Hasil: Lulus'), findsNothing);
   });
 
@@ -289,9 +289,9 @@ void main() {
       await mount(tester, transport);
       await tester.pumpAndSettle();
       expect(find.byType(CircularProgressIndicator), findsNothing);
-      expect(find.textContaining('Skor backend:'), findsNothing);
-      expect(find.text('Kembali ke Assessment'), findsOneWidget);
-      expect(find.text('Try again'), findsOneWidget);
+      expect(find.textContaining('SKOR DARI SERVER'), findsNothing);
+      expect(find.text('Kembali ke Asesmen'), findsOneWidget);
+      expect(find.text('Coba lagi'), findsOneWidget);
       final expected = switch (scenario) {
         '401' => 'Sesi berakhir. Silakan masuk kembali.',
         '404' => 'Hasil tidak tersedia atau tidak lagi dapat diakses.',
@@ -314,7 +314,7 @@ void main() {
     await mount(tester, transport);
     await tester.pumpAndSettle();
     transport.reference = null;
-    await tester.tap(find.text('Try again'));
+    await tester.tap(find.text('Coba lagi'));
     await tester.pumpAndSettle();
     expect(
       find.text('Belum ada hasil tersimpan yang tersedia.'),
@@ -339,7 +339,7 @@ void main() {
       authenticated: true,
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('Skor backend:'), findsNothing);
+    expect(find.textContaining('SKOR DARI SERVER'), findsNothing);
     expect(
       find.text('Belum ada hasil tersimpan yang tersedia.'),
       findsOneWidget,
@@ -362,6 +362,6 @@ void main() {
     transport.hold!.complete();
     await tester.pumpAndSettle();
     expect(find.text('Sign in'), findsOneWidget);
-    expect(find.textContaining('Skor backend:'), findsNothing);
+    expect(find.textContaining('SKOR DARI SERVER'), findsNothing);
   });
 }

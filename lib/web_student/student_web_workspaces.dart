@@ -248,19 +248,18 @@ class StudentAssessmentsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => StudentPageLayout(
     children: [
       const StudentSectionHeading(
-        'Assessments',
-        subtitle:
-            'Pre-tests and post-tests are opened only through their backend availability.',
+        'Asesmen',
+        subtitle: 'Tinjau pretest, posttest, dan hasil belajar yang tersimpan.',
       ),
       ref
           .watch(productionJourneyProvider)
           .when(
             loading: () => const StudentAsyncState(
-              message: 'Checking assessment availability…',
+              message: 'Memeriksa ketersediaan asesmen…',
               loading: true,
             ),
             error: (_, _) => StudentAsyncState(
-              message: 'Assessment availability could not be checked.',
+              message: 'Ketersediaan asesmen belum dapat diperiksa.',
               onRetry: () => ref.invalidate(productionJourneyProvider),
             ),
             data: (scenes) => Column(
@@ -276,7 +275,7 @@ class StudentAssessmentsPage extends ConsumerWidget {
                         ),
                         const SizedBox(height: 9),
                         Text(
-                          '${scene.pretestLabel}  •  ${scene.posttestLabel}',
+                          '${studentPretestLabel(scene.pretestCompleted)}  •  ${studentPosttestLabel(scene.posttestPassed)}',
                         ),
                         const SizedBox(height: 12),
                         Wrap(
@@ -289,7 +288,7 @@ class StudentAssessmentsPage extends ConsumerWidget {
                                       '/assessments/${scene.slug}/pre',
                                     )
                                   : null,
-                              child: const Text('Pre-test details'),
+                              child: const Text('Detail pretest'),
                             ),
                             OutlinedButton(
                               onPressed: scene.unlocked == true
@@ -297,7 +296,7 @@ class StudentAssessmentsPage extends ConsumerWidget {
                                       '/assessments/${scene.slug}/post',
                                     )
                                   : null,
-                              child: const Text('Post-test details'),
+                              child: const Text('Detail posttest'),
                             ),
                           ],
                         ),
@@ -342,7 +341,7 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
     if (!productionScenes.any((item) => item.slug == widget.slug) ||
         assessmentType == null) {
       return const StudentPageLayout(
-        children: [StudentAsyncState(message: 'Assessment not found.')],
+        children: [StudentAsyncState(message: 'Asesmen tidak ditemukan.')],
       );
     }
     final introRequest = (
@@ -355,15 +354,15 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
         TextButton.icon(
           onPressed: () => context.go('/assessments'),
           icon: const Icon(Icons.arrow_back),
-          label: const Text('All assessments'),
+          label: const Text('Semua asesmen'),
         ),
         metadata.when(
           loading: () => const StudentAsyncState(
-            message: 'Checking assessment details…',
+            message: 'Memeriksa detail asesmen…',
             loading: true,
           ),
           error: (_, _) => StudentAsyncState(
-            message: 'Assessment details are unavailable.',
+            message: 'Detail asesmen belum tersedia.',
             onRetry: () =>
                 ref.invalidate(assessmentIntroProvider(introRequest)),
           ),
@@ -408,65 +407,12 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
                   ),
                 )
               else if (_attemptId == null)
-                StudentPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(assessment.description),
-                      const SizedBox(height: 12),
-                      Text(
-                        '${assessment.totalQuestions} ${assessment.totalQuestions == 1 ? 'question' : 'questions'} · ${assessment.estimatedDuration}',
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Latest attempt: ${attemptStatusLabel(assessment.attemptInfo.status)}',
-                      ),
-                      if (assessment.attemptInfo.hasPassed)
-                        Text(
-                          'Historical ${widget.type == 'pre' ? 'pre-test' : 'post-test'} pass: recorded',
-                        ),
-                      if (assessment.attemptInfo.hasPreviousAttempt)
-                        Text(
-                          'Latest backend score: ${assessment.attemptInfo.latestScore?.toString() ?? 'unavailable'}',
-                        ),
-                      const SizedBox(height: 8),
-                      Text(
-                        assessment.eligibilityMessage ??
-                            assessment.recommendedAction,
-                      ),
-                      const SizedBox(height: 18),
-                      if (assessment.attemptInfo.latestCompletedResult !=
-                          null) ...[
-                        OutlinedButton.icon(
-                          onPressed: () => context.go(
-                            '/assessments/${widget.slug}/${widget.type}?saved=true',
-                          ),
-                          icon: const Icon(Icons.history),
-                          label: const Text('Lihat Hasil'),
-                        ),
-                        const SizedBox(height: 12),
-                      ] else ...[
-                        const Text('Belum ada hasil tersimpan yang tersedia.'),
-                        const SizedBox(height: 12),
-                      ],
-                      FilledButton(
-                        onPressed:
-                            !studentQaPresentation &&
-                                assessment.canStart &&
-                                assessment.isEligible &&
-                                !_busy
-                            ? () => _start(assessment)
-                            : null,
-                        child: Text(
-                          studentQaPresentation
-                              ? 'Attempt disabled in QA preview'
-                              : _busy
-                              ? 'Starting…'
-                              : 'Start assessment',
-                        ),
-                      ),
-                    ],
-                  ),
+                _AssessmentIntroPanel(
+                  assessment: assessment,
+                  slug: widget.slug,
+                  type: widget.type,
+                  busy: _busy,
+                  onStart: () => _start(assessment),
                 )
               else if (_questions.isEmpty)
                 const StudentAsyncState(

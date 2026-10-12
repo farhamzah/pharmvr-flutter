@@ -2,74 +2,86 @@ import '../features/learner/application/production_journey_provider.dart';
 
 String sceneProgressLabel(LearnerScene scene) {
   if (scene.contractError || scene.unlocked == null) {
-    return 'Status unavailable';
+    return 'Status belum tersedia';
   }
-  if (scene.unlocked == false) return 'Locked';
-  if (scene.moduleCompleted == true) return 'Module completed';
-  if (scene.posttestPassed == true) return 'Post-test Passed';
+  if (scene.unlocked == false) return 'Terkunci';
+  if (scene.moduleCompleted == true) return 'Modul selesai';
+  if (scene.posttestPassed == true) return 'Posttest lulus';
   return switch (scene.vrStatus) {
-    'completed' => 'VR Session Completed',
-    'in_progress' => 'VR Session In Progress',
-    'not_started' when scene.pretestCompleted == true => 'Pre-test Complete',
-    'not_started' => 'Available',
-    _ => 'Status unavailable',
+    'completed' => 'Sesi VR selesai',
+    'in_progress' => 'Sesi VR berlangsung',
+    'not_started' when scene.pretestCompleted == true => 'Pretest selesai',
+    'not_started' => 'Tersedia',
+    _ => 'Status belum tersedia',
   };
 }
 
 String sceneAssessmentLabel(LearnerScene scene) {
   if (scene.contractError || scene.unlocked == null) {
-    return 'Status unavailable';
+    return 'Status belum tersedia';
   }
-  if (scene.posttestPassed == true) return 'Post-test Passed';
-  if (scene.pretestCompleted == true) return 'Pre-test Complete';
-  if (scene.pretestCompleted == false) return 'Pre-test not completed';
-  return 'Status unavailable';
+  if (scene.posttestPassed == true) return 'Posttest lulus';
+  if (scene.pretestCompleted == true) return 'Pretest selesai';
+  if (scene.pretestCompleted == false) return 'Pretest belum selesai';
+  return 'Status belum tersedia';
 }
 
 String nextActivityLabel(LearnerScene scene) => switch (scene.nextAction) {
-  'take_pretest' => 'Start pre-test',
-  'launch_vr' => 'Check VR readiness',
-  'continue_vr' => 'Review active VR session',
-  'take_posttest' => 'Continue post-test',
-  'retake_posttest' => 'Review retake options',
-  'completed' when scene.posttestPassed == true => 'Post-test Passed',
-  _ => 'Status unavailable',
+  'take_pretest' => 'Mulai pretest',
+  'launch_vr' => 'Periksa kesiapan VR',
+  'continue_vr' => 'Tinjau sesi VR aktif',
+  'take_posttest' => 'Lanjutkan posttest',
+  'retake_posttest' => 'Tinjau opsi pengulangan',
+  'completed' when scene.posttestPassed == true => 'Posttest lulus',
+  _ => 'Status belum tersedia',
 };
 
 String vrStatusLabel(String? value) => switch (value) {
-  'in_progress' => 'VR Session In Progress',
-  'completed' => 'VR Session Completed',
-  'not_started' => 'VR Session Not Started',
-  'failed' => 'VR Session Ended',
-  _ => 'Status unavailable',
+  'in_progress' => 'Sesi VR berlangsung',
+  'completed' => 'Sesi VR selesai',
+  'not_started' => 'Sesi VR belum dimulai',
+  'failed' => 'Sesi VR berakhir',
+  _ => 'Status belum tersedia',
 };
 
 String attemptStatusLabel(String? value) => switch (value) {
-  'completed' => 'Attempt completed',
-  'passed' => 'Post-test Passed',
-  'failed' => 'Attempt not passed',
-  'not_started' => 'No attempt started',
-  'in_progress' => 'Attempt in progress',
-  _ => 'Status unavailable',
+  'completed' => 'Pengerjaan selesai',
+  'passed' => 'Posttest lulus',
+  'failed' => 'Pengerjaan tidak lulus',
+  'not_started' => 'Belum ada pengerjaan',
+  'in_progress' => 'Sedang dikerjakan',
+  _ => 'Status belum tersedia',
 };
 
 String certificateStatusLabel(String? value) => switch (value) {
-  'issued' => 'Certificate issued',
-  'eligible' => 'Certificate eligible',
-  'not_eligible' => 'Certificate unavailable',
-  _ => 'Status unavailable',
+  'issued' => 'Sertifikat diterbitkan',
+  'eligible' => 'Memenuhi syarat sertifikat',
+  'not_eligible' => 'Sertifikat belum tersedia',
+  _ => 'Status belum tersedia',
 };
 
 String readinessReasonLabel(String? value) => switch (value) {
-  'pretest_required' => 'Complete the pre-test before starting a new session.',
+  'pretest_required' => 'Selesaikan pretest sebelum memulai sesi baru.',
   'previous_scene_posttest_required' =>
-    'Pass the previous scene post-test before starting this scene.',
-  'quest3_not_connected' => 'Connect Quest 3 for a Quest handoff.',
-  _ => 'Readiness details are unavailable. Refresh the status.',
+    'Lulus posttest ruang sebelumnya sebelum memulai ruang ini.',
+  'quest3_not_connected' => 'Hubungkan Quest 3 untuk melanjutkan dengan Quest.',
+  _ => 'Detail kesiapan belum tersedia. Muat ulang status.',
 };
 
 String resourceTypeLabel(String? value) => switch (value) {
   'video' => 'Video',
-  'document' || 'pdf' => 'Document',
-  _ => 'Resource',
+  'document' || 'pdf' => 'Dokumen',
+  _ => 'Materi',
+};
+
+String studentPretestLabel(bool? complete) => switch (complete) {
+  true => 'Pretest selesai',
+  false => 'Pretest belum selesai',
+  null => 'Status pretest belum tersedia',
+};
+
+String studentPosttestLabel(bool? passed) => switch (passed) {
+  true => 'Posttest lulus',
+  false => 'Posttest belum lulus',
+  null => 'Status posttest belum tersedia',
 };

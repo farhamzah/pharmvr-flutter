@@ -73,10 +73,11 @@ void main() {
 
         expect(calls, ['GET /assessments/hygiene/${type.backendType}']);
         expect(find.text('Hygiene · ${type.label}'), findsOneWidget);
-        expect(find.text('1 question · 12 menit'), findsOneWidget);
+        expect(find.text('1 soal'), findsOneWidget);
+        expect(find.text('12 menit'), findsOneWidget);
         expect(find.textContaining('SHOULD_NOT_RENDER'), findsNothing);
         final start = tester.widget<FilledButton>(
-          find.widgetWithText(FilledButton, 'Start assessment'),
+          find.widgetWithText(FilledButton, 'Mulai asesmen'),
         );
         expect(
           start.onPressed,
@@ -100,6 +101,6 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Assessment not found.'), findsOneWidget);
+    expect(find.text('Asesmen tidak ditemukan.'), findsOneWidget);
   });
 }

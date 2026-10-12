@@ -10,6 +10,8 @@ import '../features/auth/presentation/providers/auth_provider.dart';
 import '../features/learner/application/production_journey_provider.dart';
 import 'student_assessment_type.dart';
 import 'student_web_shell.dart';
+import 'student_web_components.dart';
+import 'student_web_theme.dart';
 
 /// A saved route carries only learner context. The shared provider rediscovers
 /// and reauthorizes the result for the current session on every fresh entry.
@@ -36,7 +38,7 @@ class StudentSavedResultPage extends ConsumerWidget {
     if (assessmentType == null ||
         !productionScenes.any((scene) => scene.slug == slug)) {
       return const StudentPageLayout(
-        children: [StudentAsyncState(message: 'Assessment not found.')],
+        children: [StudentAsyncState(message: 'Asesmen tidak ditemukan.')],
       );
     }
     final provider = savedAssessmentResultProvider((
@@ -54,11 +56,11 @@ class StudentSavedResultPage extends ConsumerWidget {
             TextButton.icon(
               onPressed: () => context.go('/assessments/$slug/$type'),
               icon: const Icon(Icons.arrow_back),
-              label: const Text('Kembali ke Assessment'),
+              label: const Text('Kembali ke Asesmen'),
             ),
             TextButton(
               onPressed: () => context.go('/module/$slug'),
-              child: const Text('Kembali ke Journey'),
+              child: const Text('Kembali ke ruang belajar'),
             ),
           ],
         ),
@@ -80,32 +82,86 @@ class StudentSavedResultPage extends ConsumerWidget {
                   onRetry: () => ref.invalidate(provider),
                 )
               : StudentPanel(
+                  padding: const EdgeInsets.all(32),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      const StudentEyebrow('PHARMVR / CATATAN ASESMEN'),
+                      const SizedBox(height: 16),
                       Text(
                         '${saved.moduleTitle?.isNotEmpty == true ? saved.moduleTitle : saved.moduleSlug} · ${assessmentType.label}',
-                        style: Theme.of(context).textTheme.headlineSmall,
+                        style: Theme.of(context).textTheme.headlineMedium,
                       ),
-                      const SizedBox(height: 16),
-                      Text('Assessment ID: ${saved.assessmentId}'),
-                      Text(
-                        'Status attempt: ${saved.status == 'failed' ? 'Gagal' : 'Selesai'}',
+                      const SizedBox(height: 20),
+                      StudentStatusPill(
+                        'Status pengerjaan: ${saved.status == 'failed' ? 'Gagal' : 'Selesai'}',
+                        complete: saved.status == 'completed',
+                        icon: Icons.description_outlined,
                       ),
-                      Text('Attempt: ${saved.attemptNumber}'),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Skor backend: ${saved.score} / 100',
-                        style: Theme.of(context).textTheme.titleLarge,
+                      const Divider(height: 40),
+                      StudentColumns(
+                        primary: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(24),
+                          decoration: BoxDecoration(
+                            color: StudentWebTheme.canvas,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const StudentEyebrow('SKOR DARI SERVER'),
+                              const SizedBox(height: 12),
+                              Text(
+                                '${saved.score} / 100',
+                                style: const TextStyle(
+                                  fontFamily: 'AtlasSora',
+                                  fontSize: 40,
+                                  height: 1.2,
+                                  fontWeight: FontWeight.w600,
+                                  color: StudentWebTheme.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                'Hasil: ${saved.passed ? 'Lulus' : 'Tidak lulus'}',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                assessmentType == StudentAssessmentType.pre
+                                    ? 'Hasil pretest ini tidak menyatakan penyelesaian VR atau kelulusan posttest.'
+                                    : 'Hasil ini berlaku untuk pengerjaan posttest yang ditampilkan.',
+                              ),
+                            ],
+                          ),
+                        ),
+                        secondary: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            StudentFact(
+                              label: 'Identitas asesmen',
+                              value: 'ID asesmen: ${saved.assessmentId}',
+                              icon: Icons.article_outlined,
+                            ),
+                            const Divider(height: 1),
+                            StudentFact(
+                              label: 'Urutan pengerjaan',
+                              value: 'Percobaan: ${saved.attemptNumber}',
+                              icon: Icons.history,
+                            ),
+                            const Divider(height: 1),
+                            StudentFact(
+                              label: 'Waktu pengerjaan',
+                              value: 'Durasi: ${saved.timeTakenSeconds} detik',
+                              icon: Icons.schedule,
+                            ),
+                          ],
+                        ),
                       ),
-                      Text('Durasi: ${saved.timeTakenSeconds} detik'),
-                      Text(
-                        'Hasil: ${saved.passed ? 'Lulus' : 'Tidak lulus'}',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 16),
+                      const Divider(height: 40),
                       const Text(
-                        'Hasil ini berlaku untuk attempt asesmen ini. Ketersediaan aktivitas berikutnya diperiksa melalui Journey.',
+                        'Ketersediaan aktivitas berikutnya diperiksa melalui ruang belajar. Hasil ini tidak mengubah catatan belajar Anda.',
                       ),
                     ],
                   ),

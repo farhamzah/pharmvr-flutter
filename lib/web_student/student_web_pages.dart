@@ -19,8 +19,10 @@ import 'student_web_theme.dart';
 import 'student_qa_fixture.dart';
 import 'student_web_resume.dart';
 import 'student_web_status.dart';
+import 'student_web_components.dart';
 
 part 'student_web_workspaces.dart';
+part 'student_web_premium.dart';
 
 class StudentLoginPage extends ConsumerStatefulWidget {
   const StudentLoginPage({super.key});
@@ -192,130 +194,6 @@ class _StudentLoginPageState extends ConsumerState<StudentLoginPage> {
   }
 }
 
-class StudentDashboardPage extends ConsumerWidget {
-  const StudentDashboardPage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final home = ref.watch(dashboardProvider);
-    final journey = ref.watch(productionJourneyProvider);
-    final width = MediaQuery.sizeOf(context).width;
-    return StudentPageLayout(
-      children: [
-        StudentSectionHeading(
-          'Good to see you',
-          subtitle: 'Pick up from your verified training record.',
-        ),
-        home.when(
-          loading: () => const StudentAsyncState(
-            message: 'Loading your workspace…',
-            loading: true,
-          ),
-          error: (_, _) => StudentAsyncState(
-            message: 'Dashboard data is unavailable.',
-            onRetry: () => ref.invalidate(dashboardProvider),
-          ),
-          data: (data) => Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Welcome, ${data.userGreeting['full_name'] ?? ref.watch(authProvider).user?.name ?? 'learner'}',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 18),
-              journey.when(
-                loading: () => const StudentAsyncState(
-                  message: 'Checking your next activity…',
-                  loading: true,
-                ),
-                error: (_, _) => StudentAsyncState(
-                  message: 'Journey position could not be checked.',
-                  onRetry: () => ref.invalidate(productionJourneyProvider),
-                ),
-                data: (scenes) {
-                  final active = _currentScene(scenes);
-                  return StudentPanel(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const _Eyebrow('CONTINUE LEARNING'),
-                        const SizedBox(height: 10),
-                        Text(
-                          active?.title ?? 'No next activity reported',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 9),
-                        Text(
-                          active == null
-                              ? 'Review your recorded results and learning resources.'
-                              : '${sceneProgressLabel(active)}  •  ${sceneAssessmentLabel(active)}',
-                        ),
-                        const SizedBox(height: 18),
-                        FilledButton.icon(
-                          onPressed: () => context.go(
-                            active == null
-                                ? '/progress'
-                                : '/module/${active.slug}',
-                          ),
-                          icon: const Icon(Icons.arrow_forward),
-                          label: Text(
-                            active == null
-                                ? 'View progress'
-                                : 'Open scene workspace',
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              _ResponsivePanels(
-                width: width,
-                children: [
-                  _LinkPanel(
-                    icon: Icons.view_in_ar_outlined,
-                    title: 'VR session',
-                    body: data.vrStatusHeader.activeSession != null
-                        ? 'A session is active. Check its scene and backend readiness.'
-                        : 'Check device support and scene readiness before launch.',
-                    button: 'Open simulation',
-                    route: '/simulation',
-                  ),
-                  _LinkPanel(
-                    icon: Icons.fact_check_outlined,
-                    title: 'Assessments',
-                    body:
-                        'Review available pre-tests, post-tests and previous attempt state.',
-                    button: 'View assessments',
-                    route: '/assessments',
-                  ),
-                  _LinkPanel(
-                    icon: Icons.insights_outlined,
-                    title: 'Progress',
-                    body:
-                        'See recorded scene completion, results and VR activity.',
-                    button: 'View progress',
-                    route: '/progress',
-                  ),
-                  _LinkPanel(
-                    icon: Icons.library_books_outlined,
-                    title: 'Learning resources',
-                    body:
-                        'Browse available materials and documents linked to your course.',
-                    button: 'Open knowledge',
-                    route: '/knowledge',
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class StudentLearnPage extends ConsumerWidget {
   const StudentLearnPage({super.key});
 
@@ -323,36 +201,38 @@ class StudentLearnPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => StudentPageLayout(
     children: [
       const StudentSectionHeading(
-        'Learn',
-        subtitle: 'Your production path and available course material.',
+        'Belajar',
+        subtitle: 'Jelajahi alur produksi dan materi belajar yang tersedia.',
       ),
       const _LinkPanel(
         icon: Icons.route_outlined,
-        title: '13-scene production journey',
+        title: 'Perjalanan produksi · 13 ruang',
         body:
-            'Move from Hygiene to Finished Goods Warehouse. Each scene is governed by backend readiness.',
-        button: 'Explore journey',
+            'Dari Hygiene hingga Finished Goods Warehouse. Periksa kesiapan setiap ruang melalui perjalanan belajar.',
+        button: 'Jelajahi perjalanan',
         route: '/journey',
       ),
       const SizedBox(height: 22),
-      Text('Current scene', style: Theme.of(context).textTheme.titleLarge),
+      Text('Ruang belajar Anda', style: Theme.of(context).textTheme.titleLarge),
       const SizedBox(height: 12),
       ref
           .watch(productionJourneyProvider)
           .when(
             loading: () => const StudentAsyncState(
-              message: 'Checking scene readiness…',
+              message: 'Memeriksa kesiapan ruang…',
               loading: true,
             ),
             error: (_, _) => StudentAsyncState(
-              message: 'Scene readiness unavailable.',
+              message: 'Kesiapan ruang belum tersedia.',
               onRetry: () => ref.invalidate(productionJourneyProvider),
             ),
             data: (scenes) {
               final scene = _currentScene(scenes);
               if (scene == null) {
-                return const StudentAsyncState(
-                  message: 'All scene post-tests are recorded as passed.',
+                return StudentAsyncState(
+                  message: scenes.isEmpty
+                      ? 'Status ruang belum tersedia.'
+                      : 'Semua posttest ruang tercatat lulus.',
                 );
               }
               return _SceneTile(
@@ -368,47 +248,11 @@ class StudentLearnPage extends ConsumerWidget {
       const SizedBox(height: 22),
       const _LinkPanel(
         icon: Icons.library_books_outlined,
-        title: 'Course resources',
-        body:
-            'Read student-accessible materials. Content availability is reported by the education service.',
-        button: 'Browse knowledge',
+        title: 'Materi belajar',
+        body: 'Temukan bahan belajar yang tersedia untuk mahasiswa.',
+        button: 'Buka pengetahuan',
         route: '/knowledge',
       ),
-    ],
-  );
-}
-
-class StudentJourneyPage extends ConsumerWidget {
-  const StudentJourneyPage({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => StudentPageLayout(
-    children: [
-      const StudentSectionHeading(
-        'Learning journey',
-        subtitle:
-            'Scene order is a learning map. Unlocks and next actions come from the training service.',
-      ),
-      ref
-          .watch(productionJourneyProvider)
-          .when(
-            loading: () => const StudentAsyncState(
-              message: 'Checking all scene states…',
-              loading: true,
-            ),
-            error: (_, _) => StudentAsyncState(
-              message: 'Scene states could not be loaded.',
-              onRetry: () => ref.invalidate(productionJourneyProvider),
-            ),
-            data: (scenes) => Column(
-              children: [
-                for (final (index, scene) in scenes.indexed) ...[
-                  _SceneTile(scene: scene, index: index + 1),
-                  const SizedBox(height: 10),
-                ],
-              ],
-            ),
-          ),
     ],
   );
 }
@@ -426,21 +270,21 @@ class StudentModulePage extends ConsumerWidget {
         TextButton.icon(
           onPressed: () => context.go('/journey'),
           icon: const Icon(Icons.arrow_back),
-          label: const Text('Learning journey'),
+          label: const Text('Perjalanan belajar'),
         ),
         journey.when(
           loading: () => const StudentAsyncState(
-            message: 'Checking this scene…',
+            message: 'Memeriksa ruang belajar…',
             loading: true,
           ),
           error: (_, _) => StudentAsyncState(
-            message: 'This scene could not be checked.',
+            message: 'Ruang ini belum dapat diperiksa.',
             onRetry: () => ref.invalidate(productionJourneyProvider),
           ),
           data: (scenes) {
             final scene = scenes.where((item) => item.slug == slug).firstOrNull;
             if (scene == null) {
-              return const StudentAsyncState(message: 'Scene not found.');
+              return const StudentAsyncState(message: 'Ruang tidak ditemukan.');
             }
             final sceneMaterials =
                 materials.asData?.value
@@ -458,54 +302,84 @@ class StudentModulePage extends ConsumerWidget {
                 StudentSectionHeading(
                   scene.title,
                   subtitle:
-                      'Scene ${productionScenes.indexWhere((item) => item.slug == slug) + 1} of 13 · ${sceneProgressLabel(scene)}',
+                      'Ruang ${productionScenes.indexWhere((item) => item.slug == slug) + 1} dari 13 · ${sceneProgressLabel(scene)}',
                 ),
-                StudentPanel(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const _Eyebrow('BACKEND READINESS'),
-                      const SizedBox(height: 9),
-                      Text(
-                        sceneAssessmentLabel(scene),
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        scene.unlocked == true
-                            ? 'Next action: ${nextActivityLabel(scene)}'
-                            : scene.unlocked == false
-                            ? 'This scene is locked by training requirements.'
-                            : 'Readiness is unavailable. Refresh to check this scene.',
-                      ),
-                      if (scene.unlocked == true &&
-                          const [
-                            'take_pretest',
-                            'take_posttest',
-                            'retake_posttest',
-                            'launch_vr',
-                            'continue_vr',
-                          ].contains(scene.nextAction)) ...[
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          onPressed: () => _openAction(context, scene),
-                          child: Text(nextActivityLabel(scene)),
+                const StudentEyebrow('DARI KONSEP KE PENGALAMAN'),
+                const SizedBox(height: 12),
+                StudentColumns(
+                  primary: StudentPanel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _Eyebrow('KESIAPAN BELAJAR'),
+                        const SizedBox(height: 9),
+                        Text(
+                          sceneAssessmentLabel(scene),
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          scene.unlocked == true
+                              ? 'Aktivitas berikutnya: ${nextActivityLabel(scene)}'
+                              : scene.unlocked == false
+                              ? 'Ruang ini terkunci sesuai persyaratan belajar.'
+                              : 'Kesiapan belum tersedia. Muat ulang untuk memeriksa ruang ini.',
+                        ),
+                        if (scene.unlocked == true &&
+                            const [
+                              'take_pretest',
+                              'take_posttest',
+                              'retake_posttest',
+                              'launch_vr',
+                              'continue_vr',
+                            ].contains(scene.nextAction)) ...[
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: () => _openAction(context, scene),
+                            child: Text(nextActivityLabel(scene)),
+                          ),
+                        ],
+                        if (scene.pretestCompleted == true) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                            onPressed: () =>
+                                context.go('/assessments/${scene.slug}/pre'),
+                            child: const Text('Detail pretest'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  secondary: StudentPanel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const StudentEyebrow('CATATAN RUANG'),
+                        const SizedBox(height: 8),
+                        StudentFact(
+                          label: 'Pretest',
+                          value: studentPretestLabel(scene.pretestCompleted),
+                          icon: Icons.fact_check_outlined,
+                        ),
+                        const Divider(height: 1),
+                        StudentFact(
+                          label: 'Sesi VR',
+                          value: vrStatusLabel(scene.vrStatus),
+                          icon: Icons.view_in_ar_outlined,
+                        ),
+                        const Divider(height: 1),
+                        StudentFact(
+                          label: 'Posttest',
+                          value: studentPosttestLabel(scene.posttestPassed),
+                          icon: Icons.assignment_turned_in_outlined,
                         ),
                       ],
-                      if (scene.pretestCompleted == true) ...[
-                        const SizedBox(height: 12),
-                        OutlinedButton(
-                          onPressed: () =>
-                              context.go('/assessments/${scene.slug}/pre'),
-                          child: const Text('Pre-test details'),
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 22),
                 Text(
-                  'Learning stages',
+                  'Tahap belajar Anda',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 10),
@@ -515,23 +389,23 @@ class StudentModulePage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 22),
                 Text(
-                  'Available resources for this scene',
+                  'Materi yang tersedia untuk ruang ini',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 10),
                 materials.when(
                   loading: () => const StudentAsyncState(
-                    message: 'Loading scene resources…',
+                    message: 'Memuat materi ruang…',
                     loading: true,
                   ),
                   error: (_, _) => StudentAsyncState(
-                    message: 'Scene resources are unavailable.',
+                    message: 'Materi ruang belum tersedia.',
                     onRetry: () => ref.invalidate(edukasiProvider),
                   ),
                   data: (items) => sceneMaterials.isEmpty
                       ? const StudentAsyncState(
                           message:
-                              'No available resource is linked to this scene yet.',
+                              'Belum ada materi yang tersedia untuk ruang ini.',
                         )
                       : Column(
                           children: [
@@ -681,7 +555,7 @@ class _SceneTile extends StatelessWidget {
         if (scene.unlocked == true)
           OutlinedButton(
             onPressed: () => context.go('/module/${scene.slug}'),
-            child: const Text('Open'),
+            child: const Text('Buka'),
           )
         else
           Icon(
@@ -701,13 +575,13 @@ class _StageStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final stages = <({String label, String status})>[
-      if (hasMaterial) (label: 'Learn', status: 'Material available'),
-      (label: 'Pre-test', status: scene.pretestLabel),
-      (label: 'Simulation', status: vrStatusLabel(scene.vrStatus)),
-      (label: 'Post-test', status: scene.posttestLabel),
-      if (scene.posttestPassed == true) (label: 'Result', status: 'Recorded'),
+      if (hasMaterial) (label: 'Belajar', status: 'Materi tersedia'),
+      (label: 'Pretest', status: studentPretestLabel(scene.pretestCompleted)),
+      (label: 'Simulasi', status: vrStatusLabel(scene.vrStatus)),
+      (label: 'Posttest', status: studentPosttestLabel(scene.posttestPassed)),
+      if (scene.posttestPassed == true) (label: 'Hasil', status: 'Tercatat'),
       if (scene.nextAction == 'retake_posttest')
-        (label: 'Retake', status: 'Review options'),
+        (label: 'Pengulangan', status: 'Tinjau opsi'),
     ];
     return Wrap(
       spacing: 10,
@@ -752,7 +626,7 @@ class _MaterialTile extends StatelessWidget {
         ),
         OutlinedButton(
           onPressed: () => context.go('/knowledge'),
-          child: const Text('View'),
+          child: const Text('Lihat'),
         ),
       ],
     ),

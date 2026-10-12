@@ -39,14 +39,11 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          expect(
-            find.textContaining(assessments ? 'unknown' : 'unavailable'),
-            findsWidgets,
-          );
+          expect(find.textContaining('belum tersedia'), findsWidgets);
           expect(find.textContaining('Not passed'), findsNothing);
           expect(find.textContaining('not passed'), findsNothing);
           expect(find.textContaining('Not completed'), findsNothing);
-          expect(find.textContaining('Locked'), findsNothing);
+          expect(find.textContaining('Terkunci'), findsNothing);
           expect(tester.takeException(), isNull);
           if (assessments) {
             for (final button in tester.widgetList<OutlinedButton>(
@@ -86,9 +83,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Open'), unlocked ? findsOneWidget : findsNothing);
+      expect(find.text('Buka'), unlocked ? findsOneWidget : findsNothing);
       expect(
-        find.textContaining('Locked'),
+        find.textContaining('Terkunci'),
         unlocked ? findsNothing : findsWidgets,
       );
       expect(tester.takeException(), isNull);
@@ -132,9 +129,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Latest attempt: Attempt not passed'), findsOneWidget);
-    expect(find.text('Historical post-test pass: recorded'), findsOneWidget);
-    expect(find.text('Latest backend score: 20'), findsOneWidget);
+    expect(find.text('Pengerjaan tidak lulus'), findsOneWidget);
+    expect(find.text('Riwayat posttest lulus: tercatat'), findsOneWidget);
+    expect(find.text('20'), findsOneWidget);
     expect(find.textContaining('mastery'), findsNothing);
     expect(tester.takeException(), isNull);
   });

@@ -1,23 +1,28 @@
 import 'package:flutter/material.dart';
+import '../core/theme/learner_theme.dart';
 
-/// Flutter Web adapter for PHVR-ARCH-002 tokens v1.0.0.
-/// Source: PHVR-DESIGN-TOKENS-v1.json at the accepted ARCH-002 checkpoint.
+/// Student Web adapter of the accepted Android UI-003B / DES-002A Atlas tokens.
+/// Shared token definitions are read-only; Web typography and layout are scoped here.
 abstract final class StudentWebTheme {
-  static const canvas = Color(0xFFF6F8FA);
+  static const navy = LearnerTheme.atlasNavy;
+  static const cyan = LearnerTheme.atlasCyan;
+  static const unknownSurface = LearnerTheme.atlasUnknownSurface;
+  static const groups = LearnerTheme.atlasGroups;
+  static const canvas = LearnerTheme.atlasCanvas;
   static const surface = Colors.white;
-  static const ink = Color(0xFF172B3A);
-  static const muted = Color(0xFF465A69);
-  static const line = Color(0xFFD7E0E7);
-  static const teal = Color(0xFF006B73);
-  static const deepTeal = Color(0xFF005B63);
+  static const ink = LearnerTheme.atlasInk;
+  static const muted = LearnerTheme.atlasMuted;
+  static const line = LearnerTheme.atlasLine;
+  static const teal = LearnerTheme.atlasTeal;
+  static const deepTeal = LearnerTheme.atlasTeal;
   static const blue = Color(0xFF175CD3);
   static const green = Color(0xFF176544);
-  static const paleTeal = Color(0xFFE5F3F2);
-  static const warning = Color(0xFF854A0E);
-  static const danger = Color(0xFFB42318);
-  static const infoBackground = Color(0xFFEFF4FF);
+  static const paleTeal = Color(0xFFE3EEEA);
+  static const warning = LearnerTheme.atlasPending;
+  static const danger = LearnerTheme.atlasError;
+  static const infoBackground = LearnerTheme.atlasCompleteSurface;
   static const successBackground = Color(0xFFECFDF3);
-  static const warningBackground = Color(0xFFFFF6DF);
+  static const warningBackground = LearnerTheme.atlasPendingSurface;
 
   static final _filledFocusBorder = WidgetStateProperty.resolveWith<BorderSide>(
     (states) => states.contains(WidgetState.focused)
@@ -33,11 +38,16 @@ abstract final class StudentWebTheme {
 
   static ThemeData get theme => ThemeData(
     useMaterial3: true,
+    fontFamily: 'AtlasManrope',
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48))
+          .copyWith(side: _filledFocusBorder),
+    ),
     colorScheme: ColorScheme.fromSeed(
       seedColor: teal,
       brightness: Brightness.light,
       surface: surface,
-    ),
+    ).copyWith(primary: teal, onSurface: ink, error: danger),
     scaffoldBackgroundColor: canvas,
     dividerColor: line,
     focusColor: paleTeal,
@@ -54,31 +64,34 @@ abstract final class StudentWebTheme {
     ),
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
-        fontSize: 36,
-        height: 44 / 36,
+        fontFamily: 'AtlasSora',
+        fontSize: 32,
+        height: 1.25,
         fontWeight: FontWeight.w600,
         color: ink,
       ),
       headlineMedium: TextStyle(
+        fontFamily: 'AtlasSora',
         fontSize: 28,
         height: 36 / 28,
         fontWeight: FontWeight.w600,
         color: ink,
       ),
       titleLarge: TextStyle(
-        fontSize: 22,
+        fontFamily: 'AtlasSora',
+        fontSize: 20,
         height: 30 / 22,
         fontWeight: FontWeight.w600,
         color: ink,
       ),
       titleMedium: TextStyle(
-        fontSize: 18,
+        fontSize: 16,
         height: 26 / 18,
         fontWeight: FontWeight.w600,
         color: ink,
       ),
       bodyLarge: TextStyle(fontSize: 16, height: 1.5, color: ink),
-      bodyMedium: TextStyle(fontSize: 16, height: 1.5, color: ink),
+      bodyMedium: TextStyle(fontSize: 14, height: 1.5, color: ink),
       bodySmall: TextStyle(fontSize: 12, height: 1.5, color: muted),
     ),
     cardTheme: CardThemeData(
@@ -120,6 +133,10 @@ abstract final class StudentWebTheme {
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
         borderSide: const BorderSide(color: line),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(8),
+        borderSide: const BorderSide(color: blue, width: 3),
       ),
     ),
   );
