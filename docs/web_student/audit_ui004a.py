@@ -75,7 +75,7 @@ for name in changed:
         findings.append(name)
 assert not findings
 save('security-preflight.json', {'changed_paths': changed, 'outside_scope': [], 'secret_pattern_files': findings,
-     'backend_databases_opened': False, 'credentials_read': False, 'tokens_created_or_revoked': False,
+     'backend_databases_opened': False, 'qa_credentials_read': False, 'tokens_created_or_revoked': False,
      'live_flags_cleared': ['PHVR_LIVE_TESTS', 'PHVR_LIVE_APPROVAL', 'DART_DEFINES', 'PHVR_STUDENT_QA_PRESENTATION'],
      'note': 'No backend fingerprint read or row access under hold. Preservation is enforced by zero backend execution, not a new database acceptance.'})
 browser = {}

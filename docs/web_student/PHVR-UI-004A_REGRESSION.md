@@ -36,6 +36,6 @@ The first browser inspection failed an overly strict assertion requiring zero bl
 
 ## Preservation
 
-No backend was authenticated, restarted, seeded, queried for account data or fingerprinted. No credential helper was used. No tokens or learning rows were created/revoked/edited. The guard and browser request evidence support task non-mutation; this is not a new database-state certification while the hold is active. Native Android saved-result code and tests are unchanged and included in the full regression; no new device smoke result is claimed.
+No backend was authenticated, restarted, seeded, queried for account data or fingerprinted. No QA credential helper was used. The Git credential helper was used only in memory for the authorized private repository backup. No tokens or learning rows were created/revoked/edited. The guard and browser request evidence support task non-mutation; this is not a new database-state certification while the hold is active. Native Android saved-result code and tests are unchanged and included in the full regression; no new device smoke result is claimed.
 
 Source/test/document whitespace checks pass. Embedded `.patch` evidence retains mandatory diff context spaces; those patch artifacts are excluded from whitespace lint to preserve their recoverability.
