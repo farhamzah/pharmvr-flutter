@@ -180,14 +180,13 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
                               ),
                               Text(
                                 title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
                             ],
                           ),
                         ),
-                        if (width >= 700)
+                        if (width >= 1100 &&
+                            MediaQuery.textScalerOf(context).scale(1) < 1.6)
                           Text(
                             'PENDIDIKAN FARMASI',
                             style: Theme.of(context).textTheme.bodySmall,
@@ -218,6 +217,15 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
     final activeSectionPath = _activeSectionPath;
     return Theme(
       data: Theme.of(context).copyWith(
+        iconButtonTheme: IconButtonThemeData(
+          style: Theme.of(context).iconButtonTheme.style?.copyWith(
+            side: WidgetStateProperty.resolveWith(
+              (states) => states.contains(WidgetState.focused)
+                  ? const BorderSide(color: StudentWebTheme.cyan, width: 3)
+                  : BorderSide.none,
+            ),
+          ),
+        ),
         dividerColor: Colors.white24,
         listTileTheme: const ListTileThemeData(
           textColor: Colors.white,
@@ -305,32 +313,106 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
                       padding: const EdgeInsets.only(bottom: 5),
                       child: Tooltip(
                         message: item.label,
+                        excludeFromSemantics: true,
                         child: Semantics(
                           selected:
                               activeSectionPath == item.path ||
                               activeSectionPath.startsWith('${item.path}/'),
-                          child: ListTile(
-                            minLeadingWidth: drawer ? 24 : null,
-                            horizontalTitleGap: drawer ? 12 : null,
-                            contentPadding: drawer
-                                ? const EdgeInsets.symmetric(horizontal: 12)
-                                : null,
-                            minVerticalPadding: 12,
-                            selected:
-                                activeSectionPath == item.path ||
-                                activeSectionPath.startsWith('${item.path}/'),
-                            selectedTileColor: StudentWebTheme.cyan,
-                            focusColor: const Color(0xFF36727A),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                            leading: Icon(item.icon),
-                            title: collapsed ? null : Text(item.label),
-                            onTap: () {
-                              _scaffoldKey.currentState?.closeDrawer();
-                              context.go(item.path);
-                            },
-                          ),
+                          child: collapsed
+                              ? IconButton(
+                                  tooltip: _destinationLabel(
+                                    item.path,
+                                    item.label,
+                                  ),
+                                  style:
+                                      IconButton.styleFrom(
+                                        backgroundColor:
+                                            activeSectionPath == item.path ||
+                                                activeSectionPath.startsWith(
+                                                  '${item.path}/',
+                                                )
+                                            ? StudentWebTheme.cyan
+                                            : Colors.transparent,
+                                        foregroundColor:
+                                            activeSectionPath == item.path ||
+                                                activeSectionPath.startsWith(
+                                                  '${item.path}/',
+                                                )
+                                            ? StudentWebTheme.navy
+                                            : Colors.white,
+                                      ).copyWith(
+                                        side: WidgetStateProperty.resolveWith(
+                                          (states) =>
+                                              states.contains(
+                                                WidgetState.focused,
+                                              )
+                                              ? BorderSide(
+                                                  width: 3,
+                                                  color:
+                                                      activeSectionPath ==
+                                                              item.path ||
+                                                          activeSectionPath
+                                                              .startsWith(
+                                                                '${item.path}/',
+                                                              )
+                                                      ? StudentWebTheme.navy
+                                                      : StudentWebTheme.cyan,
+                                                )
+                                              : BorderSide.none,
+                                        ),
+                                      ),
+                                  onPressed: () => context.go(item.path),
+                                  icon: Icon(
+                                    item.icon,
+                                    semanticLabel: _destinationLabel(
+                                      item.path,
+                                      item.label,
+                                    ),
+                                  ),
+                                )
+                              : ListTile(
+                                  minLeadingWidth: drawer ? 24 : null,
+                                  horizontalTitleGap: drawer ? 12 : null,
+                                  contentPadding: drawer
+                                      ? const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                        )
+                                      : null,
+                                  minVerticalPadding: 12,
+                                  selected:
+                                      activeSectionPath == item.path ||
+                                      activeSectionPath.startsWith(
+                                        '${item.path}/',
+                                      ),
+                                  selectedTileColor: StudentWebTheme.cyan,
+                                  focusColor: const Color(0xFF36727A),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                  ),
+                                  leading: Icon(
+                                    item.icon,
+                                    semanticLabel: collapsed
+                                        ? _destinationLabel(
+                                            item.path,
+                                            item.label,
+                                          )
+                                        : null,
+                                  ),
+                                  title: collapsed
+                                      ? null
+                                      : Semantics(
+                                          label: _destinationLabel(
+                                            item.path,
+                                            item.label,
+                                          ),
+                                          excludeSemantics: true,
+                                          child: Text(item.label),
+                                        ),
+                                  onTap: () {
+                                    _scaffoldKey.currentState?.closeDrawer();
+                                    context.go(item.path);
+                                  },
+                                ),
                         ),
                       ),
                     ),
@@ -355,14 +437,25 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
                       subtitle: const Text('Akun mahasiswa'),
                       onTap: () => context.go('/profile'),
                     ),
-                  ListTile(
-                    leading: const Icon(Icons.logout),
-                    title: collapsed ? null : const Text('Keluar'),
-                    onTap: () async {
-                      await ref.read(authProvider.notifier).logout();
-                      if (context.mounted) context.go('/login');
-                    },
-                  ),
+                  if (collapsed)
+                    IconButton(
+                      tooltip: 'Keluar',
+                      color: Colors.white,
+                      icon: const Icon(Icons.logout),
+                      onPressed: () async {
+                        await ref.read(authProvider.notifier).logout();
+                        if (context.mounted) context.go('/login');
+                      },
+                    )
+                  else
+                    ListTile(
+                      leading: const Icon(Icons.logout),
+                      title: collapsed ? null : const Text('Keluar'),
+                      onTap: () async {
+                        await ref.read(authProvider.notifier).logout();
+                        if (context.mounted) context.go('/login');
+                      },
+                    ),
                 ],
               ),
             ),
@@ -371,6 +464,11 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
       ),
     );
   }
+
+  String _destinationLabel(String path, String label) =>
+      _activeSectionPath == path || _activeSectionPath.startsWith('$path/')
+      ? '$label, halaman aktif'
+      : label;
 }
 
 class StudentPageLayout extends StatelessWidget {
@@ -464,24 +562,34 @@ class StudentAsyncState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => StudentPanel(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (loading)
-          const CircularProgressIndicator()
-        else
-          const Icon(Icons.info_outline, color: StudentWebTheme.blue),
-        const SizedBox(height: 14),
-        Text(message, textAlign: TextAlign.center),
-        if (onRetry != null) ...[
+    child: Semantics(
+      liveRegion: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (loading)
+            MediaQuery.disableAnimationsOf(context)
+                ? const Icon(
+                    Icons.hourglass_empty,
+                    semanticLabel: 'Sedang memuat',
+                  )
+                : const CircularProgressIndicator(
+                    semanticsLabel: 'Sedang memuat',
+                  )
+          else
+            const Icon(Icons.info_outline, color: StudentWebTheme.blue),
           const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(Icons.refresh),
-            label: const Text('Coba lagi'),
-          ),
+          Text(message, textAlign: TextAlign.center),
+          if (onRetry != null) ...[
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Coba lagi'),
+            ),
+          ],
         ],
-      ],
+      ),
     ),
   );
 }

@@ -1,0 +1,2050 @@
+diff --git a/lib/web_student/student_saved_result_page.dart b/lib/web_student/student_saved_result_page.dart
+index 404a2e1..9c9a119 100644
+--- a/lib/web_student/student_saved_result_page.dart
++++ b/lib/web_student/student_saved_result_page.dart
+@@ -102,7 +102,9 @@ class StudentSavedResultPage extends ConsumerWidget {
+                       StudentColumns(
+                         primary: Container(
+                           width: double.infinity,
+-                          padding: const EdgeInsets.all(24),
++                          padding: EdgeInsets.all(
++                            MediaQuery.sizeOf(context).width < 500 ? 16 : 24,
++                          ),
+                           decoration: BoxDecoration(
+                             color: StudentWebTheme.canvas,
+                             borderRadius: BorderRadius.circular(8),
+@@ -114,9 +116,12 @@ class StudentSavedResultPage extends ConsumerWidget {
+                               const SizedBox(height: 12),
+                               Text(
+                                 '${saved.score} / 100',
+-                                style: const TextStyle(
++                                style: TextStyle(
+                                   fontFamily: 'AtlasSora',
+-                                  fontSize: 40,
++                                  fontSize:
++                                      MediaQuery.sizeOf(context).width < 500
++                                      ? 30
++                                      : 40,
+                                   height: 1.2,
+                                   fontWeight: FontWeight.w600,
+                                   color: StudentWebTheme.ink,
+diff --git a/lib/web_student/student_web_components.dart b/lib/web_student/student_web_components.dart
+index 4fc8d76..4fd60b5 100644
+--- a/lib/web_student/student_web_components.dart
++++ b/lib/web_student/student_web_components.dart
+@@ -2,15 +2,59 @@ import 'package:flutter/material.dart';
+ 
+ import 'student_web_theme.dart';
+ 
++/// Facts and controls retain their full text at narrow widths and large scale.
++class StudentItemLayout extends StatelessWidget {
++  const StudentItemLayout({
++    required this.leading,
++    required this.body,
++    required this.trailing,
++    super.key,
++  });
++  final Widget leading;
++  final Widget body;
++  final Widget trailing;
++
++  @override
++  Widget build(BuildContext context) => LayoutBuilder(
++    builder: (context, box) {
++      if (box.maxWidth < 520 ||
++          MediaQuery.textScalerOf(context).scale(1) >= 1.6) {
++        return Column(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: [
++            leading,
++            const SizedBox(height: 10),
++            body,
++            const SizedBox(height: 12),
++            trailing,
++          ],
++        );
++      }
++      return Row(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          leading,
++          const SizedBox(width: 18),
++          Expanded(child: body),
++          const SizedBox(width: 16),
++          trailing,
++        ],
++      );
++    },
++  );
++}
++
+ /// Layout only. These components never derive progress or grant an action.
+ class StudentColumns extends StatelessWidget {
+   const StudentColumns({
+     required this.primary,
+     required this.secondary,
++    this.secondaryFirstOnCompact = false,
+     super.key,
+   });
+   final Widget primary;
+   final Widget secondary;
++  final bool secondaryFirstOnCompact;
+ 
+   @override
+   Widget build(BuildContext context) => LayoutBuilder(
+@@ -19,7 +63,9 @@ class StudentColumns extends StatelessWidget {
+           MediaQuery.textScalerOf(context).scale(1) >= 1.6) {
+         return Column(
+           crossAxisAlignment: CrossAxisAlignment.stretch,
+-          children: [primary, const SizedBox(height: 20), secondary],
++          children: secondaryFirstOnCompact
++              ? [secondary, const SizedBox(height: 20), primary]
++              : [primary, const SizedBox(height: 20), secondary],
+         );
+       }
+       return Row(
+@@ -34,6 +80,73 @@ class StudentColumns extends StatelessWidget {
+   );
+ }
+ 
++/// Compact task surface. The caller supplies an existing navigation action;
++/// this component never decides readiness or starts a learning session.
++class StudentTaskPanel extends StatelessWidget {
++  const StudentTaskPanel({
++    required this.eyebrow,
++    required this.title,
++    required this.status,
++    required this.action,
++    this.secondary,
++    super.key,
++  });
++  final String eyebrow;
++  final String title;
++  final String status;
++  final Widget action;
++  final Widget? secondary;
++
++  @override
++  Widget build(BuildContext context) => Container(
++    padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 500 ? 22 : 28),
++    decoration: BoxDecoration(
++      color: StudentWebTheme.navy,
++      borderRadius: BorderRadius.circular(12),
++      border: const Border(
++        top: BorderSide(color: StudentWebTheme.cyan, width: 3),
++      ),
++    ),
++    child: Column(
++      crossAxisAlignment: CrossAxisAlignment.start,
++      children: [
++        StudentEyebrow(eyebrow, dark: true),
++        const SizedBox(height: 14),
++        Text(
++          title,
++          style: Theme.of(
++            context,
++          ).textTheme.headlineMedium?.copyWith(color: Colors.white),
++        ),
++        const SizedBox(height: 10),
++        Text(status, style: const TextStyle(color: Colors.white, height: 1.6)),
++        const SizedBox(height: 20),
++        Theme(
++          data: Theme.of(context).copyWith(
++            filledButtonTheme: FilledButtonThemeData(
++              style: Theme.of(context).filledButtonTheme.style?.copyWith(
++                backgroundColor: const WidgetStatePropertyAll(
++                  StudentWebTheme.cyan,
++                ),
++                foregroundColor: const WidgetStatePropertyAll(
++                  StudentWebTheme.navy,
++                ),
++                side: WidgetStateProperty.resolveWith(
++                  (states) => states.contains(WidgetState.focused)
++                      ? const BorderSide(color: Colors.white, width: 3)
++                      : BorderSide.none,
++                ),
++              ),
++            ),
++          ),
++          child: action,
++        ),
++        if (secondary != null) ...[const SizedBox(height: 12), secondary!],
++      ],
++    ),
++  );
++}
++
+ class StudentEyebrow extends StatelessWidget {
+   const StudentEyebrow(this.text, {this.dark = false, super.key});
+   final String text;
+diff --git a/lib/web_student/student_web_pages.dart b/lib/web_student/student_web_pages.dart
+index 3daa9eb..5e11660 100644
+--- a/lib/web_student/student_web_pages.dart
++++ b/lib/web_student/student_web_pages.dart
+@@ -325,20 +325,32 @@ class StudentModulePage extends ConsumerWidget {
+                               ? 'Ruang ini terkunci sesuai persyaratan belajar.'
+                               : 'Kesiapan belum tersedia. Muat ulang untuk memeriksa ruang ini.',
+                         ),
+-                        if (scene.unlocked == true &&
+-                            const [
+-                              'take_pretest',
+-                              'take_posttest',
+-                              'retake_posttest',
+-                              'launch_vr',
+-                              'continue_vr',
+-                            ].contains(scene.nextAction)) ...[
++                        if (!scene.contractError &&
++                            ((scene.unlocked != false &&
++                                    scene.nextAction == 'continue_vr') ||
++                                (scene.unlocked == true &&
++                                    const [
++                                      'take_pretest',
++                                      'take_posttest',
++                                      'retake_posttest',
++                                      'launch_vr',
++                                      'continue_vr',
++                                    ].contains(scene.nextAction)))) ...[
+                           const SizedBox(height: 16),
+                           FilledButton(
+                             onPressed: () => _openAction(context, scene),
+                             child: Text(nextActivityLabel(scene)),
+                           ),
+                         ],
++                        if (scene.unlocked == null || scene.contractError) ...[
++                          const SizedBox(height: 12),
++                          OutlinedButton.icon(
++                            onPressed: () =>
++                                ref.invalidate(productionJourneyProvider),
++                            icon: const Icon(Icons.refresh),
++                            label: const Text('Periksa status'),
++                          ),
++                        ],
+                         if (scene.pretestCompleted == true) ...[
+                           const SizedBox(height: 12),
+                           OutlinedButton(
+@@ -437,6 +449,27 @@ void _openAction(BuildContext context, LearnerScene scene) {
+ }
+ 
+ LearnerScene? _currentScene(List<LearnerScene> scenes) {
++  // Navigation priority only. Review the existing session in the launch
++  // workspace; sessionIntent still validates identity/context before Resume.
++  for (final scene in scenes) {
++    if (!scene.contractError &&
++        scene.unlocked != false &&
++        scene.nextAction == 'continue_vr') {
++      return scene;
++    }
++  }
++  for (final scene in scenes) {
++    if (!scene.contractError &&
++        scene.unlocked == true &&
++        const [
++          'take_pretest',
++          'launch_vr',
++          'take_posttest',
++          'retake_posttest',
++        ].contains(scene.nextAction)) {
++      return scene;
++    }
++  }
+   for (final scene in scenes) {
+     if (scene.posttestPassed != true) return scene;
+   }
+@@ -472,7 +505,11 @@ class _ResponsivePanels extends StatelessWidget {
+   @override
+   Widget build(BuildContext context) => LayoutBuilder(
+     builder: (context, constraints) {
+-      final columns = constraints.maxWidth >= 740 ? 2 : 1;
++      final columns =
++          constraints.maxWidth >= 740 &&
++              MediaQuery.textScalerOf(context).scale(1) < 1.6
++          ? 2
++          : 1;
+       final tileWidth = (constraints.maxWidth - (columns - 1) * 14) / columns;
+       return Wrap(
+         spacing: 14,
+@@ -527,42 +564,42 @@ class _SceneTile extends StatelessWidget {
+   final int index;
+   @override
+   Widget build(BuildContext context) => StudentPanel(
+-    child: Row(
+-      children: [
+-        CircleAvatar(
+-          backgroundColor: scene.unlocked == true
+-              ? StudentWebTheme.paleTeal
+-              : StudentWebTheme.canvas,
+-          child: Text(
+-            index.toString().padLeft(2, '0'),
+-            style: const TextStyle(color: StudentWebTheme.deepTeal),
+-          ),
++    child: StudentItemLayout(
++      leading: CircleAvatar(
++        backgroundColor: scene.unlocked == true
++            ? StudentWebTheme.paleTeal
++            : StudentWebTheme.canvas,
++        child: Text(
++          index.toString().padLeft(2, '0'),
++          style: const TextStyle(color: StudentWebTheme.deepTeal),
+         ),
+-        const SizedBox(width: 18),
+-        Expanded(
+-          child: Column(
+-            crossAxisAlignment: CrossAxisAlignment.start,
+-            children: [
+-              Text(scene.title, style: Theme.of(context).textTheme.titleMedium),
+-              const SizedBox(height: 4),
+-              Text(
+-                '${sceneProgressLabel(scene)}  •  ${sceneAssessmentLabel(scene)}',
+-                style: Theme.of(context).textTheme.bodySmall,
+-              ),
+-            ],
++      ),
++      body: Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          Text(scene.title, style: Theme.of(context).textTheme.titleMedium),
++          const SizedBox(height: 4),
++          Text(
++            sceneProgressLabel(scene),
++            style: Theme.of(context).textTheme.bodySmall,
+           ),
+-        ),
+-        if (scene.unlocked == true)
+-          OutlinedButton(
+-            onPressed: () => context.go('/module/${scene.slug}'),
+-            child: const Text('Buka'),
+-          )
+-        else
+-          Icon(
+-            scene.unlocked == null ? Icons.help_outline : Icons.lock_outline,
+-            color: StudentWebTheme.muted,
++          Text(
++            sceneAssessmentLabel(scene),
++            style: Theme.of(context).textTheme.bodySmall,
+           ),
+-      ],
++        ],
++      ),
++      trailing: scene.unlocked == true
++          ? OutlinedButton(
++              onPressed: () => context.go('/module/${scene.slug}'),
++              child: const Text('Buka'),
++            )
++          : StudentStatusPill(
++              scene.unlocked == null ? 'Status belum tersedia' : 'Terkunci',
++              icon: scene.unlocked == null
++                  ? Icons.help_outline
++                  : Icons.lock_outline,
++            ),
+     ),
+   );
+ }
+@@ -603,32 +640,27 @@ class _MaterialTile extends StatelessWidget {
+   final LearningModule item;
+   @override
+   Widget build(BuildContext context) => StudentPanel(
+-    child: Row(
+-      children: [
+-        Icon(
+-          item.type == 'video'
+-              ? Icons.play_circle_outline
+-              : Icons.description_outlined,
+-          color: StudentWebTheme.blue,
+-        ),
+-        const SizedBox(width: 16),
+-        Expanded(
+-          child: Column(
+-            crossAxisAlignment: CrossAxisAlignment.start,
+-            children: [
+-              Text(item.title, style: Theme.of(context).textTheme.titleMedium),
+-              Text(
+-                '${resourceTypeLabel(item.type)} · ${item.category}',
+-                style: Theme.of(context).textTheme.bodySmall,
+-              ),
+-            ],
++    child: StudentItemLayout(
++      leading: Icon(
++        item.type == 'video'
++            ? Icons.play_circle_outline
++            : Icons.description_outlined,
++        color: StudentWebTheme.blue,
++      ),
++      body: Column(
++        crossAxisAlignment: CrossAxisAlignment.start,
++        children: [
++          Text(item.title, style: Theme.of(context).textTheme.titleMedium),
++          Text(
++            '${resourceTypeLabel(item.type)} · ${item.category}',
++            style: Theme.of(context).textTheme.bodySmall,
+           ),
+-        ),
+-        OutlinedButton(
+-          onPressed: () => context.go('/knowledge'),
+-          child: const Text('Lihat'),
+-        ),
+-      ],
++        ],
++      ),
++      trailing: OutlinedButton(
++        onPressed: () => context.go('/knowledge'),
++        child: const Text('Lihat'),
++      ),
+     ),
+   );
+ }
+diff --git a/lib/web_student/student_web_premium.dart b/lib/web_student/student_web_premium.dart
+index cc5493b..fd8a8d1 100644
+--- a/lib/web_student/student_web_premium.dart
++++ b/lib/web_student/student_web_premium.dart
+@@ -12,8 +12,8 @@ class StudentDashboardPage extends ConsumerWidget {
+         const StudentEyebrow('PHARMVR / RUANG BELAJAR'),
+         const SizedBox(height: 8),
+         const StudentSectionHeading(
+-          'Dari ilmu ke pengalaman.',
+-          subtitle: 'Tujuan yang jelas untuk setiap tahap belajar.',
++          'Langkah belajar Anda',
++          subtitle: 'Materi, sesi, dan hasil dalam satu ruang belajar.',
+         ),
+         journey.when(
+           loading: () => const StudentAsyncState(
+@@ -26,21 +26,94 @@ class StudentDashboardPage extends ConsumerWidget {
+           ),
+           data: (scenes) {
+             final active = _currentScene(scenes);
+-            return StudentBrandHero(
+-              eyebrow: active == null
+-                  ? 'CATATAN BELAJAR'
+-                  : 'RUANG ${_sceneNumber(active).toString().padLeft(2, '0')} / LANJUTKAN BELAJAR',
+-              title: active?.title ?? 'Tinjau perjalanan Anda',
+-              description: active == null
+-                  ? 'Tinjau hasil yang tercatat dan jelajahi materi yang tersedia.'
+-                  : '${sceneProgressLabel(active)}. Buka ruang belajar untuk melihat materi dan aktivitas yang tersedia bagi Anda.',
+-              action: FilledButton.icon(
+-                onPressed: () => context.go(
+-                  active == null ? '/progress' : '/module/${active.slug}',
++            if (scenes.isEmpty) {
++              return StudentAsyncState(
++                message:
++                    'Status ruang belum tersedia. Periksa kembali perjalanan belajar Anda.',
++                onRetry: () => ref.invalidate(productionJourneyProvider),
++              );
++            }
++            final reviewSession =
++                active?.nextAction == 'continue_vr' &&
++                active?.unlocked != false &&
++                active?.contractError == false;
++            final knownAction =
++                active?.unlocked == true &&
++                !active!.contractError &&
++                const [
++                  'take_pretest',
++                  'take_posttest',
++                  'retake_posttest',
++                  'launch_vr',
++                ].contains(active.nextAction);
++            final unavailable =
++                active != null &&
++                (active.unlocked == null || active.contractError);
++            return StudentColumns(
++              primary: StudentTaskPanel(
++                eyebrow: active == null
++                    ? 'CATATAN BELAJAR'
++                    : 'RUANG ${_sceneNumber(active).toString().padLeft(2, '0')} / AKTIVITAS UTAMA',
++                title: active?.title ?? 'Tinjau perjalanan Anda',
++                status: reviewSession
++                    ? 'Ada sesi untuk ditinjau. Periksa kesesuaian sesi sebelum melanjutkan.'
++                    : active == null
++                    ? 'Tinjau hasil yang tercatat dan materi yang tersedia.'
++                    : sceneProgressLabel(active),
++                action: FilledButton.icon(
++                  key: const ValueKey('student-primary-activity'),
++                  onPressed: () {
++                    if (unavailable && !reviewSession) {
++                      ref.invalidate(productionJourneyProvider);
++                    } else if (reviewSession || knownAction) {
++                      _openAction(context, active!);
++                    } else {
++                      context.go(
++                        active == null ? '/progress' : '/module/${active.slug}',
++                      );
++                    }
++                  },
++                  icon: Icon(
++                    unavailable && !reviewSession
++                        ? Icons.refresh
++                        : Icons.arrow_forward,
++                  ),
++                  label: Text(
++                    reviewSession
++                        ? 'Tinjau sesi VR aktif'
++                        : unavailable
++                        ? 'Periksa status'
++                        : knownAction
++                        ? nextActivityLabel(active)
++                        : active == null
++                        ? 'Lihat progres'
++                        : 'Buka ruang belajar',
++                  ),
+                 ),
+-                icon: const Icon(Icons.arrow_forward),
+-                label: Text(
+-                  active == null ? 'Lihat progres' : 'Buka ruang belajar',
++              ),
++              secondary: StudentPanel(
++                child: Column(
++                  crossAxisAlignment: CrossAxisAlignment.start,
++                  children: [
++                    const StudentEyebrow('FOKUS BELAJAR'),
++                    const SizedBox(height: 12),
++                    Text(
++                      'Apa yang ingin Anda pahami hari ini?',
++                      style: Theme.of(context).textTheme.titleLarge,
++                    ),
++                    const SizedBox(height: 10),
++                    const Text(
++                      'Tinjau materi yang tersedia, lalu periksa aktivitas berikutnya di ruang belajar.',
++                    ),
++                    const SizedBox(height: 12),
++                    TextButton.icon(
++                      onPressed: () => context.go(
++                        active == null ? '/journey' : '/module/${active.slug}',
++                      ),
++                      icon: const Icon(Icons.menu_book_outlined),
++                      label: const Text('Lihat ruang belajar'),
++                    ),
++                  ],
+                 ),
+               ),
+             );
+@@ -211,6 +284,7 @@ class _AssessmentIntroPanel extends StatelessWidget {
+ 
+   @override
+   Widget build(BuildContext context) => StudentColumns(
++    secondaryFirstOnCompact: true,
+     primary: StudentPanel(
+       child: Column(
+         crossAxisAlignment: CrossAxisAlignment.start,
+diff --git a/lib/web_student/student_web_shell.dart b/lib/web_student/student_web_shell.dart
+index 63eeb4b..434d49f 100644
+--- a/lib/web_student/student_web_shell.dart
++++ b/lib/web_student/student_web_shell.dart
+@@ -180,14 +180,13 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
+                               ),
+                               Text(
+                                 title,
+-                                maxLines: 2,
+-                                overflow: TextOverflow.ellipsis,
+                                 style: Theme.of(context).textTheme.titleLarge,
+                               ),
+                             ],
+                           ),
+                         ),
+-                        if (width >= 700)
++                        if (width >= 1100 &&
++                            MediaQuery.textScalerOf(context).scale(1) < 1.6)
+                           Text(
+                             'PENDIDIKAN FARMASI',
+                             style: Theme.of(context).textTheme.bodySmall,
+@@ -218,6 +217,15 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
+     final activeSectionPath = _activeSectionPath;
+     return Theme(
+       data: Theme.of(context).copyWith(
++        iconButtonTheme: IconButtonThemeData(
++          style: Theme.of(context).iconButtonTheme.style?.copyWith(
++            side: WidgetStateProperty.resolveWith(
++              (states) => states.contains(WidgetState.focused)
++                  ? const BorderSide(color: StudentWebTheme.cyan, width: 3)
++                  : BorderSide.none,
++            ),
++          ),
++        ),
+         dividerColor: Colors.white24,
+         listTileTheme: const ListTileThemeData(
+           textColor: Colors.white,
+@@ -305,32 +313,106 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
+                       padding: const EdgeInsets.only(bottom: 5),
+                       child: Tooltip(
+                         message: item.label,
++                        excludeFromSemantics: true,
+                         child: Semantics(
+                           selected:
+                               activeSectionPath == item.path ||
+                               activeSectionPath.startsWith('${item.path}/'),
+-                          child: ListTile(
+-                            minLeadingWidth: drawer ? 24 : null,
+-                            horizontalTitleGap: drawer ? 12 : null,
+-                            contentPadding: drawer
+-                                ? const EdgeInsets.symmetric(horizontal: 12)
+-                                : null,
+-                            minVerticalPadding: 12,
+-                            selected:
+-                                activeSectionPath == item.path ||
+-                                activeSectionPath.startsWith('${item.path}/'),
+-                            selectedTileColor: StudentWebTheme.cyan,
+-                            focusColor: const Color(0xFF36727A),
+-                            shape: RoundedRectangleBorder(
+-                              borderRadius: BorderRadius.circular(11),
+-                            ),
+-                            leading: Icon(item.icon),
+-                            title: collapsed ? null : Text(item.label),
+-                            onTap: () {
+-                              _scaffoldKey.currentState?.closeDrawer();
+-                              context.go(item.path);
+-                            },
+-                          ),
++                          child: collapsed
++                              ? IconButton(
++                                  tooltip: _destinationLabel(
++                                    item.path,
++                                    item.label,
++                                  ),
++                                  style:
++                                      IconButton.styleFrom(
++                                        backgroundColor:
++                                            activeSectionPath == item.path ||
++                                                activeSectionPath.startsWith(
++                                                  '${item.path}/',
++                                                )
++                                            ? StudentWebTheme.cyan
++                                            : Colors.transparent,
++                                        foregroundColor:
++                                            activeSectionPath == item.path ||
++                                                activeSectionPath.startsWith(
++                                                  '${item.path}/',
++                                                )
++                                            ? StudentWebTheme.navy
++                                            : Colors.white,
++                                      ).copyWith(
++                                        side: WidgetStateProperty.resolveWith(
++                                          (states) =>
++                                              states.contains(
++                                                WidgetState.focused,
++                                              )
++                                              ? BorderSide(
++                                                  width: 3,
++                                                  color:
++                                                      activeSectionPath ==
++                                                              item.path ||
++                                                          activeSectionPath
++                                                              .startsWith(
++                                                                '${item.path}/',
++                                                              )
++                                                      ? StudentWebTheme.navy
++                                                      : StudentWebTheme.cyan,
++                                                )
++                                              : BorderSide.none,
++                                        ),
++                                      ),
++                                  onPressed: () => context.go(item.path),
++                                  icon: Icon(
++                                    item.icon,
++                                    semanticLabel: _destinationLabel(
++                                      item.path,
++                                      item.label,
++                                    ),
++                                  ),
++                                )
++                              : ListTile(
++                                  minLeadingWidth: drawer ? 24 : null,
++                                  horizontalTitleGap: drawer ? 12 : null,
++                                  contentPadding: drawer
++                                      ? const EdgeInsets.symmetric(
++                                          horizontal: 12,
++                                        )
++                                      : null,
++                                  minVerticalPadding: 12,
++                                  selected:
++                                      activeSectionPath == item.path ||
++                                      activeSectionPath.startsWith(
++                                        '${item.path}/',
++                                      ),
++                                  selectedTileColor: StudentWebTheme.cyan,
++                                  focusColor: const Color(0xFF36727A),
++                                  shape: RoundedRectangleBorder(
++                                    borderRadius: BorderRadius.circular(11),
++                                  ),
++                                  leading: Icon(
++                                    item.icon,
++                                    semanticLabel: collapsed
++                                        ? _destinationLabel(
++                                            item.path,
++                                            item.label,
++                                          )
++                                        : null,
++                                  ),
++                                  title: collapsed
++                                      ? null
++                                      : Semantics(
++                                          label: _destinationLabel(
++                                            item.path,
++                                            item.label,
++                                          ),
++                                          excludeSemantics: true,
++                                          child: Text(item.label),
++                                        ),
++                                  onTap: () {
++                                    _scaffoldKey.currentState?.closeDrawer();
++                                    context.go(item.path);
++                                  },
++                                ),
+                         ),
+                       ),
+                     ),
+@@ -355,14 +437,25 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
+                       subtitle: const Text('Akun mahasiswa'),
+                       onTap: () => context.go('/profile'),
+                     ),
+-                  ListTile(
+-                    leading: const Icon(Icons.logout),
+-                    title: collapsed ? null : const Text('Keluar'),
+-                    onTap: () async {
+-                      await ref.read(authProvider.notifier).logout();
+-                      if (context.mounted) context.go('/login');
+-                    },
+-                  ),
++                  if (collapsed)
++                    IconButton(
++                      tooltip: 'Keluar',
++                      color: Colors.white,
++                      icon: const Icon(Icons.logout),
++                      onPressed: () async {
++                        await ref.read(authProvider.notifier).logout();
++                        if (context.mounted) context.go('/login');
++                      },
++                    )
++                  else
++                    ListTile(
++                      leading: const Icon(Icons.logout),
++                      title: collapsed ? null : const Text('Keluar'),
++                      onTap: () async {
++                        await ref.read(authProvider.notifier).logout();
++                        if (context.mounted) context.go('/login');
++                      },
++                    ),
+                 ],
+               ),
+             ),
+@@ -371,6 +464,11 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
+       ),
+     );
+   }
++
++  String _destinationLabel(String path, String label) =>
++      _activeSectionPath == path || _activeSectionPath.startsWith('$path/')
++      ? '$label, halaman aktif'
++      : label;
+ }
+ 
+ class StudentPageLayout extends StatelessWidget {
+@@ -464,24 +562,34 @@ class StudentAsyncState extends StatelessWidget {
+ 
+   @override
+   Widget build(BuildContext context) => StudentPanel(
+-    child: Column(
+-      mainAxisSize: MainAxisSize.min,
+-      children: [
+-        if (loading)
+-          const CircularProgressIndicator()
+-        else
+-          const Icon(Icons.info_outline, color: StudentWebTheme.blue),
+-        const SizedBox(height: 14),
+-        Text(message, textAlign: TextAlign.center),
+-        if (onRetry != null) ...[
++    child: Semantics(
++      liveRegion: true,
++      child: Column(
++        mainAxisSize: MainAxisSize.min,
++        children: [
++          if (loading)
++            MediaQuery.disableAnimationsOf(context)
++                ? const Icon(
++                    Icons.hourglass_empty,
++                    semanticLabel: 'Sedang memuat',
++                  )
++                : const CircularProgressIndicator(
++                    semanticsLabel: 'Sedang memuat',
++                  )
++          else
++            const Icon(Icons.info_outline, color: StudentWebTheme.blue),
+           const SizedBox(height: 14),
+-          OutlinedButton.icon(
+-            onPressed: onRetry,
+-            icon: const Icon(Icons.refresh),
+-            label: const Text('Coba lagi'),
+-          ),
++          Text(message, textAlign: TextAlign.center),
++          if (onRetry != null) ...[
++            const SizedBox(height: 14),
++            OutlinedButton.icon(
++              onPressed: onRetry,
++              icon: const Icon(Icons.refresh),
++              label: const Text('Coba lagi'),
++            ),
++          ],
+         ],
+-      ],
++      ),
+     ),
+   );
+ }
+diff --git a/lib/web_student/student_web_status.dart b/lib/web_student/student_web_status.dart
+index 1a76ebd..0c845e4 100644
+--- a/lib/web_student/student_web_status.dart
++++ b/lib/web_student/student_web_status.dart
+@@ -5,6 +5,8 @@ String sceneProgressLabel(LearnerScene scene) {
+     return 'Status belum tersedia';
+   }
+   if (scene.unlocked == false) return 'Terkunci';
++  // Present the current activity separately from historical assessment facts.
++  if (scene.vrStatus == 'in_progress') return 'Sesi VR berlangsung';
+   if (scene.moduleCompleted == true) return 'Modul selesai';
+   if (scene.posttestPassed == true) return 'Posttest lulus';
+   return switch (scene.vrStatus) {
+@@ -46,7 +48,7 @@ String vrStatusLabel(String? value) => switch (value) {
+ 
+ String attemptStatusLabel(String? value) => switch (value) {
+   'completed' => 'Pengerjaan selesai',
+-  'passed' => 'Posttest lulus',
++  'passed' => 'Pengerjaan lulus',
+   'failed' => 'Pengerjaan tidak lulus',
+   'not_started' => 'Belum ada pengerjaan',
+   'in_progress' => 'Sedang dikerjakan',
+diff --git a/lib/web_student/student_web_theme.dart b/lib/web_student/student_web_theme.dart
+index 9785845..871c312 100644
+--- a/lib/web_student/student_web_theme.dart
++++ b/lib/web_student/student_web_theme.dart
+@@ -40,8 +40,9 @@ abstract final class StudentWebTheme {
+     useMaterial3: true,
+     fontFamily: 'AtlasManrope',
+     iconButtonTheme: IconButtonThemeData(
+-      style: IconButton.styleFrom(minimumSize: const Size(48, 48))
+-          .copyWith(side: _filledFocusBorder),
++      style: IconButton.styleFrom(
++        minimumSize: const Size(48, 48),
++      ).copyWith(side: _filledFocusBorder),
+     ),
+     colorScheme: ColorScheme.fromSeed(
+       seedColor: teal,
+diff --git a/lib/web_student/student_web_workspaces.dart b/lib/web_student/student_web_workspaces.dart
+index 3cbf2b5..8dcb523 100644
+--- a/lib/web_student/student_web_workspaces.dart
++++ b/lib/web_student/student_web_workspaces.dart
+@@ -10,41 +10,48 @@ class StudentSimulationPage extends ConsumerWidget {
+     return StudentPageLayout(
+       children: [
+         const StudentSectionHeading(
+-          'Simulation',
++          'Simulasi',
+           subtitle:
+-              'Choose a scene to check mode, device support, and live backend launch readiness.',
++              'Pilih ruang untuk memeriksa perangkat dan kesiapan sesi Anda.',
+         ),
+         ref
+             .watch(productionJourneyProvider)
+             .when(
+               loading: () => const StudentAsyncState(
+-                message: 'Checking scene availability…',
++                message: 'Memeriksa ketersediaan ruang…',
+                 loading: true,
+               ),
+               error: (_, _) => StudentAsyncState(
+-                message: 'Simulation availability could not be checked.',
++                message: 'Ketersediaan simulasi belum dapat diperiksa.',
+                 onRetry: () => ref.invalidate(productionJourneyProvider),
+               ),
+-              data: (scenes) => Column(
+-                children: [
+-                  for (final (index, scene) in scenes.indexed) ...[
+-                    _SceneTile(scene: scene, index: index + 1),
+-                    if (scene.unlocked == true &&
+-                        (scene.nextAction == 'launch_vr' ||
+-                            scene.nextAction == 'continue_vr'))
+-                      Align(
+-                        alignment: Alignment.centerRight,
+-                        child: TextButton.icon(
+-                          onPressed: () =>
+-                              context.go('/simulation/${scene.slug}'),
+-                          icon: const Icon(Icons.open_in_new),
+-                          label: const Text('Check launch'),
+-                        ),
+-                      ),
+-                    const SizedBox(height: 8),
+-                  ],
+-                ],
+-              ),
++              data: (scenes) => scenes.isEmpty
++                  ? StudentAsyncState(
++                      message: 'Status ruang belum tersedia.',
++                      onRetry: () => ref.invalidate(productionJourneyProvider),
++                    )
++                  : Column(
++                      children: [
++                        for (final (index, scene) in scenes.indexed) ...[
++                          _SceneTile(scene: scene, index: index + 1),
++                          if (!scene.contractError &&
++                              ((scene.unlocked != false &&
++                                      scene.nextAction == 'continue_vr') ||
++                                  (scene.unlocked == true &&
++                                      scene.nextAction == 'launch_vr')))
++                            Align(
++                              alignment: Alignment.centerRight,
++                              child: TextButton.icon(
++                                onPressed: () =>
++                                    context.go('/simulation/${scene.slug}'),
++                                icon: const Icon(Icons.open_in_new),
++                                label: const Text('Periksa sesi'),
++                              ),
++                            ),
++                          const SizedBox(height: 8),
++                        ],
++                      ],
++                    ),
+             ),
+       ],
+     );
+@@ -59,7 +66,7 @@ class _SimulationDetail extends ConsumerWidget {
+   Widget build(BuildContext context, WidgetRef ref) {
+     if (!productionScenes.any((item) => item.slug == slug)) {
+       return const StudentPageLayout(
+-        children: [StudentAsyncState(message: 'Unknown scene.')],
++        children: [StudentAsyncState(message: 'Ruang tidak ditemukan.')],
+       );
+     }
+     final readiness = ref.watch(launchReadinessProvider(slug));
+@@ -69,30 +76,29 @@ class _SimulationDetail extends ConsumerWidget {
+         TextButton.icon(
+           onPressed: () => context.go('/simulation'),
+           icon: const Icon(Icons.arrow_back),
+-          label: const Text('All simulations'),
++          label: const Text('Semua simulasi'),
+         ),
+         StudentSectionHeading(
+           productionScenes.firstWhere((item) => item.slug == slug).title,
+-          subtitle: 'WebXR launch workspace · immersive scene',
++          subtitle: 'Persiapan sesi WebXR',
+         ),
+         readiness.when(
+           loading: () => const StudentAsyncState(
+-            message: 'Checking live launch readiness…',
++            message: 'Memeriksa kesiapan simulasi…',
+             loading: true,
+           ),
+           error: (_, _) => StudentAsyncState(
+-            message:
+-                'Launch readiness is unavailable. No launch can be offered.',
++            message: 'Kesiapan belum tersedia. Simulasi belum dapat dibuka.',
+             onRetry: () => ref.invalidate(launchReadinessProvider(slug)),
+           ),
+           data: (state) => session.when(
+             loading: () => const StudentAsyncState(
+-              message: 'Checking the current WebXR session…',
++              message: 'Memeriksa sesi WebXR saat ini…',
+               loading: true,
+             ),
+             error: (_, _) => StudentAsyncState(
+               message:
+-                  'Session status unavailable. Refresh before opening WebXR.',
++                  'Status sesi belum tersedia. Muat ulang sebelum membuka WebXR.',
+               onRetry: () {
+                 ref.invalidate(studentWebCurrentSessionProvider);
+                 ref.invalidate(studentWebSessionSnapshotProvider);
+@@ -116,38 +122,38 @@ class _SimulationDetail extends ConsumerWidget {
+                     child: Column(
+                       crossAxisAlignment: CrossAxisAlignment.start,
+                       children: [
+-                        const _Eyebrow('SESSION'),
++                        const _Eyebrow('SESI SIMULASI'),
+                         const SizedBox(height: 12),
+                         Text(
+                           isResume
+-                              ? 'Resume immersive session'
++                              ? 'Lanjutkan sesi yang aktif'
+                               : intent == StudentWebSessionIntent.start
+-                              ? 'Start new immersive session'
+-                              : 'Session status needs review',
++                              ? 'Mulai sesi baru'
++                              : 'Periksa status sesi',
+                           style: Theme.of(context).textTheme.headlineMedium,
+                         ),
+                         const SizedBox(height: 10),
+                         Text(
+                           'Mode: Desktop WebXR · Quest 3: ${state.quest3Connected
+-                              ? 'connected'
++                              ? 'terhubung'
+                               : state.quest3Paired
+-                              ? 'paired, disconnected'
+-                              : 'not paired'}',
++                              ? 'dipasangkan, belum terhubung'
++                              : 'belum dipasangkan'}',
+                         ),
+                         const SizedBox(height: 8),
+                         Text(
+-                          'Pre-test: ${state.preTestCompleted ? 'Complete' : 'not complete'} · ${vrStatusLabel(state.vrStatus)}',
++                          'Pre-test: ${state.preTestCompleted ? 'Selesai' : 'Belum selesai'} · ${vrStatusLabel(state.vrStatus)}',
+                         ),
+                         const SizedBox(height: 8),
+                         Text(switch (intent) {
+                           StudentWebSessionIntent.resume =>
+-                            'The current WebXR session matches this scene. WebXR will validate it again after handoff.',
++                            'Sesi aktif sesuai dengan ruang ini. WebXR akan memvalidasi sesi kembali saat dibuka.',
+                           StudentWebSessionIntent.start =>
+-                            'The backend permits a new WebXR session for this scene.',
++                            'Sesi WebXR baru diizinkan untuk ruang ini.',
+                           StudentWebSessionIntent.refresh =>
+-                            'The active session could not be verified. Refresh session status before continuing.',
++                            'Sesi aktif belum dapat diverifikasi. Muat ulang status sebelum melanjutkan.',
+                           StudentWebSessionIntent.unavailable =>
+-                            'A new session or matching active session is unavailable for this scene.',
++                            'Sesi baru atau sesi aktif yang sesuai belum tersedia untuk ruang ini.',
+                         }),
+                         const SizedBox(height: 20),
+                         if (intent == StudentWebSessionIntent.refresh)
+@@ -158,7 +164,7 @@ class _SimulationDetail extends ConsumerWidget {
+                               ref.invalidate(launchReadinessProvider(slug));
+                             },
+                             icon: const Icon(Icons.refresh),
+-                            label: const Text('Refresh session status'),
++                            label: const Text('Muat ulang status sesi'),
+                           )
+                         else
+                           FilledButton.icon(
+@@ -172,19 +178,19 @@ class _SimulationDetail extends ConsumerWidget {
+                             icon: const Icon(Icons.open_in_new),
+                             label: Text(
+                               !canOpen
+-                                  ? 'Session unavailable'
++                                  ? 'Sesi belum tersedia'
+                                   : studentQaPresentation
+                                   ? isResume
+-                                        ? 'Resume disabled in QA preview'
+-                                        : 'Start disabled in QA preview'
++                                        ? 'Lanjutkan sesi — nonaktif di QA'
++                                        : 'Mulai sesi — nonaktif di QA'
+                                   : isResume
+-                                  ? 'Resume in WebXR'
+-                                  : 'Start in WebXR',
++                                  ? 'Lanjutkan di WebXR'
++                                  : 'Mulai di WebXR',
+                             ),
+                           ),
+                         const SizedBox(height: 8),
+                         const Text(
+-                          'A secure backend handoff opens the existing WebXR application.',
++                          'Aplikasi WebXR dibuka melalui serah terima sesi yang aman.',
+                           style: TextStyle(
+                             color: StudentWebTheme.muted,
+                             fontSize: 12,
+@@ -195,7 +201,7 @@ class _SimulationDetail extends ConsumerWidget {
+                   ),
+                   const SizedBox(height: 20),
+                   Text(
+-                    'Readiness checklist',
++                    'Pemeriksaan kesiapan',
+                     style: Theme.of(context).textTheme.titleLarge,
+                   ),
+                   const SizedBox(height: 10),
+@@ -203,9 +209,7 @@ class _SimulationDetail extends ConsumerWidget {
+                     child: Column(
+                       children: [
+                         if (state.checklist.isEmpty)
+-                          const Text(
+-                            'No checklist was supplied by the backend.',
+-                          ),
++                          const Text('Rincian pemeriksaan belum tersedia.'),
+                         for (final item in state.checklist)
+                           ListTile(
+                             contentPadding: EdgeInsets.zero,
+@@ -262,51 +266,56 @@ class StudentAssessmentsPage extends ConsumerWidget {
+               message: 'Ketersediaan asesmen belum dapat diperiksa.',
+               onRetry: () => ref.invalidate(productionJourneyProvider),
+             ),
+-            data: (scenes) => Column(
+-              children: [
+-                for (final scene in scenes) ...[
+-                  StudentPanel(
+-                    child: Column(
+-                      crossAxisAlignment: CrossAxisAlignment.start,
+-                      children: [
+-                        Text(
+-                          scene.title,
+-                          style: Theme.of(context).textTheme.titleMedium,
+-                        ),
+-                        const SizedBox(height: 9),
+-                        Text(
+-                          '${studentPretestLabel(scene.pretestCompleted)}  •  ${studentPosttestLabel(scene.posttestPassed)}',
+-                        ),
+-                        const SizedBox(height: 12),
+-                        Wrap(
+-                          spacing: 10,
+-                          runSpacing: 10,
+-                          children: [
+-                            OutlinedButton(
+-                              onPressed: scene.unlocked == true
+-                                  ? () => context.go(
+-                                      '/assessments/${scene.slug}/pre',
+-                                    )
+-                                  : null,
+-                              child: const Text('Detail pretest'),
+-                            ),
+-                            OutlinedButton(
+-                              onPressed: scene.unlocked == true
+-                                  ? () => context.go(
+-                                      '/assessments/${scene.slug}/post',
+-                                    )
+-                                  : null,
+-                              child: const Text('Detail posttest'),
+-                            ),
+-                          ],
++            data: (scenes) => scenes.isEmpty
++                ? StudentAsyncState(
++                    message: 'Status ruang belum tersedia.',
++                    onRetry: () => ref.invalidate(productionJourneyProvider),
++                  )
++                : Column(
++                    children: [
++                      for (final scene in scenes) ...[
++                        StudentPanel(
++                          child: Column(
++                            crossAxisAlignment: CrossAxisAlignment.start,
++                            children: [
++                              Text(
++                                scene.title,
++                                style: Theme.of(context).textTheme.titleMedium,
++                              ),
++                              const SizedBox(height: 9),
++                              Text(
++                                '${studentPretestLabel(scene.pretestCompleted)}  •  ${studentPosttestLabel(scene.posttestPassed)}',
++                              ),
++                              const SizedBox(height: 12),
++                              Wrap(
++                                spacing: 10,
++                                runSpacing: 10,
++                                children: [
++                                  OutlinedButton(
++                                    onPressed: scene.unlocked == true
++                                        ? () => context.go(
++                                            '/assessments/${scene.slug}/pre',
++                                          )
++                                        : null,
++                                    child: const Text('Detail pretest'),
++                                  ),
++                                  OutlinedButton(
++                                    onPressed: scene.unlocked == true
++                                        ? () => context.go(
++                                            '/assessments/${scene.slug}/post',
++                                          )
++                                        : null,
++                                    child: const Text('Detail posttest'),
++                                  ),
++                                ],
++                              ),
++                            ],
++                          ),
+                         ),
++                        const SizedBox(height: 10),
+                       ],
+-                    ),
++                    ],
+                   ),
+-                  const SizedBox(height: 10),
+-                ],
+-              ],
+-            ),
+           ),
+     ],
+   );
+@@ -392,16 +401,16 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
+                         style: Theme.of(context).textTheme.headlineMedium,
+                       ),
+                       Text(
+-                        'Score: ${_result!.totalQuestions > 0 && _result!.percentage.isNotEmpty ? _result!.percentage : 'Status unavailable'} · Attempt ${_result!.attemptNumber}',
++                        'Skor: ${_result!.totalQuestions > 0 && _result!.percentage.isNotEmpty ? _result!.percentage : 'Belum tersedia'} · Pengerjaan ${_result!.attemptNumber}',
+                       ),
+                       const SizedBox(height: 12),
+                       Text(
+-                        'Return to your learning journey to review the next available action.',
++                        'Kembali ke ruang belajar untuk memeriksa aktivitas berikutnya.',
+                       ),
+                       const SizedBox(height: 16),
+                       OutlinedButton(
+                         onPressed: () => context.go('/module/${widget.slug}'),
+-                        child: const Text('Return to scene'),
++                        child: const Text('Kembali ke ruang belajar'),
+                       ),
+                     ],
+                   ),
+@@ -417,7 +426,7 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
+               else if (_questions.isEmpty)
+                 const StudentAsyncState(
+                   message:
+-                      'No questions were returned. Your attempt is not submitted.',
++                      'Soal belum tersedia. Pengerjaan Anda belum dikirim.',
+                 )
+               else
+                 _questionWorkspace(),
+@@ -434,10 +443,10 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
+       child: Column(
+         crossAxisAlignment: CrossAxisAlignment.start,
+         children: [
+-          const _Eyebrow('ASSESSMENT IN PROGRESS'),
++          const _Eyebrow('ASESMEN BERLANGSUNG'),
+           const SizedBox(height: 10),
+           Text(
+-            'Question ${_index + 1} of ${_questions.length}',
++            'Soal ${_index + 1} dari ${_questions.length}',
+             style: Theme.of(context).textTheme.titleMedium,
+           ),
+           const SizedBox(height: 15),
+@@ -472,19 +481,19 @@ class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
+                 onPressed: _index > 0 && !_busy
+                     ? () => setState(() => _index--)
+                     : null,
+-                child: const Text('Previous'),
++                child: const Text('Sebelumnya'),
+               ),
+               if (_index < _questions.length - 1)
+                 FilledButton(
+                   onPressed: !_busy ? () => setState(() => _index++) : null,
+-                  child: const Text('Next'),
++                  child: const Text('Berikutnya'),
+                 )
+               else
+                 FilledButton(
+                   onPressed: !_busy && _answers.length == _questions.length
+                       ? _submit
+                       : null,
+-                  child: Text(_busy ? 'Submitting…' : 'Submit answers'),
++                  child: Text(_busy ? 'Mengirim…' : 'Submit answers'),
+                 ),
+             ],
+           ),
+@@ -557,19 +566,19 @@ class StudentProgressPage extends ConsumerWidget {
+   Widget build(BuildContext context, WidgetRef ref) => StudentPageLayout(
+     children: [
+       const StudentSectionHeading(
+-        'Progress',
++        'Progres',
+         subtitle:
+-            'Recorded training activity and results. VR telemetry is activity, not a mastery score.',
++            'Tinjau catatan aktivitas dan hasil asesmen. Aktivitas VR dicatat terpisah dari kelulusan asesmen.',
+       ),
+       ref
+           .watch(productionPathReportProvider)
+           .when(
+             loading: () => const StudentAsyncState(
+-              message: 'Loading your verified report…',
++              message: 'Memuat catatan belajar…',
+               loading: true,
+             ),
+             error: (_, _) => StudentAsyncState(
+-              message: 'Your report could not be loaded.',
++              message: 'Catatan belajar belum dapat dimuat.',
+               onRetry: () => ref.invalidate(productionPathReportProvider),
+             ),
+             data: (report) => Column(
+@@ -579,12 +588,12 @@ class StudentProgressPage extends ConsumerWidget {
+                   child: Column(
+                     crossAxisAlignment: CrossAxisAlignment.start,
+                     children: [
+-                      const _Eyebrow('PRODUCTION PATH'),
++                      const _Eyebrow('PERJALANAN PRODUKSI'),
+                       const SizedBox(height: 10),
+                       Text(
+                         report.totalScenes > 0
+-                            ? 'Module Completion: ${report.completedScenes} of ${report.totalScenes} scenes'
+-                            : 'Module Completion: Status unavailable',
++                            ? 'Modul selesai: ${report.completedScenes} dari ${report.totalScenes} ruang'
++                            : 'Penyelesaian modul: status belum tersedia',
+                         style: Theme.of(context).textTheme.headlineMedium,
+                       ),
+                       const SizedBox(height: 14),
+@@ -607,14 +616,14 @@ class StudentProgressPage extends ConsumerWidget {
+                         crossAxisAlignment: CrossAxisAlignment.start,
+                         children: [
+                           Text(
+-                            'Assessment results',
++                            'Hasil asesmen',
+                             style: Theme.of(context).textTheme.titleLarge,
+                           ),
+                           const SizedBox(height: 8),
+                           Text(
+                             report.averageScorePercent == null
+-                                ? 'No average score reported.'
+-                                : 'Backend reported average: ${report.averageScorePercent!.round()}%',
++                                ? 'Rata-rata skor belum tersedia.'
++                                : 'Rata-rata skor tercatat: ${report.averageScorePercent!.round()}%',
+                           ),
+                         ],
+                       ),
+@@ -624,13 +633,13 @@ class StudentProgressPage extends ConsumerWidget {
+                         crossAxisAlignment: CrossAxisAlignment.start,
+                         children: [
+                           Text(
+-                            'VR activity',
++                            'Aktivitas VR',
+                             style: Theme.of(context).textTheme.titleLarge,
+                           ),
+                           const SizedBox(height: 8),
+                           Text(
+-                            '${report.totalHotspotsVisited} hotspots visited · '
+-                            '${report.totalReflectionsCompleted} reflections recorded',
++                            '${report.totalHotspotsVisited} hotspot dikunjungi · '
++                            '${report.totalReflectionsCompleted} refleksi tercatat',
+                           ),
+                         ],
+                       ),
+@@ -639,18 +648,17 @@ class StudentProgressPage extends ConsumerWidget {
+                 ),
+                 const SizedBox(height: 22),
+                 Text(
+-                  'Scene timeline',
++                  'Riwayat ruang',
+                   style: Theme.of(context).textTheme.titleLarge,
+                 ),
+                 const SizedBox(height: 10),
+                 if (report.sceneResults.isEmpty)
+                   const StudentAsyncState(
+-                    message: 'No scene results have been recorded yet.',
++                    message: 'Belum ada hasil ruang yang tercatat.',
+                   ),
+                 for (final result in report.sceneResults) ...[
+                   StudentPanel(
+-                    child: ListTile(
+-                      contentPadding: EdgeInsets.zero,
++                    child: StudentItemLayout(
+                       leading: Icon(
+                         result.completed
+                             ? Icons.check_circle_outline
+@@ -659,15 +667,23 @@ class StudentProgressPage extends ConsumerWidget {
+                             ? StudentWebTheme.green
+                             : StudentWebTheme.muted,
+                       ),
+-                      title: Text(result.title),
+-                      subtitle: Text(
+-                        result.completedAt == null
+-                            ? 'No completion date reported'
+-                            : 'Recorded ${result.completedAt!.toLocal().toString().split('.').first}',
++                      body: Column(
++                        crossAxisAlignment: CrossAxisAlignment.start,
++                        children: [
++                          Text(
++                            result.title,
++                            style: Theme.of(context).textTheme.titleMedium,
++                          ),
++                          Text(
++                            result.completedAt == null
++                                ? 'Tanggal penyelesaian belum tersedia'
++                                : 'Tercatat ${result.completedAt!.toLocal().toString().split('.').first}',
++                          ),
++                        ],
+                       ),
+                       trailing: Text(
+                         result.scorePercent == null
+-                            ? '—'
++                            ? 'Skor belum tersedia'
+                             : '${result.scorePercent!.round()}%',
+                       ),
+                     ),
+@@ -680,7 +696,7 @@ class StudentProgressPage extends ConsumerWidget {
+                     .when(
+                       loading: () => const SizedBox.shrink(),
+                       error: (_, _) => const StudentAsyncState(
+-                        message: 'Retake status unavailable.',
++                        message: 'Status pengulangan belum tersedia.',
+                       ),
+                       data: (scenes) {
+                         final remediation = scenes
+@@ -693,21 +709,21 @@ class StudentProgressPage extends ConsumerWidget {
+                             crossAxisAlignment: CrossAxisAlignment.start,
+                             children: [
+                               Text(
+-                                'Retake options',
++                                'Opsi pengulangan',
+                                 style: Theme.of(context).textTheme.titleLarge,
+                               ),
+                               const SizedBox(height: 8),
+                               Text(
+                                 remediation == null
+-                                    ? 'No retake action is currently reported.'
+-                                    : '${remediation.title}: post-test retake options are available.',
++                                    ? 'Belum ada opsi pengulangan yang tersedia.'
++                                    : '${remediation.title}: opsi pengulangan posttest tersedia.',
+                               ),
+                               if (remediation != null)
+                                 TextButton(
+                                   onPressed: () => context.go(
+                                     '/assessments/${remediation.slug}/post',
+                                   ),
+-                                  child: const Text('Review retake options'),
++                                  child: const Text('Tinjau opsi pengulangan'),
+                                 ),
+                             ],
+                           ),
+@@ -728,31 +744,32 @@ class StudentKnowledgePage extends ConsumerWidget {
+   Widget build(BuildContext context, WidgetRef ref) => StudentPageLayout(
+     children: [
+       const StudentSectionHeading(
+-        'Knowledge',
+-        subtitle: 'Student-accessible course materials and documents.',
++        'Pengetahuan',
++        subtitle: 'Materi dan dokumen yang tersedia untuk pembelajaran Anda.',
+       ),
+       ref
+           .watch(edukasiProvider)
+           .when(
+             loading: () => const StudentAsyncState(
+-              message: 'Loading available resources…',
++              message: 'Memuat materi yang tersedia…',
+               loading: true,
+             ),
+             error: (_, _) => StudentAsyncState(
+-              message: 'Resources could not be loaded.',
++              message: 'Materi belum dapat dimuat.',
+               onRetry: () => ref.invalidate(edukasiProvider),
+             ),
+             data: (items) {
+               if (items.any((item) => item.sourceType == 'local_fallback')) {
+-                return const StudentAsyncState(
++                return StudentAsyncState(
+                   message:
+-                      'The education service is unavailable. Resources cannot be verified right now.',
++                      'Layanan materi belum tersedia. Coba muat ulang beberapa saat lagi.',
++                  onRetry: () => ref.invalidate(edukasiProvider),
+                 );
+               }
+               final visible = items.where(_visibleMaterial).toList();
+               if (visible.isEmpty) {
+                 return const StudentAsyncState(
+-                  message: 'No resources are available yet.',
++                  message: 'Belum ada materi yang tersedia.',
+                 );
+               }
+               return Column(
+@@ -762,35 +779,24 @@ class StudentKnowledgePage extends ConsumerWidget {
+                       child: Column(
+                         crossAxisAlignment: CrossAxisAlignment.start,
+                         children: [
+-                          Row(
+-                            children: [
+-                              Icon(
+-                                item.type == 'video'
+-                                    ? Icons.play_circle_outline
+-                                    : Icons.description_outlined,
+-                                color: StudentWebTheme.teal,
+-                              ),
+-                              const SizedBox(width: 12),
+-                              Expanded(
+-                                child: Text(
+-                                  item.title,
+-                                  style: Theme.of(
+-                                    context,
+-                                  ).textTheme.titleMedium,
+-                                ),
+-                              ),
+-                              Text(
+-                                resourceTypeLabel(item.type),
+-                                style: Theme.of(context).textTheme.bodySmall,
+-                              ),
+-                            ],
++                          StudentItemLayout(
++                            leading: Icon(
++                              item.type == 'video'
++                                  ? Icons.play_circle_outline
++                                  : Icons.description_outlined,
++                              color: StudentWebTheme.teal,
++                            ),
++                            body: Text(
++                              item.title,
++                              style: Theme.of(context).textTheme.titleMedium,
++                            ),
++                            trailing: Text(
++                              resourceTypeLabel(item.type),
++                              style: Theme.of(context).textTheme.bodySmall,
++                            ),
+                           ),
+                           const SizedBox(height: 9),
+-                          Text(
+-                            item.shortSummary ?? item.description,
+-                            maxLines: 3,
+-                            overflow: TextOverflow.ellipsis,
+-                          ),
++                          Text(item.shortSummary ?? item.description),
+                           const SizedBox(height: 12),
+                           Text(
+                             '${item.category} · ${item.level}',
+@@ -804,7 +810,7 @@ class StudentKnowledgePage extends ConsumerWidget {
+                                 mode: LaunchMode.externalApplication,
+                               ),
+                               icon: const Icon(Icons.open_in_new),
+-                              label: const Text('Open resource'),
++                              label: const Text('Buka materi'),
+                             ),
+                           ],
+                         ],
+@@ -839,8 +845,8 @@ class StudentProfilePage extends ConsumerWidget {
+     return StudentPageLayout(
+       children: [
+         const StudentSectionHeading(
+-          'Profile',
+-          subtitle: 'Your PharmVR student account.',
++          'Profil',
++          subtitle: 'Akun mahasiswa PharmVR Anda.',
+         ),
+         StudentPanel(
+           child: Column(
+@@ -849,18 +855,18 @@ class StudentProfilePage extends ConsumerWidget {
+               const CircleAvatar(radius: 28, child: Icon(Icons.person_outline)),
+               const SizedBox(height: 16),
+               Text(
+-                user?.name ?? 'Learner',
++                user?.name ?? 'Mahasiswa',
+                 style: Theme.of(context).textTheme.headlineMedium,
+               ),
+               const SizedBox(height: 8),
+-              Text(user?.email ?? 'Email unavailable'),
++              Text(user?.email ?? 'Email belum tersedia'),
+               const Divider(height: 30),
+-              _ProfileField('Role', user?.role ?? 'Unavailable'),
+               _ProfileField(
+-                'Institution',
+-                user?.organization ?? 'Not provided',
++                'Peran',
++                user?.role == 'student' ? 'Mahasiswa' : 'Peran belum tersedia',
+               ),
+-              _ProfileField('Student number', user?.nim ?? 'Not provided'),
++              _ProfileField('Institusi', user?.organization ?? 'Belum diisi'),
++              _ProfileField('Nomor mahasiswa', user?.nim ?? 'Belum diisi'),
+               const SizedBox(height: 18),
+               OutlinedButton.icon(
+                 onPressed: () async {
+@@ -868,7 +874,7 @@ class StudentProfilePage extends ConsumerWidget {
+                   if (context.mounted) context.go('/login');
+                 },
+                 icon: const Icon(Icons.logout),
+-                label: const Text('Log out'),
++                label: const Text('Keluar'),
+               ),
+             ],
+           ),
+@@ -884,15 +890,28 @@ class _ProfileField extends StatelessWidget {
+   final String value;
+   @override
+   Widget build(BuildContext context) => Padding(
+-    padding: const EdgeInsets.only(bottom: 12),
+-    child: Row(
+-      children: [
+-        SizedBox(
+-          width: 130,
+-          child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+-        ),
+-        Expanded(child: Text(value)),
+-      ],
++    padding: const EdgeInsets.only(bottom: 16),
++    child: LayoutBuilder(
++      builder: (context, box) {
++        final labelWidget = Text(
++          label,
++          style: Theme.of(context).textTheme.bodySmall,
++        );
++        if (box.maxWidth < 560 ||
++            MediaQuery.textScalerOf(context).scale(1) >= 1.6) {
++          return Column(
++            crossAxisAlignment: CrossAxisAlignment.start,
++            children: [labelWidget, const SizedBox(height: 4), Text(value)],
++          );
++        }
++        return Row(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: [
++            SizedBox(width: 150, child: labelWidget),
++            Expanded(child: Text(value)),
++          ],
++        );
++      },
+     ),
+   );
+ }
+diff --git a/test/web_student/premium_visual_fixture.dart b/test/web_student/premium_visual_fixture.dart
+index 393981a..9b88989 100644
+--- a/test/web_student/premium_visual_fixture.dart
++++ b/test/web_student/premium_visual_fixture.dart
+@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ import 'package:pharmvrpro/features/assessment/data/repositories/assessment_repository.dart';
+ import 'package:pharmvrpro/features/assessment/domain/models/assessment_models.dart';
+ import 'package:pharmvrpro/features/assessment/presentation/providers/assessment_provider.dart';
++import 'package:pharmvrpro/features/learner/application/production_journey_provider.dart';
+ import 'package:pharmvrpro/web_student/student_qa_fixture.dart';
+ import 'package:pharmvrpro/web_student/student_web_app.dart';
+ import 'package:pharmvrpro/web_student/student_web_theme.dart';
+@@ -66,6 +67,8 @@ void main() {
+   }
+   WidgetsFlutterBinding.ensureInitialized();
+   final mode = Uri.base.queryParameters['result_state'];
++  final journeyState = Uri.base.queryParameters['journey_state'];
++  var journeyReads = 0;
+   var reads = 0;
+   Map<String, dynamic> intro() =>
+       introFixture(reference: mode == 'null' ? null : 'default');
+@@ -109,7 +112,56 @@ void main() {
+     ProviderScope(
+       overrides: [
+         // Reuse the existing QA providers, replacing only their final Intro override.
+-        ...studentQaOverrides.take(studentQaOverrides.length - 1),
++        ...studentQaOverrides
++            .take(studentQaOverrides.length - 1)
++            .where(
++              (o) =>
++                  journeyState == null || o.origin != productionJourneyProvider,
++            ),
++        if (journeyState != null)
++          productionJourneyProvider.overrideWith((ref) async {
++            if (journeyState == 'loading') {
++              await Future<void>.delayed(const Duration(seconds: 8));
++            }
++            if (journeyState == 'error' ||
++                (journeyState == 'retry' && journeyReads++ == 0)) {
++              throw StateError('Disconnected synthetic journey error');
++            }
++            if (journeyState == 'empty') return <LearnerScene>[];
++            if (journeyState == 'historical_resume') {
++              return [
++                for (final scene in qaScenes)
++                  if (scene.slug == 'airlock')
++                    LearnerScene(
++                      slug: scene.slug,
++                      title: scene.title,
++                      unlocked: true,
++                      pretestCompleted: true,
++                      vrStatus: 'in_progress',
++                      posttestPassed: true,
++                      moduleCompleted: true,
++                      nextAction: 'continue_vr',
++                    )
++                  else
++                    scene,
++              ];
++            }
++            if (journeyState == 'long') {
++              return [
++                LearnerScene(
++                  slug: 'hygiene',
++                  title:
++                      'Perjalanan pembelajaran produksi sediaan farmasi — contoh teks panjang sintetis',
++                  unlocked: null,
++                  pretestCompleted: null,
++                  vrStatus: 'unknown',
++                  posttestPassed: null,
++                  nextAction: '',
++                ),
++              ];
++            }
++            return qaScenes;
++          }),
+         assessmentRepositoryProvider.overrideWithValue(
+           AssessmentRepository(dio),
+         ),
+diff --git a/test/web_student/student_navigation_accessibility_test.dart b/test/web_student/student_navigation_accessibility_test.dart
+index 202feaa..0e6a11d 100644
+--- a/test/web_student/student_navigation_accessibility_test.dart
++++ b/test/web_student/student_navigation_accessibility_test.dart
+@@ -64,7 +64,7 @@ void main() {
+               .isButton,
+           isTrue,
+         );
+-        expect(find.bySemanticsLabel('Belajar'), findsWidgets);
++        expect(find.bySemanticsLabel('Belajar, halaman aktif'), findsWidgets);
+       } else {
+         final menu = find.byTooltip('Buka navigasi');
+         final node = tester.getSemantics(
+--- /dev/null
++++ b/test/web_student/student_par001c_test.dart
+@@ -0,0 +1,389 @@
++import 'dart:async';
++
++import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:go_router/go_router.dart';
++import 'package:pharmvrpro/features/assessment/domain/models/assessment_models.dart';
++import 'package:pharmvrpro/web_student/student_web_resume.dart';
++import 'package:pharmvrpro/features/learner/application/production_journey_provider.dart';
++import 'package:pharmvrpro/web_student/student_qa_fixture.dart';
++import 'package:pharmvrpro/web_student/student_web_components.dart';
++import 'package:pharmvrpro/web_student/student_web_pages.dart';
++import 'package:pharmvrpro/web_student/student_web_shell.dart';
++import 'package:pharmvrpro/web_student/student_web_status.dart';
++import 'package:pharmvrpro/web_student/student_web_theme.dart';
++
++const continuing = LearnerScene(
++  slug: 'airlock',
++  title: 'Airlock',
++  unlocked: true,
++  pretestCompleted: true,
++  vrStatus: 'in_progress',
++  posttestPassed: true,
++  moduleCompleted: true,
++  nextAction: 'continue_vr',
++);
++
++void main() {
++  test(
++    'current VR activity remains distinct from historical posttest pass',
++    () {
++      expect(sceneProgressLabel(continuing), 'Sesi VR berlangsung');
++      expect(sceneAssessmentLabel(continuing), 'Posttest lulus');
++    },
++  );
++
++  testWidgets('historical pass cannot hide navigation to session validation', (
++    tester,
++  ) async {
++    tester.view.physicalSize = const Size(1440, 900);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.resetPhysicalSize);
++    addTearDown(tester.view.resetDevicePixelRatio);
++    final router = GoRouter(
++      routes: [
++        GoRoute(
++          path: '/',
++          builder: (_, _) => const Scaffold(body: StudentDashboardPage()),
++        ),
++        GoRoute(
++          path: '/simulation/airlock',
++          builder: (_, _) => const Text('Session validation workspace'),
++        ),
++      ],
++    );
++    addTearDown(router.dispose);
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          ...studentQaOverrides.where(
++            (o) => o.origin != productionJourneyProvider,
++          ),
++          productionJourneyProvider.overrideWith(
++            (ref) async => [continuing, ...qaScenes.skip(3)],
++          ),
++        ],
++        child: MaterialApp.router(
++          theme: StudentWebTheme.theme,
++          routerConfig: router,
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++    final action = find.byKey(const ValueKey('student-primary-activity'));
++    expect(tester.getBottomLeft(action).dy, lessThan(650));
++    expect(find.text('Tinjau sesi VR aktif'), findsOneWidget);
++    await tester.tap(action);
++    await tester.pumpAndSettle();
++    expect(find.text('Session validation workspace'), findsOneWidget);
++  });
++
++  test(
++    'B-F reproduction: accepted shared and Web adapters disagree on explicit denial',
++    () {
++      final readiness = LaunchReadiness.fromJson({
++        'module': {'slug': 'airlock', 'title': 'Airlock'},
++        'is_unlocked': false,
++        'can_launch_vr': false,
++        'pretest_completed': true,
++        'quest3_paired': false,
++        'quest3_connected': false,
++        'vr_status': 'in_progress',
++        'next_action': 'continue_vr',
++      });
++      expect(readiness.shouldResumeWebXr, isFalse);
++      // Records the EXISTING discrepancy for B/F; this is not an authority PASS.
++      expect(
++        sessionIntent(
++          requestedSlug: 'airlock',
++          readiness: readiness,
++          current: const WebXrSessionContext(
++            id: 7,
++            sceneSlug: 'airlock',
++            status: 'playing',
++          ),
++          activeSessionId: 7,
++        ),
++        StudentWebSessionIntent.resume,
++      );
++    },
++  );
++
++  testWidgets(
++    'explicitly locked scene does not advertise review-session navigation',
++    (tester) async {
++      final denied = LearnerScene.fromReadiness(productionScenes[2], {
++        'is_unlocked': false,
++        'pretest_completed': true,
++        'posttest_passed': true,
++        'vr_status': 'in_progress',
++        'next_action': 'continue_vr',
++      });
++      await tester.pumpWidget(
++        ProviderScope(
++          overrides: [
++            ...studentQaOverrides.where(
++              (o) => o.origin != productionJourneyProvider,
++            ),
++            productionJourneyProvider.overrideWith((ref) async => [denied]),
++          ],
++          child: MaterialApp(
++            theme: StudentWebTheme.theme,
++            home: const Scaffold(body: StudentDashboardPage()),
++          ),
++        ),
++      );
++      await tester.pumpAndSettle();
++      expect(find.text('Tinjau sesi VR aktif'), findsNothing);
++      expect(tester.takeException(), isNull);
++    },
++  );
++
++  testWidgets('unknown status retry rereads without inventing a grant', (
++    tester,
++  ) async {
++    var reads = 0;
++    final unknown = LearnerScene.fromReadiness(
++      productionScenes.first,
++      const {},
++    );
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          ...studentQaOverrides.where(
++            (o) => o.origin != productionJourneyProvider,
++          ),
++          productionJourneyProvider.overrideWith((ref) async {
++            reads++;
++            return [unknown];
++          }),
++        ],
++        child: MaterialApp(
++          theme: StudentWebTheme.theme,
++          home: const Scaffold(body: StudentDashboardPage()),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++    expect(find.text('Status belum tersedia'), findsOneWidget);
++    expect(find.text('Terkunci'), findsNothing);
++    await tester.tap(find.text('Periksa status'));
++    await tester.pumpAndSettle();
++    expect(reads, 2);
++    expect(find.text('Status belum tersedia'), findsOneWidget);
++  });
++
++  testWidgets('empty/error/loading states have bounded readable recovery', (
++    tester,
++  ) async {
++    for (final state in ['empty', 'error', 'loading']) {
++      final pending = Completer<List<LearnerScene>>();
++      await tester.pumpWidget(
++        ProviderScope(
++          key: ValueKey(state),
++          overrides: [
++            ...studentQaOverrides.where(
++              (o) => o.origin != productionJourneyProvider,
++            ),
++            productionJourneyProvider.overrideWith((ref) {
++              if (state == 'loading') return pending.future;
++              if (state == 'error') {
++                throw StateError('Deterministic offline failure');
++              }
++              return <LearnerScene>[];
++            }),
++          ],
++          child: MaterialApp(
++            theme: StudentWebTheme.theme,
++            home: const Scaffold(body: StudentDashboardPage()),
++          ),
++        ),
++      );
++      await tester.pump(const Duration(milliseconds: 200));
++      expect(tester.takeException(), isNull);
++      if (state != 'loading') expect(find.text('Coba lagi'), findsWidgets);
++      if (state == 'loading') {
++        expect(find.text('Memeriksa aktivitas belajar Anda…'), findsOneWidget);
++        pending.complete(qaScenes);
++        await tester.pumpAndSettle();
++        expect(
++          find.byKey(const ValueKey('student-primary-activity')),
++          findsOneWidget,
++        );
++      }
++    }
++  });
++
++  for (final width in [320.0, 390.0, 768.0, 1024.0, 1440.0]) {
++    testWidgets('all remaining destinations reflow at $width / 200%', (
++      tester,
++    ) async {
++      tester.view.physicalSize = Size(width, 1100);
++      tester.view.devicePixelRatio = 1;
++      addTearDown(tester.view.resetPhysicalSize);
++      addTearDown(tester.view.resetDevicePixelRatio);
++      for (final page in [
++        const StudentLearnPage(),
++        const StudentSimulationPage(),
++        const StudentSimulationPage(slug: 'airlock'),
++        const StudentAssessmentsPage(),
++        const StudentProgressPage(),
++        const StudentKnowledgePage(),
++        const StudentProfilePage(),
++      ]) {
++        await tester.pumpWidget(const SizedBox());
++        await tester.pumpWidget(
++          ProviderScope(
++            overrides: studentQaOverrides,
++            child: MaterialApp(
++              theme: StudentWebTheme.theme,
++              home: MediaQuery(
++                data: MediaQueryData(
++                  textScaler: const TextScaler.linear(2),
++                  size: Size(width, 1100),
++                ),
++                child: Scaffold(body: page),
++              ),
++            ),
++          ),
++        );
++        await tester.pumpAndSettle();
++        expect(
++          tester.takeException(),
++          isNull,
++          reason: '$page initial at $width',
++        );
++        for (var i = 0; i < 4; i++) {
++          await tester.drag(find.byType(ListView).first, const Offset(0, -750));
++          await tester.pumpAndSettle();
++          expect(
++            tester.takeException(),
++            isNull,
++            reason: '$page scroll $i at $width',
++          );
++        }
++      }
++    });
++  }
++
++  testWidgets('active parent remains named in expanded and collapsed sidebar', (
++    tester,
++  ) async {
++    tester.view.physicalSize = const Size(1440, 1100);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.resetPhysicalSize);
++    addTearDown(tester.view.resetDevicePixelRatio);
++    final handle = tester.ensureSemantics();
++    for (final item in [
++      ('/journey', 'Belajar'),
++      ('/module/hygiene', 'Belajar'),
++      ('/simulation/airlock', 'Simulasi'),
++      ('/assessments/hygiene/pre', 'Asesmen'),
++    ]) {
++      await tester.pumpWidget(const SizedBox());
++      await tester.pumpWidget(
++        ProviderScope(
++          overrides: studentQaOverrides,
++          child: MaterialApp(
++            theme: StudentWebTheme.theme,
++            home: StudentWebShell(
++              location: item.$1,
++              child: const Text('Protected workspace'),
++            ),
++          ),
++        ),
++      );
++      await tester.pumpAndSettle();
++      expect(
++        find.bySemanticsLabel('${item.$2}, halaman aktif'),
++        findsOneWidget,
++      );
++      await tester.tap(find.byTooltip('Ringkas sidebar'));
++      await tester.pumpAndSettle();
++      expect(
++        find.bySemanticsLabel('${item.$2}, halaman aktif'),
++        findsOneWidget,
++      );
++      final selectedButton = tester.widget<IconButton>(
++        find.byWidgetPredicate(
++          (widget) =>
++              widget is IconButton &&
++              widget.tooltip == '${item.$2}, halaman aktif',
++        ),
++      );
++      final border = selectedButton.style!.side!.resolve({
++        WidgetState.focused,
++      })!;
++      expect(border.width, 3);
++      expect(border.color, StudentWebTheme.navy);
++      expect(tester.takeException(), isNull);
++    }
++    handle.dispose();
++  });
++
++  testWidgets('reduced motion loading is static and announced', (tester) async {
++    await tester.pumpWidget(
++      MaterialApp(
++        theme: StudentWebTheme.theme,
++        home: const MediaQuery(
++          data: MediaQueryData(disableAnimations: true),
++          child: Scaffold(
++            body: StudentAsyncState(message: 'Memuat catatan…', loading: true),
++          ),
++        ),
++      ),
++    );
++    expect(find.byType(CircularProgressIndicator), findsNothing);
++    expect(find.byIcon(Icons.hourglass_empty), findsOneWidget);
++    expect(
++      tester
++          .widgetList<Semantics>(find.byType(Semantics))
++          .any((s) => s.properties.liveRegion == true),
++      isTrue,
++    );
++  });
++
++  testWidgets('long Indonesian task and metadata retain text at 320 / 200%', (
++    tester,
++  ) async {
++    tester.view.physicalSize = const Size(320, 1100);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.resetPhysicalSize);
++    addTearDown(tester.view.resetDevicePixelRatio);
++    await tester.pumpWidget(
++      MaterialApp(
++        theme: StudentWebTheme.theme,
++        home: MediaQuery(
++          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
++          child: Scaffold(
++            body: ListView(
++              children: [
++                StudentTaskPanel(
++                  eyebrow: 'AKTIVITAS PEMBELAJARAN',
++                  title: 'Perjalanan pembelajaran produksi sediaan farmasi',
++                  status:
++                      'Kesiapan aktivitas belum tersedia. Periksa kembali catatan pembelajaran Anda.',
++                  action: FilledButton(
++                    onPressed: () {},
++                    child: const Text(
++                      'Periksa ketersediaan aktivitas berikutnya',
++                    ),
++                  ),
++                ),
++              ],
++            ),
++          ),
++        ),
++      ),
++    );
++    await tester.pumpAndSettle();
++    expect(tester.takeException(), isNull);
++    await tester.ensureVisible(find.byType(FilledButton));
++    expect(tester.takeException(), isNull);
++    expect(
++      tester.getSize(find.byType(FilledButton)).height,
++      greaterThanOrEqualTo(48),
++    );
++  });
++}

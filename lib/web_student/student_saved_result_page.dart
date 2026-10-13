@@ -102,7 +102,9 @@ class StudentSavedResultPage extends ConsumerWidget {
                       StudentColumns(
                         primary: Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.all(24),
+                          padding: EdgeInsets.all(
+                            MediaQuery.sizeOf(context).width < 500 ? 16 : 24,
+                          ),
                           decoration: BoxDecoration(
                             color: StudentWebTheme.canvas,
                             borderRadius: BorderRadius.circular(8),
@@ -114,9 +116,12 @@ class StudentSavedResultPage extends ConsumerWidget {
                               const SizedBox(height: 12),
                               Text(
                                 '${saved.score} / 100',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: 'AtlasSora',
-                                  fontSize: 40,
+                                  fontSize:
+                                      MediaQuery.sizeOf(context).width < 500
+                                      ? 30
+                                      : 40,
                                   height: 1.2,
                                   fontWeight: FontWeight.w600,
                                   color: StudentWebTheme.ink,

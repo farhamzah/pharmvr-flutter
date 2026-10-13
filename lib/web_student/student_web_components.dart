@@ -2,15 +2,59 @@ import 'package:flutter/material.dart';
 
 import 'student_web_theme.dart';
 
+/// Facts and controls retain their full text at narrow widths and large scale.
+class StudentItemLayout extends StatelessWidget {
+  const StudentItemLayout({
+    required this.leading,
+    required this.body,
+    required this.trailing,
+    super.key,
+  });
+  final Widget leading;
+  final Widget body;
+  final Widget trailing;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      if (box.maxWidth < 520 ||
+          MediaQuery.textScalerOf(context).scale(1) >= 1.6) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            leading,
+            const SizedBox(height: 10),
+            body,
+            const SizedBox(height: 12),
+            trailing,
+          ],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          leading,
+          const SizedBox(width: 18),
+          Expanded(child: body),
+          const SizedBox(width: 16),
+          trailing,
+        ],
+      );
+    },
+  );
+}
+
 /// Layout only. These components never derive progress or grant an action.
 class StudentColumns extends StatelessWidget {
   const StudentColumns({
     required this.primary,
     required this.secondary,
+    this.secondaryFirstOnCompact = false,
     super.key,
   });
   final Widget primary;
   final Widget secondary;
+  final bool secondaryFirstOnCompact;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -19,7 +63,9 @@ class StudentColumns extends StatelessWidget {
           MediaQuery.textScalerOf(context).scale(1) >= 1.6) {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [primary, const SizedBox(height: 20), secondary],
+          children: secondaryFirstOnCompact
+              ? [secondary, const SizedBox(height: 20), primary]
+              : [primary, const SizedBox(height: 20), secondary],
         );
       }
       return Row(
@@ -31,6 +77,73 @@ class StudentColumns extends StatelessWidget {
         ],
       );
     },
+  );
+}
+
+/// Compact task surface. The caller supplies an existing navigation action;
+/// this component never decides readiness or starts a learning session.
+class StudentTaskPanel extends StatelessWidget {
+  const StudentTaskPanel({
+    required this.eyebrow,
+    required this.title,
+    required this.status,
+    required this.action,
+    this.secondary,
+    super.key,
+  });
+  final String eyebrow;
+  final String title;
+  final String status;
+  final Widget action;
+  final Widget? secondary;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 500 ? 22 : 28),
+    decoration: BoxDecoration(
+      color: StudentWebTheme.navy,
+      borderRadius: BorderRadius.circular(12),
+      border: const Border(
+        top: BorderSide(color: StudentWebTheme.cyan, width: 3),
+      ),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        StudentEyebrow(eyebrow, dark: true),
+        const SizedBox(height: 14),
+        Text(
+          title,
+          style: Theme.of(
+            context,
+          ).textTheme.headlineMedium?.copyWith(color: Colors.white),
+        ),
+        const SizedBox(height: 10),
+        Text(status, style: const TextStyle(color: Colors.white, height: 1.6)),
+        const SizedBox(height: 20),
+        Theme(
+          data: Theme.of(context).copyWith(
+            filledButtonTheme: FilledButtonThemeData(
+              style: Theme.of(context).filledButtonTheme.style?.copyWith(
+                backgroundColor: const WidgetStatePropertyAll(
+                  StudentWebTheme.cyan,
+                ),
+                foregroundColor: const WidgetStatePropertyAll(
+                  StudentWebTheme.navy,
+                ),
+                side: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.focused)
+                      ? const BorderSide(color: Colors.white, width: 3)
+                      : BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          child: action,
+        ),
+        if (secondary != null) ...[const SizedBox(height: 12), secondary!],
+      ],
+    ),
   );
 }
 

@@ -64,7 +64,7 @@ void main() {
               .isButton,
           isTrue,
         );
-        expect(find.bySemanticsLabel('Belajar'), findsWidgets);
+        expect(find.bySemanticsLabel('Belajar, halaman aktif'), findsWidgets);
       } else {
         final menu = find.byTooltip('Buka navigasi');
         final node = tester.getSemantics(
