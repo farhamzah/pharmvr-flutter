@@ -1,0 +1,19 @@
+Traceback (most recent call last):
+  File "E:\Flutter\pharmvrpro\.worktrees\phvr-next-001b-integration\.qa-local\native_capture.py", line 39, in <module>
+    viewport(w,h);fresh();cap(f'home-{w}','Jelajahi dunia farmasi.')
+                          ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Flutter\pharmvrpro\.worktrees\phvr-next-001b-integration\.qa-local\native_capture.py", line 20, in cap
+    t=texts()
+  File "E:\Flutter\pharmvrpro\.worktrees\phvr-next-001b-integration\.qa-local\native_capture.py", line 10, in texts
+    def texts():return '\n'.join(n.get('text') or n.get('content-desc') or '' for n in nodes())
+                                                                                       ~~~~~^^
+  File "E:\Flutter\pharmvrpro\.worktrees\phvr-next-001b-integration\.qa-local\native_capture.py", line 9, in nodes
+    return list(ET.fromstring(a('shell','cat','/sdcard/next001b-window.xml').stdout).iter('node'))
+                              ~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "E:\Flutter\pharmvrpro\.worktrees\phvr-next-001b-integration\.qa-local\native_capture.py", line 6, in a
+    return subprocess.run([adb,'-s','emulator-5574',*map(str,args)],capture_output=True,check=True,timeout=45)
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Python313\Lib\subprocess.py", line 577, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['C:/Users/farha/AppData/Local/Android/Sdk/platform-tools/adb.exe', '-s', 'emulator-5574', 'shell', 'cat', '/sdcard/next001b-window.xml']' returned non-zero exit status 1.

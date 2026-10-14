@@ -1,0 +1,21 @@
+{
+  "source": "3c945cd3451c2035be6b392df7d47091365f8693",
+  "threadId": "01a11df1-bd03-7180-972a-2ee725ec040c",
+  "scope": "read-only committed source; no tests, builds, runtime or writes",
+  "receipts": [
+    {
+      "turn": "01a13a8f-86f1-7221-9f78-9f176a23ad91",
+      "completedAt": 1791983855,
+      "messages": [
+        "Receipt review tetap berlaku **hanya untuk committed source** `3c945cd3451c2035be6b392df7d47091365f8693`: union B+C terverifikasi dan source Web C dipertahankan utuh.\n\n**Gate integrasi: BLOCKED.** Perubahan dependency lockfile dan plugin registrant yang dilaporkan B belum termasuk kandidat yang direview. Tes, build, dan runtime gabungan belum dijalankan; tidak ada klaim dual-client QA PASS.\n\nTidak dilakukan perbaikan atau perubahan checkout. Kontradiksi Resume tetap **UNKNOWN/CONFLICT**, menunggu keputusan PM/API owner.\n\nPHVR-FLT-INT-004C_READY_FOR_PM_REVIEW"
+      ]
+    },
+    {
+      "turn": "01a13a8d-d45d-76b0-ad56-a2c5f465343d",
+      "completedAt": 1791983823,
+      "messages": [
+        "## PHVR-FLT-INT-004C — Consumer peer-review receipt\n\n**GO untuk integrasi source presentasi saja.** Tidak ditemukan defect integrasi baru dalam pemeriksaan read-only ini.\n\n**Kandidat terverifikasi:** `3c945cd3451c2035be6b392df7d47091365f8693`  \n**Tree:** `1e9d2a6b990a44ffdd4f0beed1edbf4396c033a8`  \nParents tepat B `ab386f4…` dan C `dfe94cd…`; common base `39b19aa…`.\n\n### Temuan\n\n- Tree kandidat merupakan **union persis B+C**, tanpa path tambahan atau konflik.\n- Seluruh `lib/web_student/**` dan `test/web_student/**` identik dengan C, termasuk 8 file presentasi dan 3 file tes yang diubah C.\n- Seluruh asset baseline tetap identik.\n- Tujuh destinasi, urutan 13 ruang, Intro `pre/post`, saved-result discovery, auth-generation gate, unknown/null/retry, dan pemisahan START/RESUME dipertahankan.\n- Perubahan B terbatas pada empat file presentasi Android; tidak ditemukan perubahan shared contract yang memengaruhi Web.\n- Fixture tetap membutuhkan flag eksplisit; ordinary entrypoint tidak mengaktifkannya secara default. Exclusion pada **artifact gabungan** masih perlu dibuktikan B.\n\n### Bukti dan batasan\n\nBukti historis C: **90 tes Web lulus**, 129 screenshot dengan hash bundle, keyboard/mobile/200% dari fixture sintetis. Bukti tersebut **bukan runtime acceptance kandidat gabungan**. Saya tidak menjalankan tes/build/browser baru secara bersamaan dengan B; regresi visual gabungan belum dinilai langsung.\n\nSaat pemeriksaan terakhir, worktree B memiliki perubahan lokal generated localization dan `pubspec.lock`, serta evidence untracked. Kesimpulan ini berlaku untuk **commit immutable di atas**, bukan perubahan lokal tersebut. B perlu memastikan source final sesuai receipt sebelum mengikat hasil build.\n\n### Kontrak tetap BLOCKED\n\nFixture Airlock: `is_unlocked=false`, `can_launch_vr=false`, `vr_status=in_progress`, `next_action=continue_vr`, sesi `7/playing` cocok dengan global session `7`.\n\nShared `shouldResumeWebXr=false`, sementara Web `sessionIntent=resume`. Scope: shared `assessment_models.dart` dan Web `student_web_resume.dart`, keduanya tidak diubah integrasi. Respons yang diharapkan untuk review: **UNKNOWN/CONFLICT**, menunggu keputusan PM/API owner; bukan izin START atau Resume.\n\n**Files changed:** nihil. Tidak ada backend/account/push/merge/deploy; BE-001 dan Hygiene HOLD tetap berlaku. Rollback tidak diperlukan untuk review ini.\n\nPHVR-FLT-INT-004C_READY_FOR_PM_REVIEW"
+      ]
+    }
+  ]
+}
