@@ -40,8 +40,9 @@ abstract final class StudentWebTheme {
     useMaterial3: true,
     fontFamily: 'AtlasManrope',
     iconButtonTheme: IconButtonThemeData(
-      style: IconButton.styleFrom(minimumSize: const Size(48, 48))
-          .copyWith(side: _filledFocusBorder),
+      style: IconButton.styleFrom(
+        minimumSize: const Size(48, 48),
+      ).copyWith(side: _filledFocusBorder),
     ),
     colorScheme: ColorScheme.fromSeed(
       seedColor: teal,

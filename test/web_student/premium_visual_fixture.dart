@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pharmvrpro/features/assessment/data/repositories/assessment_repository.dart';
 import 'package:pharmvrpro/features/assessment/domain/models/assessment_models.dart';
 import 'package:pharmvrpro/features/assessment/presentation/providers/assessment_provider.dart';
+import 'package:pharmvrpro/features/learner/application/production_journey_provider.dart';
 import 'package:pharmvrpro/web_student/student_qa_fixture.dart';
 import 'package:pharmvrpro/web_student/student_web_app.dart';
 import 'package:pharmvrpro/web_student/student_web_theme.dart';
@@ -66,6 +67,8 @@ void main() {
   }
   WidgetsFlutterBinding.ensureInitialized();
   final mode = Uri.base.queryParameters['result_state'];
+  final journeyState = Uri.base.queryParameters['journey_state'];
+  var journeyReads = 0;
   var reads = 0;
   Map<String, dynamic> intro() =>
       introFixture(reference: mode == 'null' ? null : 'default');
@@ -109,7 +112,56 @@ void main() {
     ProviderScope(
       overrides: [
         // Reuse the existing QA providers, replacing only their final Intro override.
-        ...studentQaOverrides.take(studentQaOverrides.length - 1),
+        ...studentQaOverrides
+            .take(studentQaOverrides.length - 1)
+            .where(
+              (o) =>
+                  journeyState == null || o.origin != productionJourneyProvider,
+            ),
+        if (journeyState != null)
+          productionJourneyProvider.overrideWith((ref) async {
+            if (journeyState == 'loading') {
+              await Future<void>.delayed(const Duration(seconds: 8));
+            }
+            if (journeyState == 'error' ||
+                (journeyState == 'retry' && journeyReads++ == 0)) {
+              throw StateError('Disconnected synthetic journey error');
+            }
+            if (journeyState == 'empty') return <LearnerScene>[];
+            if (journeyState == 'historical_resume') {
+              return [
+                for (final scene in qaScenes)
+                  if (scene.slug == 'airlock')
+                    LearnerScene(
+                      slug: scene.slug,
+                      title: scene.title,
+                      unlocked: true,
+                      pretestCompleted: true,
+                      vrStatus: 'in_progress',
+                      posttestPassed: true,
+                      moduleCompleted: true,
+                      nextAction: 'continue_vr',
+                    )
+                  else
+                    scene,
+              ];
+            }
+            if (journeyState == 'long') {
+              return [
+                LearnerScene(
+                  slug: 'hygiene',
+                  title:
+                      'Perjalanan pembelajaran produksi sediaan farmasi — contoh teks panjang sintetis',
+                  unlocked: null,
+                  pretestCompleted: null,
+                  vrStatus: 'unknown',
+                  posttestPassed: null,
+                  nextAction: '',
+                ),
+              ];
+            }
+            return qaScenes;
+          }),
         assessmentRepositoryProvider.overrideWithValue(
           AssessmentRepository(dio),
         ),

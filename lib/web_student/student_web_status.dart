@@ -5,6 +5,8 @@ String sceneProgressLabel(LearnerScene scene) {
     return 'Status belum tersedia';
   }
   if (scene.unlocked == false) return 'Terkunci';
+  // Present the current activity separately from historical assessment facts.
+  if (scene.vrStatus == 'in_progress') return 'Sesi VR berlangsung';
   if (scene.moduleCompleted == true) return 'Modul selesai';
   if (scene.posttestPassed == true) return 'Posttest lulus';
   return switch (scene.vrStatus) {
@@ -46,7 +48,7 @@ String vrStatusLabel(String? value) => switch (value) {
 
 String attemptStatusLabel(String? value) => switch (value) {
   'completed' => 'Pengerjaan selesai',
-  'passed' => 'Posttest lulus',
+  'passed' => 'Pengerjaan lulus',
   'failed' => 'Pengerjaan tidak lulus',
   'not_started' => 'Belum ada pengerjaan',
   'in_progress' => 'Sedang dikerjakan',

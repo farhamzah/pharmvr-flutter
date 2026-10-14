@@ -12,8 +12,8 @@ class StudentDashboardPage extends ConsumerWidget {
         const StudentEyebrow('PHARMVR / RUANG BELAJAR'),
         const SizedBox(height: 8),
         const StudentSectionHeading(
-          'Dari ilmu ke pengalaman.',
-          subtitle: 'Tujuan yang jelas untuk setiap tahap belajar.',
+          'Langkah belajar Anda',
+          subtitle: 'Materi, sesi, dan hasil dalam satu ruang belajar.',
         ),
         journey.when(
           loading: () => const StudentAsyncState(
@@ -26,21 +26,94 @@ class StudentDashboardPage extends ConsumerWidget {
           ),
           data: (scenes) {
             final active = _currentScene(scenes);
-            return StudentBrandHero(
-              eyebrow: active == null
-                  ? 'CATATAN BELAJAR'
-                  : 'RUANG ${_sceneNumber(active).toString().padLeft(2, '0')} / LANJUTKAN BELAJAR',
-              title: active?.title ?? 'Tinjau perjalanan Anda',
-              description: active == null
-                  ? 'Tinjau hasil yang tercatat dan jelajahi materi yang tersedia.'
-                  : '${sceneProgressLabel(active)}. Buka ruang belajar untuk melihat materi dan aktivitas yang tersedia bagi Anda.',
-              action: FilledButton.icon(
-                onPressed: () => context.go(
-                  active == null ? '/progress' : '/module/${active.slug}',
+            if (scenes.isEmpty) {
+              return StudentAsyncState(
+                message:
+                    'Status ruang belum tersedia. Periksa kembali perjalanan belajar Anda.',
+                onRetry: () => ref.invalidate(productionJourneyProvider),
+              );
+            }
+            final reviewSession =
+                active?.nextAction == 'continue_vr' &&
+                active?.unlocked != false &&
+                active?.contractError == false;
+            final knownAction =
+                active?.unlocked == true &&
+                !active!.contractError &&
+                const [
+                  'take_pretest',
+                  'take_posttest',
+                  'retake_posttest',
+                  'launch_vr',
+                ].contains(active.nextAction);
+            final unavailable =
+                active != null &&
+                (active.unlocked == null || active.contractError);
+            return StudentColumns(
+              primary: StudentTaskPanel(
+                eyebrow: active == null
+                    ? 'CATATAN BELAJAR'
+                    : 'RUANG ${_sceneNumber(active).toString().padLeft(2, '0')} / AKTIVITAS UTAMA',
+                title: active?.title ?? 'Tinjau perjalanan Anda',
+                status: reviewSession
+                    ? 'Ada sesi untuk ditinjau. Periksa kesesuaian sesi sebelum melanjutkan.'
+                    : active == null
+                    ? 'Tinjau hasil yang tercatat dan materi yang tersedia.'
+                    : sceneProgressLabel(active),
+                action: FilledButton.icon(
+                  key: const ValueKey('student-primary-activity'),
+                  onPressed: () {
+                    if (unavailable && !reviewSession) {
+                      ref.invalidate(productionJourneyProvider);
+                    } else if (reviewSession || knownAction) {
+                      _openAction(context, active!);
+                    } else {
+                      context.go(
+                        active == null ? '/progress' : '/module/${active.slug}',
+                      );
+                    }
+                  },
+                  icon: Icon(
+                    unavailable && !reviewSession
+                        ? Icons.refresh
+                        : Icons.arrow_forward,
+                  ),
+                  label: Text(
+                    reviewSession
+                        ? 'Tinjau sesi VR aktif'
+                        : unavailable
+                        ? 'Periksa status'
+                        : knownAction
+                        ? nextActivityLabel(active)
+                        : active == null
+                        ? 'Lihat progres'
+                        : 'Buka ruang belajar',
+                  ),
                 ),
-                icon: const Icon(Icons.arrow_forward),
-                label: Text(
-                  active == null ? 'Lihat progres' : 'Buka ruang belajar',
+              ),
+              secondary: StudentPanel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const StudentEyebrow('FOKUS BELAJAR'),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Apa yang ingin Anda pahami hari ini?',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Tinjau materi yang tersedia, lalu periksa aktivitas berikutnya di ruang belajar.',
+                    ),
+                    const SizedBox(height: 12),
+                    TextButton.icon(
+                      onPressed: () => context.go(
+                        active == null ? '/journey' : '/module/${active.slug}',
+                      ),
+                      icon: const Icon(Icons.menu_book_outlined),
+                      label: const Text('Lihat ruang belajar'),
+                    ),
+                  ],
                 ),
               ),
             );
@@ -211,6 +284,7 @@ class _AssessmentIntroPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => StudentColumns(
+    secondaryFirstOnCompact: true,
     primary: StudentPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

@@ -325,18 +325,30 @@ class StudentModulePage extends ConsumerWidget {
                               ? 'Ruang ini terkunci sesuai persyaratan belajar.'
                               : 'Kesiapan belum tersedia. Muat ulang untuk memeriksa ruang ini.',
                         ),
-                        if (scene.unlocked == true &&
-                            const [
-                              'take_pretest',
-                              'take_posttest',
-                              'retake_posttest',
-                              'launch_vr',
-                              'continue_vr',
-                            ].contains(scene.nextAction)) ...[
+                        if (!scene.contractError &&
+                            ((scene.unlocked != false &&
+                                    scene.nextAction == 'continue_vr') ||
+                                (scene.unlocked == true &&
+                                    const [
+                                      'take_pretest',
+                                      'take_posttest',
+                                      'retake_posttest',
+                                      'launch_vr',
+                                      'continue_vr',
+                                    ].contains(scene.nextAction)))) ...[
                           const SizedBox(height: 16),
                           FilledButton(
                             onPressed: () => _openAction(context, scene),
                             child: Text(nextActivityLabel(scene)),
+                          ),
+                        ],
+                        if (scene.unlocked == null || scene.contractError) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: () =>
+                                ref.invalidate(productionJourneyProvider),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Periksa status'),
                           ),
                         ],
                         if (scene.pretestCompleted == true) ...[
@@ -437,6 +449,27 @@ void _openAction(BuildContext context, LearnerScene scene) {
 }
 
 LearnerScene? _currentScene(List<LearnerScene> scenes) {
+  // Navigation priority only. Review the existing session in the launch
+  // workspace; sessionIntent still validates identity/context before Resume.
+  for (final scene in scenes) {
+    if (!scene.contractError &&
+        scene.unlocked != false &&
+        scene.nextAction == 'continue_vr') {
+      return scene;
+    }
+  }
+  for (final scene in scenes) {
+    if (!scene.contractError &&
+        scene.unlocked == true &&
+        const [
+          'take_pretest',
+          'launch_vr',
+          'take_posttest',
+          'retake_posttest',
+        ].contains(scene.nextAction)) {
+      return scene;
+    }
+  }
   for (final scene in scenes) {
     if (scene.posttestPassed != true) return scene;
   }
@@ -472,7 +505,11 @@ class _ResponsivePanels extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 740 ? 2 : 1;
+      final columns =
+          constraints.maxWidth >= 740 &&
+              MediaQuery.textScalerOf(context).scale(1) < 1.6
+          ? 2
+          : 1;
       final tileWidth = (constraints.maxWidth - (columns - 1) * 14) / columns;
       return Wrap(
         spacing: 14,
@@ -527,42 +564,42 @@ class _SceneTile extends StatelessWidget {
   final int index;
   @override
   Widget build(BuildContext context) => StudentPanel(
-    child: Row(
-      children: [
-        CircleAvatar(
-          backgroundColor: scene.unlocked == true
-              ? StudentWebTheme.paleTeal
-              : StudentWebTheme.canvas,
-          child: Text(
-            index.toString().padLeft(2, '0'),
-            style: const TextStyle(color: StudentWebTheme.deepTeal),
-          ),
+    child: StudentItemLayout(
+      leading: CircleAvatar(
+        backgroundColor: scene.unlocked == true
+            ? StudentWebTheme.paleTeal
+            : StudentWebTheme.canvas,
+        child: Text(
+          index.toString().padLeft(2, '0'),
+          style: const TextStyle(color: StudentWebTheme.deepTeal),
         ),
-        const SizedBox(width: 18),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(scene.title, style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 4),
-              Text(
-                '${sceneProgressLabel(scene)}  •  ${sceneAssessmentLabel(scene)}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(scene.title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            sceneProgressLabel(scene),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-        ),
-        if (scene.unlocked == true)
-          OutlinedButton(
-            onPressed: () => context.go('/module/${scene.slug}'),
-            child: const Text('Buka'),
-          )
-        else
-          Icon(
-            scene.unlocked == null ? Icons.help_outline : Icons.lock_outline,
-            color: StudentWebTheme.muted,
+          Text(
+            sceneAssessmentLabel(scene),
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-      ],
+        ],
+      ),
+      trailing: scene.unlocked == true
+          ? OutlinedButton(
+              onPressed: () => context.go('/module/${scene.slug}'),
+              child: const Text('Buka'),
+            )
+          : StudentStatusPill(
+              scene.unlocked == null ? 'Status belum tersedia' : 'Terkunci',
+              icon: scene.unlocked == null
+                  ? Icons.help_outline
+                  : Icons.lock_outline,
+            ),
     ),
   );
 }
@@ -603,32 +640,27 @@ class _MaterialTile extends StatelessWidget {
   final LearningModule item;
   @override
   Widget build(BuildContext context) => StudentPanel(
-    child: Row(
-      children: [
-        Icon(
-          item.type == 'video'
-              ? Icons.play_circle_outline
-              : Icons.description_outlined,
-          color: StudentWebTheme.blue,
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(item.title, style: Theme.of(context).textTheme.titleMedium),
-              Text(
-                '${resourceTypeLabel(item.type)} · ${item.category}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+    child: StudentItemLayout(
+      leading: Icon(
+        item.type == 'video'
+            ? Icons.play_circle_outline
+            : Icons.description_outlined,
+        color: StudentWebTheme.blue,
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(item.title, style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            '${resourceTypeLabel(item.type)} · ${item.category}',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-        ),
-        OutlinedButton(
-          onPressed: () => context.go('/knowledge'),
-          child: const Text('Lihat'),
-        ),
-      ],
+        ],
+      ),
+      trailing: OutlinedButton(
+        onPressed: () => context.go('/knowledge'),
+        child: const Text('Lihat'),
+      ),
     ),
   );
 }
