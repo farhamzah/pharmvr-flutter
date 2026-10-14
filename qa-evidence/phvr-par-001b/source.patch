@@ -1,0 +1,840 @@
+diff --git a/lib/features/assessment/presentation/screens/assessment_intro_screen.dart b/lib/features/assessment/presentation/screens/assessment_intro_screen.dart
+index 5d28e07..51fdcbe 100644
+--- a/lib/features/assessment/presentation/screens/assessment_intro_screen.dart
++++ b/lib/features/assessment/presentation/screens/assessment_intro_screen.dart
+@@ -572,7 +572,11 @@ class AssessmentIntroScreen extends ConsumerWidget {
+                   width: double.infinity,
+                   child: ElevatedButton(
+                     onPressed: enabled ? action : null,
+-                    child: Text(visibleActionLabel),
++                    child: Text(
++                      !enabled && visibleActionLabel.trim().isEmpty
++                          ? (id ? 'Belum tersedia' : 'Unavailable')
++                          : visibleActionLabel,
++                    ),
+                   ),
+                 ),
+               ),
+@@ -584,13 +588,28 @@ class AssessmentIntroScreen extends ConsumerWidget {
+   }
+ 
+   Widget _androidInfoRow(BuildContext context, String label, String value) =>
+-      Row(
+-        children: [
+-          Expanded(
+-            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+-          ),
+-          Text(value, style: Theme.of(context).textTheme.labelLarge),
+-        ],
++      LayoutBuilder(
++        builder: (context, constraints) {
++          final labelText = Text(label, style: Theme.of(context).textTheme.bodyMedium);
++          final valueText = Text(value, style: Theme.of(context).textTheme.labelLarge);
++          if (constraints.maxWidth < 360 || MediaQuery.textScalerOf(context).scale(1) >= 1.5) {
++            return SizedBox(
++              width: double.infinity,
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [labelText, const SizedBox(height: 4), valueText],
++              ),
++            );
++          }
++          return Row(
++            crossAxisAlignment: CrossAxisAlignment.start,
++            children: [
++              Expanded(child: labelText),
++              const SizedBox(width: 16),
++              Expanded(child: Align(alignment: Alignment.centerRight, child: valueText)),
++            ],
++          );
++        },
+       );
+ 
+   Widget _buildStartButton(
+diff --git a/lib/features/dashboard/presentation/screens/main_shell_screen.dart b/lib/features/dashboard/presentation/screens/main_shell_screen.dart
+index 03afb30..077dad5 100644
+--- a/lib/features/dashboard/presentation/screens/main_shell_screen.dart
++++ b/lib/features/dashboard/presentation/screens/main_shell_screen.dart
+@@ -113,7 +113,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
+         size.width >=
+         768; // Lowered from 900 to ensure side rail on tablets/laptops
+ 
+-    if (!kIsWeb && navigationShell.currentIndex < 2) {
++    if (!kIsWeb) {
+       return Theme(data: LearnerTheme.atlasTheme(Theme.of(context)),
+         child: Builder(builder: (context) {
+           final id = Localizations.localeOf(context).languageCode == 'id';
+diff --git a/lib/features/learner/presentation/atlas_pilot.dart b/lib/features/learner/presentation/atlas_pilot.dart
+index cbec043..bf77ddf 100644
+--- a/lib/features/learner/presentation/atlas_pilot.dart
++++ b/lib/features/learner/presentation/atlas_pilot.dart
+@@ -154,14 +154,6 @@ class _AtlasLearningLens extends StatelessWidget {
+       child: Column(
+         crossAxisAlignment: CrossAxisAlignment.start,
+         children: [
+-          const SizedBox(
+-            height: 96,
+-            width: double.infinity,
+-            child: ExcludeSemantics(
+-              child: CustomPaint(painter: _PharmVrIllustration()),
+-            ),
+-          ),
+-          const SizedBox(height: 16),
+           Text(
+             _t(
+               context,
+@@ -291,6 +283,14 @@ class _AtlasLearningLens extends StatelessWidget {
+               color: LearnerTheme.atlasCyan,
+             ),
+           ),
++          const SizedBox(height: 16),
++          const SizedBox(
++            height: 72,
++            width: double.infinity,
++            child: ExcludeSemantics(
++              child: CustomPaint(painter: _PharmVrIllustration()),
++            ),
++          ),
+         ],
+       ),
+     );
+@@ -305,6 +305,22 @@ class _AtlasJourney extends ConsumerStatefulWidget {
+ 
+ class _AtlasJourneyState extends ConsumerState<_AtlasJourney> {
+   String query = '';
++  final _searchController = TextEditingController();
++  final _searchFocus = FocusNode();
++
++  void _clearSearch() {
++    _searchController.clear();
++    setState(() => query = '');
++    _searchFocus.requestFocus();
++  }
++
++  @override
++  void dispose() {
++    _searchController.dispose();
++    _searchFocus.dispose();
++    super.dispose();
++  }
++
+   @override
+   Widget build(BuildContext context) {
+     final journey = ref.watch(productionJourneyProvider);
+@@ -338,10 +354,23 @@ class _AtlasJourneyState extends ConsumerState<_AtlasJourney> {
+             ),
+             const SizedBox(height: 24),
+             TextField(
++              controller: _searchController,
++              focusNode: _searchFocus,
+               onChanged: (value) =>
+                   setState(() => query = value.trim().toLowerCase()),
+               decoration: InputDecoration(
+                 prefixIcon: const Icon(Icons.search),
++                suffixIcon: query.isEmpty
++                    ? null
++                    : IconButton(
++                        tooltip: _t(context, 'Clear search', 'Hapus pencarian'),
++                        constraints: const BoxConstraints(
++                          minWidth: 48,
++                          minHeight: 48,
++                        ),
++                        onPressed: _clearSearch,
++                        icon: const Icon(Icons.close),
++                      ),
+                 labelText: _t(
+                   context,
+                   'Find a learning room',
+@@ -531,7 +560,9 @@ class _AtlasJourneyState extends ConsumerState<_AtlasJourney> {
+                     Navigator.pop(sheet);
+                     context.push('/assessment/intro/${scene.slug}/pre');
+                   },
+-                  child: Text(_t(context, 'View pretest result', 'Lihat hasil pretest')),
++                  child: Text(
++                    _t(context, 'View pretest result', 'Lihat hasil pretest'),
++                  ),
+                 ),
+               if (scene.unlocked == null)
+                 OutlinedButton(
+diff --git a/lib/features/learner/presentation/learner_screens.dart b/lib/features/learner/presentation/learner_screens.dart
+index efb12f5..d23e2cb 100644
+--- a/lib/features/learner/presentation/learner_screens.dart
++++ b/lib/features/learner/presentation/learner_screens.dart
+@@ -99,15 +99,23 @@ class LearnerVrScreen extends ConsumerWidget {
+                     active?.title ??
+                     _t(
+                       context,
+-                      'All scene post-tests passed',
+-                      'Semua posttest scene lulus',
++                      scenes.isEmpty
++                          ? 'Readiness unavailable'
++                          : 'All scene post-tests passed',
++                      scenes.isEmpty
++                          ? 'Kesiapan belum tersedia'
++                          : 'Semua posttest scene lulus',
+                     ),
+                 eyebrow: _t(context, 'SCENE READINESS', 'KESIAPAN SCENE'),
+                 body: active == null
+                     ? _t(
+                         context,
+-                        'All scene post-tests are passed.',
+-                        'Semua posttest scene telah lulus.',
++                        scenes.isEmpty
++                            ? 'No learning record is available. Open the journey to check again.'
++                            : 'All scene post-tests are passed.',
++                        scenes.isEmpty
++                            ? 'Catatan belajar belum tersedia. Buka perjalanan belajar untuk memeriksa kembali.'
++                            : 'Semua posttest scene telah lulus.',
+                       )
+                     : '${_assessmentStatus(context, active)}. ${needsPosttest
+                           ? _t(context, 'Continue to the post-test.', 'Lanjutkan ke posttest.')
+diff --git a/test/par_001b/android_presentation_test.dart b/test/par_001b/android_presentation_test.dart
+new file mode 100644
+index 0000000..eaff0c8
+--- /dev/null
++++ b/test/par_001b/android_presentation_test.dart
+@@ -0,0 +1,260 @@
++import 'package:pharmvrpro/features/assessment/presentation/screens/assessment_intro_screen.dart'
++    deferred as warm_intro;
++import 'package:pharmvrpro/features/assessment/presentation/screens/assessment_result_screen.dart'
++    deferred as warm_result;
++import 'package:pharmvrpro/features/profile/presentation/screens/profile_screen.dart'
++    deferred as warm_profile;
++import 'package:flutter/material.dart';
++import 'package:dio/dio.dart';
++import 'package:flutter/services.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:pharmvrpro/main.dart';
++import 'package:pharmvrpro/core/router/app_router.dart';
++import 'offline_app.dart';
++import 'package:pharmvrpro/features/assessment/presentation/providers/assessment_provider.dart';
++
++void main() {
++  setUpAll(() async {
++    await warm_intro.loadLibrary();
++    await warm_result.loadLibrary();
++    await warm_profile.loadLibrary();
++  });
++  // Eager-load route libraries in the VM test runner; production keeps deferred routes.
++  test('ordinary screen libraries are available', () {
++    expect(warm_profile.ProfileScreen(), isA<Widget>());
++    expect(
++      warm_intro.AssessmentIntroScreen(moduleId: 'hygiene', type: 'pre'),
++      isA<Widget>(),
++    );
++    expect(
++      warm_result.AssessmentResultScreen(moduleId: 'hygiene', type: 'pre'),
++      isA<Widget>(),
++    );
++  });
++  Future<ProviderContainer> open(
++    WidgetTester tester,
++    String path, {
++    double width = 390,
++    double scale = 1,
++    String scenario = 'normal',
++  }) async {
++    tester.view.physicalSize = Size(width, 1000);
++    tester.view.devicePixelRatio = 1;
++    tester.platformDispatcher.textScaleFactorTestValue = scale;
++    addTearDown(tester.view.resetPhysicalSize);
++    addTearDown(tester.view.resetDevicePixelRatio);
++    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
++    final container = fixtureContainer();
++    addTearDown(() async {
++      await tester.pumpWidget(const SizedBox.shrink());
++      container.dispose();
++    });
++    container.read(scenarioProvider.notifier).select(scenario);
++    container.read(appRouterProvider).go(path);
++    if (path.contains('intro')) {
++      await tester.runAsync(
++        () => container.read(
++          assessmentIntroProvider((
++            moduleSlug: 'hygiene',
++            type: 'pre_test',
++          )).future,
++        ),
++      );
++    }
++    await tester.pumpWidget(
++      UncontrolledProviderScope(
++        container: container,
++        child: const PharmVrApp(),
++      ),
++    );
++    await tester.runAsync(
++      () => Future<void>.delayed(const Duration(milliseconds: 200)),
++    );
++    for (var frame = 0; frame < 12; frame++) {
++      await tester.pump(const Duration(milliseconds: 100));
++      await tester.runAsync(
++        () => Future<void>.delayed(const Duration(milliseconds: 50)),
++      );
++    }
++    if (path == '/profile') {
++      expect(find.byType(warm_profile.ProfileScreen), findsOneWidget);
++    }
++    return container;
++  }
++
++  testWidgets('empty VR cannot announce that posttests passed', (tester) async {
++    await open(tester, '/vr', scenario: 'empty');
++    expect(find.textContaining('Semua posttest'), findsNothing);
++    expect(find.text('Kesiapan belum tersedia'), findsOneWidget);
++    expect(find.text('Buka perjalanan belajar'), findsOneWidget);
++    expect(tester.takeException(), isNull);
++  });
++
++  testWidgets('700dp retains five rail destinations across every Android tab', (
++    tester,
++  ) async {
++    final container = await open(tester, '/dashboard', width: 700);
++    for (final path in [
++      '/dashboard',
++      '/education',
++      '/vr',
++      '/progress',
++      '/profile',
++    ]) {
++      container.read(appRouterProvider).go(path);
++      await tester.runAsync(
++        () => Future<void>.delayed(const Duration(milliseconds: 200)),
++      );
++      for (var frame = 0; frame < 12; frame++) {
++        await tester.pump(const Duration(milliseconds: 100));
++        await tester.runAsync(
++          () => Future<void>.delayed(const Duration(milliseconds: 50)),
++        );
++      }
++      expect(find.byType(NavigationRail), findsOneWidget, reason: path);
++      expect(
++        tester.widget<NavigationRail>(find.byType(NavigationRail)).destinations,
++        hasLength(5),
++      );
++      expect(find.byType(NavigationBar), findsNothing);
++      expect(tester.takeException(), isNull, reason: path);
++    }
++  });
++
++  testWidgets(
++    'search can be cleared with a labelled 48dp action and keyboard focus',
++    (tester) async {
++      await open(tester, '/education');
++      await tester.enterText(find.byType(TextField), 'tidak ditemukan');
++      await tester.runAsync(
++        () => Future<void>.delayed(const Duration(milliseconds: 200)),
++      );
++      for (var frame = 0; frame < 12; frame++) {
++        await tester.pump(const Duration(milliseconds: 100));
++        await tester.runAsync(
++          () => Future<void>.delayed(const Duration(milliseconds: 50)),
++        );
++      }
++      expect(find.text('Tidak ada ruang yang cocok'), findsOneWidget);
++      final clear = find.byTooltip('Hapus pencarian');
++      expect(clear, findsOneWidget);
++      expect(tester.getSize(clear).height, greaterThanOrEqualTo(48));
++      await tester.tap(clear);
++      await tester.runAsync(
++        () => Future<void>.delayed(const Duration(milliseconds: 200)),
++      );
++      for (var frame = 0; frame < 12; frame++) {
++        await tester.pump(const Duration(milliseconds: 100));
++        await tester.runAsync(
++          () => Future<void>.delayed(const Duration(milliseconds: 50)),
++        );
++      }
++      expect(find.text('Hygiene'), findsOneWidget);
++      expect(find.text('Tidak ada ruang yang cocok'), findsNothing);
++      expect(
++        tester.widget<TextField>(find.byType(TextField)).focusNode!.hasFocus,
++        isTrue,
++      );
++      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
++      expect(tester.takeException(), isNull);
++    },
++  );
++
++  testWidgets(
++    'long Android Intro metadata wraps at 200 percent without overflow',
++    (tester) async {
++      await open(
++        tester,
++        '/assessment/intro/hygiene/pre',
++        scale: 2,
++        scenario: 'long',
++      );
++      expect(
++        find.text('5 menit untuk membaca petunjuk dan menjawab pertanyaan'),
++        findsOneWidget,
++      );
++      expect(tester.takeException(), isNull);
++      await tester.ensureVisible(find.text('Lihat Hasil'));
++      await tester.tap(find.text('Lihat Hasil'));
++      await tester.runAsync(
++        () => Future<void>.delayed(const Duration(milliseconds: 200)),
++      );
++      for (var frame = 0; frame < 12; frame++) {
++        await tester.pump(const Duration(milliseconds: 100));
++        await tester.runAsync(
++          () => Future<void>.delayed(const Duration(milliseconds: 50)),
++        );
++      }
++      expect(find.textContaining('Pretest selesai'), findsWidgets);
++      expect(tester.takeException(), isNull);
++    },
++  );
++
++  testWidgets('missing recommendation has a named disabled Android action', (
++    tester,
++  ) async {
++    await open(tester, '/assessment/intro/hygiene/pre');
++    final action = find.widgetWithText(ElevatedButton, 'Belum tersedia');
++    expect(action, findsOneWidget);
++    expect(tester.widget<ElevatedButton>(action).onPressed, isNull);
++    expect(find.text('Lihat Hasil'), findsOneWidget);
++    expect(tester.takeException(), isNull);
++  });
++
++  for (final width in [390.0, 768.0]) {
++    for (final path in [
++      '/dashboard',
++      '/education',
++      '/vr',
++      '/progress',
++      '/profile',
++    ]) {
++      testWidgets('$path long text 200 percent at $width has no layout error', (
++        tester,
++      ) async {
++        await open(tester, path, width: width, scale: 2, scenario: 'long');
++        expect(tester.takeException(), isNull);
++        expect(
++          find.byType(NavigationDestination).evaluate().length +
++              (find.byType(NavigationRail).evaluate().isEmpty ? 0 : 5),
++          5,
++        );
++      });
++    }
++  }
++
++  test(
++    'fixture has thirteen canonical scenes and independent unknown/denied facts',
++    () {
++      final scenes = fixtureScenes('normal');
++      expect(scenes, hasLength(13));
++      expect(scenes.first.pretestCompleted, isTrue);
++      expect(scenes.first.posttestPassed, isFalse);
++      expect(scenes.first.vrStatus, 'not_started');
++      expect(scenes[1].unlocked, isFalse);
++      expect(scenes[2].unlocked, isNull);
++      expect(scenes.last.slug, 'warehouse');
++    },
++  );
++
++  test(
++    'fixture transport blocks writes and external HTTP before any call',
++    () async {
++      final adapter = FixtureAdapter(() => 'normal');
++      await expectLater(
++        adapter.fetch(
++          RequestOptions(
++            path: '/assessment-attempts/9083/submit',
++            method: 'POST',
++          ),
++          null,
++          null,
++        ),
++        throwsStateError,
++      );
++      expect(adapter.reads, isEmpty);
++      expect(() => NoNetwork().createHttpClient(null), throwsStateError);
++    },
++  );
++}
+diff --git a/test/par_001b/offline_app.dart b/test/par_001b/offline_app.dart
+new file mode 100644
+index 0000000..c339943
+--- /dev/null
++++ b/test/par_001b/offline_app.dart
+@@ -0,0 +1,283 @@
++// Emulator-only fixture entrypoint. Never used by either production build.
++import 'dart:async';
++import 'dart:convert';
++import 'dart:io';
++import 'dart:typed_data';
++import 'package:dio/dio.dart';
++import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:pharmvrpro/main.dart';
++import 'package:pharmvrpro/core/localization/locale_provider.dart';
++import 'package:pharmvrpro/core/network/dio_provider.dart';
++import 'package:pharmvrpro/core/router/app_router.dart';
++import 'package:pharmvrpro/core/theme/theme_provider.dart';
++import 'package:pharmvrpro/features/auth/presentation/providers/auth_provider.dart';
++import 'package:pharmvrpro/features/dashboard/presentation/providers/dashboard_provider.dart';
++import 'package:pharmvrpro/features/education/presentation/providers/education_provider.dart';
++import 'package:pharmvrpro/features/learner/application/production_journey_provider.dart';
++import 'package:pharmvrpro/features/production_path_report/presentation/providers/production_path_report_provider.dart';
++import 'package:pharmvrpro/features/profile/presentation/providers/profile_provider.dart';
++import 'package:pharmvrpro/features/vr_experience/presentation/providers/vr_connection_provider.dart';
++import 'offline_fixture.dart';
++
++class NoNetwork extends HttpOverrides {
++  @override
++  HttpClient createHttpClient(SecurityContext? context) =>
++      throw StateError('Offline fixture forbids external HTTP');
++}
++
++class FixtureAuth extends AuthNotifier {
++  @override
++  AuthState build() =>
++      const AuthState(isAuthenticated: true, sessionGeneration: 1);
++  @override
++  Future<void> checkAuth() async {}
++  @override
++  Future<void> logout() async {
++    state = const AuthState(sessionGeneration: 2);
++  }
++}
++
++class FixtureLocale extends LocaleNotifier {
++  @override
++  Locale build() => const Locale('id');
++}
++
++final scenarioProvider = NotifierProvider<FixtureScenario, String>(
++  FixtureScenario.new,
++);
++
++class FixtureScenario extends Notifier<String> {
++  @override
++  String build() => 'normal';
++  void select(String value) => state = value;
++}
++
++List<LearnerScene> fixtureScenes(String scenario) => [
++  for (var i = 0; i < productionScenes.length; i++)
++    LearnerScene(
++      slug: productionScenes[i].slug,
++      title: scenario == 'long' && i == 0
++          ? 'Hygiene — Persiapan kebersihan peserta sebelum memasuki area produksi farmasi'
++          : productionScenes[i].title,
++      unlocked: i == 0
++          ? true
++          : i == 1
++          ? false
++          : null,
++      pretestCompleted: i == 0 ? true : null,
++      vrStatus: i == 0 ? 'not_started' : 'unknown',
++      posttestPassed: i == 0 ? false : null,
++      nextAction: i == 0 ? 'launch_vr' : '',
++    ),
++];
++
++// Only these read-only synthetic contracts exist. No real HTTP adapter,
++// credentials, token issuance, assessment submission, or VR creation.
++class FixtureAdapter implements HttpClientAdapter {
++  FixtureAdapter(this.scenario);
++  final String Function() scenario;
++  final List<String> reads = [];
++  @override
++  Future<ResponseBody> fetch(
++    RequestOptions options,
++    Stream<Uint8List>? requestStream,
++    Future<void>? cancelFuture,
++  ) async {
++    if (options.method != 'GET') {
++      throw StateError('Offline fixture forbids mutations');
++    }
++    reads.add(options.path);
++    final Object data;
++    if (options.path == '/assessments/hygiene/pre_test') {
++      data = {
++        'id': 9037,
++        'type': 'pretest',
++        'title': 'Pretest Hygiene · fixture offline',
++        'module_summary': {'slug': 'hygiene', 'title': 'Hygiene'},
++        'total_questions': 1,
++        'estimated_duration': scenario() == 'long'
++            ? '5 menit untuk membaca petunjuk dan menjawab pertanyaan'
++            : '5 menit',
++        'passing_score': 80,
++        'is_eligible': true,
++        'can_start': false,
++        'attempt_info': {
++          'has_previous_attempt': true,
++          'latest_score': 100,
++          'highest_score': 100,
++          'status': 'completed',
++          'has_passed': true,
++          'vr_completed': false,
++          'latest_completed_result': {
++            'attempt_id': 9083,
++            'status': 'completed',
++            'attempt_number': 3,
++          },
++        },
++      };
++    } else if (options.path == '/assessment-attempts/9083/result') {
++      data = {
++        'id': 9083,
++        'assessment_id': 9037,
++        'assessment_type': 'pretest',
++        'module_summary': {'slug': 'hygiene', 'title': 'Hygiene'},
++        'score': 100,
++        'percentage': '100%',
++        'passed': true,
++        'status': 'completed',
++        'attempt_number': 3,
++        'completed_at': '2026-10-14T01:00:18Z',
++        'summary': {
++          'total_questions': 1,
++          'correct_count': 1,
++          'incorrect_count': 0,
++          'time_taken_seconds': 18,
++        },
++        'integrity': {
++          'state': 'captured_complete',
++          'provenance': 'immutable_attempt_snapshot',
++          'snapshot_version': 1,
++        },
++      };
++    } else {
++      return ResponseBody.fromString(
++        '{}',
++        404,
++        headers: {
++          Headers.contentTypeHeader: ['application/json'],
++        },
++      );
++    }
++    return ResponseBody.fromString(
++      jsonEncode({'data': data}),
++      200,
++      headers: {
++        Headers.contentTypeHeader: ['application/json'],
++      },
++    );
++  }
++
++  @override
++  void close({bool force = false}) {}
++}
++
++ProviderContainer fixtureContainer() => ProviderContainer(
++  retry: (_, _) => null,
++  overrides: [
++    authProvider.overrideWith(FixtureAuth.new),
++    localeProvider.overrideWith(FixtureLocale.new),
++    themeProvider.overrideWith(FixtureTheme.new),
++    dashboardProvider.overrideWith(FixtureDashboard.new),
++    edukasiProvider.overrideWith(() => FixtureMaterials(const [])),
++    vrConnectionProvider.overrideWith(FixtureConnection.new),
++    productionPathReportProvider.overrideWith(FixtureReport.new),
++    profileProvider.overrideWith(FixtureProfile.new),
++    dioProvider.overrideWith(
++      (ref) => Dio(BaseOptions(baseUrl: 'https://offline.invalid'))
++        ..httpClientAdapter = FixtureAdapter(() => ref.read(scenarioProvider)),
++    ),
++    productionJourneyProvider.overrideWith((ref) async {
++      final scenario = ref.watch(scenarioProvider);
++      if (scenario == 'loading') return Completer<List<LearnerScene>>().future;
++      if (scenario == 'error') throw StateError('SYNTHETIC_PRIVATE_ERROR');
++      if (scenario == 'empty') return const [];
++      return fixtureScenes(scenario);
++    }),
++  ],
++);
++
++void main() {
++  HttpOverrides.global = NoNetwork();
++  WidgetsFlutterBinding.ensureInitialized();
++  final container = fixtureContainer();
++  container.read(appRouterProvider).go('/dashboard');
++  runApp(
++    UncontrolledProviderScope(
++      container: container,
++      child: const FixtureControls(),
++    ),
++  );
++}
++
++// Explicit QA controls outside product source. The ordinary app, router,
++// shell, screens and existing presentation are rendered beneath this marker.
++class FixtureControls extends ConsumerStatefulWidget {
++  const FixtureControls({super.key});
++  @override
++  ConsumerState<FixtureControls> createState() => _FixtureControlsState();
++}
++
++class _FixtureControlsState extends ConsumerState<FixtureControls> {
++  bool open = false;
++  @override
++  Widget build(BuildContext context) => Directionality(
++    textDirection: TextDirection.ltr,
++    child: Stack(
++      children: [
++        const PharmVrApp(),
++        Positioned(
++          top: 70,
++          right: 64,
++          child: Material(
++            color: Colors.amber.shade100,
++            child: InkWell(
++              onTap: () => setState(() => open = !open),
++              child: const Padding(
++                padding: EdgeInsets.all(8),
++                child: Text(
++                  'QA OFFLINE',
++                  style: TextStyle(fontSize: 10, color: Colors.black),
++                ),
++              ),
++            ),
++          ),
++        ),
++        if (open)
++          Positioned(
++            top: 70,
++            left: 20,
++            right: 20,
++            child: Material(
++              color: Colors.white,
++              elevation: 8,
++              child: Column(
++                mainAxisSize: MainAxisSize.min,
++                children: [
++                  for (final scenario in [
++                    'normal',
++                    'long',
++                    'empty',
++                    'loading',
++                    'error',
++                  ])
++                    TextButton(
++                      onPressed: () {
++                        ref.read(scenarioProvider.notifier).select(scenario);
++                        setState(() => open = false);
++                      },
++                      child: Text('Fixture: $scenario'),
++                    ),
++                  for (final path in [
++                    '/dashboard',
++                    '/education',
++                    '/vr',
++                    '/progress',
++                    '/profile',
++                    '/assessment/intro/hygiene/pre',
++                  ])
++                    TextButton(
++                      onPressed: () {
++                        ref.read(appRouterProvider).go(path);
++                        setState(() => open = false);
++                      },
++                      child: Text(path),
++                    ),
++                ],
++              ),
++            ),
++          ),
++      ],
++    ),
++  );
++}
+diff --git a/test/par_001b/offline_fixture.dart b/test/par_001b/offline_fixture.dart
+new file mode 100644
+index 0000000..84ada20
+--- /dev/null
++++ b/test/par_001b/offline_fixture.dart
+@@ -0,0 +1,89 @@
++import 'dart:async';
++import 'package:flutter/material.dart';
++import 'package:pharmvrpro/features/dashboard/domain/models/home_hub.dart';
++import 'package:pharmvrpro/features/dashboard/presentation/providers/dashboard_provider.dart';
++import 'package:pharmvrpro/features/education/domain/models/learning_module.dart';
++import 'package:pharmvrpro/features/education/presentation/providers/education_provider.dart';
++import 'package:pharmvrpro/features/production_path_report/domain/models/production_path_report.dart';
++import 'package:pharmvrpro/features/production_path_report/presentation/providers/production_path_report_provider.dart';
++import 'package:pharmvrpro/features/vr_experience/presentation/providers/vr_connection_provider.dart';
++import 'package:pharmvrpro/features/profile/presentation/providers/profile_provider.dart';
++import 'package:pharmvrpro/core/theme/theme_provider.dart';
++import 'package:pharmvrpro/core/models/user.dart';
++
++class FixtureDashboard extends DashboardNotifier {
++  @override
++  Future<HomeHubData> build() async => HomeHubData(
++    userGreeting: {'full_name': 'Peserta offline'},
++    vrStatusHeader: VrStatusHeader(
++      isPaired: false,
++      deviceType: 'meta_quest_3',
++      connectionStatus: 'offline',
++      pairedStatus: 'inactive',
++      headsetName: 'No device',
++      readyToEnter: false,
++      launchReadinessHints: const [],
++      recommendedNextAction: '',
++      recommendedNextRoute: '',
++    ),
++    progressSummary: const {'completed_modules': 0, 'total_modules': 13},
++    featuredLearningPreview: const {},
++    latestNewsPreview: const [],
++    smartActions: const [],
++  );
++}
++
++class FixtureMaterials extends EdukasiNotifier {
++  FixtureMaterials(this.materials);
++  final List<LearningModule> materials;
++
++  @override
++  Future<List<LearningModule>> build() async => materials;
++}
++
++class FixtureConnection extends VrConnectionNotifier {
++  @override
++  VrConnectionState build() => const VrConnectionState();
++}
++
++class FixtureReport extends ProductionPathReportNotifier {
++  @override
++  Future<ProductionPathReport> build() async => const ProductionPathReport(
++    productionPathSlug: 'solid_dosage_non_sterile',
++    productionPathTitle: 'Production Path',
++    productionPathCompleted: false,
++    totalScenes: 13,
++    completedScenes: 0,
++    completedSceneSlugs: [],
++    lastCompletedScene: null,
++    generatedAt: null,
++    sceneResults: [],
++    totalHotspotsVisited: 0,
++    totalReflectionsCompleted: 0,
++    averageScore: null,
++    certificate: ProductionPathCertificate(
++      eligible: false,
++      status: 'not_eligible',
++      certificateId: null,
++      issuedAt: null,
++      downloadUrl: null,
++    ),
++  );
++}
++
++class FixtureProfile extends ProfileNotifier {
++  @override
++  ProfileState build() => const ProfileState(
++    user: User(
++      id: 9001,
++      name: 'Peserta offline',
++      email: 'learner@offline.invalid',
++      role: 'Student',
++    ),
++  );
++}
++
++class FixtureTheme extends ThemeNotifier {
++  @override
++  ThemeMode build() => ThemeMode.light;
++}

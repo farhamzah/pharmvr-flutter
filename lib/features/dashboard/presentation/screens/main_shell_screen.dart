@@ -113,7 +113,7 @@ class _MainShellScreenState extends ConsumerState<MainShellScreen> {
         size.width >=
         768; // Lowered from 900 to ensure side rail on tablets/laptops
 
-    if (!kIsWeb && navigationShell.currentIndex < 2) {
+    if (!kIsWeb) {
       return Theme(data: LearnerTheme.atlasTheme(Theme.of(context)),
         child: Builder(builder: (context) {
           final id = Localizations.localeOf(context).languageCode == 'id';

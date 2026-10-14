@@ -99,15 +99,23 @@ class LearnerVrScreen extends ConsumerWidget {
                     active?.title ??
                     _t(
                       context,
-                      'All scene post-tests passed',
-                      'Semua posttest scene lulus',
+                      scenes.isEmpty
+                          ? 'Readiness unavailable'
+                          : 'All scene post-tests passed',
+                      scenes.isEmpty
+                          ? 'Kesiapan belum tersedia'
+                          : 'Semua posttest scene lulus',
                     ),
                 eyebrow: _t(context, 'SCENE READINESS', 'KESIAPAN SCENE'),
                 body: active == null
                     ? _t(
                         context,
-                        'All scene post-tests are passed.',
-                        'Semua posttest scene telah lulus.',
+                        scenes.isEmpty
+                            ? 'No learning record is available. Open the journey to check again.'
+                            : 'All scene post-tests are passed.',
+                        scenes.isEmpty
+                            ? 'Catatan belajar belum tersedia. Buka perjalanan belajar untuk memeriksa kembali.'
+                            : 'Semua posttest scene telah lulus.',
                       )
                     : '${_assessmentStatus(context, active)}. ${needsPosttest
                           ? _t(context, 'Continue to the post-test.', 'Lanjutkan ke posttest.')

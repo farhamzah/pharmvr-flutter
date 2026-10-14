@@ -154,14 +154,6 @@ class _AtlasLearningLens extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(
-            height: 96,
-            width: double.infinity,
-            child: ExcludeSemantics(
-              child: CustomPaint(painter: _PharmVrIllustration()),
-            ),
-          ),
-          const SizedBox(height: 16),
           Text(
             _t(
               context,
@@ -291,6 +283,14 @@ class _AtlasLearningLens extends StatelessWidget {
               color: LearnerTheme.atlasCyan,
             ),
           ),
+          const SizedBox(height: 16),
+          const SizedBox(
+            height: 72,
+            width: double.infinity,
+            child: ExcludeSemantics(
+              child: CustomPaint(painter: _PharmVrIllustration()),
+            ),
+          ),
         ],
       ),
     );
@@ -305,6 +305,22 @@ class _AtlasJourney extends ConsumerStatefulWidget {
 
 class _AtlasJourneyState extends ConsumerState<_AtlasJourney> {
   String query = '';
+  final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => query = '');
+    _searchFocus.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final journey = ref.watch(productionJourneyProvider);
@@ -338,10 +354,23 @@ class _AtlasJourneyState extends ConsumerState<_AtlasJourney> {
             ),
             const SizedBox(height: 24),
             TextField(
+              controller: _searchController,
+              focusNode: _searchFocus,
               onChanged: (value) =>
                   setState(() => query = value.trim().toLowerCase()),
               decoration: InputDecoration(
                 prefixIcon: const Icon(Icons.search),
+                suffixIcon: query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: _t(context, 'Clear search', 'Hapus pencarian'),
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
+                        onPressed: _clearSearch,
+                        icon: const Icon(Icons.close),
+                      ),
                 labelText: _t(
                   context,
                   'Find a learning room',
@@ -531,7 +560,9 @@ class _AtlasJourneyState extends ConsumerState<_AtlasJourney> {
                     Navigator.pop(sheet);
                     context.push('/assessment/intro/${scene.slug}/pre');
                   },
-                  child: Text(_t(context, 'View pretest result', 'Lihat hasil pretest')),
+                  child: Text(
+                    _t(context, 'View pretest result', 'Lihat hasil pretest'),
+                  ),
                 ),
               if (scene.unlocked == null)
                 OutlinedButton(

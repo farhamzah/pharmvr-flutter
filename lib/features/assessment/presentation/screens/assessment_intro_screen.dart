@@ -572,7 +572,11 @@ class AssessmentIntroScreen extends ConsumerWidget {
                   width: double.infinity,
                   child: ElevatedButton(
                     onPressed: enabled ? action : null,
-                    child: Text(visibleActionLabel),
+                    child: Text(
+                      !enabled && visibleActionLabel.trim().isEmpty
+                          ? (id ? 'Belum tersedia' : 'Unavailable')
+                          : visibleActionLabel,
+                    ),
                   ),
                 ),
               ),
@@ -584,13 +588,28 @@ class AssessmentIntroScreen extends ConsumerWidget {
   }
 
   Widget _androidInfoRow(BuildContext context, String label, String value) =>
-      Row(
-        children: [
-          Expanded(
-            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
-          ),
-          Text(value, style: Theme.of(context).textTheme.labelLarge),
-        ],
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final labelText = Text(label, style: Theme.of(context).textTheme.bodyMedium);
+          final valueText = Text(value, style: Theme.of(context).textTheme.labelLarge);
+          if (constraints.maxWidth < 360 || MediaQuery.textScalerOf(context).scale(1) >= 1.5) {
+            return SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [labelText, const SizedBox(height: 4), valueText],
+              ),
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: labelText),
+              const SizedBox(width: 16),
+              Expanded(child: Align(alignment: Alignment.centerRight, child: valueText)),
+            ],
+          );
+        },
       );
 
   Widget _buildStartButton(
