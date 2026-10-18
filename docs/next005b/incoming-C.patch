@@ -1,0 +1,367 @@
+diff --git a/lib/web_student/student_web_app.dart b/lib/web_student/student_web_app.dart
+index fdd1a0c..5fd8ebe 100644
+--- a/lib/web_student/student_web_app.dart
++++ b/lib/web_student/student_web_app.dart
+@@ -84,7 +84,7 @@ final studentWebRouter = GoRouter(
+     ),
+   ],
+   errorBuilder: (_, state) => StudentRouteErrorPage(
+-    message: state.error?.toString() ?? 'Page unavailable',
++    message: state.error?.toString() ?? 'Halaman tidak tersedia',
+   ),
+ );
+ 
+@@ -120,7 +120,7 @@ class _StudentWebAppState extends ConsumerState<StudentWebApp> {
+         ? const Scaffold(
+             body: Center(
+               child: CircularProgressIndicator(
+-                semanticsLabel: 'Restoring session',
++                semanticsLabel: 'Memulihkan sesi',
+               ),
+             ),
+           )
+@@ -138,7 +138,7 @@ class StudentWebGate extends ConsumerWidget {
+     if (auth.isLoading) {
+       return const Scaffold(
+         body: Center(
+-          child: CircularProgressIndicator(semanticsLabel: 'Checking session'),
++          child: CircularProgressIndicator(semanticsLabel: 'Memeriksa sesi'),
+         ),
+       );
+     }
+@@ -157,13 +157,13 @@ class StudentQaStatePage extends StatelessWidget {
+   Widget build(BuildContext context) => StudentPageLayout(
+     children: [
+       StudentSectionHeading(
+-        kind == 'loading' ? 'Loading state' : 'Error state',
+-        subtitle: 'Synthetic presentation preview · no backend call',
++        kind == 'loading' ? 'Status pemuatan' : 'Status kesalahan',
++        subtitle: 'Pratinjau sintetis · tanpa panggilan backend',
+       ),
+       StudentAsyncState(
+         message: kind == 'loading'
+-            ? 'Checking your training record…'
+-            : 'Your training record could not be loaded.',
++            ? 'Memeriksa catatan belajar Anda…'
++            : 'Catatan belajar Anda tidak dapat dimuat.',
+         loading: kind == 'loading',
+         onRetry: kind == 'loading' ? null : () {},
+       ),
+diff --git a/lib/web_student/student_web_pages.dart b/lib/web_student/student_web_pages.dart
+index 5e11660..ad16566 100644
+--- a/lib/web_student/student_web_pages.dart
++++ b/lib/web_student/student_web_pages.dart
+@@ -66,12 +66,12 @@ class _StudentLoginPageState extends ConsumerState<StudentLoginPage> {
+                   crossAxisAlignment: CrossAxisAlignment.start,
+                   children: [
+                     const Text(
+-                      'PHARMVR  /  STUDENT',
++                      'PHARMVR  /  MAHASISWA',
+                       style: TextStyle(color: Colors.white70, letterSpacing: 2),
+                     ),
+                     const Spacer(),
+                     const Text(
+-                      'Practice pharmaceutical production with purpose.',
++                      'Latihan produksi farmasi terarah.',
+                       style: TextStyle(
+                         color: Colors.white,
+                         fontSize: 42,
+@@ -81,14 +81,14 @@ class _StudentLoginPageState extends ConsumerState<StudentLoginPage> {
+                     ),
+                     const SizedBox(height: 22),
+                     Text(
+-                      'A clear path from learning materials to assessment and immersive simulation.',
++                      'Alur belajar dari materi, asesmen, hingga simulasi imersif.',
+                       style: Theme.of(
+                         context,
+                       ).textTheme.bodyLarge?.copyWith(color: Colors.white70),
+                     ),
+                     const Spacer(),
+                     const Text(
+-                      'Your learning record is verified by PharmVR.',
++                      'Catatan belajar Anda diverifikasi oleh PharmVR.',
+                       style: TextStyle(color: Colors.white70),
+                     ),
+                   ],
+@@ -113,22 +113,22 @@ class _StudentLoginPageState extends ConsumerState<StudentLoginPage> {
+                         ),
+                         const SizedBox(height: 26),
+                         Text(
+-                          'Welcome back',
++                          'Selamat datang kembali',
+                           style: Theme.of(context).textTheme.headlineLarge,
+                         ),
+                         const SizedBox(height: 8),
+-                        const Text('Sign in to your learner workspace.'),
++                        const Text('Masuk ke ruang belajar Anda.'),
+                         const SizedBox(height: 32),
+                         TextFormField(
+                           controller: _email,
+                           keyboardType: TextInputType.emailAddress,
+                           autofillHints: const [AutofillHints.email],
+                           decoration: const InputDecoration(
+-                            labelText: 'Email address',
++                            labelText: 'Alamat email',
+                           ),
+                           validator: (value) =>
+                               value == null || !value.contains('@')
+-                              ? 'Enter a valid email'
++                              ? 'Masukkan alamat email yang valid'
+                               : null,
+                         ),
+                         const SizedBox(height: 16),
+@@ -137,10 +137,10 @@ class _StudentLoginPageState extends ConsumerState<StudentLoginPage> {
+                           obscureText: true,
+                           autofillHints: const [AutofillHints.password],
+                           decoration: const InputDecoration(
+-                            labelText: 'Password',
++                            labelText: 'Kata sandi',
+                           ),
+                           validator: (value) => value == null || value.isEmpty
+-                              ? 'Enter your password'
++                              ? 'Masukkan kata sandi Anda'
+                               : null,
+                           onFieldSubmitted: (_) => _submit(),
+                         ),
+@@ -157,13 +157,13 @@ class _StudentLoginPageState extends ConsumerState<StudentLoginPage> {
+                           child: FilledButton(
+                             onPressed: auth.isLoading ? null : _submit,
+                             child: Text(
+-                              auth.isLoading ? 'Signing in…' : 'Sign in',
++                              auth.isLoading ? 'Sedang masuk…' : 'Masuk',
+                             ),
+                           ),
+                         ),
+                         const SizedBox(height: 14),
+                         const Text(
+-                          'Use your existing PharmVR account. Access and progress come from your training record.',
++                          'Gunakan akun PharmVR Anda. Akses dan progres mengikuti catatan belajar Anda.',
+                           style: TextStyle(
+                             color: StudentWebTheme.muted,
+                             fontSize: 12,
+diff --git a/test/web_student/student_saved_result_test.dart b/test/web_student/student_saved_result_test.dart
+index b252426..1314d66 100644
+--- a/test/web_student/student_saved_result_test.dart
++++ b/test/web_student/student_saved_result_test.dart
+@@ -361,7 +361,7 @@ void main() {
+     await tester.pump();
+     transport.hold!.complete();
+     await tester.pumpAndSettle();
+-    expect(find.text('Sign in'), findsOneWidget);
++    expect(find.text('Masuk'), findsOneWidget);
+     expect(find.textContaining('SKOR DARI SERVER'), findsNothing);
+   });
+ }
+diff --git a/test/web_student/student_web_shell_test.dart b/test/web_student/student_web_shell_test.dart
+index 6ac684d..9934ace 100644
+--- a/test/web_student/student_web_shell_test.dart
++++ b/test/web_student/student_web_shell_test.dart
+@@ -127,7 +127,7 @@ void main() {
+     expect(find.text('Protected workspace'), findsOneWidget);
+     (container.read(authProvider.notifier) as _SignedInAuth).expire();
+     await tester.pumpAndSettle();
+-    expect(find.text('Welcome back'), findsOneWidget);
++    expect(find.text('Selamat datang kembali'), findsOneWidget);
+     expect(find.text('Protected workspace'), findsNothing);
+   });
+ 
+@@ -162,6 +162,6 @@ void main() {
+     await tester.tap(find.text('Keluar'));
+     await tester.pumpAndSettle();
+     expect(router.routeInformationProvider.value.uri.path, '/login');
+-    expect(find.text('Welcome back'), findsOneWidget);
++    expect(find.text('Selamat datang kembali'), findsOneWidget);
+   });
+ }
+diff --git a/test/web_student/student_next004c_copy_test.dart b/test/web_student/student_next004c_copy_test.dart
+new file mode 100644
+index 0000000..5c81f0a
+--- /dev/null
++++ b/test/web_student/student_next004c_copy_test.dart
+@@ -0,0 +1,186 @@
++import 'dart:async';
++
++import 'package:flutter/material.dart';
++import 'package:flutter/services.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:pharmvrpro/features/auth/presentation/providers/auth_provider.dart';
++import 'package:pharmvrpro/web_student/student_web_app.dart';
++import 'package:pharmvrpro/web_student/student_web_pages.dart';
++import 'package:pharmvrpro/web_student/student_web_theme.dart';
++
++class CopyAuth extends AuthNotifier {
++  CopyAuth(this.initial);
++  final AuthState initial;
++  int loginCalls = 0;
++  final restored = Completer<void>();
++  @override
++  AuthState build() => initial;
++  @override
++  Future<void> checkAuth() => restored.future;
++  @override
++  Future<void> login(String email, String password, bool rememberMe) async {
++    loginCalls++;
++    throw StateError('No login permitted in copy QA');
++  }
++}
++
++void main() {
++  TestWidgetsFlutterBinding.ensureInitialized();
++  setUpAll(() async {
++    for (final font in [('AtlasSora', 'Sora'), ('AtlasManrope', 'Manrope')]) {
++      await (FontLoader(
++        font.$1,
++      )..addFont(rootBundle.load('assets/fonts/${font.$2}.ttf'))).load();
++    }
++  });
++  Future<CopyAuth> mount(
++    WidgetTester tester, {
++    double width = 390,
++    double scale = 1,
++    AuthState state = const AuthState(),
++    Widget child = const StudentLoginPage(),
++  }) async {
++    tester.view.physicalSize = Size(width, 1000);
++    tester.view.devicePixelRatio = 1;
++    addTearDown(tester.view.resetPhysicalSize);
++    addTearDown(tester.view.resetDevicePixelRatio);
++    final auth = CopyAuth(state);
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [authProvider.overrideWith(() => auth)],
++        child: MaterialApp(
++          theme: StudentWebTheme.theme,
++          builder: (context, child) => MediaQuery(
++            data: MediaQuery.of(context).copyWith(
++              textScaler: TextScaler.linear(scale),
++              disableAnimations: true,
++            ),
++            child: child!,
++          ),
++          home: child,
++        ),
++      ),
++    );
++    await tester.pump();
++    return auth;
++  }
++
++  for (final width in [320.0, 390.0, 768.0, 1440.0]) {
++    for (final scale in [1.0, 2.0]) {
++      testWidgets('Indonesian login reflows $width text $scale', (
++        tester,
++      ) async {
++        final auth = await mount(tester, width: width, scale: scale);
++        expect(find.text('Selamat datang kembali'), findsOneWidget);
++        expect(find.text('Alamat email'), findsOneWidget);
++        expect(find.text('Kata sandi'), findsOneWidget);
++        await tester.ensureVisible(find.text('Masuk'));
++        expect(tester.takeException(), isNull);
++        expect(auth.loginCalls, 0);
++      });
++    }
++  }
++
++  testWidgets('invalid form explains errors without invoking login', (
++    tester,
++  ) async {
++    final auth = await mount(tester);
++    await tester.ensureVisible(find.text('Masuk'));
++    await tester.tap(find.text('Masuk'));
++    await tester.pump();
++    expect(find.text('Masukkan alamat email yang valid'), findsOneWidget);
++    expect(find.text('Masukkan kata sandi Anda'), findsOneWidget);
++    expect(auth.loginCalls, 0);
++  });
++
++  testWidgets(
++    'pending sign-in remains disabled and distinct from shared error',
++    (tester) async {
++      const message =
++          'Signed out on this device. Server sign-out could not be confirmed.';
++      final auth = await mount(
++        tester,
++        state: const AuthState(isLoading: true, error: message),
++      );
++      expect(find.text('Sedang masuk…'), findsOneWidget);
++      expect(
++        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
++        isNull,
++      );
++      expect(find.text(message), findsOneWidget);
++      expect(auth.loginCalls, 0);
++    },
++  );
++
++  testWidgets(
++    'gate checking session has Indonesian semantics and hides protected content',
++    (tester) async {
++      await mount(
++        tester,
++        state: const AuthState(isLoading: true),
++        child: const StudentWebGate(child: Text('Protected record')),
++      );
++      expect(
++        tester
++            .widget<CircularProgressIndicator>(
++              find.byType(CircularProgressIndicator),
++            )
++            .semanticsLabel,
++        'Memeriksa sesi',
++      );
++      expect(find.text('Protected record'), findsNothing);
++    },
++  );
++
++  testWidgets('restoration semantics remain separate from gate check', (
++    tester,
++  ) async {
++    final auth = CopyAuth(const AuthState());
++    studentWebRouter.go('/login');
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [authProvider.overrideWith(() => auth)],
++        child: const StudentWebApp(),
++      ),
++    );
++    await tester.pump();
++    expect(
++      tester
++          .widget<CircularProgressIndicator>(
++            find.byType(CircularProgressIndicator),
++          )
++          .semanticsLabel,
++      'Memulihkan sesi',
++    );
++    auth.restored.complete();
++    await tester.pumpAndSettle();
++    expect(find.text('Selamat datang kembali'), findsOneWidget);
++    expect(auth.loginCalls, 0);
++  });
++
++  for (final kind in ['loading', 'error']) {
++    testWidgets('synthetic $kind copy keeps retry distinction', (tester) async {
++      await mount(
++        tester,
++        child: Scaffold(body: StudentQaStatePage(kind: kind)),
++      );
++      expect(
++        find.text('Pratinjau sintetis · tanpa panggilan backend'),
++        findsOneWidget,
++      );
++      expect(
++        find.text(
++          kind == 'loading'
++              ? 'Memeriksa catatan belajar Anda…'
++              : 'Catatan belajar Anda tidak dapat dimuat.',
++        ),
++        findsOneWidget,
++      );
++      expect(
++        find.text('Coba lagi'),
++        kind == 'loading' ? findsNothing : findsOneWidget,
++      );
++    });
++  }
++}
