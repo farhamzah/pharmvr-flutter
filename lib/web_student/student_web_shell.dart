@@ -141,57 +141,72 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
                         bottom: BorderSide(color: StudentWebTheme.line),
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        if (!desktop)
-                          MergeSemantics(
-                            key: const ValueKey('student-menu-toggle'),
-                            child: Semantics(
-                              expanded: _drawerOpen,
-                              child: IconButton(
-                                focusNode: _menuFocus,
-                                tooltip: 'Buka navigasi',
-                                icon: const Icon(Icons.menu),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final navigationButton = !desktop
+                            ? MergeSemantics(
+                                key: const ValueKey('student-menu-toggle'),
+                                child: Semantics(
+                                  expanded: _drawerOpen,
+                                  child: IconButton(
+                                    focusNode: _menuFocus,
+                                    tooltip: 'Buka navigasi',
+                                    icon: const Icon(Icons.menu),
+                                    onPressed: () =>
+                                        _scaffoldKey.currentState?.openDrawer(),
+                                  ),
+                                ),
+                              )
+                            : IconButton(
+                                tooltip: _collapsed
+                                    ? 'Perluas sidebar'
+                                    : 'Ringkas sidebar',
+                                icon: Icon(
+                                  _collapsed ? Icons.menu_open : Icons.menu,
+                                ),
                                 onPressed: () =>
-                                    _scaffoldKey.currentState?.openDrawer(),
-                              ),
+                                    setState(() => _collapsed = !_collapsed),
+                              );
+                        final contextTitle = Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Ruang belajar / ${section.label}',
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
-                          ),
-                        if (desktop)
-                          IconButton(
-                            tooltip: _collapsed
-                                ? 'Perluas sidebar'
-                                : 'Ringkas sidebar',
-                            icon: Icon(
-                              _collapsed ? Icons.menu_open : Icons.menu,
-                            ),
-                            onPressed: () =>
-                                setState(() => _collapsed = !_collapsed),
-                          ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Ruang belajar / ${section.label}',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              Text(
+                            Semantics(
+                              header: true,
+                              child: Text(
                                 title,
                                 style: Theme.of(context).textTheme.titleLarge,
                               ),
-                            ],
-                          ),
-                        ),
-                        if (width >= 1100 &&
-                            MediaQuery.textScalerOf(context).scale(1) < 1.6)
-                          Text(
-                            'PENDIDIKAN FARMASI',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                      ],
+                            ),
+                          ],
+                        );
+                        // Give enlarged headings the full content width instead
+                        // of squeezing words beside the navigation control.
+                        if (constraints.maxWidth < 360 &&
+                            MediaQuery.textScalerOf(context).scale(1) >= 1.5) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [navigationButton, contextTitle],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            navigationButton,
+                            const SizedBox(width: 10),
+                            Expanded(child: contextTitle),
+                            if (width >= 1100 &&
+                                MediaQuery.textScalerOf(context).scale(1) < 1.6)
+                              Text(
+                                'PENDIDIKAN FARMASI',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                   // The nested route's modal semantics must not suppress the
@@ -207,6 +222,9 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
       ),
     );
   }
+
+  Widget _compactSemantics(bool collapsed, Widget child) =>
+      collapsed ? MergeSemantics(child: child) : child;
 
   Widget _navigation(
     BuildContext context,
@@ -312,107 +330,106 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 5),
                       child: Tooltip(
-                        message: item.label,
+                        message: _destinationLabel(item.path, item.label),
                         excludeFromSemantics: true,
-                        child: Semantics(
-                          selected:
-                              activeSectionPath == item.path ||
-                              activeSectionPath.startsWith('${item.path}/'),
-                          child: collapsed
-                              ? IconButton(
-                                  tooltip: _destinationLabel(
-                                    item.path,
-                                    item.label,
-                                  ),
-                                  style:
-                                      IconButton.styleFrom(
-                                        backgroundColor:
-                                            activeSectionPath == item.path ||
-                                                activeSectionPath.startsWith(
-                                                  '${item.path}/',
+                        child: _compactSemantics(
+                          collapsed,
+                          Semantics(
+                            label: collapsed
+                                ? _destinationLabel(item.path, item.label)
+                                : null,
+                            selected:
+                                activeSectionPath == item.path ||
+                                activeSectionPath.startsWith('${item.path}/'),
+                            child: collapsed
+                                ? IconButton(
+                                    style:
+                                        IconButton.styleFrom(
+                                          backgroundColor:
+                                              activeSectionPath == item.path ||
+                                                  activeSectionPath.startsWith(
+                                                    '${item.path}/',
+                                                  )
+                                              ? StudentWebTheme.cyan
+                                              : Colors.transparent,
+                                          foregroundColor:
+                                              activeSectionPath == item.path ||
+                                                  activeSectionPath.startsWith(
+                                                    '${item.path}/',
+                                                  )
+                                              ? StudentWebTheme.navy
+                                              : Colors.white,
+                                        ).copyWith(
+                                          side: WidgetStateProperty.resolveWith(
+                                            (states) =>
+                                                states.contains(
+                                                  WidgetState.focused,
                                                 )
-                                            ? StudentWebTheme.cyan
-                                            : Colors.transparent,
-                                        foregroundColor:
-                                            activeSectionPath == item.path ||
-                                                activeSectionPath.startsWith(
-                                                  '${item.path}/',
-                                                )
-                                            ? StudentWebTheme.navy
-                                            : Colors.white,
-                                      ).copyWith(
-                                        side: WidgetStateProperty.resolveWith(
-                                          (states) =>
-                                              states.contains(
-                                                WidgetState.focused,
-                                              )
-                                              ? BorderSide(
-                                                  width: 3,
-                                                  color:
-                                                      activeSectionPath ==
-                                                              item.path ||
-                                                          activeSectionPath
-                                                              .startsWith(
-                                                                '${item.path}/',
-                                                              )
-                                                      ? StudentWebTheme.navy
-                                                      : StudentWebTheme.cyan,
-                                                )
-                                              : BorderSide.none,
+                                                ? BorderSide(
+                                                    width: 3,
+                                                    color:
+                                                        activeSectionPath ==
+                                                                item.path ||
+                                                            activeSectionPath
+                                                                .startsWith(
+                                                                  '${item.path}/',
+                                                                )
+                                                        ? StudentWebTheme.navy
+                                                        : StudentWebTheme.cyan,
+                                                  )
+                                                : BorderSide.none,
+                                          ),
                                         ),
-                                      ),
-                                  onPressed: () => context.go(item.path),
-                                  icon: Icon(
-                                    item.icon,
-                                    semanticLabel: _destinationLabel(
-                                      item.path,
-                                      item.label,
+                                    onPressed: () => context.go(item.path),
+                                    // The surrounding Semantics supplies the single name.
+                                    icon: ExcludeSemantics(
+                                      child: Icon(item.icon),
                                     ),
-                                  ),
-                                )
-                              : ListTile(
-                                  minLeadingWidth: drawer ? 24 : null,
-                                  horizontalTitleGap: drawer ? 12 : null,
-                                  contentPadding: drawer
-                                      ? const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                        )
-                                      : null,
-                                  minVerticalPadding: 12,
-                                  selected:
-                                      activeSectionPath == item.path ||
-                                      activeSectionPath.startsWith(
-                                        '${item.path}/',
-                                      ),
-                                  selectedTileColor: StudentWebTheme.cyan,
-                                  focusColor: const Color(0xFF36727A),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(11),
-                                  ),
-                                  leading: Icon(
-                                    item.icon,
-                                    semanticLabel: collapsed
-                                        ? _destinationLabel(
-                                            item.path,
-                                            item.label,
+                                  )
+                                : ListTile(
+                                    minLeadingWidth: drawer ? 24 : null,
+                                    horizontalTitleGap: drawer ? 12 : null,
+                                    contentPadding: drawer
+                                        ? const EdgeInsets.symmetric(
+                                            horizontal: 12,
                                           )
                                         : null,
-                                  ),
-                                  title: collapsed
-                                      ? null
-                                      : Semantics(
-                                          label: _destinationLabel(
-                                            item.path,
-                                            item.label,
-                                          ),
-                                          excludeSemantics: true,
-                                          child: Text(item.label),
+                                    minVerticalPadding: 12,
+                                    selected:
+                                        activeSectionPath == item.path ||
+                                        activeSectionPath.startsWith(
+                                          '${item.path}/',
                                         ),
-                                  onTap: () {
-                                    _scaffoldKey.currentState?.closeDrawer();
-                                    context.go(item.path);
-                                  },
-                                ),
+                                    selectedTileColor: StudentWebTheme.cyan,
+                                    focusColor: const Color(0xFF36727A),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(11),
+                                    ),
+                                    leading: Icon(
+                                      item.icon,
+                                      semanticLabel: collapsed
+                                          ? _destinationLabel(
+                                              item.path,
+                                              item.label,
+                                            )
+                                          : null,
+                                    ),
+                                    title: collapsed
+                                        ? null
+                                        : Semantics(
+                                            label: _destinationLabel(
+                                              item.path,
+                                              item.label,
+                                            ),
+                                            excludeSemantics: true,
+                                            child: Text(item.label),
+                                          ),
+                                    onTap: () {
+                                      _scaffoldKey.currentState?.closeDrawer();
+                                      context.go(item.path);
+                                    },
+                                  ),
+                          ),
                         ),
                       ),
                     ),

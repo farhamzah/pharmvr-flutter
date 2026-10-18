@@ -4,17 +4,29 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pharmvrpro/features/assessment/data/repositories/assessment_repository.dart';
-import 'package:pharmvrpro/features/assessment/domain/models/assessment_models.dart';
 import 'package:pharmvrpro/features/assessment/presentation/providers/assessment_provider.dart';
 import 'package:pharmvrpro/features/learner/application/production_journey_provider.dart';
 import 'package:pharmvrpro/web_student/student_qa_fixture.dart';
 import 'package:pharmvrpro/web_student/student_web_app.dart';
+import 'package:pharmvrpro/web_student/student_assessment_type.dart';
 import 'package:pharmvrpro/web_student/student_web_theme.dart';
 
-Map<String, dynamic> introFixture({Object? reference = 'default'}) => {
-  'id': 37,
-  'type': 'pretest',
-  'title': 'Pretest Hygiene',
+// Identities below belong only to this disconnected synthetic transport.
+int _assessmentId(StudentAssessmentType type) =>
+    type == StudentAssessmentType.pre ? 37 : 38;
+int _attemptId(StudentAssessmentType type) =>
+    type == StudentAssessmentType.pre ? 83 : 84;
+int _attemptNumber(StudentAssessmentType type) =>
+    type == StudentAssessmentType.pre ? 3 : 2;
+
+Map<String, dynamic> introFixture({
+  StudentAssessmentType type = StudentAssessmentType.pre,
+  Object? reference = 'default',
+}) => {
+  'id': _assessmentId(type),
+  'type': type.backendType,
+  'title':
+      '${type == StudentAssessmentType.pre ? 'Pretest' : 'Posttest'} Hygiene',
   'description':
       'Tinjau catatan asesmen kebersihan personel sebelum melanjutkan perjalanan pembelajaran produksi sediaan farmasi.',
   'module_summary': {'slug': 'hygiene', 'title': 'Hygiene'},
@@ -33,26 +45,32 @@ Map<String, dynamic> introFixture({Object? reference = 'default'}) => {
     'vr_completed': false,
     if (reference != 'absent')
       'latest_completed_result': reference == 'default'
-          ? {'attempt_id': 83, 'status': 'completed', 'attempt_number': 3}
+          ? {
+              'attempt_id': _attemptId(type),
+              'status': 'completed',
+              'attempt_number': _attemptNumber(type),
+            }
           : reference,
   },
 };
-Map<String, dynamic> resultFixture() => {
-  'id': 83,
-  'assessment_id': 37,
-  'assessment_type': 'pretest',
+Map<String, dynamic> resultFixture({
+  StudentAssessmentType type = StudentAssessmentType.pre,
+}) => {
+  'id': _attemptId(type),
+  'assessment_id': _assessmentId(type),
+  'assessment_type': type.backendType,
   'module_summary': {'slug': 'hygiene', 'title': 'Hygiene'},
   'score': 100,
   'percentage': '100%',
   'passed': true,
   'status': 'completed',
-  'attempt_number': 3,
+  'attempt_number': _attemptNumber(type),
   'completed_at': '2026-10-10T01:00:18Z',
   'summary': {
     'total_questions': 1,
     'correct_count': 1,
     'incorrect_count': 0,
-    'time_taken_seconds': 18,
+    'time_taken_seconds': type == StudentAssessmentType.pre ? 18 : 24,
   },
   'integrity': {
     'state': 'captured_complete',
@@ -61,21 +79,18 @@ Map<String, dynamic> resultFixture() => {
   },
 };
 
-void main() {
-  if (!studentQaPresentation) {
-    throw StateError('Explicit synthetic QA flag required');
-  }
-  WidgetsFlutterBinding.ensureInitialized();
-  final mode = Uri.base.queryParameters['result_state'];
-  final journeyState = Uri.base.queryParameters['journey_state'];
-  var journeyReads = 0;
+Dio premiumFixtureDio({
+  String? mode,
+  void Function(RequestOptions)? onRequest,
+}) {
   var reads = 0;
-  Map<String, dynamic> intro() =>
-      introFixture(reference: mode == 'null' ? null : 'default');
-  final dio = Dio()
+  Map<String, dynamic> intro(StudentAssessmentType type) =>
+      introFixture(type: type, reference: mode == 'null' ? null : 'default');
+  return Dio()
     ..interceptors.add(
       InterceptorsWrapper(
         onRequest: (request, handler) async {
+          onRequest?.call(request);
           if (mode == 'loading') {
             await Future<void>.delayed(const Duration(seconds: 12));
           }
@@ -89,8 +104,18 @@ void main() {
             return;
           }
           final fixture = switch ((request.method, request.path)) {
-            ('GET', '/assessments/hygiene/pretest') => intro(),
+            ('GET', '/assessments/hygiene/pretest') => intro(
+              StudentAssessmentType.pre,
+            ),
+            ('GET', '/assessments/hygiene/posttest') => intro(
+              StudentAssessmentType.post,
+            ),
             ('GET', '/assessment-attempts/83/result') => resultFixture(),
+            ('GET', '/assessment-attempts/84/result') => resultFixture(
+              type: mode == 'mismatched'
+                  ? StudentAssessmentType.pre
+                  : StudentAssessmentType.post,
+            ),
             _ => null,
           };
           if (fixture == null) {
@@ -108,12 +133,23 @@ void main() {
         },
       ),
     );
+}
+
+void main() {
+  if (!studentQaPresentation) {
+    throw StateError('Explicit synthetic QA flag required');
+  }
+  WidgetsFlutterBinding.ensureInitialized();
+  final mode = Uri.base.queryParameters['result_state'];
+  final journeyState = Uri.base.queryParameters['journey_state'];
+  var journeyReads = 0;
+  final dio = premiumFixtureDio(mode: mode);
   runApp(
     ProviderScope(
       overrides: [
-        // Reuse the existing QA providers, replacing only their final Intro override.
+        // Replace only the named Intro provider; never depend on override order.
         ...studentQaOverrides
-            .take(studentQaOverrides.length - 1)
+            .where((o) => o.origin != assessmentIntroProvider)
             .where(
               (o) =>
                   journeyState == null || o.origin != productionJourneyProvider,
@@ -166,7 +202,9 @@ void main() {
           AssessmentRepository(dio),
         ),
         assessmentIntroProvider.overrideWith(
-          (ref, arg) async => Assessment.fromJson(intro()),
+          (ref, arg) => ref
+              .watch(assessmentRepositoryProvider)
+              .getAssessmentIntro(arg.moduleSlug, arg.type),
         ),
       ],
       child: MaterialApp.router(
