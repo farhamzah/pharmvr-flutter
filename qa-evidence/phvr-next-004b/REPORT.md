@@ -90,7 +90,7 @@ VISUAL-INDEX.html is a derived layout linking untouched PNGs. screenshots.json i
 
 ### Cleanup approval limitation
 
-Candidate static servers PID48160 and PID39568 were stopped after exact command-line checks. Chrome's recorded task PID was already absent. Automatic approval review twice rejected stopping baseline static server PID52004 because it serves a historical fixture outside the new worktree. That process was left running on loopback5306; explicit user permission was requested. This cleanup restriction does not change build/test/source results. No rejected action was executed.
+Candidate static servers PID48160 and PID39568 were stopped after exact command-line checks. Chrome's recorded task PID was already absent. Automatic approval review twice rejected stopping baseline static server PID52004 because it serves a historical fixture outside the new worktree. PM subsequently chose OPTION 2: leave PID52004/loopback5306 running and defer cleanup to the PHVR-NEXT-002C owner with identity verification and authorization. It was not stopped or taken over. This cleanup restriction does not change build/test/source results. No rejected action was executed.
 
 ## Artifact identity
 
