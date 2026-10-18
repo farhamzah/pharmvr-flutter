@@ -306,10 +306,9 @@ void main() {
         findsOneWidget,
       );
       final selectedButton = tester.widget<IconButton>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is IconButton &&
-              widget.tooltip == '${item.$2}, halaman aktif',
+        find.descendant(
+          of: find.byTooltip('${item.$2}, halaman aktif'),
+          matching: find.byType(IconButton),
         ),
       );
       final border = selectedButton.style!.side!.resolve({
