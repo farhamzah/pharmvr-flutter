@@ -127,7 +127,7 @@ void main() {
     expect(find.text('Protected workspace'), findsOneWidget);
     (container.read(authProvider.notifier) as _SignedInAuth).expire();
     await tester.pumpAndSettle();
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Selamat datang kembali'), findsOneWidget);
     expect(find.text('Protected workspace'), findsNothing);
   });
 
@@ -162,6 +162,6 @@ void main() {
     await tester.tap(find.text('Keluar'));
     await tester.pumpAndSettle();
     expect(router.routeInformationProvider.value.uri.path, '/login');
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Selamat datang kembali'), findsOneWidget);
   });
 }

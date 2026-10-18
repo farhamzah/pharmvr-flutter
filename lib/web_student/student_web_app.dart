@@ -84,7 +84,7 @@ final studentWebRouter = GoRouter(
     ),
   ],
   errorBuilder: (_, state) => StudentRouteErrorPage(
-    message: state.error?.toString() ?? 'Page unavailable',
+    message: state.error?.toString() ?? 'Halaman tidak tersedia',
   ),
 );
 
@@ -120,7 +120,7 @@ class _StudentWebAppState extends ConsumerState<StudentWebApp> {
         ? const Scaffold(
             body: Center(
               child: CircularProgressIndicator(
-                semanticsLabel: 'Restoring session',
+                semanticsLabel: 'Memulihkan sesi',
               ),
             ),
           )
@@ -138,7 +138,7 @@ class StudentWebGate extends ConsumerWidget {
     if (auth.isLoading) {
       return const Scaffold(
         body: Center(
-          child: CircularProgressIndicator(semanticsLabel: 'Checking session'),
+          child: CircularProgressIndicator(semanticsLabel: 'Memeriksa sesi'),
         ),
       );
     }
@@ -157,13 +157,13 @@ class StudentQaStatePage extends StatelessWidget {
   Widget build(BuildContext context) => StudentPageLayout(
     children: [
       StudentSectionHeading(
-        kind == 'loading' ? 'Loading state' : 'Error state',
-        subtitle: 'Synthetic presentation preview · no backend call',
+        kind == 'loading' ? 'Status pemuatan' : 'Status kesalahan',
+        subtitle: 'Pratinjau sintetis · tanpa panggilan backend',
       ),
       StudentAsyncState(
         message: kind == 'loading'
-            ? 'Checking your training record…'
-            : 'Your training record could not be loaded.',
+            ? 'Memeriksa catatan belajar Anda…'
+            : 'Catatan belajar Anda tidak dapat dimuat.',
         loading: kind == 'loading',
         onRetry: kind == 'loading' ? null : () {},
       ),

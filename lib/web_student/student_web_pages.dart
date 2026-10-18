@@ -66,12 +66,12 @@ class _StudentLoginPageState extends ConsumerState<StudentLoginPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'PHARMVR  /  STUDENT',
+                      'PHARMVR  /  MAHASISWA',
                       style: TextStyle(color: Colors.white70, letterSpacing: 2),
                     ),
                     const Spacer(),
                     const Text(
-                      'Practice pharmaceutical production with purpose.',
+                      'Latihan produksi farmasi terarah.',
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 42,
@@ -81,14 +81,14 @@ class _StudentLoginPageState extends ConsumerState<StudentLoginPage> {
                     ),
                     const SizedBox(height: 22),
                     Text(
-                      'A clear path from learning materials to assessment and immersive simulation.',
+                      'Alur belajar dari materi, asesmen, hingga simulasi imersif.',
                       style: Theme.of(
                         context,
                       ).textTheme.bodyLarge?.copyWith(color: Colors.white70),
                     ),
                     const Spacer(),
                     const Text(
-                      'Your learning record is verified by PharmVR.',
+                      'Catatan belajar Anda diverifikasi oleh PharmVR.',
                       style: TextStyle(color: Colors.white70),
                     ),
                   ],
@@ -113,22 +113,22 @@ class _StudentLoginPageState extends ConsumerState<StudentLoginPage> {
                         ),
                         const SizedBox(height: 26),
                         Text(
-                          'Welcome back',
+                          'Selamat datang kembali',
                           style: Theme.of(context).textTheme.headlineLarge,
                         ),
                         const SizedBox(height: 8),
-                        const Text('Sign in to your learner workspace.'),
+                        const Text('Masuk ke ruang belajar Anda.'),
                         const SizedBox(height: 32),
                         TextFormField(
                           controller: _email,
                           keyboardType: TextInputType.emailAddress,
                           autofillHints: const [AutofillHints.email],
                           decoration: const InputDecoration(
-                            labelText: 'Email address',
+                            labelText: 'Alamat email',
                           ),
                           validator: (value) =>
                               value == null || !value.contains('@')
-                              ? 'Enter a valid email'
+                              ? 'Masukkan alamat email yang valid'
                               : null,
                         ),
                         const SizedBox(height: 16),
@@ -137,10 +137,10 @@ class _StudentLoginPageState extends ConsumerState<StudentLoginPage> {
                           obscureText: true,
                           autofillHints: const [AutofillHints.password],
                           decoration: const InputDecoration(
-                            labelText: 'Password',
+                            labelText: 'Kata sandi',
                           ),
                           validator: (value) => value == null || value.isEmpty
-                              ? 'Enter your password'
+                              ? 'Masukkan kata sandi Anda'
                               : null,
                           onFieldSubmitted: (_) => _submit(),
                         ),
@@ -157,13 +157,13 @@ class _StudentLoginPageState extends ConsumerState<StudentLoginPage> {
                           child: FilledButton(
                             onPressed: auth.isLoading ? null : _submit,
                             child: Text(
-                              auth.isLoading ? 'Signing in…' : 'Sign in',
+                              auth.isLoading ? 'Sedang masuk…' : 'Masuk',
                             ),
                           ),
                         ),
                         const SizedBox(height: 14),
                         const Text(
-                          'Use your existing PharmVR account. Access and progress come from your training record.',
+                          'Gunakan akun PharmVR Anda. Akses dan progres mengikuti catatan belajar Anda.',
                           style: TextStyle(
                             color: StudentWebTheme.muted,
                             fontSize: 12,

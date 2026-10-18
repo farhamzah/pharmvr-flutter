@@ -510,7 +510,7 @@ void main() {
     await tester.runAsync(() => h.logout());
     await tester.pumpAndSettle();
     expect(find.text('Protected learner data'), findsNothing);
-    expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.text('Selamat datang kembali'), findsOneWidget);
     expect(find.text('Session expired. Please login again.'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });

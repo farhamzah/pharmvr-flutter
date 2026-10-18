@@ -361,7 +361,7 @@ void main() {
     await tester.pump();
     transport.hold!.complete();
     await tester.pumpAndSettle();
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.text('Masuk'), findsOneWidget);
     expect(find.textContaining('SKOR DARI SERVER'), findsNothing);
   });
 }
