@@ -1,0 +1,43 @@
+{
+  "read_only": true,
+  "source": "32d045709c1405c101584bba89f14f9d9c771916",
+  "config_sha256": {
+    "lib/core/config/network_constants.dart": "2cf1615e2284c0cc0de741428c28262c919f263151c2213e85a556ed9bab967b",
+    "android/app/build.gradle.kts": "f6ed4cbaf9fdb08ed35235650585e5b22e75ab1f8a0410b7aa9b928f1bef3905",
+    "android/settings.gradle.kts": "f6ded0c0ee59c7b91c26e4a02d6ebdb2b5d153f5d070cfd761560813f7aad15d",
+    "android/gradle/wrapper/gradle-wrapper.properties": "ba66242d58dce095b3dfefe0be9ed28f15dc5370b34512db736670921daf996b",
+    "android/app/src/main/AndroidManifest.xml": "e0f648c578edae4ed317af1b474a281306341fb6eef6ea50bf996dd94c3b358b",
+    "web/index.html": "9217004daa0e6433b91bb36d0bde80e60347eff29561fafa155d7748889f1d01",
+    "lib/features/vr_experience/application/secure_webxr_launcher.dart": "4a5f87c8a429f9b4e7bf1f3b5aed310aebfda1cb9b9b28e218e81c0a7d5f9354"
+  },
+  "signing_key_properties_present_in_task": false,
+  "key_material_read": false,
+  "api_or_vps_contact": false,
+  "gaps": [
+    {
+      "id": "R06-ORIGINS",
+      "observed": "NetworkConstants recognizes production hostnames; unknown Web host falls back to loopback API. Android debug selects emulator/local; nondebug selects production. WEBXR_BASE_URL override does not configure API.",
+      "ticket": "Approve explicit per-client staging API/Web/XR HTTPS origin matrix, environment selection and fail-closed unknown-host behavior; synthetic URI tests only. No deployed hostname invented."
+    },
+    {
+      "id": "R06-SIGNING",
+      "observed": "com.pharmvr.app, release signing falls back to debug when key.properties absent. No custody approved; no release signing performed.",
+      "ticket": "Approve release application identity, certificate fingerprint and owner/custody/rotation process; separate offline test that release packaging fails without approved signing config. Never retrieve private key in this QA ticket."
+    },
+    {
+      "id": "R06-APP-LINKS",
+      "observed": "Main manifest has launcher intent only; no autoVerify VIEW/BROWSABLE App Link. SecureWebXrLauncher opens externalApplication; no validated native return contract in inspected config.",
+      "ticket": "B/D/E contract for exact verified HTTPS host/path and assetlinks public certificate/package binding; return URI must not grant completion or carry bearer tokens, must refresh backend-authorized session. Offline stale/foreign/cancel/replay URI cases after F policy."
+    },
+    {
+      "id": "R06-WEB-CACHE",
+      "observed": "No project flutter_bootstrap.js override. Prior ordinary SDK output registers a worker whose activate handler unregisters itself and navigates clients; no fetch cache handler.",
+      "ticket": "Approve deployment base path, cache headers for HTML/bootstrap/worker and versioned assets; offline controlled browser migration from previous worker, two tabs, update/rollback and logout-isolation tests. Do not alter cache or deploy in this ticket."
+    },
+    {
+      "id": "F-RESUME-CONFLICT",
+      "observed": "Inherited offline test reproduces is_unlocked=false/can_launch_vr=false with matching active session: shared denies resume, Web adapter reports resume.",
+      "ticket": "F/API and immutable B/C/E policy needed. Treat disputed acceptance UNKNOWN/CONFLICT; no automatic launch, no client grant or eligibility patch in NEXT-002B."
+    }
+  ]
+}

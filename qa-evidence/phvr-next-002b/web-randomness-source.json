@@ -1,0 +1,13 @@
+{
+  "sdk_file": "E:\\Project IT\\flutter\\packages\\flutter_tools\\lib\\src\\build_system\\targets\\web.dart",
+  "sha256": "117c992029c862a8f67df09443b3b6351abbfbc8d8277cf936738e4c1b8836dd",
+  "lines_736_741": [
+    "    // Insert a random hash into the requests for service_worker.js. This is not a content hash,",
+    "    // because it would need to be the hash for the entire bundle and not just the resource",
+    "    // in question.",
+    "    final String? serviceWorkerVersion = includeServiceWorkerSettings",
+    "        ? Random().nextInt(1 << 32).toString()",
+    "        : null;"
+  ],
+  "finding": "Default generated bootstrap uses Random().nextInt(1 << 32) for serviceWorkerVersion; byte-identical full Web bundle is not guaranteed even with identical source/toolchain. Do not normalize distributed artifacts to claim equality."
+}
