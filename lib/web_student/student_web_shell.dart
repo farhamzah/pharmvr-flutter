@@ -1,4 +1,7 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -36,12 +39,47 @@ class StudentWebShell extends ConsumerStatefulWidget {
 class _StudentWebShellState extends ConsumerState<StudentWebShell> {
   bool _collapsed = false;
   bool _drawerOpen = false;
+  bool _keyboardEntryPending = true;
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _menuFocus = FocusNode(debugLabel: 'Student navigation menu');
+  final _skipFocus = FocusNode(debugLabel: 'Skip student navigation');
+  final _mainFocus = FocusNode(
+    debugLabel: 'Student main content',
+    skipTraversal: true,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _skipFocus.addListener(_focusChanged);
+    _mainFocus.addListener(_focusChanged);
+  }
+
+  void _focusChanged() {
+    if (_skipFocus.hasFocus) _keyboardEntryPending = false;
+    setState(() {});
+  }
+
+  KeyEventResult _enterWithKeyboard(FocusNode node, KeyEvent event) {
+    if (!_keyboardEntryPending || event is! KeyDownEvent) {
+      return KeyEventResult.ignored;
+    }
+    // A nested route can initially own the focus scope. Honor the first Tab
+    // explicitly, rather than requesting focus during route construction.
+    _keyboardEntryPending = false;
+    if (event.logicalKey == LogicalKeyboardKey.tab &&
+        !HardwareKeyboard.instance.isShiftPressed) {
+      _skipFocus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
 
   @override
   void dispose() {
     _menuFocus.dispose();
+    _skipFocus.dispose();
+    _mainFocus.dispose();
     super.dispose();
   }
 
@@ -82,146 +120,221 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
               child: _navigation(context, false, drawer: true),
             ),
       body: SafeArea(
-        child: Row(
-          children: [
-            if (desktop)
-              SizedBox(
-                width: _collapsed ? 82 : 240,
-                child: _navigation(context, _collapsed),
-              ),
-            if (tablet)
-              NavigationRail(
-                backgroundColor: StudentWebTheme.surface,
-                selectedIndex: studentSections.indexOf(section),
-                labelType: NavigationRailLabelType.none,
-                minWidth: 72,
-                onDestinationSelected: (index) =>
-                    context.go(studentSections[index].path),
-                destinations: [
-                  for (final item in studentSections)
-                    NavigationRailDestination(
-                      icon: Tooltip(
-                        message: item.label,
-                        child: Icon(item.icon),
+        child: _keyboardNavigation(
+          Row(
+            children: [
+              if (desktop)
+                SizedBox(
+                  width: _collapsed ? 82 : 240,
+                  child: _navigation(context, _collapsed),
+                ),
+              if (tablet)
+                NavigationRail(
+                  backgroundColor: StudentWebTheme.surface,
+                  selectedIndex: studentSections.indexOf(section),
+                  labelType: NavigationRailLabelType.none,
+                  minWidth: 72,
+                  onDestinationSelected: (index) =>
+                      context.go(studentSections[index].path),
+                  destinations: [
+                    for (final item in studentSections)
+                      NavigationRailDestination(
+                        icon: Tooltip(
+                          message: item.label,
+                          child: Icon(item.icon),
+                        ),
+                        label: Text(item.label),
                       ),
-                      label: Text(item.label),
-                    ),
-                ],
-              ),
-            Expanded(
-              child: Column(
-                children: [
-                  if (studentQaPresentation)
+                  ],
+                ),
+              Expanded(
+                child: Column(
+                  children: [
+                    if (studentQaPresentation)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 7,
+                        ),
+                        color: StudentWebTheme.warningBackground,
+                        child: const Text(
+                          'SYNTHETIC QA PREVIEW  ·  No learner record or backend request',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: StudentWebTheme.warning,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                      ),
                     Container(
-                      width: double.infinity,
+                      constraints: const BoxConstraints(minHeight: 82),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 24,
-                        vertical: 7,
+                        vertical: 12,
                       ),
-                      color: StudentWebTheme.warningBackground,
-                      child: const Text(
-                        'SYNTHETIC QA PREVIEW  ·  No learner record or backend request',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: StudentWebTheme.warning,
-                          letterSpacing: 0.6,
+                      decoration: const BoxDecoration(
+                        color: StudentWebTheme.surface,
+                        border: Border(
+                          bottom: BorderSide(color: StudentWebTheme.line),
+                        ),
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final navigationButton = !desktop
+                              ? MergeSemantics(
+                                  key: const ValueKey('student-menu-toggle'),
+                                  child: Semantics(
+                                    expanded: _drawerOpen,
+                                    child: IconButton(
+                                      focusNode: _menuFocus,
+                                      tooltip: 'Buka navigasi',
+                                      icon: const Icon(Icons.menu),
+                                      onPressed: () => _scaffoldKey.currentState
+                                          ?.openDrawer(),
+                                    ),
+                                  ),
+                                )
+                              : IconButton(
+                                  tooltip: _collapsed
+                                      ? 'Perluas sidebar'
+                                      : 'Ringkas sidebar',
+                                  icon: Icon(
+                                    _collapsed ? Icons.menu_open : Icons.menu,
+                                  ),
+                                  onPressed: () =>
+                                      setState(() => _collapsed = !_collapsed),
+                                );
+                          final contextTitle = Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Ruang belajar / ${section.label}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              Semantics(
+                                header: true,
+                                child: Text(
+                                  title,
+                                  style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                              ),
+                            ],
+                          );
+                          // Give enlarged headings the full content width instead
+                          // of squeezing words beside the navigation control.
+                          if (constraints.maxWidth < 360 &&
+                              MediaQuery.textScalerOf(context).scale(1) >=
+                                  1.5) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [navigationButton, contextTitle],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              navigationButton,
+                              const SizedBox(width: 10),
+                              Expanded(child: contextTitle),
+                              if (width >= 1100 &&
+                                  MediaQuery.textScalerOf(context).scale(1) <
+                                      1.6)
+                                Text(
+                                  'PENDIDIKAN FARMASI',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                    // The nested route's modal semantics must not suppress the
+                    // shell header/navigation that precede it in paint order.
+                    Expanded(
+                      child: FocusTraversalGroup(
+                        child: Focus(
+                          focusNode: _mainFocus,
+                          includeSemantics: false,
+                          child: Semantics(
+                            key: const ValueKey('student-main-content'),
+                            container: true,
+                            explicitChildNodes: true,
+                            role: SemanticsRole.main,
+                            label: 'Konten utama',
+                            focusable: true,
+                            focused: _mainFocus.hasPrimaryFocus,
+                            onFocus: _mainFocus.requestFocus,
+                            child: DecoratedBox(
+                              position: DecorationPosition.foreground,
+                              decoration: BoxDecoration(
+                                border: _mainFocus.hasPrimaryFocus
+                                    ? Border.all(
+                                        color: StudentWebTheme.blue,
+                                        width: 3,
+                                      )
+                                    : null,
+                              ),
+                              child: widget.child,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                  Container(
-                    constraints: const BoxConstraints(minHeight: 82),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
-                    decoration: const BoxDecoration(
-                      color: StudentWebTheme.surface,
-                      border: Border(
-                        bottom: BorderSide(color: StudentWebTheme.line),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _keyboardNavigation(Widget child) => Listener(
+    onPointerDown: (_) => _keyboardEntryPending = false,
+    child: Focus(
+      canRequestFocus: false,
+      onKeyEvent: _enterWithKeyboard,
+      child: FocusTraversalGroup(
+        policy: OrderedTraversalPolicy(),
+        child: Column(
+          children: [
+            FocusTraversalOrder(
+              order: const NumericFocusOrder(0),
+              // Offstage retains keyboard traversal. When focused this row
+              // takes its own space, so it never covers a page action.
+              child: Offstage(
+                offstage: !_skipFocus.hasFocus,
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton(
+                      key: const ValueKey('student-skip-to-content'),
+                      focusNode: _skipFocus,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(48, 48),
                       ),
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final navigationButton = !desktop
-                            ? MergeSemantics(
-                                key: const ValueKey('student-menu-toggle'),
-                                child: Semantics(
-                                  expanded: _drawerOpen,
-                                  child: IconButton(
-                                    focusNode: _menuFocus,
-                                    tooltip: 'Buka navigasi',
-                                    icon: const Icon(Icons.menu),
-                                    onPressed: () =>
-                                        _scaffoldKey.currentState?.openDrawer(),
-                                  ),
-                                ),
-                              )
-                            : IconButton(
-                                tooltip: _collapsed
-                                    ? 'Perluas sidebar'
-                                    : 'Ringkas sidebar',
-                                icon: Icon(
-                                  _collapsed ? Icons.menu_open : Icons.menu,
-                                ),
-                                onPressed: () =>
-                                    setState(() => _collapsed = !_collapsed),
-                              );
-                        final contextTitle = Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Ruang belajar / ${section.label}',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            Semantics(
-                              header: true,
-                              child: Text(
-                                title,
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                            ),
-                          ],
-                        );
-                        // Give enlarged headings the full content width instead
-                        // of squeezing words beside the navigation control.
-                        if (constraints.maxWidth < 360 &&
-                            MediaQuery.textScalerOf(context).scale(1) >= 1.5) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [navigationButton, contextTitle],
-                          );
-                        }
-                        return Row(
-                          children: [
-                            navigationButton,
-                            const SizedBox(width: 10),
-                            Expanded(child: contextTitle),
-                            if (width >= 1100 &&
-                                MediaQuery.textScalerOf(context).scale(1) < 1.6)
-                              Text(
-                                'PENDIDIKAN FARMASI',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                          ],
-                        );
-                      },
+                      onPressed: _mainFocus.requestFocus,
+                      child: const Text('Lewati ke konten utama'),
                     ),
                   ),
-                  // The nested route's modal semantics must not suppress the
-                  // shell header/navigation that precede it in paint order.
-                  Expanded(
-                    child: Semantics(container: true, child: widget.child),
-                  ),
-                ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: FocusTraversalOrder(
+                order: const NumericFocusOrder(1),
+                child: FocusTraversalGroup(child: child),
               ),
             ),
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
 
   Widget _compactSemantics(bool collapsed, Widget child) =>
       collapsed ? MergeSemantics(child: child) : child;
