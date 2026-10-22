@@ -141,9 +141,14 @@ class _StudentWebShellState extends ConsumerState<StudentWebShell> {
                       NavigationRailDestination(
                         icon: Tooltip(
                           message: item.label,
+                          excludeFromSemantics: true,
                           child: Icon(item.icon),
                         ),
-                        label: Text(item.label),
+                        label: Semantics(
+                          label: _destinationLabel(item.path, item.label),
+                          excludeSemantics: true,
+                          child: Text(item.label),
+                        ),
                       ),
                   ],
                 ),

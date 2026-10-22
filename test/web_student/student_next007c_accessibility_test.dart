@@ -341,4 +341,24 @@ void main() {
     );
     expect(find.byKey(skipKey), findsNothing);
   });
+
+  testWidgets(
+    'tablet rail names each destination once and retains current page',
+    (tester) async {
+      await pumpShell(tester, width: 768);
+      for (final section in studentSections) {
+        final node = tester.getSemantics(
+          find.bySemanticsLabel(RegExp('^${section.label}')),
+        );
+        expect(RegExp(section.label).allMatches(node.label).length, 1);
+        expect(
+          node.flagsCollection.isSelected == Tristate.isTrue,
+          section.path == '/learn',
+        );
+        if (section.path == '/learn') {
+          expect(node.label, contains('Belajar, halaman aktif'));
+        }
+      }
+    },
+  );
 }
