@@ -1,0 +1,125 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "Desain dan penempatan",
+      "id": "ST-2859f0b1-1d93-4cab-9af6-c59262d60073",
+      "version": "E-DEMO/F1",
+      "lot": "QA-RECEIVED-P04",
+      "source": "Penerimaan dinyatakan pengguna / Catatan QA stabilitas placebo",
+      "mode": "Practice"
+    },
+    {
+      "name": "Pencegahan dini, alarm, pemulihan, investigasi, retain dan sampling",
+      "history": [
+        {
+          "hour": 0,
+          "c": 26,
+          "rh": 64,
+          "outside": false,
+          "event": "penempatan"
+        },
+        {
+          "hour": 6,
+          "c": 30,
+          "rh": 73,
+          "outside": true,
+          "event": "gangguan"
+        },
+        {
+          "hour": 12,
+          "c": 30,
+          "rh": 73,
+          "outside": true,
+          "event": "gangguan"
+        },
+        {
+          "hour": 18,
+          "c": 30,
+          "rh": 73,
+          "outside": true,
+          "event": "gangguan"
+        },
+        {
+          "hour": 24,
+          "c": 30,
+          "rh": 73,
+          "outside": true,
+          "event": "gangguan"
+        },
+        {
+          "hour": 30,
+          "c": 25.79,
+          "rh": 63.47,
+          "outside": false,
+          "event": "pemulihan"
+        }
+      ],
+      "alarm": {
+        "id": "ST-2859f0b1-1d93-4cab-9af6-c59262d60073/X1",
+        "start": 6,
+        "last": 24,
+        "recovered": 30,
+        "closed": 30,
+        "investigation": "Gangguan kendali pada sesi simulasi",
+        "impact": "Tandai sampel terpapar dan kaji hasil pembanding.",
+        "corrective": "Pulihkan kendali dan periksa pembacaan baru."
+      },
+      "pull": {
+        "id": "ST-2859f0b1-1d93-4cab-9af6-c59262d60073/H1",
+        "day": 1,
+        "hour": 30,
+        "qty": 1,
+        "station": "balance",
+        "method": "C-BALANCE-SIM/1"
+      },
+      "retain": 1
+    },
+    {
+      "name": "Penerimaan, pengukuran LIMS dan evaluasi studi",
+      "ticket": "ST-2859f0b1-1d93-4cab-9af6-c59262d60073/H1",
+      "station": "balance",
+      "raw": {
+        "Massa netto setiap unit (mg)": "202"
+      }
+    },
+    {
+      "name": "Dossier beku, lima aspek, penolakan gap dan keputusan penerima",
+      "dossier": "TT-8713cbb7-d55b-47ce-80a3-ac40200addfa",
+      "decision": "Tahan untuk investigasi",
+      "reviewer": "Scientist B",
+      "pilot": null,
+      "links": 0,
+      "stabilityResults": [
+        {
+          "id": "ST-2859f0b1-1d93-4cab-9af6-c59262d60073/H1/C-T1",
+          "sample": "ST-2859f0b1-1d93-4cab-9af6-c59262d60073/H1",
+          "method": "C-BALANCE-SIM/1",
+          "source": "stability-learner-observation",
+          "raw": {
+            "masses": "202"
+          },
+          "results": {
+            "values": [
+              {
+                "label": "Massa U1",
+                "value": 202,
+                "unit": "mg"
+              },
+              {
+                "label": "Rerata massa",
+                "value": 202,
+                "unit": "mg"
+              }
+            ],
+            "basis": "C-BALANCE-SIM/1"
+          },
+          "reason": "Observasi simulasi setelah penyimpangan, perlu pembanding independen."
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "api": [],
+  "entry": "/rnd-learning-assets/e/index-C21oSrLd.js"
+}

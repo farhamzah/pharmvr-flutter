@@ -1,0 +1,38 @@
+const assert=require('node:assert/strict'), path=require('node:path'),fs=require('node:fs'),crypto=require('node:crypto');
+const base=path.resolve(__dirname,'../..'),xr=path.join(base,'xr'),bundle=path.join(__dirname,'domain-qa.cjs.tmp');
+const source=['development-d/notebook','development-d/science','tablet-b03/trial','analytical-c/ledger','rd-wave6-activities/industrialReadings'];
+require(path.join(xr,'node_modules/esbuild')).buildSync({stdin:{contents:source.map((x,i)=>'export * as m'+i+' from "./src/features/'+x+'";').join('\n'),resolveDir:xr},platform:'node',format:'cjs',bundle:true,outfile:bundle});
+const {m0:d,m1:s,m2:p,m3:c,m4:cast}=require(bundle);
+const rows=new Map();let failWrite=false;
+global.localStorage={getItem:k=>rows.get(k)??null,setItem(k,v){if(failWrite&&k===p.journalKey)throw Error('quota');rows.set(k,v);},removeItem:k=>rows.delete(k),key:i=>[...rows.keys()][i],get length(){return rows.size;}};
+Object.defineProperty(globalThis,'navigator',{configurable:true,value:{locks:{request:(k,fn)=>Promise.resolve().then(fn)}}});
+const mode='Practice',cases=[];function yes(title,fn){fn();cases.push(title);}
+async function main(){
+ const b=d.readBook(),pr=d.revise(b,'FORM-LINE',{lot:'STOCK-LOCAL',brief:'Uji pencampuran model',target:'Serbuk placebo',cqa:'Respons antarfraksi',ingredient:'SIM-API-A',base:'SIM-FILL-A',percent:4,authorMode:mode}),f=pr.formulas[0];
+ const x=d.beginRun(pr,f,'S03-POWDER',mode,'normal');for(const v of ['V','100','','6','','both'])d.stepRun(x,mode,v,'','');
+ yes('S03 memakai persen formula dan menyisakan hasil porsi kosong sampai penimbangan',()=>{assert.equal(x.run.facts['Komponen pertama (g)'],4);assert.equal(x.run.facts['Komponen kedua (g)'],96);assert.equal(x.run.facts['Total porsi (g)'],undefined);assert.equal(x.portions,undefined);});
+ d.recordPortions(x,mode,'4 6 4 6 4 6 4 6 4 6');
+ yes('10 porsi tunggal 50 g dari 100 g; penimbangan ganda diblokir',()=>{assert.equal(x.portions.unallocatedG,50);assert.throws(()=>d.recordPortions(x,mode,'1 1 1 1 1 1 1 1 1 1'));assert.deepEqual(s.powderReadings({'P01–P05 (g per porsi)':3,'Total porsi (g)':100,'Massa serbuk (g)':100}),{'Massa serbuk (g)':100});});
+ const study=d.registerStudy(pr,f,mode,'API–eksipien',f.materialLots.ingredient,f.materialLots.base,'paparan','Campur pasangan dan pisahkan pembanding dalam wadah berlabel.','SIM-API-A','SIM-FILL-A');
+ for(const ch of ['DSC','ATR-FTIR']){d.acquire(study,ch,'Blanko',mode);assert.throws(()=>d.acquire(study,ch,'Pasangan terpapar',mode));for(const sp of s.specimens.slice(1))d.acquire(study,ch,sp,mode);}
+ d.closeStudy(study,mode,'Perbedaan respons terbatas pada dataset model.','Bandingkan pengujian independen pada lot identik.');cases.push('Dua metode, sepuluh kontrol/pembacaan, urutan dan batas interpretasi');
+ localStorage.setItem(d.KEY,JSON.stringify(b));const issue=(m=mode)=>d.createPilotFromFormula(0,pr.id,f.id,study.id,x.run.id,m,.5);
+ await assert.rejects(issue('Assessment'));const initial=localStorage.getItem(d.KEY);failWrite=true;await assert.rejects(issue(),/quota/);failWrite=false;assert.equal(localStorage.getItem(p.journalKey),null);assert.equal(localStorage.getItem(d.KEY),initial);cases.push('Kegagalan penyimpanan atau mode salah tidak membuat transaksi parsial');
+ p.initial({route:'langsung',grams:2000,density:.5,lot:'STOCK-LOCAL'});const fake={version:1,origin:{route:'langsung',grams:2000,density:.5,lot:f.lot},events:[]};localStorage.setItem(p.journalKey,JSON.stringify(fake));assert.equal(d.findPilotRegistration(f),null);await assert.rejects(issue(),/Arsipkan/);localStorage.removeItem(p.journalKey);cases.push('Lot independen bernama sama tidak dapat diadopsi/ditimpa');
+ const approved=await issue(),again=await issue();assert.deepEqual(approved,again);assert.equal(approved.reservedMassMg,50000);assert.notEqual(approved.pilotLot,f.lot);assert.equal(approved.formula.percent,4);cases.push('Alokasi tunggal idempoten dan snapshot formula + studi');
+ const orig=p.readLog(),request={station:'as',source:approved.pilotLot+'/01',grams:50,loss:2,binder:0,evaporation:0,endpoint:false,density:.5,rate:1,minutes:1,fractions:[16,22,10],method:'SIM-AS · pengamatan latihan',solventPercent:90,moistureTarget:2};
+ const ev={id:'E1',kind:'particle',request},lot={...orig,events:[p.withLearningMode(ev,mode)]};await assert.rejects(p.saveLog(orig,{...orig,events:[p.withLearningMode(ev,'Training')]}),/Mode transaksi/);await p.saveLog(orig,lot);
+ const src=c.pilotSources(lot)[0];assert.equal(src.massMg,16000);
+ const forbidden=structuredClone(lot);forbidden.origin.development.study.argument='diganti';await assert.rejects(p.saveLog(lot,forbidden));cases.push('Operasi Pilot mempertahankan mode dan snapshot, 16 + 22 + 10 + 2 = 50 g');
+ let L=c.emptyLedger();const perform=(action,id)=>L=c.advanceLedger(L,action,[src],id,'2026-12-02T08:00:00Z');
+ perform({type:'receive',sourceId:src.id,observed:c.observedFor(src,'flow'),station:'flow'},'arrival');
+ const sid=L.samples[0].id;perform({type:'use',sampleId:sid,station:'flow',quantity:10000,mode},'issue');
+ const tid=L.tests[0].id;perform({type:'finish',testId:tid,mode,raw:{mass:'10',seconds:'5',height:'15',radius:'24'},interpretation:'Data latihan lokal; perlu pengulangan.'},'end');localStorage.setItem(c.LEDGER_KEY,JSON.stringify(L));
+ assert.equal(d.eligibleResults(f,mode).length,1);assert.equal(d.eligibleResults(f,'Assessment').length,0);const link=d.evidence(f,tid,mode);assert.equal(link.sourceAliquot,src.id);assert.equal(link.study,study.id);assert.equal(link.experiment,x.run.id);assert.equal(link.values[0].value,2);
+ const revised={...f,id:'FORM-LINE/F2'};assert.equal(d.findPilotRegistration(revised),null);assert.equal(d.eligibleResults(revised,mode).length,0);
+ await p.saveLog(lot,null);assert.deepEqual(d.evidence(f,tid,mode).values,link.values);cases.push('Alikuot→LIMS→review sama versi dan mode; arsip tetap terbaca; revisi lain tidak mewarisi hasil');
+ const cal=[];for(const sup of [true,false])for(const alt of [false,true]){const a=cast.castingCalibration(sup,alt),cap=a['Kalibrasi cetakan (g basis kosong/rongga)'],dv=a['Faktor penggantian (g penanda/g basis)'],mass=a['Massa penanda inert total (g)'];assert.ok(Math.abs(a['Kebutuhan basis bersih model (g)']-(cap*10-mass/dv))<.011);cal.push({shape:sup?'torpedo':'ovoid',basis:a['Basis terpilih'],capacityG:cap,dv});}cases.push('Empat pasangan geometri/basis menggunakan kalibrasi rongga dan satu definisi DV pada model khusus');
+ const hashes=Object.fromEntries(source.map(x=>[x,crypto.createHash('sha256').update(fs.readFileSync(path.join(xr,'src/features',x+'.ts'))).digest('hex')]));
+ fs.writeFileSync(path.join(__dirname,'D-R02-DOMAIN.json'),JSON.stringify({status:'PASS',cases,sourceHashes:hashes,casting:cal,scope:'Fungsi lokal, perangkat tersimpan tiruan; tanpa proses browser, API atau skor resmi.'},null,2));console.log('PASS',cases.length);
+}
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>fs.unlinkSync(bundle));

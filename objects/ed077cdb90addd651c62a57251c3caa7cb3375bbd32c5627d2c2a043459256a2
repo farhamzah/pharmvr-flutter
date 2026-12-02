@@ -1,0 +1,29 @@
+const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict');
+const root=path.join(__dirname,'..'),{chromium,observe,settle}=require(path.join(root,'../PharmVR-P1-Wave14-R03-B07-20261202/qa/b07-zones-browser.cjs'));
+const url=process.env.E_FACILITY_URL||'http://127.0.0.1:9010/',report={status:'RUNNING',events:[],errors:[],method:'Mouse click on actual mesh coordinates; camera and product state unmodified; independent ray through ten cavities in each mould.'};
+async function go(p,z,id){await p.goto(url+'?dev='+z+'&part='+id);const name=(['stability','transfer'].includes(z)?'E.station.':'D.instrument.')+id;await p.waitForFunction(n=>!!window.zoneWorld?.().scene.getObjectByName(n),name);await settle(p,8);return name;}
+async function point(p,name,local){return p.evaluate(({name,local})=>{const w=window.zoneWorld(),o=w.scene.getObjectByName(name);o.updateWorldMatrix(true,false);const v=o.localToWorld(w.camera.position.clone().set(...local)).project(w.camera),r=w.gl.domElement.getBoundingClientRect();return {x:r.left+(.5+.5*v.x)*r.width,y:r.top+(.5-.5*v.y)*r.height};},{name,local});}
+async function click(p,group,xyz){const pos=await point(p,group,xyz);assert.ok(pos.x>0&&pos.x<1366&&pos.y>0&&pos.y<800,group+' outside view '+JSON.stringify(pos));await p.mouse.click(pos.x,pos.y);return pos;}
+async function checkMould(p,id){return p.evaluate(id=>{
+ const w=window.zoneWorld(),o=w.scene.getObjectByName('D.instrument.'+id);const ray=new w.raycaster.constructor(),p=w.camera.position.clone(),down=p.clone().set(0,-1,0);o.updateWorldMatrix(true,true);
+ function height(x,z){p.set(x,.30,z);o.localToWorld(p);ray.set(p,down);const h=ray.intersectObject(o,true).find(hit=>hit.point.y<o.position.y+.16);if(!h)return null;return h.point.y-o.position.y;}
+ const cavities=[];for(let i=0;i<10;i++){const x=-.154+(i%5)*.077,z=(i<5?-.057:.057)+.005;const floor=height(x,z),rim=height(x+.033,z),side=height(x+.024,z);cavities.push({index:i+1,floor,rim,side,deep:rim!=null&&floor!=null&&rim-floor>.021});}return {id,cavities};},id);}
+async function capture(p,title,file){await p.screenshot({path:path.join(root,'review/ruang/'+file),quality:88});report.events.push({title,file});}
+function flags(){return process.argv.includes('--chamber')?'chamber':process.argv.includes('--remaining')?'remaining':'all';}
+async function run(){const mode=flags();let b;try{
+ b=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--disable-renderer-backgrounding']});const p=await b.newPage({viewport:{width:1366,height:800},serviceWorkers:'block'});await observe(p);p.on('pageerror',e=>report.errors.push(e.message));
+ for(const [room,id,xyz,title] of [['preform','dsc',[.11,.332,.038],'Kalorimetri DSC'],['preform','ftir',[.169,.35,.087],'Spektroskopi ATR-FTIR'],['formula','balance',[0,.145,.028],'Pulvis dan pulveres'],['formula','mixer',[.18,.355,.032],'Pulvis dan pulveres'],['formula','bath',[0,.251,.035],'Suppositoria dan ovula'],['formula','mould',[0,.069,.012],'Suppositoria dan ovula'],['formula','ovula',[0,.069,.012],'Suppositoria dan ovula'],['formula','chiller',[.177,.29,.249],'Suppositoria dan ovula'],['stability','monitor',[-.2,1.44,.028],'Stabilitas dan retain'],['stability','retain',[0,1.31,.36],'Stabilitas dan retain'],['stability','pull',[-.4,.99,-.01],'Stabilitas dan retain'],['transfer','sender',[0,1.3,.028],'Development Review dan transfer'],['transfer','receiver',[0,1.3,.028],'Development Review dan transfer']]){
+  if(mode==='chamber')continue;
+  const n=await go(p,room,id);report.entry=await p.locator('script[type=module][src]').first().getAttribute('src');if(id==='mould'||id==='ovula'){const result=await checkMould(p,id);assert.equal(result.cavities.filter(c=>c.deep).length,10,id+' cavities '+JSON.stringify(result));
+    const edgesInside=result.cavities.filter(c=>Math.abs(c.side-c.floor)<.012).length;assert.equal(edgesInside,id==='ovula'?10:0,id+' shape');report.events.push(result);}
+  const pos=await click(p,n,xyz);await p.getByRole('heading',{name:title,exact:true}).waitFor({timeout:6000});report.events.push({click:id,title,pos});
+ }
+ const n=await go(p,'stability','chamber');report.entry=await p.locator('script[type=module][src]').first().getAttribute('src');
+ const start=await p.evaluate(()=>window.zoneWorld().scene.getObjectByName('E.chamber.door').rotation.y);assert.ok(Math.abs(start)<.015);
+ const pos=await click(p,'E.chamber.door',[.670,0,.147]);await p.waitForFunction(()=>window.zoneWorld().scene.getObjectByName('E.chamber.door').rotation.y<-1.50);const open=await p.evaluate(()=>window.zoneWorld().scene.getObjectByName('E.chamber.door').rotation.y);
+ report.events.push({click:'Pintu luar chamber',start,open,pos});await capture(p,'Kabinet terbuka, kaca dalam dan tiga rak','chamber-terbuka.jpg');
+ await click(p,n,[.205,1.338,.468]);await p.getByRole('heading',{name:'Stabilitas dan retain',exact:true}).waitFor({timeout:6500});report.events.push({click:'panel T dan RH',title:'Stabilitas dan retain'});
+ assert.deepEqual(report.errors,[]);report.status='PASS';
+ }catch(e){report.status='STOP';report.error=String(e);throw e;}finally{fs.writeFileSync(path.join(__dirname,'E-FACILITY-CLICKS'+(mode==='all'?'':'-'+mode.toUpperCase())+'.json'),JSON.stringify(report,null,2));await b?.close();}}
+run().catch(e=>{console.error(e);process.exitCode=1;});
+

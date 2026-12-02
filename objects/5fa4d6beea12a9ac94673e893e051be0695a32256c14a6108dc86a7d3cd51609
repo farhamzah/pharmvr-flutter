@@ -1,0 +1,74 @@
+from pathlib import Path
+import json,html,sys
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import A4,landscape
+from reportlab.lib.colors import HexColor
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Paragraph
+from reportlab.lib.styles import ParagraphStyle
+from PIL import Image
+P=Path(__file__).resolve().parents[1];Q=P/'qa';Z=P/'review/ruang';O=P/'review/linked-final';A=P/'academic'
+def load(p):return json.loads(p.read_text(encoding='utf-8-sig'))
+r=load(Q/'E-linked-final.json'); master=load(A/'E-MASTER-READBACK.json'); report=load(P/'review/linked-final/dossier-qa.json')
+for nm,file,fallback in [('Reg','segoeui.ttf','arial.ttf'),('Bold','segoeuib.ttf','arialbd.ttf'),('Head','georgia.ttf','times.ttf')]:
+    f=Path('C:/Windows/Fonts')/file
+    pdfmetrics.registerFont(TTFont(nm,str(f if f.exists() else Path('C:/Windows/Fonts')/fallback)))
+W,H=landscape(A4);c=canvas.Canvas(str(P/'LAPORAN-R03-E.pdf'),pagesize=(W,H));c.setTitle('PharmVR · Stabilitas dan transfer | Laporan R03-E');c.setAuthor('PharmVR · Pengembangan R&D')
+ink='#233a46';muted='#4e656e';accent='#1c6373';paper='#f7f7f3'
+def tx(x,y,s,f='Reg',sz=12,col=ink):
+    c.setFillColor(HexColor(col));c.setFont(f,sz);c.drawString(x,y,s)
+def p(x,y,width,s,size=12,color=ink,face='Reg',leading=None):
+    obj=Paragraph(html.escape(s),ParagraphStyle('body',fontName=face,fontSize=size,leading=leading or size*1.46,textColor=HexColor(color),spaceAfter=0))
+    _,h=obj.wrap(width,999);obj.drawOn(c,x,y-h);return y-h
+def photo(file,x,top,width,height,cap):
+    file=Path(file);im=Image.open(file);sw,sh=im.size;scale=min(width/sw,height/sh);w,h=sw*scale,sh*scale
+    c.setFillColor(HexColor('#e4e8e5'));c.roundRect(x,top-height,width,height,3,fill=1,stroke=0)
+    c.drawImage(str(file),x+(width-w)/2,top-height+(height-h)/2,width=w,height=h)
+    return p(x,top-height-5,width,cap,9,muted)
+def frame(ch,title,sub,num):
+    c.setFillColor(HexColor(paper));c.rect(0,0,W,H,fill=1,stroke=0)
+    tx(34,H-36,'PHARMVR   /   WAVE 14 R03-E', 'Bold',10,accent)
+    tx(500,H-36,ch,'Bold',10,accent)
+    tx(34,H-86,title,'Head',29);p(35,H-101,W-70,sub,12,muted)
+    c.setStrokeColor(HexColor('#c9d2d0'));c.line(34,33,W-34,33)
+    tx(34,18,'Stability Development & Technology Transfer   ·   Kandidat lokal untuk penelaahan Owner   ·   2 Desember 2026','Reg',8,muted);tx(W-50,17,str(num),'Bold',10,accent)
+def start(s):return p(467,s,335,'',12)
+def notes(segments,x=467,y=446,width=335):
+    for title,body in segments:
+        y=p(x,y,width,title,13,accent,'Bold')-3
+        y=p(x,y,width,body,11.15)-17
+    assert y>23,y
+def two(a,b,caption1,caption2):
+    photo(a,34,451,410,164,caption1);photo(b,34,242,410,164,caption2)
+def num(v):return str(v).replace('.',',')
+def link(x,y,text,url):
+    tx(x,y,text,'Bold',11,accent);c.linkURL(url,(x,y-3,x+len(text)*6.6,y+14),relative=0)
+def page(section,title,sub,n):frame(section,title,sub,n)
+
+frames=r['cases']; assert r['status']=='PASS' and master['sheets']==79
+page('DOSSIER OWNER  /  DESEMBER 2026','Dari formula hingga transfer teknologi','R03-D-R02 memperbaiki ruang 01–03. R03-E menambahkan studi stabilitas di ruang 06 dan penelaahan transfer teknologi di ruang 07.',1)
+photo(Z/'after-stability.jpg',34,445,510,289,'Ruang 06. Chamber, terminal monitoring, area pengambilan dan rak retain.')
+notes([('Apa yang dapat dicoba','Masukkan prototipe, tetapkan jadwal dan kondisi, amati excursion, lalu uji alikuot di Ruang 05.'),('Hasil pengujian','Satu tab Chrome yang semula kosong menyimpan seluruh rantai dari formula F1 sampai rekomendasi pengajuan transfer.'),('Untuk review','Pilih Training untuk arahan Vira dan Practice untuk mencatat studi. Kegiatan dapat dijalankan per modul.')],565,442,242)
+link(34,103,'Buka preview lokal Ruang 06','http://127.0.0.1:9010/?dev=stability');c.showPage()
+page('R03-D-R02    /    RUANG 01–03','Meja kerja dan mekanisme alat','Ruang 01 memperlihatkan desain formula, risiko dan DoE. Ruang 02 memisahkan preparasi dari DSC dan ATR-FTIR. Ruang 03 mengikuti urutan pembuatan prototipe.',2)
+two(Z/'before-preform.jpg',Z/'after-preform.jpg','Sebelum. Ruang 02 pada kandidat R03-D.','Sesudah. Ruang 02 dengan penataan preparasi, alat dan utilitas pada R03-E.')
+notes([('Delapan alat','DSC, ATR-FTIR, V-blender, neraca, penangas preparasi basis, dua cetakan sepuluh rongga, serta mini chiller memiliki target klik pada model.'),('Dua geometri cetakan','Sinar uji pada model Three.js mengonfirmasi sepuluh bukaan per cetakan. Profil rongga torpedo dan ovula berbeda. Pemilihan model fisik mengarahkan geometri trial baru.'),('Acuan dan batas','Perbandingan V-blender memakai acuan mekanisme V-shell. Bentuk 2 × 5 ovula merupakan interpretasi pengajaran. Pengampu menelaah kalibrasi basis/cetakan, displacement value, kebutuhan bahan dan batas proses tiap formula.'),('Bukti visual','Lima belas pasang tampilan pada sudut yang sama, lima denah berdimensi serta rekaman klik alat tersedia dalam portal Owner.')]);c.showPage()
+page('INTEGRITAS    /    FORMULA DAN LOT','Dua jalur bukti dari satu percobaan','Formula F1 mengikat lot bahan, studi kompatibilitas dan run pencampuran. Transaksi penerbitan lot menyimpan salinan formula dan sumber massanya.',3)
+two(Q/'lineage-final/01-penyerahan-formula.jpg',Q/'lineage-final/03-lims-alikuot.jpg','Penyerahan dari ruang formulasi ke lot anak Pilot Plant.','Ruang 05. Fraksi Pilot diukur dan hasilnya ditautkan ke catatan pengembangan.')
+notes([('100,00 g pulvis','Jumlah sepuluh penimbangan mahasiswa adalah 50,00 g. Sisa 50,00 g menjadi umpan Pilot pada transaksi ini. Wadah P01 dari bagian berporsi menjadi sumber studi stabilitas.'),('Neraca Pilot','Ayakan membagi 50 g menjadi 16, 22 dan 10 g dengan kehilangan 2 g. Dari fraksi 16 g, 10 g dipakai untuk uji aliran dan 6 g tersisa. Pengamatan masuk menghasilkan 2 g/s.'),('Pemeriksaan lintas versi','Uji domain menolak lot lama yang kebetulan bernama sama dan mode yang berbeda. Alokasi ulang dari transaksi identik membaca kembali hasil tercatat. Kegagalan tulis diamankan.'),('QbD dan kompatibilitas','Rancangan empat faktorial, tiga pusat dan satu konfirmasi terpisah dipertahankan. Telaah kompatibilitas meminta pembanding dan pemeriksaan lanjutan sebelum mengikat hasil ke formula.')]);c.showPage()
+page('R03-E01    /    STABILITY DEVELOPMENT','Rancang studi dan tangani excursion','Gunakan identitas formula, prototipe, posisi rak, sistem kemasan dan alasan pemilihan kondisi untuk setiap studi.',4)
+two(Z/'chamber-terbuka.jpg',O/'01-alarm.jpg','Pintu chamber terbuka melalui klik pada handle.','Alarm dan histori pembacaan sintetis pada waktu simulasi dipercepat.')
+notes([('Protokol contoh pengujian','Contoh lokal memakai 26 °C dan 64 %RH dengan toleransi 2 °C dan 5 %RH, sebagai setelan yang dipilih pada uji perangkat lunak. Satu sesi chamber mewakili satu studi mandiri.'),('Gangguan teramati','Pembacaan sintetis disimpan pada interval hingga enam jam simulasi. Gangguan hingga jam 24 memicu penahanan sampel. Setelah pemulihan pada jam 30, peneliti mencatat investigasi, dampak dan tindakan koreksi.'),('Retain dan LIMS','3.000 mg diterima dari P01. Alikuot terjadwal 1.000 mg ditarik pada jam 30. Retain 1.000 mg tetap disisihkan, dan 1.000 mg tetap dalam persediaan studi. Setiap pengambilan hanya dapat dialokasikan sekali.'),('Batas interpretasi','Angka sensor berasal dari model. Hasil LIMS berasal dari pengamatan latihan yang dimasukkan pengguna, disertai metode dan unit. Masa simpan produk memerlukan studi tervalidasi.')]);c.showPage()
+page('R03-E02–E03    /    DEVELOPMENT REVIEW','Bekukan dossier dan periksa kesiapan','Unit pengirim dan penerima dimainkan sebagai dua peran dalam simulasi. Dossier dapat diunduh bersama keputusan dan catatan gap.',5)
+two(Z/'after-receiver.jpg',O/'04-transfer.jpg','Workstation unit penerima di fasilitas Development Review.','Keputusan akhir simulasi setelah kajian bukti dan kelima aspek kesiapan.')
+notes([('Isi dossier','Perbandingan versi formula, QTPP, CQA, CMA/CPP, risiko dan kendali, bukti preformulasi, percobaan, penerbitan lot Pilot, LIMS serta studi stabilitas dibekukan ketika pengirim menyerahkan dossier.'),('Penelaahan penerima','Fasilitas, peralatan, metode analitik, dokumentasi dan risiko scale-up memerlukan penilaian serta dasar bukti. Pengujian menahan pengajuan saat aspek peralatan masih memiliki gap.'),('Dua jalur bertemu','Pembacaan susut pengeringan contoh stabilitas adalah 6,00% pada data latihan ini. Alikuot stabilitas dan fraksi Pilot memiliki identitas dan dua metode berbeda. Rekomendasi pengajuan transfer tersimpan setelah gap dikaji kembali.'),('Kewenangan','Pengguna dapat melanjutkan eksperimen, merevisi formula, menahan untuk investigasi, atau mengajukan transfer. Keputusan QA untuk pelulusan batch berada di luar peran R&D.')]);c.showPage()
+page('DASAR ILMIAH    /    PEMBATASAN','Pedoman dan keputusan validasi','Papan acuan menautkan dokumen primer, halaman pabrikan dan contoh fasilitas industri untuk pemeriksaan pengampu dan validator.',6)
+notes([('ICH Q1','ICH mengadopsi versi akhir Step 4 pada 17 November 2026. Langkah ini merekomendasikan adopsi oleh otoritas regional. Status implementasi tiap wilayah perlu diperiksa pada saat penggunaan.'),('ASEAN dan BPOM','Rujukan regional ASEAN Stability Study of Drug Product R2 dan ketentuan registrasi BPOM ditampilkan terpisah. Pemilihan protokol mempertimbangkan produk, kemasan, tujuan studi dan dasar ilmiah.'),('WHO TRS 1044 Annex 4','Acuan pemisahan unit pengirim/penerima, perencanaan, gap, dokumentasi dan manajemen risiko. Simulasi berfungsi untuk menilai penalaran pengembangan.')],34,444,357)
+notes([('Mode dan asal data','Training, Practice dan Assessment menyimpan konteks masing-masing. Cakupan latihan yang selesai tidak memberikan kelulusan Assessment. Data sensor dan protokol simulasi dibedakan dari masukan pengamatan.'),('Master akademik','79 lembar mencakup 71 induk dan 8 tambahan. Seluruh 908 formula tetap di sel semula. Sebanyak 14 Sub-CPMK, 72 kriteria, 108 aktivitas, 13 tugas, 100 hubungan skenario dan 70 relasi landasan dipertahankan.'),('Lima fondasi','RPS–OBE, CAMIL, TPACK, Cognitive Apprenticeship dan CPOB/GMP tertaut ke kegiatan dan bukti per modul. Validitas ilmiah dan efektivitas penelitian membutuhkan hasil tersendiri.')],435,444,367)
+c.showPage()
+page('REVIEW OWNER    /    PERSIAPAN R03-F','Penerimaan berikutnya','Kandidat ini menyediakan akses lokal. Pengambilan keputusan visual, ilmiah, perangkat dan penerapan mengikuti bukti masing-masing.',7)
+notes([('Review visual dan ilmiah','Bandingkan alat dengan sumber pabrikan. Tinjau proporsi, bagian internal, kapasitas, kemudahan sampling, representasi kemasan dan akses kerja. Catat keputusan aktual per alat dan per zona.'),('Rantai ilmiah','Tinjau pemilihan kondisi, interval pengambilan, definisi excursion, penanganan sampel dan argumentasi transfer. Hasil latihan tidak memberikan klaim mutu, masa simpan, efektivitas atau nilai akademik resmi.'),('Batas pengujian','Browser desktop, sentuh potret dan stereo lanskap emulasi diuji. Android, Cardboard dan Meta Quest 3 fisik serta kenyamanan VR dan performa laptop sasaran masih perlu diuji.')],34,444,358)
+notes([('Integrasi dan perangkat','Persiapan R03-F mencakup perjalanan antara fasilitas, koneksi Factory–Production–QC–QA–Warehouse, input gaze/touch, profil performa serta regresi setelah koreksi tervalidasi.'),('Staging','B02, B07, R03-C, R03-D dan kandidat E adalah entri terpisah. Uji lokal tidak mencakup autentikasi aplikasi, akses server kelas, API R&D atau sinkronisasi lintas perangkat. Agent D menangani jalur staging.'),('Keputusan saat ini','Kandidat diserahkan untuk review Owner. Riwayat R03-D tetap tersedia. Production HOLD dan official academic score OFF.')],435,444,367)
+c.showPage();c.save()
+

@@ -1,0 +1,167 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Research;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+final class ResearchPreviewController
+{
+    private const PROTOCOL = 'PHVR-W13-SYNTHETIC-R01';
+
+    private const DEVICES = ['desktop', 'android_touch', 'android_cardboard', 'meta_quest_3', 'non_vr'];
+
+    private const STREAMS = [
+        'cognitive' => ['W13-SIM-COG-01', ['pre', 'post'], '/^Q(?:0[1-9]|1[0-9]|2[0-5])$/D', ['answered', 'unanswered', 'interrupted']],
+        'camil' => ['W13-SIM-CAMIL-01', ['post'], '/^C(?:0[1-9]|1[0-9]|2[0-7])$/D', ['answered', 'unanswered']],
+        'procedural' => ['W13-SIM-OBS-01', ['media_a', 'media_b'], '/^P0[1-9]$/D', ['observed', 'not_observed']],
+        'fidelity' => ['W13-SIM-FID-01', ['orientation', 'media_a', 'rest', 'media_b', 'end'], '/^E[0-9]{4}$/D', ['recorded']],
+    ];
+
+    public function record(Request $request, string $stream): JsonResponse
+    {
+        $reviewer = $this->authorizeReviewer($request);
+        abort_unless(isset(self::STREAMS[$stream]), 404);
+        [$instrument, $phases, $measurePattern, $statuses] = self::STREAMS[$stream];
+        $rules = [
+            'synthetic' => ['required', 'boolean'],
+            'protocol_version' => ['required', Rule::in([self::PROTOCOL])],
+            'instrument_version' => ['required', Rule::in([$instrument])],
+            'scenario_version' => ['required', Rule::in(['S07-PRESS-draft.1', 'S10-FILM-draft.1'])],
+            'participant' => ['required', 'string', 'regex:/^SYN-[A-Z0-9]{8}$/D'],
+            'class_code' => ['required', 'string', 'regex:/^SYN-CLASS-0[1-4]$/D'],
+            'device' => ['required', Rule::in(self::DEVICES)],
+            'phase' => ['required', Rule::in($phases)],
+            'measure' => ['required', 'string', 'regex:'.$measurePattern],
+            'status' => ['required', Rule::in($statuses)],
+            'value' => ['present', 'nullable'],
+            'revision' => ['required', 'integer', 'between:1,999'],
+            'correction' => ['nullable', Rule::in(['TRANSCRIPTION', 'VERIFIED_READBACK', 'RECORDED_INTERRUPTION'])],
+        ];
+        if ($stream === 'fidelity') {
+            $rules['event'] = ['required', Rule::in([
+                'orientation_completed', 'segment_started', 'segment_ended', 'pause', 'resume',
+                'help', 'technical_incident', 'deviation', 'session_stopped',
+            ])];
+            $rules['elapsed_seconds'] = ['required', 'integer', 'between:0,86400'];
+            $rules['planned_seconds'] = ['nullable', 'integer', 'between:0,86400'];
+            $rules['assistance'] = ['required', Rule::in(['none', 'orientation', 'light', 'step_by_step', 'correction', 'technical'])];
+        }
+        $unknown = array_diff(array_keys($request->all()), array_keys($rules));
+        if ($unknown !== [] || $request->input('synthetic') !== true) {
+            $this->invalid('synthetic', 'Only the specified synthetic record fields are accepted.');
+        }
+
+        $document = $request->validate($rules);
+        $revision = (int) $document['revision'];
+        if (($revision > 1) !== !empty($document['correction'])) {
+            $this->invalid('correction', 'Provide a correction code only on a later revision.');
+        }
+        $value = $document['value'];
+        $status = $document['status'];
+        $valid = match ($stream) {
+            'cognitive' => $status === 'answered' ? in_array($value, ['A', 'B', 'C', 'D'], true) : $value === null,
+            'camil' => $status === 'answered' ? is_int($value) && $value >= 1 && $value <= 5 : $value === null,
+            'procedural' => $status === 'observed' ? is_int($value) && $value >= 1 && $value <= 4 : $value === null,
+            'fidelity' => $value === null,
+        };
+        if (!$valid || (in_array($stream, ['camil', 'procedural'], true) && $document['device'] === 'non_vr')) {
+            $this->invalid('value', 'Record status and value must match the selected instrument and group.');
+        }
+        if ($stream === 'fidelity') {
+            $document['elapsed_seconds'] = (int) $document['elapsed_seconds'];
+            if (isset($document['planned_seconds'])) {
+                $document['planned_seconds'] = (int) $document['planned_seconds'];
+            }
+            if ($document['event'] === 'help' && $document['assistance'] === 'none') {
+                $this->invalid('assistance', 'A help event needs an assistance category.');
+            }
+        }
+        $document['revision'] = $revision;
+        $document['stream'] = $stream;
+        if ($stream === 'procedural') {
+            $document['observer_code'] = 'O-'.(1 + array_search($reviewer, config('research_preview.reviewer_ids'), true));
+        }
+
+        $subject = [$document['protocol_version'], $stream, $document['participant'], $document['measure'], $document['phase'],
+            $document['observer_code'] ?? null];
+        $key = hash('sha256', json_encode($subject, JSON_THROW_ON_ERROR));
+        ksort($document);
+        $encoded = json_encode($document, JSON_THROW_ON_ERROR);
+        $digest = hash('sha256', $encoded);
+
+        [$record, $created] = DB::transaction(function () use ($key, $revision, $digest, $stream, $encoded, $document): array {
+            $history = DB::table('research_preview_records')->where('logical_key', $key);
+            $existing = (clone $history)->where('revision', $revision)->lockForUpdate()->first();
+            if ($existing) {
+                abort_unless(hash_equals($existing->digest, $digest), 409, 'Conflicting record revision.');
+                return [$existing, false];
+            }
+            $latest = (clone $history)->orderByDesc('revision')->lockForUpdate()->first();
+            abort_unless((($latest?->revision ?? 0) + 1) === $revision, 409, 'Record revisions must be consecutive.');
+            if ($latest) {
+                $previous = json_decode($latest->document, true, flags: JSON_THROW_ON_ERROR);
+                foreach (['participant', 'class_code', 'device', 'instrument_version', 'scenario_version'] as $field) {
+                    abort_unless($previous[$field] === $document[$field], 409, 'The study context is immutable for a record.');
+                }
+            }
+            $inserted = DB::table('research_preview_records')->insertOrIgnore([
+                'stream' => $stream, 'logical_key' => $key, 'revision' => $revision, 'digest' => $digest,
+                'document' => $encoded, 'recorded_at' => now(),
+            ]);
+            $saved = (clone $history)->where('revision', $revision)->first();
+            abort_unless($saved && hash_equals($saved->digest, $digest), 409, 'Conflicting record revision.');
+            return [$saved, (bool) $inserted];
+        }, 3);
+
+        return response()->json(['synthetic' => true, 'id' => $record->id, 'revision' => $revision, 'digest' => $digest],
+            $created ? 201 : 200, ['Cache-Control' => 'no-store']);
+    }
+
+    public function export(Request $request, string $stream): JsonResponse
+    {
+        $reviewer = $this->authorizeReviewer($request);
+        abort_unless(isset(self::STREAMS[$stream]), 404);
+        $input = $request->validate(['after' => ['sometimes', 'integer', 'min:0']]);
+        $cursor = (int) ($input['after'] ?? 0);
+        $page = DB::transaction(function () use ($stream, $cursor, $reviewer): array {
+            $records = DB::table('research_preview_records')->where('stream', $stream)->where('id', '>', $cursor)
+                ->orderBy('id')->limit(201)->get(['id', 'document', 'recorded_at', 'digest']);
+            $visible = $records->take(200);
+            DB::table('research_preview_exports')->insert([
+                'reviewer_id' => $reviewer, 'stream' => $stream, 'after_id' => $cursor,
+                'row_count' => $visible->count(), 'recorded_at' => now(),
+            ]);
+            return [
+                'synthetic' => true,
+                'protocol_version' => self::PROTOCOL,
+                'stream' => $stream,
+                'rows' => $visible->map(fn ($row) => [
+                    'id' => $row->id, 'recorded_at' => $row->recorded_at, 'sha256' => $row->digest,
+                    'data' => json_decode($row->document, true, flags: JSON_THROW_ON_ERROR),
+                ])->values(),
+                'next_after' => $records->count() > 200 ? $visible->last()->id : null,
+            ];
+        });
+
+        return response()->json($page, 200, ['Cache-Control' => 'no-store']);
+    }
+
+    private function authorizeReviewer(Request $request): int
+    {
+        abort_unless(app()->environment('local', 'testing') && config('research_preview.enabled') === true, 404);
+        $id = (int) $request->user()->getAuthIdentifier();
+        abort_unless(in_array($id, config('research_preview.reviewer_ids', []), true), 403);
+        return $id;
+    }
+
+    private function invalid(string $key, string $message): never
+    {
+        throw ValidationException::withMessages([$key => $message]);
+    }
+}

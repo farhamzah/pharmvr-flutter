@@ -1,0 +1,59 @@
+"""Package the frozen public local review and record the exact surface tested."""
+import hashlib,json,re,zipfile
+from pathlib import Path
+from html.parser import HTMLParser
+from urllib.parse import urlparse,unquote
+P=Path(__file__).resolve().parents[1];T=P/'release';Q=P/'qa';A=P/'academic';V=T/'e-owner'
+C=P.parent/'PharmVR-P1-Wave14-R03-D-20261202'; ref=C/'release/R03D-MANIFEST.json'
+def h(p):
+ with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+def j(p):return json.loads(p.read_text('utf-8-sig'))
+def save(p,data):p.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf8')
+def mapping(p):return {f.relative_to(p).as_posix():{'sha256':h(f),'bytes':f.stat().st_size} for f in sorted(p.rglob('*')) if f.is_file()}
+def digest(x):return hashlib.sha256(json.dumps(x,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+def rel(p):return p.relative_to(P).as_posix()
+parent=mapping(C/'xr/src');current=mapping(P/'xr/src');assert digest(parent)==j(ref)['source_digest']
+delta={k:v for k,v in current.items() if parent.get(k)!=v}
+assert not (parent.keys()-current.keys())
+runtime=mapping(V)
+entry=re.search(r'<script type="module" crossorigin src="([^"]+)"',(V/'index.html').read_text('utf8')).group(1)
+assert entry.lstrip('/') in runtime
+echecks=['lineage-final/D-R02-CHROME.json','E-linked-final.json','E-FACILITY-AFTER.json','E-FACILITY-CLICKS.json','E-DEVICE.json']
+for n in echecks:
+ t=j(Q/n)
+ assert t['status']=='PASS' and t['entry'].split('/')[-1]==entry.split('/')[-1],(n,t.get('entry'))
+neg=j(Q/'E-modular-01.json');assert neg['status']=='PASS' and neg['cases'][-1]['decision']=='Tahan untuk investigasi'
+assert j(Q/'E-FACILITY-BEFORE.json')['status']=='PASS' and len(j(Q/'E-FACILITY-AFTER.json')['rows'])==15
+case=j(Q/'E-linked-final.json');dossier=j(P/'review/linked-final/dossier-qa.json')
+assert case['cases'][-1]['decision']=='Ajukan transfer teknologi' and case['cases'][-1]['links']>0 and case['api']==[] and case['errors']==[]
+assert j(Q/'science/E-DOMAIN-REGRESSION.json')['status']=='PASS'
+assert j(Q/'lineage/D-R02-DOMAIN.json')['status']=='PASS'
+readback=j(A/'E-MASTER-READBACK.json')
+assert h(A/readback['workbook'])==readback['sha256'] and readback['original_formulas_retained_at_identical_cell']==908 and readback['sheets']==79
+assert len(j(Q/'E-DEVICE.json')['cases'])==2
+reg={'scope':'Kandidat teknis lokal R03-D-R02 dan R03-E, diserahkan untuk review Owner','entry':entry,'parent_manifest_sha256':h(ref),'source_comparison':{'parent_source_count':len(parent),'final_source_count':len(current),'added_or_changed_count':len(delta),'removed':[],'unchanged_prior_sources':sum(current[k]==v for k,v in parent.items()),'changed_or_added':list(delta)},'checks_on_delivered_entry':{n:{'status':j(Q/n)['status'],'receipt_sha256':h(Q/n)} for n in echecks},'journey':'1 profil Chrome baru / 1 tab; fase D diteruskan langsung ke fase E, tanpa menyetel maupun mengimpor localStorage. Pembacaan untuk asersi. Binder 06, 05 dan 07 semua transaksi lewat UI.','scenarios':{'linked':case['cases'][-1],'modular_control':{'entry':neg['entry'],'decision':neg['cases'][-1]['decision'],'receipt':h(Q/'E-modular-01.json')},'powder_and_calibration':j(Q/'lineage/D-R02-DOMAIN.json')['cases'],'protected_S06_S09_S12':j(Q/'science/E-DOMAIN-REGRESSION.json')['assertions']},'visual':{'paired_images':15,'hardware':'Android, Cardboard, laptop sasaran, Meta Quest 3 fisik NOT RUN','scientific_acceptance':'PENDING','OEM_fidelity':'PENDING_OWNER_EXPERT'},'academic':readback['academic_counts'],'master':{'sheets':79,'original':71,'formulas_at_original_cell':908},'staging':'Urutan paket B02, B07, C, D, E. E lokal. Penerapan server dan login/API tidak diuji oleh kandidat ini.','scope_and_limits':['Seluruh stok dan data simulasi di browser lokal. Satu sesi chamber mandiri per studi; protokol hasil masukan pengguna.','Cap waktu virtual, interval pengukuran hingga enam jam. Awal excursion yang ditampilkan adalah awal teramati.','Unit pengirim/penerima adalah peran simulasi lokal. Dossier dan rekomendasi bukan kewenangan pelulusan batch.','Profil sumber, setelan dan korelasi memerlukan validasi pengampu/ahli. Efektivitas penelitian belum diuji.','Kesiapan penerapan regional ICH Q1 Step 4 harus diverifikasi per produk dan wilayah.','Regresi antarfasilitas yang tidak diubah bertumpu pada perbandingan sumber. Uji ujung-ke-ujung Factory–Production–QC–QA–Warehouse dan perangkat fisik termasuk persiapan R03-F.','Uji browser awal dua kali tertahan pada selektor tes; hasil akhir dan percobaan awal disimpan dengan identitas masing-masing.'],'official_score':'OFF','production':'HOLD'}
+save(Q/'E-REGRESI-FINAL.json',reg)
+names=['ACUAN-FASILITAS-E.html','E-REFERENSI.json','E-MATRIKS.json','E-MASTER-READBACK.json','E-PINS-AKADEMIK.json',readback['workbook']]
+docs=[A/n for n in names]+[p for base in (Q,P/'review') for p in base.rglob('*') if p.is_file() and p.suffix.lower() in {'.json','.jpg','.jpeg','.png','.md','.svg','.html','.cjs','.py'} and '__pycache__' not in p.parts]+[P/'preview.cjs',P/'BUKA-REVIEW-R03-E.html',P/'LAPORAN-R03-E.pdf']
+config={n:h(P/'xr'/n) for n in ('index.html','vite.config.ts','package-lock.json','package.json','tsconfig.json','tsconfig.node.json','tsconfig.b03.json')}
+m={'candidate':'PharmVR Wave 14 R03-D-R02 & R03-E · Stability Development and Technology Transfer','status':'Kandidat teknis lokal untuk review Owner','parent':{'name':'R03-D','manifest_sha256':h(ref),'verified_source_digest':digest(parent)},'source_files':len(current),'source_digest':digest(current),'changed_or_added_vs_D':delta,'removed_vs_D':[],'config':config,'runtime_files':len(runtime),'runtime_bytes':sum(v['bytes'] for v in runtime.values()),'runtime_digest':digest(runtime),'entry':entry,'runtime':runtime,'evidence':{rel(p):h(p) for p in docs},'staging':reg['staging'],'production':'HOLD','official_academic_score':'OFF'}
+mf=T/'R03E-MANIFEST.json';save(mf,m)
+files=set(docs+[mf]+[V/k for k in runtime]+[P/'xr/src'/k for k in delta]+[P/'xr'/k for k in config])
+class Links(HTMLParser):
+ def handle_starttag(self,t,attrs):
+  for k,v in attrs:
+   if k in ('href','src') and v and not v.startswith(('#','data:')) and not urlparse(v).scheme:
+    dest=(self.base/unquote(v.split('#')[0].split('?')[0])).resolve()
+    assert dest in files,(self.base,v)
+for html in files:
+ if html.suffix=='.html' and (html in docs):
+  parser=Links();parser.base=html.parent;parser.feed(html.read_text('utf8'))
+z=T/'PharmVR-Wave14-R03-E-Paket-Owner.zip'
+with zipfile.ZipFile(z,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=4) as archive:
+ for p in sorted(files):archive.write(p,rel(p))
+with zipfile.ZipFile(z) as archive:
+ assert archive.testzip() is None
+ for p in sorted(files):assert hashlib.sha256(archive.read(rel(p))).hexdigest()==h(p)
+save(T/'OWNER-DELIVERY.json',{'archive':z.name,'bytes':z.stat().st_size,'sha256':h(z),'verified_members':len(files),'runtime_files':len(runtime),'entry':entry,'manifest_sha256':h(mf),'pdf_pages':7,'workbook_sha256':readback['sha256'],'local_html_refs':'all resolved','crc':'PASS'})
+print((T/'OWNER-DELIVERY.json').read_text('utf8'))
+

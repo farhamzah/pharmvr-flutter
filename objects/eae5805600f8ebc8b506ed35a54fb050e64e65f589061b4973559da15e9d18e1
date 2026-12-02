@@ -1,0 +1,77 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),crypto=require('node:crypto');
+const root=path.resolve(__dirname,'../..'),previous=path.join(root,'../PharmVR-P1-Wave14-R03-C-20261202'),es=require('../../xr/node_modules/esbuild');
+function load(base,withEvidence){
+ const src=path.join(base,'xr/src/features/analytical-c'),script="export * from './ledger';export * from './methods';"+(withEvidence?"export * from './domainEvidence';":'');
+ const mod=new Module(__filename);
+ mod._compile(es.buildSync({stdin:{contents:script,resolveDir:src},bundle:true,write:false,format:'cjs',platform:'node'}).outputFiles[0].text,__filename);
+ return mod.exports;
+}
+const curr=load(root,true),old=load(previous,false),sources=curr.fixtures(),when='2026-12-02T12:30:00.000Z';
+const report={status:'IN PROGRESS',scope:'Regresi R03-C/D pada kandidat E, tanpa jaringan atau nilai',assertions:[],paired:[],visual:[],disolusi:[],official:false};
+let book=curr.emptyLedger(),seq=0;
+function commit(action){book=curr.advanceLedger(book,action,sources,'R'+(++seq),when);}
+function get(form,k){const s=sources.find(s=>s.form===form&&s.purpose===k);assert(s);return s;}
+function measure(form,station){
+ const s=get(form,station),raw=curr.exampleRaw(station,form,s.datasetId);
+ commit({type:'receive',sourceId:s.id,station,observed:curr.observedFor(s,station)});
+ commit({type:'use',sampleId:s.id,station,quantity:curr.recommendedQuantity(station,raw,form),mode:'Practice'});
+ const t=book.tests.at(-1);assert.equal(curr.candidateEvidence(book).some(e=>e.testId===t.id),false);
+ commit({type:'finish',testId:t.id,raw,interpretation:'Telaah pola antarunit dan periksa kondisi pengambilan.',mode:'Practice'});
+ return book.tests.at(-1);
+}
+const close=(a,b)=>assert(Math.abs(a-b)<1e-8);
+const s06=['flow','density','sieve','lod'],probed={};
+for(const k of s06){probed[k]={powder:measure('powder',k)};}
+assert.equal(curr.coverage(book).s06Complete,false);assert.equal(curr.coverage(book).s06.length,4);
+for(const k of s06){
+ const a=probed[k].powder,b=measure('granule',k);probed[k].granule=b;
+ assert.notDeepEqual(a.raw,b.raw);assert.notDeepEqual(a.result.values,b.result.values);
+ assert(a.result.values.every(v=>v.unit));assert(b.result.values.every(v=>v.unit));assert(a.datasetId.startsWith(curr.COMPARISON_VERSION));assert(b.datasetId.startsWith(curr.COMPARISON_VERSION));
+ report.paired.push({station:k,method:a.methodVersion,powder:{raw:a.raw,values:a.result.values,datasetId:a.datasetId},granule:{raw:b.raw,values:b.result.values,datasetId:b.datasetId}});
+}
+assert.equal(curr.coverage(book).s06Complete,true);
+close(probed.flow.powder.result.values[0].value,10/6.4);close(probed.flow.granule.result.values[0].value,10/3.2);
+close(probed.density.powder.result.values[2].value,100*(22-16)/22);close(probed.density.granule.result.values[3].value,17.5/15.8);
+close(probed.sieve.powder.result.values[4].value,99);close(probed.sieve.granule.result.values[4].value,99);
+close(probed.lod.powder.result.values[0].value,2);close(probed.lod.granule.result.values[0].value,3.75);
+report.assertions.push('S06 empat pasangan, satuan eksplisit, empat metode satu bentuk tetap parsial.');
+for(const form of ['tablet','capsule']){
+ const t=measure(form,'visual'),sample=book.samples.find(s=>s.id===t.sampleId),n=form==='tablet'?1:2;
+ assert.equal(t.unitIds.length,6);assert.equal(sample.remainingUnits,sample.source.units);
+ assert.equal(t.result.values[0].value,6);assert.equal(t.result.values[1].value,n);close(t.result.values[2].value,100*n/6);
+ report.visual.push({form,raw:t.raw,values:t.result.values,unitIds:t.unitIds});
+}
+assert.deepEqual(curr.coverage(book).s09Methods,['visual']);assert.equal(curr.coverage(book).s09Complete,false);
+const baseVisual=curr.exampleRaw('visual','tablet');assert.throws(()=>curr.calculate('visual',{...baseVisual,marks:'0,1'}));assert.throws(()=>curr.calculate('visual',{...baseVisual,marks:'0,1,0,0,0,3'}));
+for(const k of ['balance','dimensions','breaking'])measure('tablet',k);assert.equal(curr.coverage(book).s09Complete,false);
+measure('tablet','friability');assert.equal(curr.coverage(book).s09Complete,true);
+const tabletOnly={...book,tests:book.tests.filter(t=>book.samples.find(s=>s.id===t.sampleId).source.form!=='capsule')};assert.equal(curr.coverage(tabletOnly).s09Complete,false);
+report.assertions.push('S09 inspeksi sama pada dua bentuk dihitung satu keluarga, empat keluarga masih parsial, lima keluarga dan dua bentuk lengkap.');
+for(const form of ['tablet','capsule','granule']){
+ const t=measure(form,'dissolution');assert(t.result.series.length>=2);assert.equal(t.result.values[0].unit,'mL');
+ report.disolusi.push({form,raw:t.raw,quantity:t.quantity,issuedMg:t.issuedMg,datasetId:t.datasetId,values:t.result.values,series:t.result.series});
+ if(form==='capsule'){assert.equal(curr.coverage(book).s12Pair,true);assert.equal(curr.coverage(book).s12Complete,false);}
+ if(form==='granule'){assert.equal(t.quantity,500);assert.equal(t.issuedMg,500);assert.equal(t.unitIds.length,0);close(t.result.series.at(-1).y,90.9);}
+}
+assert.equal(curr.coverage(book).s12Complete,true);assert.equal(curr.coverage(book).serverEvidence,'unlinked');
+report.assertions.push('S12 dua bentuk masih parsial, tiga profil diperlukan, 500 mg granul dan koreksi alikuot teruji.');
+const evidence=curr.candidateEvidence(book);assert(evidence.every(e=>e.mappingVersion==='R03-D-C-MEASUREMENT/1'&&e.serverEvidence==='unlinked'&&!e.official&&e.originLot));
+assert(evidence.every(e=>!e.values.some(v=>/SIM_INDEX/i.test(v.unit))));assert.deepEqual(evidence[0].rubricCandidates,['S06-R04','S06-R05']);
+const historical=old.fixtures();
+for(const s of historical){assert.deepEqual(curr.exampleRaw(s.purpose,s.form,s.datasetId),old.exampleRaw(s.purpose,s.form));}
+const s=historical.find(x=>x.purpose==='density'&&x.form==='granule'),raw=old.exampleRaw('density','granule');
+let pending=old.advanceLedger(old.emptyLedger(),{type:'receive',station:'density',sourceId:s.id,observed:old.observedFor(s,'density')},historical,'old1',when);
+pending=old.advanceLedger(pending,{type:'use',station:'density',sampleId:s.id,quantity:10000,mode:'Assessment'},historical,'old2',when);
+const snapshot=JSON.stringify(pending);
+const resumed=curr.advanceLedger(pending,{type:'finish',testId:pending.tests[0].id,raw,interpretation:'Periksa volume ketuk dan volume curah.',mode:'Assessment'},sources,'d3',when);
+assert.equal(JSON.stringify(pending),snapshot);assert.equal(resumed.tests[0].observationOrigin,'synthetic-reference');assert.equal(resumed.tests[0].datasetId,s.datasetId);
+assert.notDeepEqual(curr.exampleRaw('density','granule'),raw);assert.deepEqual(resumed.tests[0].result,old.calculate('density',raw));
+report.assertions.push('21 dataset C/1 identik, percobaan C/1 Assessment tertunda dapat diselesaikan, versi dan asal dipertahankan.');
+report.measurementExample=evidence[0];report.groupCoverage=curr.coverage(book);
+const sha=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+report.sourceHashes=Object.fromEntries(['methods.ts','ledger.ts','instruments.ts','AnalyticalLab.tsx','InstrumentModel.tsx','domainEvidence.ts'].map(f=>[f,sha(path.join(root,'xr/src/features/analytical-c',f))]));
+assert.equal(curr.coverage(book,'Practice').s12Complete,true);
+assert.equal(curr.coverage(book,'Assessment').s12Complete,false);
+assert.equal(curr.coverage(book,'Training').s06Complete,false);
+report.assertions.push('Cakupan Practice terselesaikan tidak dihitung sebagai Assessment atau Training.');
+report.status='PASS';fs.writeFileSync(path.join(__dirname,'E-DOMAIN-REGRESSION.json'),JSON.stringify(report,null,2));console.log(report.status,report.assertions.join('\n'));

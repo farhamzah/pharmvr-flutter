@@ -1,0 +1,128 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "name": "Desain dan penempatan",
+      "id": "ST-08e7b6c1-1f89-4a61-b739-abacd9ddc475",
+      "version": "ELN-D-R02/F1",
+      "lot": "PUL-E-POOL",
+      "source": "32d66397-4d7 / PUL-E-POOL/32d66397-4d7/P01 / Catatan QA stabilitas placebo",
+      "mode": "Practice"
+    },
+    {
+      "name": "Pencegahan dini, alarm, pemulihan, investigasi, retain dan sampling",
+      "history": [
+        {
+          "hour": 0,
+          "c": 26,
+          "rh": 64,
+          "outside": false,
+          "event": "penempatan"
+        },
+        {
+          "hour": 6,
+          "c": 30,
+          "rh": 73,
+          "outside": true,
+          "event": "gangguan"
+        },
+        {
+          "hour": 12,
+          "c": 30,
+          "rh": 73,
+          "outside": true,
+          "event": "gangguan"
+        },
+        {
+          "hour": 18,
+          "c": 30,
+          "rh": 73,
+          "outside": true,
+          "event": "gangguan"
+        },
+        {
+          "hour": 24,
+          "c": 30,
+          "rh": 73,
+          "outside": true,
+          "event": "gangguan"
+        },
+        {
+          "hour": 30,
+          "c": 25.79,
+          "rh": 63.47,
+          "outside": false,
+          "event": "pemulihan"
+        }
+      ],
+      "alarm": {
+        "id": "ST-08e7b6c1-1f89-4a61-b739-abacd9ddc475/X1",
+        "start": 6,
+        "last": 24,
+        "recovered": 30,
+        "closed": 30,
+        "investigation": "Gangguan kendali pada sesi simulasi",
+        "impact": "Tandai sampel terpapar dan kaji hasil pembanding.",
+        "corrective": "Pulihkan kendali dan periksa pembacaan baru."
+      },
+      "pull": {
+        "id": "ST-08e7b6c1-1f89-4a61-b739-abacd9ddc475/H1",
+        "day": 1,
+        "hour": 30,
+        "qty": 1000,
+        "station": "lod",
+        "method": "C-LOD-SIM/1"
+      },
+      "retain": 1000
+    },
+    {
+      "name": "Penerimaan, pengukuran LIMS dan evaluasi studi",
+      "ticket": "ST-08e7b6c1-1f89-4a61-b739-abacd9ddc475/H1",
+      "station": "lod",
+      "raw": {
+        "Tara wadah (g)": "8",
+        "Wadah + sampel awal (g)": "9",
+        "Wadah + residu akhir (g)": "8.94",
+        "Suhu metode latihan (°C)": "75",
+        "Kriteria akhir yang digunakan": "Berat stabil pada metode QA lokal"
+      }
+    },
+    {
+      "name": "Dossier beku, lima aspek, penolakan gap dan keputusan penerima",
+      "dossier": "TT-c48df463-6b80-4570-bbbf-24a4e5154546",
+      "decision": "Ajukan transfer teknologi",
+      "reviewer": "Scientist B",
+      "pilot": "ELN-D-R02/F1/PILOT-32d66397-4d7",
+      "links": 1,
+      "stabilityResults": [
+        {
+          "id": "ST-08e7b6c1-1f89-4a61-b739-abacd9ddc475/H1/C-T1",
+          "sample": "ST-08e7b6c1-1f89-4a61-b739-abacd9ddc475/H1",
+          "method": "C-LOD-SIM/1",
+          "source": "stability-learner-observation",
+          "raw": {
+            "tare": "8",
+            "wet": "9",
+            "dry": "8.94",
+            "temperature": "75",
+            "endpoint": "Berat stabil pada metode QA lokal"
+          },
+          "results": {
+            "values": [
+              {
+                "label": "Susut pengeringan",
+                "value": 6.00000000000005,
+                "unit": "% massa awal"
+              }
+            ],
+            "basis": "C-LOD-SIM/1 · kehilangan massa pada kondisi metode; termasuk komponen volatil"
+          },
+          "reason": "Observasi simulasi setelah penyimpangan, perlu pembanding independen."
+        }
+      ]
+    }
+  ],
+  "errors": [],
+  "api": [],
+  "entry": "/rnd-learning-assets/e/index-CVgOvrWp.js"
+}

@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Progress;
+
+use App\Models\User;
+use App\Services\WebxrTokenLineage;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Laravel\Sanctum\PersonalAccessToken;
+
+/** Account-scoped learner work. Client observations never enter academic or release tables. */
+final class RndWorkspaceController
+{
+    private const SIGNATURE = [
+        'pharmvr.formulation.d/1' => ['schema', 1, 'projects'],
+        'pharmvr.rnd.b03.local.v1' => ['version', 1, 'events'],
+        'pharmvr.rnd.analytical.c.v1' => ['schema', 'PHVR-ANALYTICAL-LOCAL/1', 'samples'],
+        'pharmvr.rd.archive.e/1' => ['schema', 1, 'studies'],
+        'pharmvr.pilot.b07.formulator.v1' => ['version', 1, 'notes'],
+    ];
+    private function actor(Request $r): User {
+        abort_unless(config('rnd_pilot.workspace_enabled') && app()->environment('local','testing','staging'), 404);
+        $u=$r->user();$token=$u?->currentAccessToken();
+        abort_unless($u instanceof User && $u->isStudent() && $token instanceof PersonalAccessToken, 403);
+        $lineage=app(WebxrTokenLineage::class);
+        $parent=$lineage->isDerived($token)?PersonalAccessToken::find($token->parent_token_id):$token;
+        abort_unless($lineage->validParent($parent,$u) && $parent->can('*'),403);
+        return $u;
+    }
+    private function session(User $u,string $id): void {
+        abort_unless(DB::table('rnd_workspace_sessions')->where('id',$id)->where('user_id',$u->getKey())
+            ->where('token_id',$u->currentAccessToken()->getKey())->where('expires_at','>',now())->exists(),404);
+    }
+    private function reply(array $data,int $code=200): JsonResponse {
+        return response()->json($data+['schema'=>'PHVR-ELN-WORKSPACE/1','authority'=>'learner-workspace','official_grade'=>false],$code,['Cache-Control'=>'private, no-store']);
+    }
+    private function state(User $u,string $session,?int $revision=null): array {
+        $query=DB::table('rnd_workspace_revisions')->where('user_id',$u->getKey());
+        $last=(clone $query)->orderByDesc('revision')->first();
+        $row=$revision===null?$last:(clone $query)->where('revision',$revision)->first();
+        abort_if($revision!==null&&!$row,404);
+        return ['owner'=>(string)$u->getKey(),'session'=>$session,'revision'=>(int)($row->revision??0),
+            'head'=>(int)($last->revision??0),'documents'=>$row?json_decode($row->documents,false,64,JSON_THROW_ON_ERROR):(object)[]];
+    }
+    public function open(Request $r): JsonResponse {
+        $u=$this->actor($r);abort_if($r->all(),422);
+        $id=(string)Str::uuid();DB::table('rnd_workspace_sessions')->insert(['id'=>$id,'user_id'=>$u->getKey(),
+            'token_id'=>$u->currentAccessToken()->getKey(),'expires_at'=>now()->addHours(8)]);
+        return $this->reply($this->state($u,$id),201);
+    }
+    public function read(Request $r,string $session): JsonResponse {
+        $u=$this->actor($r);$this->session($u,$session);
+        abort_if(array_diff(array_keys($r->query()),['revision']),422);
+        $data=$r->validate(['revision'=>'sometimes|integer|min:1']);
+        return $this->reply($this->state($u,$session,isset($data['revision'])?(int)$data['revision']:null));
+    }
+    private function documents(array $docs): string {
+        abort_if(count($docs)>80,422);ksort($docs,SORT_STRING);
+        foreach($docs as $key=>$raw){
+            $signature=self::SIGNATURE[$key]??null;
+            $archive='pharmvr.rnd.b03.local.v1.archive.';
+            if(!$signature && str_starts_with((string)$key,$archive) && strlen($key)<=240)
+                $signature=self::SIGNATURE['pharmvr.rnd.b03.local.v1'];
+            abort_unless($signature&&is_string($raw),422);
+            $v=json_decode($raw,true,48);
+            abort_unless(is_array($v)&&($v[$signature[0]]??null)===$signature[1]&&is_array($v[$signature[2]]??null),422);
+            if($signature[2]==='events') {
+                $lot=$v['origin']['lot']??null;
+                abort_unless(is_string($lot)&&$lot!==''&&(!str_starts_with($key,$archive)||substr($key,strlen($archive))===$lot),422);
+            }
+        }
+        return json_encode((object)$docs,JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
+    }
+    public function commit(Request $r,string $session): JsonResponse {
+        $u=$this->actor($r);$this->session($u,$session);
+        abort_unless($r->isJson() && strlen($r->getContent())<=3*1024*1024,413);
+        abort_if(array_diff(array_keys($r->all()),['command_id','expected_revision','documents']),422);
+        $data=$r->validate(['command_id'=>'required|uuid','expected_revision'=>'present|integer|min:0','documents'=>'present|array']);
+        $docs=$this->documents($data['documents']);$expected=(int)$data['expected_revision'];
+        $digest=hash('sha256',$expected."\n".$docs);
+        return DB::transaction(function()use($u,$session,$data,$docs,$digest,$expected){
+            DB::table('users')->where('id',$u->getKey())->lockForUpdate()->first();
+            $this->session($u,$session);
+            $query=DB::table('rnd_workspace_revisions')->where('user_id',$u->getKey());
+            $prior=(clone $query)->where('command_id',$data['command_id'])->first();
+            $head=(int)((clone $query)->max('revision')??0);
+            if($prior){
+                if($prior->session_id!==$session||!hash_equals($prior->digest,$digest))return $this->reply(['code'=>'COMMAND_REUSED','head'=>$head],409);
+                return $this->reply(['revision'=>(int)$prior->revision,'head'=>$head,'replayed'=>true]);
+            }
+            if($head!==$expected)return $this->reply(['code'=>'STALE_REVISION','head'=>$head],409);
+            DB::table('rnd_workspace_revisions')->insert(['user_id'=>$u->getKey(),'session_id'=>$session,'command_id'=>$data['command_id'],
+                'revision'=>$head+1,'digest'=>$digest,'documents'=>$docs,'created_at'=>now()]);
+            return $this->reply(['revision'=>$head+1,'head'=>$head+1,'replayed'=>false],201);
+        },3);
+    }
+}

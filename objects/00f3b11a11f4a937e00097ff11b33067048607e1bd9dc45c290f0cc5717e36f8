@@ -1,0 +1,37 @@
+const fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..'),out=path.join(root,'review','ruang'),es=require(path.join(root,'xr/node_modules/esbuild'));
+const src='./xr/src/features/rd-complex-r01/';
+const b=es.buildSync({absWorkingDir:root,stdin:{contents:["developmentPlan","eFacilityPlan","layout","analyticalPlan","wetBayPlan"].map(f=>"export * from '"+src+f+"';").join("\n"),resolveDir:root,loader:'ts'},bundle:true,platform:'node',format:'cjs',nodePaths:[path.join(root,'xr/node_modules')],write:false});
+const mod=new Module('EFacility');mod._compile(b.outputFiles[0].text,path.join(__dirname,'Eroom.cjs'));const {devZones,devInstruments,devSurfaces,devSeats,devView,eView,eFootprints,areaAt,blocked,doors,frames,analyticalLayout,particleLayout}=mod.exports;
+const extra=(id,name,area,number,bounds)=>({id,name,area,number,bounds,...eView(id)}),zones=[...devZones.filter(z=>z.id!=='review'),extra('stability','Stability Development & Sample Archive','stability','06',[2,11,-24,-14]),extra('transfer','Development Review & Tech Transfer','review','07',[-11,11,-34,-25])];
+const shots=[...zones.map(z=>({id:z.id,zone:z,model:'',...z})),...[['preform','dsc'],['preform','ftir'],['formula','balance'],['formula','mixer'],['formula','bath'],['formula','mould'],['formula','ovula'],['formula','chiller'],['stability','chamber'],['transfer','receiver']].map(([id,model])=>({id:model,zone:zones.find(z=>z.id===id),model,...(devView(id,model)??eView(id,model)),...((id==='stability'||id==='transfer')?eView(id,model):{})}))].map((s,i)=>({...s,id:s.model||s.zone.id,model:s.model,zone:s.zone}));
+function run(){
+ analytic();fs.mkdirSync(out,{recursive:true});const escape=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;');
+ const data={status:'PASS',zones,shots,doors:[],approaches:[],footprints:eFootprints,scope:'Collision uses the scene foot radius. Door open test and contiguous grid cover horizontal navigation, with moving chamber doors excluded from route clearance.'};
+ for(const zone of zones){
+  const g=doors.find(g=>g.id===zone.area),[x0,x1,z0,z1]=zone.bounds,scale=x1-x0>18?26:49,ox=64,oz=88,X=x=>ox+(x-x0)*scale,Z=z=>oz+(z-z0)*scale;
+  const blockedAt=(x,z)=>blocked({x,z}),step=.18,idx=(x,z)=>[Math.round((x-x0)/step),Math.round((z-z0)/step)],key=a=>a.join(',');
+  assert.equal(blockedAt(zone.position[0],zone.position[2]),false,zone.id);assert.equal(areaAt({x:zone.position[0],z:zone.position[2]}),zone.area);
+  assert.equal(blockedAt(g.x,g.z),true);frames[g.id].progress=1;assert.equal(blockedAt(g.x,g.z),false);data.doors.push({id:g.id,width:g.width,closedBlocks:true,openClear:true});
+  let todo=[idx(zone.position[0],zone.position[2])],seen=new Set();for(let t=0;t<todo.length;t++){const a=todo[t],id=key(a),x=x0+a[0]*step,z=z0+a[1]*step;if(seen.has(id)||x<x0+.18||x>x1-.18||z<z0+.18||z>z1-.18||blockedAt(x,z))continue;seen.add(id);for(const [i,j] of [[0,1],[1,0],[0,-1],[-1,0]]){const n=[a[0]+i,a[1]+j];if(!seen.has(key(n)))todo.push(n);}}
+  const attachments=devInstruments.filter(i=>i.room===zone.id||(zone.id==='transfer'&&i.room==='review')).map(i=>({...i,surface:'D',pose:devView(i.room,i.id)})).concat(eFootprints.filter(i=>i.area===zone.area&&i.id!=='clean-cart').map(i=>({...i,name:i.id,surface:'E',pose:eView(zone.id,i.id)})));
+  for(const o of attachments){const [x,,z]=o.pose.position,go=!blockedAt(x,z)&&seen.has(key(idx(x,z)));assert.ok(go,zone.id+'/'+o.id);data.approaches.push({room:zone.number,id:o.id,x,z,reach:go});}
+  const gateX=g.vertical?g.x+(zone.area==='pre'||zone.area==='stability'?.48:-.48):g.x,gateZ=g.vertical?g.z:g.z-.48;assert.ok(seen.has(key(idx(gateX,gateZ))));frames[g.id].progress=0;
+  const surfaces=[...devSurfaces.filter(o=>o.room===zone.id||(zone.id==='transfer'&&o.room==='review')),...eFootprints.filter(o=>o.area===zone.area)];
+  const txt=(x,y,s,n=15)=>'<text x="'+x+'" y="'+y+'" fill="#264740" font-size="'+n+'">'+escape(s)+'</text>';
+  const rect=(x,z,w,d,c,b='#628072')=>'<rect x="'+X(x-w/2)+'" y="'+Z(z-d/2)+'" width="'+w*scale+'" height="'+d*scale+'" fill="'+c+'" stroke="'+b+'"/>';
+  let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="662" viewBox="0 0 1080 662" font-family="Arial,sans-serif"><rect width="1080" height="662" fill="#f7f7ee"/>'+txt(32,40,zone.number+' · '+zone.name,24)+rect((x0+x1)/2,(z0+z1)/2,x1-x0,z1-z0,'#e7ecdd')+txt(ox+139,oz-7,(x1-x0)+' m')+txt(12,oz+(z1-z0)*scale/2,(z1-z0)+' m');
+  for(const o of surfaces)svg+=rect(o.x,o.z,o.w,o.d,o.kind==='desk'?'#d4bf97':'#9ab2a5');for(const s of devSeats.filter(s=>s.room===zone.id||(zone.id==='transfer'&&s.room==='review')))svg+=rect(s.x,s.z,.44,.46,'#b3b6a5');
+  svg+=g.vertical?rect(g.x,g.z,.07,g.width,'#efce77'):rect(g.x,g.z,g.width,.07,'#efce77');svg+='<circle cx="'+X(zone.position[0])+'" cy="'+Z(zone.position[2])+'" r="5" fill="#bd7751"/>';
+  for(const [i,s] of attachments.entries()){svg+='<circle cx="'+X(s.x)+'" cy="'+Z(s.z)+'" r="8" fill="#37685d"/><text x="'+(X(s.x)-3.4)+'" y="'+(Z(s.z)+3.5)+'" fill="white" font-size="10">'+(i+1)+'</text>'+txt(678,122+i*30,(i+1)+'. '+(names[s.id]??s.name),14);}
+  svg+=txt(678,84,'Stasiun kerja dan alat',18)+txt(678,440,'Pintu akses '+String(g.width).replace('.',',')+' m')+txt(678,465,'Titik jingga · posisi awal operator')+txt(678,490,'Luas dalam model '+((x1-x0)*(z1-z0))+' m²')+txt(35,629,'Geometri virtual diturunkan dari koordinat model dan diperiksa terhadap collider. −Z mengarah ke atas.',14)+'</svg>';
+  fs.writeFileSync(path.join(out,'denah-'+zone.id+'.svg'),svg);
+ }
+ fs.writeFileSync(path.join(__dirname,'E-FACILITY-PLAN.json'),JSON.stringify(data,null,2));const html=zones.map(z=>'<section><h2>'+z.number+' · '+escape(z.name)+'</h2><img alt="Denah '+z.number+'" src="denah-'+z.id+'.svg"></section>').join('');
+ fs.writeFileSync(path.join(out,'DENAH-E.html'),'<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Denah fasilitas R03-E</title><style>body{font:16px/1.55 Segoe UI,Arial,sans-serif;color:#23443f;max-width:1110px;margin:24px auto;padding:0 16px;background:#f6f7ee}h1,h2{font-family:Georgia,serif}img{width:100%}section{margin:2rem 0;border-top:1px solid #afc0af}a{color:#245c52}</style><h1>Fasilitas pengembangan formulasi</h1><p>Area kerja 01–03 dan 06 masing-masing 9 × 10 m. Ruang 07 menggunakan 22 × 9 m untuk perbandingan hasil, telaah pengirim dan kesiapan penerima. Pintu koridor ke ruang 01–06 mempunyai bukaan 2,2 m, dan ke ruang 07 sebesar 2,4 m.</p><p><a href="PERBANDINGAN-E.html">Foto sebelum dan sesudah</a> · <a href="../../academic/ACUAN-FASILITAS-E.html">Referensi OEM</a></p>'+html+'</html>');console.log('Geometry PASS',data.doors.length,data.approaches.length);
+}
+function analytic(){analyticalLayout.active=true;particleLayout.active=true;}
+const names={chamber:'Chamber dan panel kondisi',monitor:'ELN / pemantauan',retain:'Arsip sampel retain R1',pull:'Meja penarikan dan alokasi',sender:'Unit pengirim',receiver:'Unit penerima'};
+if(require.main===module)run();
+module.exports={shots,zones,names};
+
