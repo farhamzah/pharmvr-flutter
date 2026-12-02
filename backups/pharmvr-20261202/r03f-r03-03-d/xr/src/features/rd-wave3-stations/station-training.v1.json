@@ -1,0 +1,3149 @@
+{
+  "schema_version": 1,
+  "mode": "training",
+  "data_origin": "SYNTHETIC",
+  "official_grade_available": false,
+  "casesById": {
+    "S01-FORM": {
+      "case_id": "S01-FORM",
+      "title": "Telaah formula tiga bentuk",
+      "room_ids": [
+        "01",
+        "02",
+        "03"
+      ],
+      "module_ids": [
+        "S01"
+      ],
+      "scale": "lab",
+      "revision": "S01-FORM-draft.1",
+      "deviation_observation": "Lot pada kemasan berbeda dari dokumen.",
+      "steps": [
+        {
+          "id": "S01-FORM-step-01",
+          "prompt": "Cocokkan label sampel dengan kartu penerimaan R&D.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-19584c704506",
+              "label": "Label dan dokumen cocok"
+            },
+            {
+              "id": "p-5b244e0414bf",
+              "label": "Kartu merujuk lot lain"
+            }
+          ],
+          "evidence_key": "material_checks",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Label dan dokumen cocok. Periksa kode bahan, lot, dan status sebelum bahan masuk ke meja formulasi."
+        },
+        {
+          "id": "S01-FORM-step-02",
+          "prompt": "Pasangkan tablet, kapsul, dan serbuk dengan tiga kartu tujuan sediaan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-2d13002af7e4",
+              "label": "Gunakan satu kartu kinerja untuk semua bentuk"
+            },
+            {
+              "id": "p-ab3203654b4e",
+              "label": "Gunakan kartu kinerja sesuai bentuk"
+            }
+          ],
+          "evidence_key": "form_selection",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Gunakan kartu kinerja sesuai bentuk. Sediaan yang berbeda dapat memerlukan atribut kinerja dan evaluasi yang berbeda."
+        },
+        {
+          "id": "S01-FORM-step-03",
+          "prompt": "Susun rantai bahan model → fungsi → atribut mutu yang akan diperiksa.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-613533909f9e",
+              "label": "Pemetaan fungsi per bahan dan bentuk"
+            },
+            {
+              "id": "p-7ff013651703",
+              "label": "Pemetaan hanya berdasarkan urutan label"
+            }
+          ],
+          "evidence_key": "function_map",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Pemetaan fungsi per bahan dan bentuk. Fungsi yang diusulkan harus cocok dengan bentuk dan bukti yang tersedia."
+        },
+        {
+          "id": "S01-FORM-step-04",
+          "prompt": "Jelaskan perbedaan dua alternatif proses dan data yang perlu dicek sebelum memilih.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "process_reason",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Kaitkan alasan dengan fungsi bahan, tahapan proses, dan keterbatasan data."
+        },
+        {
+          "id": "S01-FORM-step-05",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-16c53d5c88ff",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            },
+            {
+              "id": "p-56af28e0625f",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S01-FORM-step-06",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-31284000e114",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            },
+            {
+              "id": "p-61b9e60f125d",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S01-FORM-step-07",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-d005a9a7ff7c",
+              "label": "Ganti hasil awal dengan hasil baru"
+            },
+            {
+              "id": "p-e822feb4cfba",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya baca label dan dokumen sebelum menyusun peta bahan. Perhatikan bagaimana tujuan sediaan mengubah atribut yang kita periksa.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S02-COMPAT": {
+      "case_id": "S02-COMPAT",
+      "title": "Kajian kompatibilitas",
+      "room_ids": [
+        "02",
+        "06"
+      ],
+      "module_ids": [
+        "S02"
+      ],
+      "scale": "lab",
+      "revision": "S02-COMPAT-draft.1",
+      "deviation_observation": "Kondisi satu studi pembanding tidak setara.",
+      "steps": [
+        {
+          "id": "S02-COMPAT-step-01",
+          "prompt": "Pilih pasangan bahan model untuk studi kompatibilitas berdasarkan kartu risiko.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-66d34431e560",
+              "label": "Uji campuran tanpa pembanding terpisah"
+            },
+            {
+              "id": "p-ca3d0394fd0a",
+              "label": "Uji pasangan yang berisiko dan pertahankan pembanding terpisah"
+            }
+          ],
+          "evidence_key": "risk_pairs",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Uji pasangan yang berisiko dan pertahankan pembanding terpisah. Penetapan mekanisme memerlukan pembanding yang dapat ditelusuri."
+        },
+        {
+          "id": "S02-COMPAT-step-02",
+          "prompt": "Catat identitas sampel awal dan sampel setelah penyimpanan simulasi.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-7ae2161ec792",
+              "label": "Catat dua identitas dan kondisi dari kartu studi"
+            },
+            {
+              "id": "p-99b63f7c3e74",
+              "label": "Catat satu hasil gabungan"
+            }
+          ],
+          "evidence_key": "study_record",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Catat dua identitas dan kondisi dari kartu studi. Rekam asal, kondisi, waktu relatif, dan lampiran sebelum menilai perubahan."
+        },
+        {
+          "id": "S02-COMPAT-step-03",
+          "prompt": "Bandingkan kartu pembacaan awal dan sesudah pada pasangan serta kontrol.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-ae7b9312b7bc",
+              "label": "Pisahkan observasi campuran dari observasi kontrol"
+            },
+            {
+              "id": "p-e99a3e03149f",
+              "label": "Selisih pasti berasal dari satu mekanisme"
+            }
+          ],
+          "evidence_key": "study_comparison",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Pisahkan observasi campuran dari observasi kontrol. Perubahan pada satu kanal belum mengisolasi penyebab."
+        },
+        {
+          "id": "S02-COMPAT-step-04",
+          "prompt": "Jelaskan dua penjelasan yang masih mungkin dan pengamatan pembeda.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "mechanism_notes",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Bedakan pengamatan, dugaan mekanisme, dan bukti bahwa dugaan tersebut benar."
+        },
+        {
+          "id": "S02-COMPAT-step-05",
+          "prompt": "Usulkan tindakan mitigasi dan uji konfirmasi sebelum studi dilanjutkan.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "mitigation_options",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Berikan tindakan yang dapat dibalik, pengukuran ulang, dan batas kesimpulan."
+        },
+        {
+          "id": "S02-COMPAT-step-06",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-7238adb9da0e",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            },
+            {
+              "id": "p-ffe3b6b2e910",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S02-COMPAT-step-07",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-760b7a9a6439",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            },
+            {
+              "id": "p-82639ec2853e",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S02-COMPAT-step-08",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-66ec06b10aab",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            },
+            {
+              "id": "p-f6ac4c11604e",
+              "label": "Ganti hasil awal dengan hasil baru"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya mulai dari kontrol. Perubahan pada campuran belum menjawab apakah penyebabnya interaksi bahan atau kondisi penyimpanan.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S03-POWDER": {
+      "case_id": "S03-POWDER",
+      "title": "Pulvis dan pulveres",
+      "room_ids": [
+        "03",
+        "04"
+      ],
+      "module_ids": [
+        "S03"
+      ],
+      "scale": "lab-pilot",
+      "revision": "S03-POWDER-draft.1",
+      "deviation_observation": "Satu lokasi sampling menyimpang pada fixture.",
+      "steps": [
+        {
+          "id": "S03-POWDER-step-01",
+          "prompt": "Pilih metode untuk membandingkan pembagian bahan model dan campuran dengan porsi berbeda.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-04cc4cc56a52",
+              "label": "Perlakukan semua porsi sebagai sama"
+            },
+            {
+              "id": "p-4ac5437cec32",
+              "label": "Periksa porsi dan urutan penambahan"
+            }
+          ],
+          "evidence_key": "method_choice",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Periksa porsi dan urutan penambahan. Catat pilihan metode agar perbandingan antar porsi dapat dijelaskan."
+        },
+        {
+          "id": "S03-POWDER-step-02",
+          "prompt": "Identifikasi dua wadah porsi sebelum memindahkannya.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-7c7dcd8c9b96",
+              "label": "Ganti kedua label dengan satu label umum"
+            },
+            {
+              "id": "p-fa998f086b0c",
+              "label": "Cocokkan lot dan label setiap porsi"
+            }
+          ],
+          "evidence_key": "portion_labels",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan lot dan label setiap porsi. Identitas porsi mengikuti bahan sampai catatan sampel."
+        },
+        {
+          "id": "S03-POWDER-step-03",
+          "prompt": "Susun kartu penimbangan, pencampuran, dan pengambilan sampel.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-c0d84f3b4e23",
+              "label": "Ambil sampel hasil → identifikasi porsi → campur"
+            },
+            {
+              "id": "p-ea553631175a",
+              "label": "Identifikasi porsi → campur → ambil sampel"
+            }
+          ],
+          "evidence_key": "recipe_sequence",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Identifikasi porsi → campur → ambil sampel. Urutan yang tercatat memungkinkan pemeriksaan penyebab bila hasil tidak konsisten."
+        },
+        {
+          "id": "S03-POWDER-step-04",
+          "prompt": "Jalankan catatan mixer model dan simpan waktu relatif interaksi.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-7413a740f647",
+              "label": "Catat sampling saat mixer masih berjalan"
+            },
+            {
+              "id": "p-d98407dc35e2",
+              "label": "Mulai setelah kesiapan, catat proses, hentikan sebelum sampling"
+            }
+          ],
+          "evidence_key": "mixer_history",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Mulai setelah kesiapan, catat proses, hentikan sebelum sampling. Kesiapan dan status alat harus dapat ditelusuri dari catatan proses."
+        },
+        {
+          "id": "S03-POWDER-step-05",
+          "prompt": "Jelaskan kapan campuran perlu dievaluasi lagi dan pengamatan yang paling informatif.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "blend_reason",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Pertimbangkan asal sampel, distribusi porsi, dan kecenderungan segregasi tanpa menyimpulkan homogenitas dari satu lokasi."
+        },
+        {
+          "id": "S03-POWDER-step-06",
+          "prompt": "Bandingkan kartu sampel dari beberapa posisi, lalu catat keputusan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-04b071a33573",
+              "label": "Tinjau keterwakilan lokasi sebelum mengambil keputusan"
+            },
+            {
+              "id": "p-e8159eab8cfb",
+              "label": "Gunakan satu lokasi untuk menyatakan campuran seragam"
+            }
+          ],
+          "evidence_key": "homogeneity_decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Tinjau keterwakilan lokasi sebelum mengambil keputusan. Pengamatan antar lokasi melengkapi kesimpulan dari satu sampel."
+        },
+        {
+          "id": "S03-POWDER-step-07",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-5c2b8d8bf567",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            },
+            {
+              "id": "p-f1f7bb84e8f9",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S03-POWDER-step-08",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-1509859407f1",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            },
+            {
+              "id": "p-40fcff017339",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S03-POWDER-step-09",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-130a701d2b39",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            },
+            {
+              "id": "p-fb4ea89d1a49",
+              "label": "Ganti hasil awal dengan hasil baru"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya menandai porsi dan titik pengambilan sebelum menyalakan model. Riwayat mixer membantu kita membaca hasil dari tiap lokasi.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S04-PSD": {
+      "case_id": "S04-PSD",
+      "title": "Penggilingan dan pemisahan fraksi",
+      "room_ids": [
+        "02",
+        "04"
+      ],
+      "module_ids": [
+        "S04"
+      ],
+      "scale": "pilot",
+      "revision": "S04-PSD-draft.1",
+      "deviation_observation": "Distribusi akhir berubah sesudah konfigurasi screen menyimpang.",
+      "steps": [
+        {
+          "id": "S04-PSD-step-01",
+          "prompt": "Pasangkan alat contoh dengan mekanisme utama dan efek pada bahan model.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-6b372a69a588",
+              "label": "Anggap perubahan hanya akibat lama pengamatan"
+            },
+            {
+              "id": "p-b0abdab3c3e3",
+              "label": "Cocokkan mekanisme model dengan perubahan ukuran"
+            }
+          ],
+          "evidence_key": "mechanism_map",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan mekanisme model dengan perubahan ukuran. Mekanisme dan karakter bahan memengaruhi distribusi hasil."
+        },
+        {
+          "id": "S04-PSD-step-02",
+          "prompt": "Pilih alat dari kartu fitur untuk membandingkan dua distribusi.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-e580b10af607",
+              "label": "Gunakan alat yang teridentifikasi untuk pasangan sebelum dan sesudah"
+            },
+            {
+              "id": "p-f641ce05c60f",
+              "label": "Gabungkan hasil dua alat tanpa mencatat identitas"
+            }
+          ],
+          "evidence_key": "device_choice",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Gunakan alat yang teridentifikasi untuk pasangan sebelum dan sesudah. Identitas alat dan kondisi perbandingan perlu konsisten atau terdokumentasi."
+        },
+        {
+          "id": "S04-PSD-step-03",
+          "prompt": "Cocokkan kartu setelan, pelindung, dan status siap sebelum menjalankan alat.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-19eda5ba21b5",
+              "label": "Mulai tanpa meninjau status pelindung"
+            },
+            {
+              "id": "p-3151642ad24c",
+              "label": "Cocokkan semua identitas dan status pada panel"
+            }
+          ],
+          "evidence_key": "config_readback",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan semua identitas dan status pada panel. Kesiapan harus terbaca sebelum tindakan proses."
+        },
+        {
+          "id": "S04-PSD-step-04",
+          "prompt": "Catat operasi dan identitas wadah masuk dan keluar.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-aae69c1f66f3",
+              "label": "Rekam wadah, urutan, dan status penghentian"
+            },
+            {
+              "id": "p-c9b154655a3d",
+              "label": "Rekam nama alat saja"
+            }
+          ],
+          "evidence_key": "operation_log",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Rekam wadah, urutan, dan status penghentian. Dua wadah melacak perubahan distribusi tanpa menukar sampel."
+        },
+        {
+          "id": "S04-PSD-step-05",
+          "prompt": "Bandingkan fraksi halus, sedang, dan kasar sebelum dan sesudah.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-0eb97d428722",
+              "label": "Gunakan hanya hasil akhir tanpa referensi awal"
+            },
+            {
+              "id": "p-d467f1d6c83b",
+              "label": "Bandingkan fraksi dalam pasangan berlabel"
+            }
+          ],
+          "evidence_key": "paired_distribution",
+          "evidence_source": "SERVER_DERIVATION",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Bandingkan fraksi dalam pasangan berlabel. Catat perpindahan fraksi dan keterbatasan kesimpulan dari satu perbandingan."
+        },
+        {
+          "id": "S04-PSD-step-06",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-a55a9ebf4209",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            },
+            {
+              "id": "p-b67457e18aa0",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S04-PSD-step-07",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-760e78471856",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            },
+            {
+              "id": "p-e20b0dddc5c5",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S04-PSD-step-08",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-748e0e7cf68e",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            },
+            {
+              "id": "p-c5f1d962f3bb",
+              "label": "Ganti hasil awal dengan hasil baru"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Bandingkan mekanisme alat sebelum melihat grafik. Grafik baru bermakna setelah label sampel, fraksi dan metode cocok.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S05-S06-WET-COMPARISON": {
+      "case_id": "S05-S06-WET-COMPARISON",
+      "title": "Granulasi basah hingga alikuot",
+      "room_ids": [
+        "04",
+        "05"
+      ],
+      "module_ids": [
+        "S05",
+        "S06"
+      ],
+      "scale": "pilot",
+      "revision": "P1-S05-S06-DRAFT-1",
+      "deviation_observation": "Kesiapan belum lengkap atau label penerimaan tidak cocok.",
+      "steps": [
+        {
+          "id": "S05-S06-WET-COMPARISON-step-01",
+          "prompt": "Bandingkan jalur granulasi basah, kering, dan kempa langsung pada kartu fasilitas.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-6a732239563e",
+              "label": "Bandingkan unit operasi dan bukti yang tersedia"
+            },
+            {
+              "id": "p-ba524b20ae1b",
+              "label": "Pilih hanya berdasarkan jumlah unit operasi"
+            }
+          ],
+          "evidence_key": "route_comparison",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Bandingkan unit operasi dan bukti yang tersedia. Pisahkan tujuan proses, batas fasilitas, dan kebutuhan bukti mutu."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-02",
+          "prompt": "Jelaskan mengapa jalur pilot dipilih untuk dua kartu bahan model.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "route_reason",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Sebutkan asumsi dan kondisi yang akan membuat pilihan berubah."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-03",
+          "prompt": "Susun urutan kegiatan pilot sampai penyerahan sampel.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-4cb376e9933b",
+              "label": "Transfer sebelum pemeriksaan kesiapan"
+            },
+            {
+              "id": "p-6f8c293e84e5",
+              "label": "Susun kartu kesiapan → proses → sampling → transfer"
+            }
+          ],
+          "evidence_key": "process_design",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Susun kartu kesiapan → proses → sampling → transfer. Urutan aktivitas membantu verifikasi rantai bukti dan kesiapan."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-04",
+          "prompt": "Cocokkan status alat, material, dan wadah sebelum menjalankan model.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-fe0854667c27",
+              "label": "Verifikasi ketiga identitas dari panel"
+            },
+            {
+              "id": "p-fe25092f6bd4",
+              "label": "Mulai setelah hanya melihat indikator daya"
+            }
+          ],
+          "evidence_key": "ready_evidence",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Verifikasi ketiga identitas dari panel. Interlock fisik dan kesiapan dokumen adalah bukti yang berbeda."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-05",
+          "prompt": "Jalankan percobaan dan periksa status batch sintetis.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-1c24e426bc8d",
+              "label": "Catat proses selesai sebelum alat melaporkan keadaan"
+            },
+            {
+              "id": "p-ee62db99db23",
+              "label": "Gunakan kontrol alat dan periksa catatan keadaan"
+            }
+          ],
+          "evidence_key": "server_run",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Gunakan kontrol alat dan periksa catatan keadaan. Catatan otoritatif berasal dari operasi kasus pada host."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-06",
+          "prompt": "Bandingkan pengamatan fisik dua hasil dan catat perubahan yang masih perlu diuji.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "outcome_review",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Bedakan pengamatan in-process dari hasil metode evaluasi yang belum tersedia."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-07",
+          "prompt": "Serahkan dua sampel berlabel ke ruang evaluasi dengan lot yang sama.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-2e6a083eb924",
+              "label": "Cocokkan lot, sampel, dan status serah-terima"
+            },
+            {
+              "id": "p-8d9d5037cefe",
+              "label": "Pindahkan wadah tanpa memeriksa label"
+            }
+          ],
+          "evidence_key": "traceable_transfer",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan lot, sampel, dan status serah-terima. Identitas sampel dan kejadian transfer menghubungkan kedua modul dalam satu percobaan."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-08",
+          "prompt": "Terima kedua sampel dengan memeriksa tiket serah-terima.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-81be2d475c07",
+              "label": "Pakai label baru tanpa referensi transfer"
+            },
+            {
+              "id": "p-d494bad37140",
+              "label": "Cocokkan setiap sampel dengan transfer asal"
+            }
+          ],
+          "evidence_key": "receipt_trace",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan setiap sampel dengan transfer asal. Nama sampel saja tidak cukup untuk membuktikan rantai penguasaan."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-09",
+          "prompt": "Jelaskan besaran yang ditunjukkan tiap metode dan keterbatasannya.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "test_principle",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Hubungkan karakterisasi alir, ukuran, kelembapan, dan densitas dengan kondisi pengukuran."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-10",
+          "prompt": "Pilih set metode sesuai kartu evaluasi dua sampel.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-7b4773c911c9",
+              "label": "Gunakan satu metode untuk semua sifat"
+            },
+            {
+              "id": "p-838eefc07cd8",
+              "label": "Cocokkan sifat yang dicari dengan metode yang mencatat kondisi"
+            }
+          ],
+          "evidence_key": "method_selection",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan sifat yang dicari dengan metode yang mencatat kondisi. Metode berbeda mengukur aspek yang berbeda dan tidak saling menggantikan."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-11",
+          "prompt": "Kumpulkan hasil mentah tiap sampel di alat yang terkait.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-88d747dce4bb",
+              "label": "Simpan satu hasil ringkasan tanpa ID"
+            },
+            {
+              "id": "p-c7559b8a6638",
+              "label": "Simpan hasil tiap ID sampel secara terpisah"
+            }
+          ],
+          "evidence_key": "paired_raw_result",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Simpan hasil tiap ID sampel secara terpisah. Hasil mentah harus terhubung dengan metode, alat, sampel, dan urutan."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-12",
+          "prompt": "Periksa alasan pengukuran ulangan dan hubungkan ke hasil pertama.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-4b18b8c1a1a9",
+              "label": "Timpa hasil awal dengan hasil ulangan"
+            },
+            {
+              "id": "p-e9d90295e9f6",
+              "label": "Simpan hasil awal dan alasan pengulangan"
+            }
+          ],
+          "evidence_key": "repeat_trace",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Simpan hasil awal dan alasan pengulangan. Jejak ulangan mempertahankan hasil awal dan riwayat keputusan."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-13",
+          "prompt": "Jelaskan pola yang terlihat, sumber ketidakpastian, dan langkah tindak lanjut.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "comparison_reason",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Tahan simpulan bila kondisi metode atau ketertelusuran pasangan belum pasti."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-14",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-75b37f5e328d",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            },
+            {
+              "id": "p-e6d2c92c7584",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-15",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-4eb2dc31d1a5",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            },
+            {
+              "id": "p-5a382a2066c4",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S05-S06-WET-COMPARISON-step-16",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-069d9dc5e77b",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            },
+            {
+              "id": "p-ec6f4347c1ef",
+              "label": "Ganti hasil awal dengan hasil baru"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya cocokkan alat, lot, dan label wadah sebelum mulai. Saat sampel berpindah, pertahankan kaitan antara lot, rute, dan wadah asal. Saya terima sampel sesuai tiket pindah. Ketika hasil perlu diulang, hasil awal tetap tersimpan dengan catatan mengapa dilakukan pengulangan.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S05-DRY-DIRECT": {
+      "case_id": "S05-DRY-DIRECT",
+      "title": "Rute kering dan pembanding kempa langsung",
+      "room_ids": [
+        "04"
+      ],
+      "module_ids": [
+        "S05"
+      ],
+      "scale": "pilot",
+      "revision": "S05-DRY-DIRECT-draft.1",
+      "deviation_observation": "Rute terpilih tidak sesuai tujuan material.",
+      "steps": [
+        {
+          "id": "S05-DRY-DIRECT-step-01",
+          "prompt": "Susun perbedaan langkah untuk jalur kering dan kempa langsung.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-1c4f098ae4db",
+              "label": "Jalankan bagan proses basah yang sama"
+            },
+            {
+              "id": "p-c6100fe3632d",
+              "label": "Identifikasi operasi yang berbeda pada kedua rute"
+            }
+          ],
+          "evidence_key": "route_comparison",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Identifikasi operasi yang berbeda pada kedua rute. Pisahkan pengolahan awal dari evaluasi keluaran."
+        },
+        {
+          "id": "S05-DRY-DIRECT-step-02",
+          "prompt": "Jelaskan kebutuhan data sebelum memilih jalur kering atau kempa langsung.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "route_reason",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Catat data bahan yang hilang dan alternatif yang masih memungkinkan."
+        },
+        {
+          "id": "S05-DRY-DIRECT-step-03",
+          "prompt": "Rancang urutan dua kartu rute pada panel pilot.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-90f989f32244",
+              "label": "Satukan semua titik sampel tanpa penanda rute"
+            },
+            {
+              "id": "p-c63f2bdcbafd",
+              "label": "Pertahankan identitas rute dan titik sampel terpisah"
+            }
+          ],
+          "evidence_key": "process_design",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Pertahankan identitas rute dan titik sampel terpisah. Perbandingan antar rute memerlukan keluaran yang jelas asalnya."
+        },
+        {
+          "id": "S05-DRY-DIRECT-step-04",
+          "prompt": "Periksa kesiapan alat dan kelengkapan kartu material untuk rute aktif.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-3d6b040a0aef",
+              "label": "Gunakan kesiapan rute lain"
+            },
+            {
+              "id": "p-aad4afacd184",
+              "label": "Periksa kartu dan alat pada rute yang dipilih"
+            }
+          ],
+          "evidence_key": "ready_evidence",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Periksa kartu dan alat pada rute yang dipilih. Status kesiapan mengikuti alat, bahan, dan operasi."
+        },
+        {
+          "id": "S05-DRY-DIRECT-step-05",
+          "prompt": "Jalankan urutan terpilih dan amati keadaan model.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-9d29223a73c4",
+              "label": "Gunakan perkiraan tanpa catatan operasi"
+            },
+            {
+              "id": "p-eb258dd6095f",
+              "label": "Catat status proses rute setelah menjalankannya"
+            }
+          ],
+          "evidence_key": "server_run",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Catat status proses rute setelah menjalankannya. Rencana dan hasil proses dicatat terpisah."
+        },
+        {
+          "id": "S05-DRY-DIRECT-step-06",
+          "prompt": "Pilih wadah keluaran dan dokumen serah-terima.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-47f68438919f",
+              "label": "Pindahkan wadah dari lot lain"
+            },
+            {
+              "id": "p-ac89aa15a0eb",
+              "label": "Tautkan wadah ke rute dan lot aktif"
+            }
+          ],
+          "evidence_key": "traceable_transfer",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Tautkan wadah ke rute dan lot aktif. Jejak asal membantu mencegah pertukaran hasil."
+        },
+        {
+          "id": "S05-DRY-DIRECT-step-07",
+          "prompt": "Bandingkan keluaran dua jalur dan tuliskan pemeriksaan tambahan.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "outcome_review",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Simpan keterbatasan bila satu rute belum menyelesaikan semua operasi."
+        },
+        {
+          "id": "S05-DRY-DIRECT-step-08",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-afcbeb3d7f94",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            },
+            {
+              "id": "p-dc7a9f9a28a5",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S05-DRY-DIRECT-step-09",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-358bda516b68",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            },
+            {
+              "id": "p-3aae85596fa9",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S05-DRY-DIRECT-step-10",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-482e014f4072",
+              "label": "Ganti hasil awal dengan hasil baru"
+            },
+            {
+              "id": "p-db1a1f840a1a",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya cocokkan alat, lot, dan label wadah sebelum mulai. Saat sampel berpindah, pertahankan kaitan antara lot, rute, dan wadah asal.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S06-FOUR-METHODS": {
+      "case_id": "S06-FOUR-METHODS",
+      "title": "Empat kelompok evaluasi",
+      "room_ids": [
+        "02",
+        "05"
+      ],
+      "module_ids": [
+        "S06"
+      ],
+      "scale": "lab-pilot",
+      "revision": "S06-FOUR-METHODS-draft.1",
+      "deviation_observation": "Satu hasil invalid atau perlu ulangan.",
+      "steps": [
+        {
+          "id": "S06-FOUR-METHODS-step-01",
+          "prompt": "Pindai label dua sampel dan cocokkan form penerimaan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-7a35072306a0",
+              "label": "Gabungkan sampel ke satu wadah baru"
+            },
+            {
+              "id": "p-97c107f08c69",
+              "label": "Rekam tiap identitas beserta asal"
+            }
+          ],
+          "evidence_key": "receipt_trace",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Rekam tiap identitas beserta asal. Penerimaan membantu melacak keluaran hingga hasil pengujian."
+        },
+        {
+          "id": "S06-FOUR-METHODS-step-02",
+          "prompt": "Jelaskan besaran yang dihasilkan setiap metode pada panel.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "test_principle",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Bedakan observasi langsung dan besaran turunan."
+        },
+        {
+          "id": "S06-FOUR-METHODS-step-03",
+          "prompt": "Susun rencana pengujian menurut sifat bahan pada kartu tugas.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-141785b3988f",
+              "label": "Pilih satu metode sebagai pengganti semua uji"
+            },
+            {
+              "id": "p-3faeb4017d28",
+              "label": "Cocokkan metode dengan sifat dan kondisi uji"
+            }
+          ],
+          "evidence_key": "method_selection",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan metode dengan sifat dan kondisi uji. Catat alasan, ketergantungan alat, dan kondisi yang harus sama antarsampel."
+        },
+        {
+          "id": "S06-FOUR-METHODS-step-04",
+          "prompt": "Kumpulkan dua set data mentah dengan metode yang sama.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-ad6aa01e9bd7",
+              "label": "Kaitkan setiap data ke sampel, metode, dan alat"
+            },
+            {
+              "id": "p-e1f4c4482585",
+              "label": "Simpan hanya selisih dua hasil"
+            }
+          ],
+          "evidence_key": "paired_raw_result",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Kaitkan setiap data ke sampel, metode, dan alat. Data mentah memungkinkan penghitungan ulang dan tinjauan dosen."
+        },
+        {
+          "id": "S06-FOUR-METHODS-step-05",
+          "prompt": "Dokumentasikan kejadian yang mengharuskan ulangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-b56944757ffa",
+              "label": "Tautkan hasil ulangan dengan hasil awal"
+            },
+            {
+              "id": "p-d78331d00a1a",
+              "label": "Hapus hasil awal sebelum memulai ulangan"
+            }
+          ],
+          "evidence_key": "repeat_trace",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Tautkan hasil ulangan dengan hasil awal. Pengulangan memiliki alasan, catatan urutan, dan dua hasil yang dapat dilihat."
+        },
+        {
+          "id": "S06-FOUR-METHODS-step-06",
+          "prompt": "Jelaskan hasil pembandingan dan apakah variasi metode dapat mengubah kesimpulan.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "comparison_reason",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Pisahkan variasi pengukuran dari perbedaan yang diamati pada sampel."
+        },
+        {
+          "id": "S06-FOUR-METHODS-step-07",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-590f4796860d",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            },
+            {
+              "id": "p-f7dbcf23ce90",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S06-FOUR-METHODS-step-08",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-66b23daa89df",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            },
+            {
+              "id": "p-9097c7649ffa",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S06-FOUR-METHODS-step-09",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-1a814024ea62",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            },
+            {
+              "id": "p-f0466fea7e7d",
+              "label": "Ganti hasil awal dengan hasil baru"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya terima sampel sesuai tiket pindah. Ketika hasil perlu diulang, hasil awal tetap tersimpan dengan catatan mengapa dilakukan pengulangan.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S07-PRESS": {
+      "case_id": "S07-PRESS",
+      "title": "Final mix, press dan IPC",
+      "room_ids": [
+        "04",
+        "05"
+      ],
+      "module_ids": [
+        "S07"
+      ],
+      "scale": "pilot",
+      "revision": "S07-PRESS-draft.1",
+      "deviation_observation": "Gejala fisik atau data IPC menyimpang.",
+      "steps": [
+        {
+          "id": "S07-PRESS-step-01",
+          "prompt": "Susun urutan pengisian, kompresi, dan ejeksi pada model kepala tablet.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-86a25700a252",
+              "label": "Pengisian → kompresi → ejeksi"
+            },
+            {
+              "id": "p-91cbaee84067",
+              "label": "Ejeksi → pengisian → kompresi"
+            }
+          ],
+          "evidence_key": "compression_principle",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Pengisian → kompresi → ejeksi. Punch dan die mengubah isian menjadi unit keluar; amati gerakan setiap bagian."
+        },
+        {
+          "id": "S07-PRESS-step-02",
+          "prompt": "Cocokkan kartu campuran dengan lot yang akan masuk hopper.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-41fd93f20f22",
+              "label": "Rekam identitas material dan lot dari kartu"
+            },
+            {
+              "id": "p-9b0ce49e4193",
+              "label": "Gunakan campuran lain tanpa riwayat"
+            }
+          ],
+          "evidence_key": "mix_record",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Rekam identitas material dan lot dari kartu. Rantai lot harus terbaca sebelum mesin menerima material."
+        },
+        {
+          "id": "S07-PRESS-step-03",
+          "prompt": "Pilih setelan latihan dan cocokkan keadaan pelindung pada panel.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-2de592c83b48",
+              "label": "Setelan berubah tanpa konfirmasi pelindung"
+            },
+            {
+              "id": "p-d8e1ce8d6c62",
+              "label": "Setelan dari kartu dan pelindung terkonfirmasi"
+            }
+          ],
+          "evidence_key": "press_config",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Setelan dari kartu dan pelindung terkonfirmasi. Setelan yang diminta dan keadaan yang dibaca keduanya perlu disimpan."
+        },
+        {
+          "id": "S07-PRESS-step-04",
+          "prompt": "Jalankan siklus alat dan ambil sampel setelah keluaran.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-1ee01a128f54",
+              "label": "Ambil sampel tanpa identitas keluaran"
+            },
+            {
+              "id": "p-b141c4e95cba",
+              "label": "Simpan jejak mulai, berhenti, dan sampel"
+            }
+          ],
+          "evidence_key": "press_trace",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Simpan jejak mulai, berhenti, dan sampel. Catatan operasi menghubungkan tablet hasil dengan konfigurasi yang aktif."
+        },
+        {
+          "id": "S07-PRESS-step-05",
+          "prompt": "Tinjau kartu IPC bervariasi dan ajukan tindakan sebelum berlanjut.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "ipc_review",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Tautkan kecenderungan pembacaan ke unit, waktu, kondisi dan batas kesimpulan."
+        },
+        {
+          "id": "S07-PRESS-step-06",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-4690ea588152",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            },
+            {
+              "id": "p-a65260f90542",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S07-PRESS-step-07",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-29030d2960c6",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            },
+            {
+              "id": "p-ded550059d78",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S07-PRESS-step-08",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-70f17e2bb48a",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            },
+            {
+              "id": "p-950c89365dcd",
+              "label": "Ganti hasil awal dengan hasil baru"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya ikuti perjalanan bahan dari hopper sampai tablet keluar. Lihat perbedaan di antara perintah panel dan keadaan mesin yang tercatat.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S08-CAPSULE": {
+      "case_id": "S08-CAPSULE",
+      "title": "Kapsul keras semiotomatis",
+      "room_ids": [
+        "04",
+        "05"
+      ],
+      "module_ids": [
+        "S08"
+      ],
+      "scale": "pilot",
+      "revision": "S08-CAPSULE-draft.1",
+      "deviation_observation": "Sebagian hasil menunjukkan isi atau penutupan menyimpang.",
+      "steps": [
+        {
+          "id": "S08-CAPSULE-step-01",
+          "prompt": "Periksa posisi badan dan tutup kapsul saat siklus pengisian.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-3c28a552dfad",
+              "label": "Cocokkan tahap pemisahan, isi, dan penguncian"
+            },
+            {
+              "id": "p-995e91e4a8bc",
+              "label": "Isi kapsul sesudah penguncian"
+            }
+          ],
+          "evidence_key": "capsule_principle",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan tahap pemisahan, isi, dan penguncian. Bagian mesin memiliki fungsi berbeda ketika badan dan tutup bergerak."
+        },
+        {
+          "id": "S08-CAPSULE-step-02",
+          "prompt": "Cocokkan kartu cangkang dan bahan isi berdasarkan tujuan latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-4aa2c1bdf59e",
+              "label": "Cocokkan identitas cangkang, bahan, dan kartu tugas"
+            },
+            {
+              "id": "p-65899754a4a5",
+              "label": "Pilih cangkang tanpa meninjau bahan isi"
+            }
+          ],
+          "evidence_key": "shell_fill_selection",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan identitas cangkang, bahan, dan kartu tugas. Pemilihan tercatat bersama asumsi dan evaluasi yang akan dilakukan."
+        },
+        {
+          "id": "S08-CAPSULE-step-03",
+          "prompt": "Periksa alignment, tray isi, dan status pengunci pada model.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-2e09d018125f",
+              "label": "Abaikan beberapa stasiun jika tray terbaca"
+            },
+            {
+              "id": "p-e41130d5aa23",
+              "label": "Cocokkan stasiun sebelum menjalankan siklus"
+            }
+          ],
+          "evidence_key": "filler_config",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan stasiun sebelum menjalankan siklus. Pembacaan panel dan pemeriksaan fisik melengkapi satu sama lain."
+        },
+        {
+          "id": "S08-CAPSULE-step-04",
+          "prompt": "Operasikan satu siklus dan labeli unit keluar.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-0239bf3725c6",
+              "label": "Rekam urutan, keadaan keluar, dan lot"
+            },
+            {
+              "id": "p-def55c0fa2b6",
+              "label": "Rekam hanya jumlah unit tanpa lot"
+            }
+          ],
+          "evidence_key": "filler_trace",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Rekam urutan, keadaan keluar, dan lot. Hasil harus dapat ditelusuri ke konfigurasi dan batch asal."
+        },
+        {
+          "id": "S08-CAPSULE-step-05",
+          "prompt": "Bandingkan kartu IPC massa isi dan integritas penutupan model.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "capsule_ipc",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Jelaskan pola, alat pembanding, dan tindakan jika hasil belum mendukung kelanjutan."
+        },
+        {
+          "id": "S08-CAPSULE-step-06",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-d7d1226960e1",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            },
+            {
+              "id": "p-ec438b5037e4",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S08-CAPSULE-step-07",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-647fad97502d",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            },
+            {
+              "id": "p-d35286505a4f",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S08-CAPSULE-step-08",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-3a9a6911ebd5",
+              "label": "Ganti hasil awal dengan hasil baru"
+            },
+            {
+              "id": "p-a03a01eab73a",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya mengikuti badan dan tutup kapsul secara terpisah sampai penutupan. Cocokkan tahap yang diamati dengan fungsi stasiunnya.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S09-QC-PAIR": {
+      "case_id": "S09-QC-PAIR",
+      "title": "Panel evaluasi tablet dan kapsul",
+      "room_ids": [
+        "05"
+      ],
+      "module_ids": [
+        "S09"
+      ],
+      "scale": "lab",
+      "revision": "S09-QC-PAIR-draft.1",
+      "deviation_observation": "Satu entri merupakan duplikat atau uji invalid.",
+      "steps": [
+        {
+          "id": "S09-QC-PAIR-step-01",
+          "prompt": "Jelaskan perbedaan kegunaan uji fisik dan pengukuran pelepasan.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "qc_principle",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Gunakan atribut yang diukur dan keterbatasan setiap uji."
+        },
+        {
+          "id": "S09-QC-PAIR-step-02",
+          "prompt": "Pilih rangkaian uji untuk kartu tablet dan kapsul yang berbeda.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-03706a025fd7",
+              "label": "Salin daftar uji tablet ke semua kapsul"
+            },
+            {
+              "id": "p-69af0a0df6d3",
+              "label": "Catat kesesuaian tiap metode dengan bentuk"
+            }
+          ],
+          "evidence_key": "method_panel",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Catat kesesuaian tiap metode dengan bentuk. Metode dan spesifikasi mengikuti bentuk, tujuan, dan metode yang disetujui."
+        },
+        {
+          "id": "S09-QC-PAIR-step-03",
+          "prompt": "Catat kartu uji yang berbeda dan audit duplikat untuk sampel.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-705501f79d42",
+              "label": "Tandai pembacaan ulangan dengan ID uji asli"
+            },
+            {
+              "id": "p-ab581ff7654f",
+              "label": "Hitung ulangan sebagai metode baru"
+            }
+          ],
+          "evidence_key": "unique_valid_tests",
+          "evidence_source": "SERVER_DERIVATION",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Tandai pembacaan ulangan dengan ID uji asli. Ulangan tidak menambah jumlah metode unik yang sah."
+        },
+        {
+          "id": "S09-QC-PAIR-step-04",
+          "prompt": "Tinjau pola hasil; tulis alasan bila batch perlu ditahan untuk investigasi.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "qc_interpretation",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Pertahankan data asli dan pisahkan observasi, dugaan penyebab, dan disposisi."
+        },
+        {
+          "id": "S09-QC-PAIR-step-05",
+          "prompt": "Susun laporan dua produk dari data berlabel dan catatan validitas.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-50090a58a5b7",
+              "label": "Gabungkan laporan tanpa asal hasil"
+            },
+            {
+              "id": "p-b5b92690b0f5",
+              "label": "Ikat tiap hasil ke produk, metode dan ID"
+            }
+          ],
+          "evidence_key": "qc_report",
+          "evidence_source": "SERVER_DERIVATION",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Ikat tiap hasil ke produk, metode dan ID. Ringkasan harus dapat direkonstruksi dari sumber mentah."
+        },
+        {
+          "id": "S09-QC-PAIR-step-06",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-651e365e54fe",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            },
+            {
+              "id": "p-fea316a246a6",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S09-QC-PAIR-step-07",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-4cffcc8dca17",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            },
+            {
+              "id": "p-accbba2a23b4",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S09-QC-PAIR-step-08",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-94e00652217a",
+              "label": "Ganti hasil awal dengan hasil baru"
+            },
+            {
+              "id": "p-a842862ad25a",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya cocokkan tujuan uji dengan bentuk sediaan. Satu pengukuran ulang tetap menjadi riwayat metode yang sama.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S10-FILM": {
+      "case_id": "S10-FILM",
+      "title": "Salut film tablet",
+      "room_ids": [
+        "04",
+        "05"
+      ],
+      "module_ids": [
+        "S10"
+      ],
+      "scale": "pilot",
+      "revision": "S10-FILM-draft.1",
+      "deviation_observation": "Penampakan atau sinyal proses menandai deviasi fixture.",
+      "steps": [
+        {
+          "id": "S10-FILM-step-01",
+          "prompt": "Jelaskan fungsi putaran pan, semprotan, dan pengeringan model.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "coat_principle",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Kaitkan pengamatan perpindahan tablet dan kondisi lapisan dengan fungsi masing-masing."
+        },
+        {
+          "id": "S10-FILM-step-02",
+          "prompt": "Pilih kartu urutan inspeksi hingga pelapisan film model.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-3b452d06502e",
+              "label": "Semprot sebelum pemeriksaan kesiapan"
+            },
+            {
+              "id": "p-90694f9f0019",
+              "label": "Ikuti urutan kesiapan, putaran, lapisan, dan observasi"
+            }
+          ],
+          "evidence_key": "coat_method",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Ikuti urutan kesiapan, putaran, lapisan, dan observasi. Operasi dan bukti tiap tahap ditelusuri dari keadaan alat."
+        },
+        {
+          "id": "S10-FILM-step-03",
+          "prompt": "Sesuaikan kartu kondisi relatif dan periksa status pan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-0bcb7b6a3c73",
+              "label": "Terapkan setelan dari kartu batch lain"
+            },
+            {
+              "id": "p-608f364b5a43",
+              "label": "Cocokkan kartu kondisi relatif dan pelindung"
+            }
+          ],
+          "evidence_key": "coat_config",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan kartu kondisi relatif dan pelindung. Simpan setelan simulasi terpisah dari hasil kondisi lapisan."
+        },
+        {
+          "id": "S10-FILM-step-04",
+          "prompt": "Jalankan adegan film dan ambil sampel saat model berhenti.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-416019e578b6",
+              "label": "Nilai lapisan tanpa jejak proses"
+            },
+            {
+              "id": "p-45345dd34928",
+              "label": "Rekam keadaan semprotan, pengeringan, dan waktu relatif"
+            }
+          ],
+          "evidence_key": "coat_trace",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Rekam keadaan semprotan, pengeringan, dan waktu relatif. Jejak proses menghubungkan observasi ke kondisi saat terjadi."
+        },
+        {
+          "id": "S10-FILM-step-05",
+          "prompt": "Jelaskan pola permukaan yang terlihat dan usulkan uji pembeda.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "coat_defect_review",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Jangan pastikan satu penyebab dari visualisasi permukaan saja."
+        },
+        {
+          "id": "S10-FILM-step-06",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-1cfe9a4dcce1",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            },
+            {
+              "id": "p-4e2caff94b88",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S10-FILM-step-07",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-2af931373440",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            },
+            {
+              "id": "p-94754a8b5cf7",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S10-FILM-step-08",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-5453c4db2926",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            },
+            {
+              "id": "p-593d8954ecfd",
+              "label": "Ganti hasil awal dengan hasil baru"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Perhatikan perbedaan antara putaran, semprotan, dan keadaan lapisan. Catat waktu pengamatan sebelum menilai jejak proses.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S10-SUGAR": {
+      "case_id": "S10-SUGAR",
+      "title": "Salut gula tablet",
+      "room_ids": [
+        "04",
+        "05"
+      ],
+      "module_ids": [
+        "S10"
+      ],
+      "scale": "pilot",
+      "revision": "S10-SUGAR-draft.1",
+      "deviation_observation": "Cacat teramati pada salah satu fase.",
+      "steps": [
+        {
+          "id": "S10-SUGAR-step-01",
+          "prompt": "Jelaskan perbedaan peran urutan pelapisan gula dan film dari kartu proses.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "coat_principle",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Jelaskan tujuan tiap tahap dari kartu metode dan kondisi yang diamati."
+        },
+        {
+          "id": "S10-SUGAR-step-02",
+          "prompt": "Susun urutan kartu tahapan pelapisan gula.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-c2f5e67ea29b",
+              "label": "Gabungkan tahap tanpa pemeriksaan antar tahap"
+            },
+            {
+              "id": "p-fb9ace5ef57c",
+              "label": "Tautkan kartu tahap dan pemeriksaan antar tahap"
+            }
+          ],
+          "evidence_key": "coat_method",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Tautkan kartu tahap dan pemeriksaan antar tahap. Keadaan lapisan antar tahap menjadi dasar pencatatan."
+        },
+        {
+          "id": "S10-SUGAR-step-03",
+          "prompt": "Cocokkan kondisi model dengan tahap yang sedang aktif.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-35262c9a4bd2",
+              "label": "Gunakan kartu tahap yang sedang diproses"
+            },
+            {
+              "id": "p-d40cc4cc72cf",
+              "label": "Pakai kartu tahap akhir sejak awal"
+            }
+          ],
+          "evidence_key": "coat_config",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Gunakan kartu tahap yang sedang diproses. Setelan mengikuti kartu tahap dan perlu bisa diperiksa ulang."
+        },
+        {
+          "id": "S10-SUGAR-step-04",
+          "prompt": "Jalankan demonstrasi terpisah dan beri penanda sampel untuk setiap tahap.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-2a5ef7845b71",
+              "label": "Rekam tahap, kondisi relatif dan ID sampel"
+            },
+            {
+              "id": "p-458441841c05",
+              "label": "Beri label sama untuk semua pengambilan"
+            }
+          ],
+          "evidence_key": "coat_trace",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Rekam tahap, kondisi relatif dan ID sampel. Perbandingan antar tahap memerlukan penelusuran waktu relatif."
+        },
+        {
+          "id": "S10-SUGAR-step-05",
+          "prompt": "Bandingkan warna dan pola lapisan antara dua kartu hasil berlabel.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "coat_defect_review",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Laporkan pengamatan, kemungkinan sumber variasi, dan data konfirmasi."
+        },
+        {
+          "id": "S10-SUGAR-step-06",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-71fd8e7c2056",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            },
+            {
+              "id": "p-ecccf940bd29",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S10-SUGAR-step-07",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-82813ffe566f",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            },
+            {
+              "id": "p-b8f5a2be0b0a",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S10-SUGAR-step-08",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-3fdff18bf40c",
+              "label": "Ganti hasil awal dengan hasil baru"
+            },
+            {
+              "id": "p-435afeedcef7",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Perhatikan perbedaan antara putaran, semprotan, dan keadaan lapisan. Catat waktu pengamatan sebelum menilai jejak proses.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S11-FBC": {
+      "case_id": "S11-FBC",
+      "title": "Fluid-bed coater",
+      "room_ids": [
+        "04",
+        "05"
+      ],
+      "module_ids": [
+        "S11"
+      ],
+      "scale": "pilot",
+      "revision": "S11-FBC-draft.1",
+      "deviation_observation": "Unggun tidak stabil atau agregasi terlihat pada fixture.",
+      "steps": [
+        {
+          "id": "S11-FBC-step-01",
+          "prompt": "Ikuti jalur udara, partikel inti, nozel dan filter pada model fluid-bed coater.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-0eaa0918f2d2",
+              "label": "Bahan cair selalu menjadi partikel langsung di atomizer"
+            },
+            {
+              "id": "p-6841e6511505",
+              "label": "Udara menggerakkan partikel inti yang sudah ada"
+            }
+          ],
+          "evidence_key": "technology_mechanism",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Udara menggerakkan partikel inti yang sudah ada. Fluidisasi dan pelapisan partikel yang sudah ada membedakan alat ini dari spray dryer."
+        },
+        {
+          "id": "S11-FBC-step-02",
+          "prompt": "Cocokkan label partikel inti, media pelapis model, dan mangkuk proses.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-99b2ba8aa91b",
+              "label": "Gunakan kartu umpan spray dryer"
+            },
+            {
+              "id": "p-b40f9aac1af5",
+              "label": "Tautkan ketiganya sebelum menyatakan kesiapan"
+            }
+          ],
+          "evidence_key": "material_setup",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Tautkan ketiganya sebelum menyatakan kesiapan. Identitas dan susunan komponen memengaruhi interpretasi jejak proses."
+        },
+        {
+          "id": "S11-FBC-step-03",
+          "prompt": "Aktifkan simulasi udara dan periksa keadaan bed pada panel sebelum observasi semprotan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-7ff9b2ad42e6",
+              "label": "Simpan urutan kesiapan, bed, dan keadaan semprotan"
+            },
+            {
+              "id": "p-814e1afe52e6",
+              "label": "Aktifkan semprotan sebelum membaca keadaan bed"
+            }
+          ],
+          "evidence_key": "machine_trace",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Simpan urutan kesiapan, bed, dan keadaan semprotan. Tampilan bed memperlihatkan perubahan kondisi relatif yang harus dicatat."
+        },
+        {
+          "id": "S11-FBC-step-04",
+          "prompt": "Jelaskan tindakan jika bed tidak stabil, serta data yang perlu dicek.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "diagnosis",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Hubungkan status udara, komponen, jejak interlock dan dugaan penyebab hingga pemeriksaan ulang."
+        },
+        {
+          "id": "S11-FBC-step-05",
+          "prompt": "Bandingkan dua kartu sampel untuk keseragaman tampilan lapisan.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "particle_review",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Catat pola dan keterbatasan pengamatan visual sebelum menyatakan kinerja."
+        },
+        {
+          "id": "S11-FBC-step-06",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-685d47744075",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            },
+            {
+              "id": "p-d8998960e86e",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S11-FBC-step-07",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-c2457707eb07",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            },
+            {
+              "id": "p-deaa846438a7",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S11-FBC-step-08",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-3a4b2dfb73eb",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            },
+            {
+              "id": "p-d880da5eb09a",
+              "label": "Ganti hasil awal dengan hasil baru"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Di fluid-bed kita mengikuti partikel inti. Di spray dryer kita mengikuti umpan yang teratomisasi hingga kolektor.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S11-SD": {
+      "case_id": "S11-SD",
+      "title": "Spray dryer",
+      "room_ids": [
+        "04",
+        "05"
+      ],
+      "module_ids": [
+        "S11"
+      ],
+      "scale": "pilot",
+      "revision": "S11-SD-draft.1",
+      "deviation_observation": "Atomisasi, deposit atau recovery menyimpang pada fixture.",
+      "steps": [
+        {
+          "id": "S11-SD-step-01",
+          "prompt": "Ikuti umpan, atomizer, ruang pengering dan kolektor pada spray dryer model.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-6b13f7803e44",
+              "label": "Umpan teratomisasi, berubah, lalu dikumpulkan"
+            },
+            {
+              "id": "p-ab31f711738c",
+              "label": "Partikel inti selalu bersirkulasi di bed"
+            }
+          ],
+          "evidence_key": "technology_mechanism",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Umpan teratomisasi, berubah, lalu dikumpulkan. Aliran bahan dan titik koleksi membedakan spray drying dari pelapisan fluid-bed."
+        },
+        {
+          "id": "S11-SD-step-02",
+          "prompt": "Cocokkan identitas umpan, jalur pengeringan dan kolektor.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-129534834f97",
+              "label": "Periksa ketiganya pada kartu batch yang sama"
+            },
+            {
+              "id": "p-6d1a7bbfd619",
+              "label": "Selaraskan kolektor dengan batch lain"
+            }
+          ],
+          "evidence_key": "material_setup",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Periksa ketiganya pada kartu batch yang sama. Kolektor dan umpan yang dapat ditelusuri memungkinkan perbandingan hasil."
+        },
+        {
+          "id": "S11-SD-step-03",
+          "prompt": "Jalankan atomisasi model dan periksa panel keadaan kolektor sebelum sampling.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-2505de284173",
+              "label": "Catat hasil sebelum kondisi kolektor diperiksa"
+            },
+            {
+              "id": "p-c9565e207785",
+              "label": "Rekam urutan kesiapan, atomisasi, dan koleksi"
+            }
+          ],
+          "evidence_key": "machine_trace",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Rekam urutan kesiapan, atomisasi, dan koleksi. Bukti operasi harus menghubungkan keadaan alat dan titik pengambilan hasil."
+        },
+        {
+          "id": "S11-SD-step-04",
+          "prompt": "Jelaskan tindakan saat peringatan atomisasi muncul dan pemeriksaan berikutnya.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "diagnosis",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Periksa sumber peringatan dan konteks proses sebelum menyimpulkan penyebab."
+        },
+        {
+          "id": "S11-SD-step-05",
+          "prompt": "Bandingkan tampilan endapan atau hasil koleksi dari dua kartu observasi.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "particle_review",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Kaitkan variasi hasil dengan keterbatasan bukti sampel dan kejadian selama proses."
+        },
+        {
+          "id": "S11-SD-step-06",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-304649db153a",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            },
+            {
+              "id": "p-99ed1a40b9ce",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S11-SD-step-07",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-64152b2ec420",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            },
+            {
+              "id": "p-94c7c53dc76e",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S11-SD-step-08",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-5734338bdc0d",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            },
+            {
+              "id": "p-806b13deaa43",
+              "label": "Ganti hasil awal dengan hasil baru"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Di fluid-bed kita mengikuti partikel inti. Di spray dryer kita mengikuti umpan yang teratomisasi hingga kolektor.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S12-PROFILE": {
+      "case_id": "S12-PROFILE",
+      "title": "Profil tablet, kapsul dan granul pembanding",
+      "room_ids": [
+        "05"
+      ],
+      "module_ids": [
+        "S12"
+      ],
+      "scale": "lab",
+      "revision": "S12-PROFILE-draft.1",
+      "deviation_observation": "Satu titik waktu terlambat atau salah identitas.",
+      "steps": [
+        {
+          "id": "S12-PROFILE-step-01",
+          "prompt": "Jelaskan apa yang ditunjukkan profil pelepasan dan apa yang belum dapat disimpulkan.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "dissolution_principle",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Bedakan perubahan relatif, data kuantitatif, dan batas atribusi penyebab."
+        },
+        {
+          "id": "S12-PROFILE-step-02",
+          "prompt": "Cocokkan kartu metode, wadah, serta kondisi pengambilan sampel.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-54f83dc13d8a",
+              "label": "Tukar kartu metode antar sampel tanpa catatan"
+            },
+            {
+              "id": "p-c3b361ceea22",
+              "label": "Ikat konfigurasi instrumen ke kartu metode yang sama"
+            }
+          ],
+          "evidence_key": "dissolution_method",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Ikat konfigurasi instrumen ke kartu metode yang sama. Pemilihan metode dan kondisi harus terdokumentasi."
+        },
+        {
+          "id": "S12-PROFILE-step-03",
+          "prompt": "Ambil kartu sampel awal, tengah, dan akhir serta pastikan identitas.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-3e52d9545baf",
+              "label": "Pertahankan urutan dan ID tiap sampel"
+            },
+            {
+              "id": "p-e16b4e868caf",
+              "label": "Susun ulang kartu waktu tanpa catatan"
+            }
+          ],
+          "evidence_key": "timed_samples",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Pertahankan urutan dan ID tiap sampel. Profil mengikuti urutan pengambilan, bukan urutan besar hasil."
+        },
+        {
+          "id": "S12-PROFILE-step-04",
+          "prompt": "Bandingkan grafik dua profil sintetis setelah semua titik tertaut.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-63e6fc2d1ce1",
+              "label": "Baca titik yang sepadan dan tandai data hilang"
+            },
+            {
+              "id": "p-9974911eadbd",
+              "label": "Isi titik yang hilang dengan angka nol"
+            }
+          ],
+          "evidence_key": "profile_calculation",
+          "evidence_source": "SERVER_DERIVATION",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Baca titik yang sepadan dan tandai data hilang. Ketidaktersediaan tidak sama dengan hasil nol; penghitungan perlu aturan yang disetujui."
+        },
+        {
+          "id": "S12-PROFILE-step-05",
+          "prompt": "Tulis catatan hasil, perubahan prosedur, dan batas perbandingan.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "dissolution_record",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Simpan urutan titik, kondisi metode dan catatan ketika rangkaian tidak utuh."
+        },
+        {
+          "id": "S12-PROFILE-step-06",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-93d755c4f13c",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            },
+            {
+              "id": "p-b4bb04a628b9",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S12-PROFILE-step-07",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-517584494e0e",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            },
+            {
+              "id": "p-5c2d0deb340f",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S12-PROFILE-step-08",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-0fea4e358518",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            },
+            {
+              "id": "p-2f6957730a9a",
+              "label": "Ganti hasil awal dengan hasil baru"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya memasangkan titik menurut identitas dan waktu pengambilan. Titik yang tidak tersedia tetap ditandai kosong.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S13-SUP": {
+      "case_id": "S13-SUP",
+      "title": "Suppositoria",
+      "room_ids": [
+        "03",
+        "05"
+      ],
+      "module_ids": [
+        "S13"
+      ],
+      "scale": "lab",
+      "revision": "S13-SUP-draft.1",
+      "deviation_observation": "Rongga kurang isi atau indikasi pelepasan dini.",
+      "steps": [
+        {
+          "id": "S13-SUP-step-01",
+          "prompt": "Telaah kartu formula model, identitas basis dan rencana jumlah unit.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "basis_preparation",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Jelaskan data kapasitas cetakan dan faktor perpindahan yang harus divalidasi sebelum menghitung kebutuhan basis."
+        },
+        {
+          "id": "S13-SUP-step-02",
+          "prompt": "Cocokkan bahan model dan catat urutan penimbangan sebelum peleburan simulasi.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-2fb7275c65ac",
+              "label": "Catat identitas, urutan dan status fase dari model"
+            },
+            {
+              "id": "p-8a01735e3a90",
+              "label": "Catat fase tanpa rekam identitas"
+            }
+          ],
+          "evidence_key": "melt_record",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Catat identitas, urutan dan status fase dari model. Catatan bahan dan fase harus tetap terhubung dengan satu batch model."
+        },
+        {
+          "id": "S13-SUP-step-03",
+          "prompt": "Gabungkan komponen model sesuai kartu status dan observasi campuran.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-e414fa910bc0",
+              "label": "Gabungkan bahan dengan kartu identitas kosong"
+            },
+            {
+              "id": "p-e7f47e4089a2",
+              "label": "Periksa kedua identitas sebelum mencampur dan merekam"
+            }
+          ],
+          "evidence_key": "mixing_record",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Periksa kedua identitas sebelum mencampur dan merekam. Pengamatan keadaan campuran perlu bukti identitas dan operasi berurutan."
+        },
+        {
+          "id": "S13-SUP-step-04",
+          "prompt": "Periksa tampilan pengisian sepuluh rongga cetakan suppositoria.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-2ce170cd6ff1",
+              "label": "Tandai status setiap rongga sebelum pendinginan"
+            },
+            {
+              "id": "p-45860559e389",
+              "label": "Simpan hanya jumlah wadah"
+            }
+          ],
+          "evidence_key": "cavity_fill",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Tandai status setiap rongga sebelum pendinginan. Sepuluh penanda mempertahankan lokasi rongga yang belum terisi."
+        },
+        {
+          "id": "S13-SUP-step-05",
+          "prompt": "Periksa indikator kesiapan sebelum pelepasan dari cetakan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-128c9e7f8d57",
+              "label": "Lepas berdasarkan dugaan tanpa status"
+            },
+            {
+              "id": "p-96747881065a",
+              "label": "Lepas setelah status model siap"
+            }
+          ],
+          "evidence_key": "cooling_gate",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Lepas setelah status model siap. Pelepasan memerlukan bukti kesiapan, bukan sekadar waktu relatif."
+        },
+        {
+          "id": "S13-SUP-step-06",
+          "prompt": "Tinjau kartu bentuk, penampilan dan identitas unit yang dilepas.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "unit_evaluation",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Hubungkan observasi unit dengan rongga dan keterbatasan metode inspeksi."
+        },
+        {
+          "id": "S13-SUP-step-07",
+          "prompt": "Usulkan pemeriksaan ulang untuk rongga tidak lengkap pada kartu penyimpangan.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "shape_diagnosis",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Bedakan dugaan kekurangan pengisian, pelepasan, dan informasi yang hilang."
+        },
+        {
+          "id": "S13-SUP-step-08",
+          "prompt": "Rangkai catatan batch dari formula model sampai evaluasi unit.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-00973ba0ed93",
+              "label": "Ikat bahan, rongga, status pendinginan, dan ID unit"
+            },
+            {
+              "id": "p-0ad52c925e3e",
+              "label": "Simpan foto hasil saja"
+            }
+          ],
+          "evidence_key": "batch_document",
+          "evidence_source": "SERVER_DERIVATION",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Ikat bahan, rongga, status pendinginan, dan ID unit. Dokumen batch memungkinkan jejak dari bahan ke unit."
+        },
+        {
+          "id": "S13-SUP-step-09",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-92dd060b7331",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            },
+            {
+              "id": "p-e86ca66d7815",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S13-SUP-step-10",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-85ac266d69bc",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            },
+            {
+              "id": "p-fcfc90ecdf9d",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S13-SUP-step-11",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-2ccab8ae992f",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            },
+            {
+              "id": "p-ce9dd45ad2c9",
+              "label": "Ganti hasil awal dengan hasil baru"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya cek kapasitas tiap cetakan dan catatan basis. Sebelum melepas unit, saya cocokkan indikator pendinginan serta identitas rongga.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S13-OVU": {
+      "case_id": "S13-OVU",
+      "title": "Ovula",
+      "room_ids": [
+        "03",
+        "05"
+      ],
+      "module_ids": [
+        "S13"
+      ],
+      "scale": "lab",
+      "revision": "S13-OVU-draft.1",
+      "deviation_observation": "Label, basis, mold atau kesiapan tidak sesuai kasus.",
+      "steps": [
+        {
+          "id": "S13-OVU-step-01",
+          "prompt": "Telaah kartu formula model ovula dan cetakan yang sesuai.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "basis_preparation",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Pertimbangkan kapasitas cetakan, kebutuhan basis, dan data yang perlu diperiksa pengampu."
+        },
+        {
+          "id": "S13-OVU-step-02",
+          "prompt": "Catat identitas bahan model, penimbangan dan urutan peleburan simulasi.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-a701a69832aa",
+              "label": "Gunakan kartu bahan dari percobaan lain"
+            },
+            {
+              "id": "p-f0a5d6383f0c",
+              "label": "Rekam status fase dan asal bahan secara terpisah"
+            }
+          ],
+          "evidence_key": "melt_record",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Rekam status fase dan asal bahan secara terpisah. Urutan, identitas, dan keadaan fase menjadi catatan batch."
+        },
+        {
+          "id": "S13-OVU-step-03",
+          "prompt": "Campurkan komponen model yang cocok dan catat pembacaannya.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-64c7fb08515a",
+              "label": "Cocokkan identitas dan status model sebelum mencampur"
+            },
+            {
+              "id": "p-6b5d102a1ea8",
+              "label": "Campur sebelum identitas diverifikasi"
+            }
+          ],
+          "evidence_key": "mixing_record",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Cocokkan identitas dan status model sebelum mencampur. Pencampuran perlu ditelusuri ke kartu formula dan penimbangan."
+        },
+        {
+          "id": "S13-OVU-step-04",
+          "prompt": "Periksa kesesuaian cetakan ovula dan amati isi sepuluh rongga.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-25b52419eb38",
+              "label": "Gunakan kartu cetakan suppositoria"
+            },
+            {
+              "id": "p-ca4ef36ccdd7",
+              "label": "Catat tiap posisi serta ID cetakan ovula"
+            }
+          ],
+          "evidence_key": "cavity_fill",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Catat tiap posisi serta ID cetakan ovula. Model cetakan yang dipakai menentukan penelusuran unit."
+        },
+        {
+          "id": "S13-OVU-step-05",
+          "prompt": "Periksa status pendinginan, kemudian lepaskan unit model.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-49b28f500db3",
+              "label": "Lepas setelah indikator siap dan catat keadaan"
+            },
+            {
+              "id": "p-5c88f77b9632",
+              "label": "Lepas tanpa memeriksa indikator"
+            }
+          ],
+          "evidence_key": "cooling_gate",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Lepas setelah indikator siap dan catat keadaan. Periksa status pendinginan sebelum menafsirkan bentuk yang dilepas."
+        },
+        {
+          "id": "S13-OVU-step-06",
+          "prompt": "Periksa penampilan, kondisi dan identitas unit ovula.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "unit_evaluation",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Sertakan status pemeriksaan label sebelum menafsirkan data unit."
+        },
+        {
+          "id": "S13-OVU-step-07",
+          "prompt": "Ajukan tindakan untuk label unit yang tidak cocok pada kartu penyimpangan.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "shape_diagnosis",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Isolasi ketidaksesuaian identitas sebelum mengaitkan bentuk dengan proses."
+        },
+        {
+          "id": "S13-OVU-step-08",
+          "prompt": "Buat catatan dari persiapan hingga evaluasi unit ovula.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-734109940ce0",
+              "label": "Simpan ringkasan tanpa ID unit"
+            },
+            {
+              "id": "p-dcc7d657641c",
+              "label": "Kaitkan unit dengan rongga, proses dan kartu formula"
+            }
+          ],
+          "evidence_key": "batch_document",
+          "evidence_source": "SERVER_DERIVATION",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Kaitkan unit dengan rongga, proses dan kartu formula. Rekam histori perubahan dan status ketertelusuran."
+        },
+        {
+          "id": "S13-OVU-step-09",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-0a5929faeef8",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            },
+            {
+              "id": "p-eee832724f26",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S13-OVU-step-10",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-6a6472547ac7",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            },
+            {
+              "id": "p-a40264396419",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S13-OVU-step-11",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-dd0516716498",
+              "label": "Ganti hasil awal dengan hasil baru"
+            },
+            {
+              "id": "p-e1af9151a85f",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya cek kapasitas tiap cetakan dan catatan basis. Sebelum melepas unit, saya cocokkan indikator pendinginan serta identitas rongga.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    },
+    "S14-QBD": {
+      "case_id": "S14-QBD",
+      "title": "QbD tablet dan transfer konsep",
+      "room_ids": [
+        "01",
+        "06",
+        "07"
+      ],
+      "module_ids": [
+        "S14"
+      ],
+      "scale": "lab-pilot",
+      "revision": "S14-QBD-draft.1",
+      "deviation_observation": "Konfirmasi menyimpang dari model fixture.",
+      "steps": [
+        {
+          "id": "S14-QBD-step-01",
+          "prompt": "Hubungkan tujuan produk model dengan atribut mutu dan sumber data.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-bc136cbb4ea6",
+              "label": "Tautkan sasaran pada atribut teramati dan sumbernya"
+            },
+            {
+              "id": "p-f8bb5b9ab0f8",
+              "label": "Masukkan semua parameter alat sebagai atribut mutu produk"
+            }
+          ],
+          "evidence_key": "qtpp_cqa_map",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Tautkan sasaran pada atribut teramati dan sumbernya. Bedakan sasaran produk, atribut bahan, parameter proses dan kinerja."
+        },
+        {
+          "id": "S14-QBD-step-02",
+          "prompt": "Susun kartu risiko perubahan atribut dan pilih bukti yang harus diperkuat.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-6037e92effc9",
+              "label": "Anggap peringkat risiko sebagai nilai pasti"
+            },
+            {
+              "id": "p-e143956852a4",
+              "label": "Catat bukti, ketidakpastian dan prioritas"
+            }
+          ],
+          "evidence_key": "risk_factor_register",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Catat bukti, ketidakpastian dan prioritas. Urutan risiko dapat berubah ketika data tambahan tersedia."
+        },
+        {
+          "id": "S14-QBD-step-03",
+          "prompt": "Susun rancangan kelas faktor A/B dengan ulangan dan titik konfirmasi.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-19e33abfcf25",
+              "label": "Ubah dua faktor tanpa dokumentasi kondisi"
+            },
+            {
+              "id": "p-db55069f49a0",
+              "label": "Tandai kombinasi, ulangan, dan konfirmasi terpisah"
+            }
+          ],
+          "evidence_key": "doe_design",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh latihan: Tandai kombinasi, ulangan, dan konfirmasi terpisah. Tujuan desain adalah menyelidiki hubungan, bukan mengesahkan batas proses."
+        },
+        {
+          "id": "S14-QBD-step-04",
+          "prompt": "Tinjau perbedaan pola pada kartu hasil dan nyatakan keterbatasan model.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "model_analysis",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Bedakan pola dari sebab akibat dan mintalah bukti model pada kondisi pembanding."
+        },
+        {
+          "id": "S14-QBD-step-05",
+          "prompt": "Pilih titik konfirmasi sintetis dan tuliskan strategi kontrol yang dapat ditinjau.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "confirmation_control",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Rencana konfirmasi dan kontrol menyertakan dasar risiko dan sumber catatan."
+        },
+        {
+          "id": "S14-QBD-step-06",
+          "prompt": "Jelaskan data yang harus diperoleh sebelum transfer skala lab ke pilot.",
+          "control": "text",
+          "choices": [],
+          "evidence_key": "reflection_transfer",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "both",
+          "demonstration": "Contoh pendekatan: Catat ketergantungan skala, mesin, bahan dan ketidakpastian model."
+        },
+        {
+          "id": "S14-QBD-step-07",
+          "prompt": "Rekam penyimpangan yang terlihat selama latihan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-b37fed654316",
+              "label": "Rekam kondisi dan identitas bukti yang terdampak"
+            },
+            {
+              "id": "p-d37bc150cfad",
+              "label": "Tulis status normal tanpa mencatat kejadian"
+            }
+          ],
+          "evidence_key": "incident",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Rekam kondisi dan identitas bukti yang terdampak. Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti."
+        },
+        {
+          "id": "S14-QBD-step-08",
+          "prompt": "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-8a2aeee60d6d",
+              "label": "Lanjutkan proses dan abaikan kejadian"
+            },
+            {
+              "id": "p-cd6fd857a2ae",
+              "label": "Tahan proses atau bukti yang terdampak untuk ditinjau"
+            }
+          ],
+          "evidence_key": "decision",
+          "evidence_source": "ACTOR_RESPONSE",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tahan proses atau bukti yang terdampak untuk ditinjau. Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya."
+        },
+        {
+          "id": "S14-QBD-step-09",
+          "prompt": "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+          "control": "choice",
+          "choices": [
+            {
+              "id": "p-2830a6608fb9",
+              "label": "Ganti hasil awal dengan hasil baru"
+            },
+            {
+              "id": "p-936c84bb631a",
+              "label": "Tautkan hasil baru ke insiden dan hasil awal"
+            }
+          ],
+          "evidence_key": "recheck",
+          "evidence_source": "SERVER_EVENT",
+          "variant": "deviation",
+          "demonstration": "Contoh latihan: Tautkan hasil baru ke insiden dan hasil awal. Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi."
+        }
+      ],
+      "vira": {
+        "role": "instruktur_rnd",
+        "opening": "Selamat datang di PharmVR. Saya mulai dari sasaran kinerja produk. Berikutnya saya tautkan bukti yang bisa menunjukkan bahwa atribut mutunya dipengaruhi faktor proses.",
+        "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda."
+      }
+    }
+  }
+}

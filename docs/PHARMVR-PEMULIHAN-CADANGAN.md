@@ -40,3 +40,7 @@ Pulihkan folder `PharmVR-P1-Wave14-R03-F-R03-03-B-20261203` melalui inventaris u
 ## R03-F-R03-03-C
 
 Pulihkan folder `PharmVR-P1-Wave14-R03-F-R03-03-C-20261203` melalui inventaris untuk memperoleh sumber, runtime 9025, serta ZIP dan bukti review.
+
+## R03-F-R03-03-D
+
+Pulihkan folder `PharmVR-P1-Wave14-R03-F-R03-03-D-20261203` melalui inventaris untuk memperoleh sumber, runtime 9027, serta ZIP dan bukti review.

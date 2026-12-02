@@ -1,0 +1,25 @@
+export const cleanroomTheme = {
+  floorColor: '#d7dde4',
+  wallColor: '#f8fafc', // standard clean white
+  ceilingColor: '#ffffff',
+  covedCornerColor: '#e2e8f0',
+  doorFrameColor: '#cbd5e1',
+  productionDoorColor: '#f1f5f9',
+  supportDoorColor: '#f8fafc',
+  signageBlue: '#1e3a8a',
+  signageCyan: '#0ea5e9',
+  signageGreen: '#22c55e',
+  warningRed: '#ef4444',
+  stainlessColor: '#94a3b8',
+  glassColor: '#bae6fd',
+  glassOpacity: 0.2,
+  panelDark: '#0f172a',
+  panelText: '#ffffff',
+  hvacGridColor: '#e2e8f0',
+  ceilingGridColor: '#e2e8f0',
+  accentStripColor: '#1e3a8a',
+  baseboardColor: '#475569',
+  hvacMetal: '#cbd5e1',
+  lightPanelColor: '#ffffff',
+  lightEmissiveColor: '#ffffff'
+};
