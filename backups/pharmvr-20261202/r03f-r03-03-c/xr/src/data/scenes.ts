@@ -1,0 +1,658 @@
+/**
+ * PharmVR Scene Configuration Data
+ * 
+ * Contains SceneConfig for every existing scene in the application.
+ * This is the single source of truth for scene metadata, learning objectives,
+ * CPOB aspects, and pedagogical frameworks (CAMIL, TPACK, Cognitive Apprenticeship).
+ * 
+ * New scenes should be added here as they are developed.
+ */
+
+import type { SceneConfig } from '../types/pharmvr.types';
+import { resolveSceneSlug } from './sceneSlug';
+
+type ProductionSceneConfigInput = {
+  sceneId: string;
+  title: string;
+  route: string;
+  order: number;
+  requiredPreviousSceneId: string | null;
+  learningObjectives: string[];
+  cpobAspects: string[];
+  hotspotIds?: string[];
+  taskIds?: string[];
+};
+
+const createProductionSceneConfig = ({
+  sceneId,
+  title,
+  route,
+  order,
+  requiredPreviousSceneId,
+  learningObjectives,
+  cpobAspects,
+  hotspotIds = [],
+  taskIds = [],
+}: ProductionSceneConfigInput): SceneConfig => ({
+  sceneId,
+  moduleId: 'production',
+  title,
+  route,
+  order,
+  isProductionPath: true,
+  requiredPreviousSceneId,
+  passingScore: 70,
+  learningObjectives,
+  cpobAspects,
+  camil: {
+    presence: `${title} divisualisasikan sebagai bagian dari jalur produksi solid dosage non-sterile.`,
+    agency: 'Mahasiswa menyelesaikan workflow produksi melalui panel, hotspot, dan interaksi mesin.',
+    motivation: 'Progress scene, checklist, dan reflection mendorong penyelesaian alur produksi.',
+    cognitiveLoad: 'Informasi proses disajikan bertahap sesuai station dan status workflow.',
+    selfRegulation: 'Checklist dan completion summary membantu mahasiswa memantau kemajuan.',
+  },
+  tpack: {
+    CK: cpobAspects,
+    PK: ['Guided workflow', 'Checklist reflection', 'Process observation'],
+    TK: ['WebXR scene', 'Interactive 3D panels', 'Session tracking'],
+  },
+  cognitiveApprenticeship: {
+    modeling: 'Vira memberi konteks proses dan parameter kritis.',
+    coaching: 'Panel dan feedback membimbing mahasiswa saat menjalankan workflow.',
+    scaffolding: 'Checklist, hotspot, dan status HMI menjadi penyangga pembelajaran.',
+    articulation: 'Mahasiswa menjawab reflection untuk menjelaskan risiko CPOB/GMP.',
+    reflection: 'Completion summary mencatat hasil proses dan jawaban reflection.',
+    exploration: 'Mahasiswa dapat mengeksplorasi station produksi sebelum menyelesaikan scene.',
+  },
+  hotspotIds,
+  taskIds,
+  ipcIds: [],
+});
+
+export const SCENE_CONFIGS: Record<string, SceneConfig> = {
+  lobby: {
+    sceneId: 'lobby',
+    moduleId: 'core',
+    title: 'Lobby PharmVR',
+    route: '/',
+    order: 0,
+    isProductionPath: false,
+    requiredPreviousSceneId: null,
+    passingScore: 0,
+    learningObjectives: [
+      'Memahami navigasi utama PharmVR',
+      'Mengenali alur modul CPOB/GMP',
+      'Memahami status progress pembelajaran',
+      'Berkenalan dengan Vira (AI Guide)',
+    ],
+    cpobAspects: [
+      'Sistem Mutu Industri Farmasi',
+      'Dokumentasi',
+      'Personalia',
+      'Bangunan dan Fasilitas',
+    ],
+    camil: {
+      presence: 'Lingkungan lobby futuristik menciptakan rasa berada di industri farmasi modern',
+      agency: 'Mahasiswa bebas mengeksplorasi modul kiosk dan area edukasi',
+      motivation: 'Sistem progress dan Vira memberikan motivasi untuk memulai pembelajaran',
+      cognitiveLoad: 'Informasi disajikan bertahap melalui hotspot dan panel, bukan sekaligus',
+      selfRegulation: 'Dashboard progress dan checklist membantu mahasiswa memantau kemajuan',
+    },
+    tpack: {
+      CK: ['CPOB/GMP overview', 'Alur produksi farmasi', '12 aspek CPOB'],
+      PK: ['Orientasi lingkungan', 'Briefing awal', 'Guided exploration'],
+      TK: ['WebXR navigation', 'Panel interaktif 3D', 'Tracking event sistem'],
+    },
+    cognitiveApprenticeship: {
+      modeling: 'Vira menjelaskan alur PharmVR dan tujuan setiap modul',
+      coaching: 'Sistem memberi arahan langkah demi langkah ke modul pertama',
+      scaffolding: 'Panel status, hotspot bantuan, dan checklist tersedia',
+      articulation: 'Mahasiswa menjawab pertanyaan reflektif di panel FAQ',
+      reflection: 'Sistem menampilkan ringkasan area yang sudah dikunjungi',
+      exploration: 'Mahasiswa bebas mengeksplorasi semua kiosk dan panel informasi',
+    },
+    hotspotIds: ['lobby-gmp-overview', 'lobby-cpob-12-aspects'],
+    taskIds: [],
+    ipcIds: [],
+  },
+
+  training_room: {
+    sceneId: 'training_room',
+    moduleId: 'core',
+    title: 'Training & Safety Induction',
+    route: '/scene/training_room',
+    order: 1,
+    isProductionPath: false,
+    requiredPreviousSceneId: 'lobby',
+    passingScore: 70,
+    learningObjectives: [
+      'Memahami prosedur keselamatan kerja di industri farmasi',
+      'Mengenal APD yang diperlukan di area produksi',
+      'Memahami prosedur darurat dan evakuasi',
+    ],
+    cpobAspects: ['Personalia', 'Pelatihan', 'Keselamatan Kerja'],
+    camil: {
+      presence: 'Ruang briefing realistis dengan materi keselamatan interaktif',
+      agency: 'Mahasiswa memilih topik keselamatan yang ingin dipelajari',
+      motivation: 'Pre-test mendorong kesiapan belajar',
+      cognitiveLoad: 'Materi disajikan per topik dengan visual pendukung',
+      selfRegulation: 'Checklist keselamatan membantu tracking pemahaman',
+    },
+    tpack: {
+      CK: ['Safety procedures', 'APD standards', 'Emergency protocols'],
+      PK: ['Interactive briefing', 'Pre-test assessment', 'Topic selection'],
+      TK: ['VR kiosk panels', 'Interactive quiz 3D', 'Tracking progress'],
+    },
+    cognitiveApprenticeship: {
+      modeling: 'Vira mendemonstrasikan prosedur keselamatan',
+      coaching: 'Sistem membimbing saat pre-test',
+      scaffolding: 'Hint tersedia saat kesulitan menjawab',
+      articulation: 'Mahasiswa menjelaskan alasan jawaban',
+      reflection: 'Review skor dan area yang perlu diperbaiki',
+      exploration: 'Eksplorasi materi keselamatan tambahan',
+    },
+    hotspotIds: [],
+    taskIds: ['safety-pretest'],
+    ipcIds: [],
+  },
+
+  warehouse: createProductionSceneConfig({
+    sceneId: 'warehouse',
+    title: 'Finished Goods Staging / Transfer Produk Jadi',
+    route: '/scene/warehouse',
+    order: 14,
+    requiredPreviousSceneId: 'secondary_packing',
+    learningObjectives: [
+      'Memahami staging produk jadi setelah Secondary Packing sebelum masuk gudang besar atau dispatch',
+      'Mengenal segregasi status quarantine, released, hold, rejected, serta kontrol label batch',
+      'Memahami kontrol suhu/RH, FEFO/FIFO, stock card, BMR/BPR release, dan dispatch readiness',
+    ],
+    cpobAspects: ['Finished Goods Staging', 'Status Labeling', 'Traceability', 'FEFO/FIFO', 'Dokumentasi', 'Kontrol Lingkungan', 'Dispatch Readiness'],
+    hotspotIds: [
+      'warehouse-receiving-dock',
+      'warehouse-quarantine-zone',
+      'warehouse-released-zone',
+      'warehouse-hold-reject-zone',
+      'warehouse-temp-rh-monitor',
+      'warehouse-fefo-fifo-board',
+      'warehouse-stock-card',
+      'warehouse-dispatch-staging',
+      'warehouse-cleaning-line-clearance',
+      'warehouse-bmr-release-desk',
+    ],
+    taskIds: ['warehouse-finished-goods-transfer', 'warehouse-mini-review'],
+  }),
+
+  production_corridor: {
+    sceneId: 'production_corridor',
+    moduleId: 'production',
+    title: 'Production Corridor',
+    route: '/scene/production_corridor',
+    order: 6,
+    isProductionPath: true,
+    requiredPreviousSceneId: 'airlock',
+    passingScore: 0,
+    learningObjectives: [
+      'Memahami layout koridor produksi GMP',
+      'Mengenal sistem pressure cascade antar ruang',
+      'Memahami klasifikasi kelas kebersihan ruangan',
+    ],
+    cpobAspects: ['Bangunan dan Fasilitas', 'HVAC', 'Pressure Cascade'],
+    camil: {
+      presence: 'Koridor steril dengan signage dan pressure indicators',
+      agency: 'Navigasi bebas ke ruang produksi yang tersedia',
+      motivation: 'Signage interaktif memancing rasa ingin tahu',
+      cognitiveLoad: 'Informasi tekanan dan klasifikasi diberikan per titik',
+      selfRegulation: 'Peta ruangan menunjukkan area yang sudah dikunjungi',
+    },
+    tpack: {
+      CK: ['Pressure cascade', 'Room classification', 'Corridor layout'],
+      PK: ['Spatial orientation', 'Visual signage', 'Guided walk-through'],
+      TK: ['Magnehelic gauge 3D', 'Interactive door signs', 'Teleport navigation'],
+    },
+    cognitiveApprenticeship: {
+      modeling: 'Vira menjelaskan alur material dan personel',
+      coaching: 'Petunjuk arah ke ruang produksi berikutnya',
+      scaffolding: 'Hotspot pada gauge tekanan dan signage',
+      articulation: 'Pertanyaan tentang arah aliran udara',
+      reflection: 'Review ruangan yang dikunjungi',
+      exploration: 'Kembali ke ruangan sebelumnya',
+    },
+    hotspotIds: ['corridor-pressure-gauge', 'corridor-room-class-sign'],
+    taskIds: [],
+    ipcIds: [],
+  },
+
+  raw_material_warehouse: createProductionSceneConfig({
+    sceneId: 'raw_material_warehouse',
+    title: 'Raw Material Warehouse / Gudang Bahan Baku',
+    route: '/scene/raw_material_warehouse',
+    order: 6.5,
+    requiredPreviousSceneId: 'production_corridor',
+    learningObjectives: [
+      'Memahami gudang bahan baku sebagai tahap sebelum weighing/dispensing dalam alur produksi solid dosage',
+      'Mengenal receiving, quarantine, QC sampling, released status, reject/hold segregation, FEFO, Temp/RH, stock card, dan transfer ke dispensing',
+      'Memahami bahwa bahan baku tidak boleh digunakan sebelum QC/QA release dan traceability lengkap',
+    ],
+    cpobAspects: [
+      'Raw Material Warehouse',
+      'Material Receiving',
+      'Quarantine Status',
+      'QC Sampling',
+      'Released / Reject Segregation',
+      'FEFO',
+      'Stock Card',
+      'Kontrol Lingkungan',
+      'Traceability',
+    ],
+    hotspotIds: [
+      'rm_receiving_area',
+      'rm_quarantine_zone',
+      'rm_qc_sampling_area',
+      'rm_released_zone',
+      'rm_reject_hold_zone',
+      'rm_fefo_board',
+      'rm_stock_card',
+      'rm_temp_rh_monitor',
+      'rm_transfer_to_weighing',
+    ],
+    taskIds: ['raw-material-warehouse-procedure', 'raw-material-warehouse-mini-review'],
+  }),
+
+  gmp_standard_room: {
+    sceneId: 'gmp_standard_room',
+    moduleId: 'production',
+    title: 'GMP Standard Room',
+    route: '/scene/gmp_standard_room',
+    order: 20,
+    isProductionPath: false,
+    requiredPreviousSceneId: null,
+    passingScore: 70,
+    learningObjectives: [
+      'After completing this scene, students are able to identify and explain cleanroom design elements that support GMP implementation in pharmaceutical production areas.',
+      'Setelah menyelesaikan scene ini, mahasiswa mampu mengidentifikasi dan menjelaskan elemen desain ruang produksi yang mendukung penerapan CPOB di area produksi farmasi.',
+    ],
+    cpobAspects: [
+      'Bangunan dan Fasilitas',
+      'HVAC',
+      'Pressure Cascade',
+      'Line Clearance',
+      'Kontrol Kontaminasi',
+    ],
+    camil: {
+      presence: 'Ruang standar CPOB divisualisasikan sebagai cleanroom produksi dengan lantai, dinding, coved corner, HVAC, pressure gauge, dan signage.',
+      agency: 'Mahasiswa bebas memeriksa hotspot desain ruangan dan menyelesaikan checklist kesiapan.',
+      motivation: 'Badge GMP Room Explorer disiapkan setelah hotspot dan mini review selesai.',
+      cognitiveLoad: 'Informasi dibagi per elemen ruangan agar mahasiswa fokus pada satu prinsip CPOB/GMP setiap kali.',
+      selfRegulation: 'Checklist kesiapan ruangan membantu mahasiswa memantau elemen yang sudah diperiksa.',
+    },
+    tpack: {
+      CK: ['Cleanroom design', 'CPOB/GMP facility requirements', 'HVAC and pressure cascade', 'Line clearance'],
+      PK: ['Guided inspection', 'Hotspot-based learning', 'Mini review', 'Readiness checklist'],
+      TK: ['WebXR cleanroom scene', 'Interactive 3D hotspots', 'VR checklist panels'],
+    },
+    cognitiveApprenticeship: {
+      modeling: 'Vira memperkenalkan prinsip ruangan standar CPOB dan elemen desain utama.',
+      coaching: 'Hotspot memberi penjelasan singkat dan risiko jika elemen tidak sesuai.',
+      scaffolding: 'Checklist mengarahkan mahasiswa memeriksa permukaan, airflow, tekanan, pintu, signage, dan equipment readiness.',
+      articulation: 'Mini review meminta mahasiswa menyatakan hubungan antar elemen ruangan.',
+      reflection: 'Completion panel menyiapkan badge dan ringkasan kesiapan ruangan.',
+      exploration: 'Mahasiswa dapat bergerak ke titik entry, monitor, equipment, dan review.',
+    },
+    hotspotIds: [
+      'gmp-room-floor',
+      'gmp-room-wall',
+      'gmp-room-coved-corner',
+      'gmp-room-ceiling-lighting',
+      'gmp-room-hvac-supply',
+      'gmp-room-return-grille',
+      'gmp-room-pressure-gauge',
+      'gmp-room-pressure-cascade',
+      'gmp-room-door-airlock',
+      'gmp-room-signage',
+      'gmp-room-equipment-readiness',
+      'gmp-room-line-clearance',
+    ],
+    taskIds: ['gmp-room-readiness-checklist', 'gmp-room-mini-review'],
+    ipcIds: [],
+  },
+
+  hygiene: {
+    sceneId: 'hygiene',
+    moduleId: 'production',
+    title: 'Hygiene & Hand Wash Station',
+    route: '/scene/hygiene',
+    order: 3,
+    isProductionPath: true,
+    requiredPreviousSceneId: null,
+    passingScore: 70,
+    learningObjectives: [
+      'Memahami prosedur cuci tangan sesuai CPOB',
+      'Mengenal urutan langkah cuci tangan WHO',
+    ],
+    cpobAspects: ['Sanitasi dan Higiene', 'Personalia'],
+    camil: {
+      presence: 'Wastafel stainless steel dengan instruksi visual',
+      agency: 'Mahasiswa melakukan simulasi cuci tangan step-by-step',
+      motivation: 'Timer dan scoring mendorong ketepatan',
+      cognitiveLoad: 'Satu langkah pada satu waktu',
+      selfRegulation: 'Progress indicator per langkah',
+    },
+    tpack: {
+      CK: ['Hand washing steps', 'Hygiene standards', 'Contamination prevention'],
+      PK: ['Sequential simulation', 'Timer-based practice', 'Feedback loop'],
+      TK: ['Animated hand model', 'Step indicator', 'Tracking completion'],
+    },
+    cognitiveApprenticeship: {
+      modeling: 'Animasi cuci tangan yang benar',
+      coaching: 'Koreksi saat langkah salah',
+      scaffolding: 'Visual cue pada langkah berikutnya',
+      articulation: 'Pertanyaan tentang kontaminasi',
+      reflection: 'Review langkah yang terlewat',
+      exploration: 'Ulangi untuk skor sempurna',
+    },
+    hotspotIds: [],
+    taskIds: ['hygiene-handwash'],
+    ipcIds: [],
+  },
+
+  gowning: {
+    sceneId: 'gowning',
+    moduleId: 'production',
+    title: 'Gowning Room',
+    route: '/scene/gowning',
+    order: 4,
+    isProductionPath: true,
+    requiredPreviousSceneId: 'hygiene',
+    passingScore: 70,
+    learningObjectives: [
+      'Memahami prosedur gowning sesuai CPOB',
+      'Mengenal urutan pemakaian APD cleanroom',
+    ],
+    cpobAspects: ['Sanitasi dan Higiene', 'Personalia', 'Pakaian Pelindung'],
+    camil: {
+      presence: 'Ruang gowning dengan loker dan cermin',
+      agency: 'Mahasiswa memilih dan mengenakan APD secara berurutan',
+      motivation: 'Urutan yang benar memberi skor tinggi',
+      cognitiveLoad: 'Satu item APD pada satu waktu',
+      selfRegulation: 'Checklist APD yang sudah dikenakan',
+    },
+    tpack: {
+      CK: ['Gowning procedure', 'APD types', 'Contamination control'],
+      PK: ['Sequential dressing', 'Error feedback', 'Visual comparison'],
+      TK: ['Interactive clothing items', 'Mirror reflection', 'Tracking sequence'],
+    },
+    cognitiveApprenticeship: {
+      modeling: 'Video/animasi prosedur gowning',
+      coaching: 'Koreksi saat urutan salah',
+      scaffolding: 'Highlight item APD berikutnya',
+      articulation: 'Mengapa urutan gowning penting?',
+      reflection: 'Review urutan yang salah',
+      exploration: 'Coba ulang untuk skor sempurna',
+    },
+    hotspotIds: [],
+    taskIds: ['gowning-sequence'],
+    ipcIds: [],
+  },
+
+  airlock: {
+    sceneId: 'airlock',
+    moduleId: 'production',
+    title: 'Personnel Air Lock',
+    route: '/scene/airlock',
+    order: 5,
+    isProductionPath: true,
+    requiredPreviousSceneId: 'gowning',
+    passingScore: 0,
+    learningObjectives: [
+      'Memahami fungsi airlock dalam kontrol kontaminasi',
+      'Mengenal sistem interlock pintu',
+      'Memahami pressure stabilization',
+    ],
+    cpobAspects: ['Bangunan dan Fasilitas', 'HVAC', 'Kontrol Kontaminasi'],
+    camil: {
+      presence: 'Airlock realistis dengan dua pintu dan pressure gauge',
+      agency: 'Mahasiswa mengoperasikan pintu airlock',
+      motivation: 'Proses airlock yang berhasil memberi akses ke area produksi',
+      cognitiveLoad: 'Satu interaksi pada satu waktu (masuk → tunggu → keluar)',
+      selfRegulation: 'Status panel menunjukkan tahap airlock saat ini',
+    },
+    tpack: {
+      CK: ['Airlock function', 'Interlock system', 'Pressure stabilization'],
+      PK: ['Experiential learning', 'Wait-and-observe', 'System understanding'],
+      TK: ['Animated door mechanism', 'Pressure gauge 3D', 'Status panel'],
+    },
+    cognitiveApprenticeship: {
+      modeling: 'Animasi siklus airlock otomatis',
+      coaching: 'Instruksi saat mahasiswa membuka pintu salah',
+      scaffolding: 'Panel status dan lampu indikator',
+      articulation: 'Mengapa dua pintu tidak boleh terbuka bersamaan?',
+      reflection: 'Review fungsi pressure cascade',
+      exploration: 'Observasi pressure gauge saat siklus',
+    },
+    hotspotIds: ['airlock-pressure', 'airlock-interlock'],
+    taskIds: [],
+    ipcIds: [],
+  },
+
+  weighing: {
+    sceneId: 'weighing',
+    moduleId: 'production',
+    title: 'Weighing Room',
+    route: '/scene/weighing',
+    order: 7,
+    isProductionPath: true,
+    requiredPreviousSceneId: 'production_corridor',
+    passingScore: 70,
+    learningObjectives: [
+      'Memahami prosedur penimbangan bahan sesuai CPOB',
+      'Mengenal kalibrasi timbangan',
+      'Memahami dokumentasi penimbangan',
+    ],
+    cpobAspects: ['Produksi', 'Dokumentasi', 'Peralatan', 'Kalibrasi'],
+    camil: {
+      presence: 'Ruang timbang bersih dengan LAF dan timbangan digital',
+      agency: 'Mahasiswa melakukan penimbangan dan mencatat hasil',
+      motivation: 'Akurasi penimbangan menjadi skor',
+      cognitiveLoad: 'Satu bahan ditimbang pada satu waktu',
+      selfRegulation: 'Catatan penimbangan yang sudah selesai',
+    },
+    tpack: {
+      CK: ['Weighing procedure', 'Calibration', 'Documentation'],
+      PK: ['Precision practice', 'Error margin teaching', 'Documentation drill'],
+      TK: ['Digital balance 3D', 'LAF visualization', 'Form input 3D'],
+    },
+    cognitiveApprenticeship: {
+      modeling: 'Demonstrasi penimbangan oleh Vira',
+      coaching: 'Koreksi saat toleransi terlampaui',
+      scaffolding: 'Indikator toleransi pada display',
+      articulation: 'Mengapa kalibrasi penting?',
+      reflection: 'Review akurasi penimbangan',
+      exploration: 'Penimbangan ulang untuk akurasi lebih baik',
+    },
+    hotspotIds: ['weighing-calibration', 'weighing-laf'],
+    taskIds: ['weighing-procedure'],
+    ipcIds: [],
+  },
+
+  granulation: createProductionSceneConfig({
+    sceneId: 'granulation',
+    title: 'Granulation Room',
+    route: '/scene/granulation',
+    order: 8,
+    requiredPreviousSceneId: 'weighing',
+    learningObjectives: [
+      'Memahami proses granulasi sebagai pembentukan granul dari bahan yang telah ditimbang',
+      'Mengenal parameter kritis granulation dan drying',
+      'Memahami dokumentasi dan kontrol proses granulasi',
+    ],
+    cpobAspects: ['Produksi', 'Dokumentasi', 'Peralatan', 'IPC'],
+    hotspotIds: ['granulation-hsg', 'granulation-fbd'],
+    taskIds: ['granulation-procedure'],
+  }),
+
+  final_mixing: createProductionSceneConfig({
+    sceneId: 'final_mixing',
+    title: 'Final Mixing Room / Ruang Pencampuran Akhir',
+    route: '/scene/final_mixing',
+    order: 9,
+    requiredPreviousSceneId: 'granulation',
+    learningObjectives: [
+      'Memahami final mixing sebagai penghubung granul kering/terayak menuju kesiapan kompresi tablet',
+      'Mengenal kontrol penambahan lubricant/glidant dan pencegahan overmixing',
+      'Memahami IPC, BMR, dan traceability sebelum transfer material ke tabletting',
+    ],
+    cpobAspects: ['Produksi', 'Line Clearance', 'Peralatan', 'IPC', 'Dokumentasi', 'Traceability'],
+    hotspotIds: [
+      'final-mix-line-clearance',
+      'final-mix-material-bin',
+      'final-mix-lubricant-addition',
+      'final-mix-blender-bin',
+      'final-mix-blender-hmi',
+      'final-mix-mixing-time',
+      'final-mix-final-blend-bin',
+      'final-mix-ipc-checkpoint',
+      'final-mix-bmr-documentation',
+      'final-mix-cleaning-status',
+    ],
+    taskIds: ['final-mixing-procedure', 'final-mixing-mini-review'],
+  }),
+
+  tabletting: createProductionSceneConfig({
+    sceneId: 'tabletting',
+    title: 'Tabletting Room / Ruang Kompresi Tablet',
+    route: '/scene/tabletting',
+    order: 10,
+    requiredPreviousSceneId: 'final_mixing',
+    learningObjectives: [
+      'Memahami tabletting sebagai proses kompresi final blend menjadi tablet siap coating',
+      'Mengenal parameter kritis rotary tablet press: compression force, turret speed, target weight, punch/die tooling, dan reject handling',
+      'Memahami IPC bobot, hardness, thickness, friability concept, BMR, dan traceability batch selama tabletting',
+    ],
+    cpobAspects: ['Produksi', 'Line Clearance', 'Peralatan', 'IPC', 'Dokumentasi', 'Traceability', 'Kontrol Kontaminasi'],
+    hotspotIds: [
+      'tabletting-line-clearance',
+      'tabletting-final-blend-bin',
+      'tabletting-hopper-feed-frame',
+      'tabletting-turret',
+      'tabletting-punch-die-tooling',
+      'tabletting-compression-force',
+      'tabletting-output-chute',
+      'tabletting-reject-bin',
+      'tabletting-ipc-station',
+      'tabletting-bmr-documentation',
+      'tabletting-cleaning-readiness',
+    ],
+    taskIds: ['tabletting-procedure', 'tabletting-mini-review'],
+  }),
+
+  coating: createProductionSceneConfig({
+    sceneId: 'coating',
+    title: 'Coating Room / Ruang Penyalutan Tablet',
+    route: '/scene/coating',
+    order: 11,
+    requiredPreviousSceneId: 'tabletting',
+    learningObjectives: [
+      'Memahami proses coating sebagai penyalutan tablet inti hasil Tabletting sebelum Blistering',
+      'Mengenal parameter kritis coating: pan speed, spray rate, atomizing air, inlet/exhaust temperature, bed temperature, coating time, dan weight gain',
+      'Memahami kontrol spray uniformity, airflow, IPC visual inspection, BMR, dan traceability batch selama coating',
+    ],
+    cpobAspects: ['Produksi', 'Line Clearance', 'Peralatan', 'IPC', 'Dokumentasi', 'Traceability', 'Kontrol Kontaminasi', 'Airflow Control'],
+    hotspotIds: [
+      'coating-line-clearance',
+      'coating-core-tablet-bin',
+      'coating-pan',
+      'coating-tablet-bed',
+      'coating-spray-nozzle',
+      'coating-solution-tank',
+      'coating-pump-transfer-line',
+      'coating-inlet-air',
+      'coating-exhaust-filter',
+      'coating-hmi-parameter-panel',
+      'coating-ipc-visual-inspection',
+      'coating-bmr-documentation',
+    ],
+    taskIds: ['coating-procedure', 'coating-mini-review'],
+  }),
+
+  blistering: createProductionSceneConfig({
+    sceneId: 'blistering',
+    title: 'Blistering Room / Ruang Pengemasan Primer Blister',
+    route: '/scene/blistering',
+    order: 12,
+    requiredPreviousSceneId: 'coating',
+    learningObjectives: [
+      'Memahami proses pengemasan primer blister setelah tablet selesai Coating dan sebelum Secondary Packing',
+      'Mengenal kontrol coated tablet feeding, PVC/PVDC forming film, aluminium foil, forming, filling, sealing, coding, cutting, dan reject handling',
+      'Memahami IPC blister, BMR packaging record, dan traceability batch pada pengemasan primer',
+    ],
+    cpobAspects: ['Pengemasan Primer', 'Line Clearance', 'Material Kemas', 'IPC', 'Dokumentasi', 'Traceability', 'Kontrol Kontaminasi'],
+    hotspotIds: [
+      'line_clearance',
+      'coated_tablet_bin',
+      'pvc_forming_film',
+      'forming_station',
+      'tablet_feeder',
+      'tablet_filling_zone',
+      'vision_inspection',
+      'aluminium_lidding_foil',
+      'heat_sealing_station',
+      'coding_batch_printing',
+      'cutting_station',
+      'accepted_reject_blister',
+      'finished_blister_tray',
+      'ipc_qc_check',
+      'bmr_documentation',
+      'hmi_process_parameter',
+    ],
+    taskIds: ['blistering-procedure', 'blistering-mini-review'],
+  }),
+
+  secondary_packing: createProductionSceneConfig({
+    sceneId: 'secondary_packing',
+    title: 'Secondary Packing Room / Ruang Pengemasan Sekunder',
+    route: '/scene/secondary_packing',
+    order: 13,
+    requiredPreviousSceneId: 'blistering',
+    learningObjectives: [
+      'Memahami proses pengemasan sekunder setelah Blistering: blister grouping, leaflet insertion, cartoning, coding, inspection, reject segregation, dan finished goods transfer',
+      'Mengenal verifikasi printed packaging material: carton identity, leaflet version, product/batch match, batch/lot coding, dan anti mix-up control',
+      'Memahami packaging material reconciliation, IPC/BMR/BPR documentation, reject accountability, dan traceability sebelum finished goods transfer',
+    ],
+    cpobAspects: ['Pengemasan Sekunder', 'Line Clearance', 'Material Kemas Cetak', 'Anti Mix-up Control', 'IPC', 'Dokumentasi', 'Traceability', 'Reconciliation'],
+    hotspotIds: [
+      'line_clearance',
+      'blister_infeed',
+      'blister_visual_inspection',
+      'carton_identity',
+      'leaflet_identity',
+      'carton_opening',
+      'insertion_process',
+      'batch_coding',
+      'print_verification',
+      'checkweigher',
+      'reject_control',
+      'accepted_output',
+      'case_packing',
+      'packaging_record',
+      'material_flow_mixup_prevention',
+      'cleaning_status',
+    ],
+    taskIds: ['secondary-packing-procedure', 'secondary-packing-mini-review'],
+  }),
+};
+
+/**
+ * Get SceneConfig by sceneId
+ */
+export function getSceneConfig(sceneId: string): SceneConfig | undefined {
+  const canonicalSlug = resolveSceneSlug(sceneId);
+  return canonicalSlug ? SCENE_CONFIGS[canonicalSlug] : undefined;
+}
+
+/**
+ * Get all scene configs as an ordered array
+ */
+export function getAllSceneConfigs(): SceneConfig[] {
+  return Object.values(SCENE_CONFIGS).sort((a, b) => a.order - b.order);
+}

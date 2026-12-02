@@ -1,0 +1,45 @@
+.press-entry-layer{z-index:2147400002!important}
+.press-transition{position:fixed;inset:0;z-index:9;pointer-events:auto;background:#18332f;animation:press-arrival .35s ease-in-out both}
+@keyframes press-arrival{0%,100%{opacity:0}45%,63%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.press-transition{animation:none}}
+body:has([data-press-entry],.press-hmi,[data-b07-dialog]) #pharmvr-display-mode{top:max(4px,env(safe-area-inset-top))!important;bottom:auto!important;right:6px!important;transform:none!important;min-width:48px;min-height:48px}
+@media(max-height:450px){body:has([data-press-entry],.press-hmi,[data-b07-dialog]) #pharmvr-display-mode{right:auto!important;left:6px!important}}
+.press-entry{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));width:min(345px,calc(100vw - 24px));max-height:calc(100dvh - 100px);overflow:auto;overscroll-behavior:contain;box-sizing:border-box;padding:16px;border:1px solid #aac6bd;border-top:4px solid #22665d;border-radius:10px;background:#f7faf6;color:#183c39;box-shadow:0 5px 24px #16383236;pointer-events:auto;font:15px/1.4 system-ui}
+.press-entry small{color:#375c56}.press-entry h2{margin:.3em 0;font-size:1.36rem;line-height:1.2}.press-entry p{margin:.45em 0 .8em}.press-actions{display:grid;gap:8px}
+@media(min-width:700px) and (min-height:451px){.press-entry{left:max(16px,env(safe-area-inset-left));right:auto}}
+.press-parts{display:grid;gap:3px;margin:6px 0 10px}.press-parts select{min-height:48px;width:100%;font:inherit}
+.b03-ui .press-hmi{box-sizing:border-box}.b03-ui .press-hmi :is(button,select){min-height:48px;min-width:48px}
+.b03-ui:has(.press-shortcut){max-width:calc(100vw - 22px)}.b03-ui .press-shortcut{min-height:48px;text-align:left}
+.nav-review:has(.press-shortcut) :is(.coat-open,.capsule-entry,.b02-tools>button,.b03-ui nav>button:not(.press-shortcut)){display:none}
+.b03-ui:has(.press-shortcut){bottom:max(66px,env(safe-area-inset-bottom));right:max(12px,env(safe-area-inset-right))}
+@media(max-width:650px){.b03-ui:has(.press-shortcut){bottom:max(70px,env(safe-area-inset-bottom));right:8px;max-width:calc(100vw - 120px)}}
+.press-actions button,.press-finder,.press-shortcut{font:inherit;min-height:48px;min-width:48px;overflow-wrap:anywhere;white-space:normal}
+.press-actions button,.press-finder{background:white;border:1px solid #9ab9ac;border-radius:6px;padding:8px 12px;color:#173f39;text-align:left;cursor:pointer}
+.press-actions button:first-child,.press-actions button[aria-pressed=true]{background:#175b53;color:white}.press-actions button:disabled{background:#eef1eb;color:#63726d;cursor:default}
+.press-entry :focus-visible,.press-shortcut:focus-visible,.press-finder:focus-visible{outline:3px solid #a6530d;outline-offset:1px}
+.nav-review:has([data-press-entry],.press-hmi,[data-b07-dialog],.rd-modal-shade) .f-eln{visibility:hidden}
+.b07-ui:has(.press-finder) :is(button,summary,select){min-height:48px;min-width:48px}
+.b07-ui .press-finder{display:block;width:100%;margin:.5rem 0;text-align:left;background:#e7f1e9;border-color:#648c7c}.b07-ui :is(button,select){max-width:100%}
+@media(max-width:650px){.press-entry{padding:12px;bottom:max(6px,env(safe-area-inset-bottom));right:8px;width:min(345px,calc(100vw - 16px));max-height:65dvh}}
+@media(max-height:450px){.press-entry{bottom:4px;max-height:calc(100dvh - 48px);width:min(330px,calc(100vw - 16px));padding:10px}}
+@media(max-width:650px) and (min-height:451px){.press-entry[data-press-entry=explore]{max-height:45dvh}.press-entry[data-press-entry=explore] .press-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.part-reader{border-radius:12px;padding:15px 17px;color:#193d38;width:min(346px,calc(100vw - 24px))}
+.part-reader header{border-bottom:1px solid #cadbd1;padding-bottom:7px}.part-reader header small{font-size:.79rem}
+.part-reading{margin:10px 0}.part-name{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.part-name h3{font-size:1.08rem;line-height:1.25;margin:0}.part-name small,.part-term{font-size:.82rem;color:#45665b}
+.part-reader p{margin:.4em 0;line-height:1.36}.part-reader button{min-height:44px;font:inherit;cursor:pointer;background:#fff;border:1px solid #a7beb1;color:#204b41;border-radius:6px;padding:5px 8px;line-height:1.15}
+.part-reader button:disabled{color:#58685f;opacity:.75;cursor:default}.part-reader button[aria-pressed=true],.part-reader .part-primary{color:#fff;background:#18594d;border-color:#18594d}
+.part-reader .part-primary{width:100%;margin-bottom:8px}.part-reader .part-more{display:flex;align-items:center;justify-content:space-between;width:100%;border:0;background:#e8f1eb;text-align:left;color:#164c40}
+.part-reader .part-explanation,.part-reader .part-cut-note{padding:7px 9px;border-left:3px solid #ce994d;background:#fcf4df;font-size:.86rem}
+.part-actions,.part-tools,.part-reader footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin-top:7px}
+.part-reader footer{border-top:1px solid #cadbd1;padding-top:5px}.part-reader footer button{background:transparent;border:0;font-size:.85rem}
+.part-demo{grid-column:1/-1}.part-reader .press-parts{font-size:.85rem}.part-reader .press-parts select{padding:4px;font-size:.93rem}
+@media(max-width:650px) and (orientation:portrait){.press-entry.part-reader{max-height:46dvh;width:calc(100vw - 16px);bottom:max(4px,env(safe-area-inset-bottom))}.part-reader header{padding:0}.part-reader header h2{font-size:1.05rem}}
+@media(max-height:450px){.press-entry.part-reader{left:4px;right:auto;width:min(280px,38vw);max-height:calc(100dvh - 48px)}}
+.part-reader .part-name h3{font-size:1.27rem;font-weight:720}.part-reader .part-term{display:block;font-size:.95rem;margin-top:2px}
+.part-options{display:grid;gap:5px;margin:8px 0;max-height:min(49dvh,390px);overflow:auto;padding:3px;overscroll-behavior:contain}
+.part-options button,.part-reader .part-primary{text-align:left;padding:8px 11px}
+.part-options :is(strong,span),.part-primary :is(strong,span){display:block}.part-options span,.part-primary span{font-size:.86em;margin-top:3px}
+.part-options button[aria-current=true]{border-color:#22665d;background:#e2f0e8}.part-list-back{width:100%}
+@media(max-width:650px) and (orientation:portrait){.part-options{max-height:24dvh}}
+@media(max-height:450px){.part-options{max-height:43dvh}}
