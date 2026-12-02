@@ -48,3 +48,7 @@ Pulihkan folder `PharmVR-P1-Wave14-R03-F-R03-03-D-20261203` melalui inventaris u
 ## R03-F-R03-03-E
 
 Pulihkan folder `PharmVR-P1-Wave14-R03-F-R03-03-E-20261203` melalui inventaris untuk memperoleh sumber, runtime 9029, serta ZIP dan bukti review.
+
+## R03-F-R03-03-F
+
+Pulihkan folder `PharmVR-P1-Wave14-R03-F-R03-03-F-R02-20261203` melalui inventaris untuk memperoleh sumber, runtime 9029, serta ZIP dan bukti review. Tahap F menambahkan bukti audit, koreksi satu CSS dan runtime kandidat final pada 9031.
