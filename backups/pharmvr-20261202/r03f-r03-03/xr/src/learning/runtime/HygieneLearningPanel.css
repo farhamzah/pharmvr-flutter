@@ -1,0 +1,60 @@
+.hygiene-learning{position:absolute;right:18px;bottom:18px;width:min(360px,calc(100vw - 36px));max-height:min(72vh,600px);overflow:auto;z-index:25;background:#112b35f2;color:#ecf5f4;border:1px solid #6b9196;border-radius:15px;box-shadow:0 12px 38px #0b1d2599;font:14px/1.45 system-ui,sans-serif;pointer-events:auto}
+.hygiene-learning header{display:flex;align-items:center;justify-content:space-between;padding:11px 15px;border-bottom:1px solid #45616b}.hygiene-learning header h2{margin:2px 0 0;font-size:18px}.hygiene-learning small{font-size:10px;letter-spacing:.08em;color:#b6d5d6}.hygiene-learning-body{padding:14px}.hygiene-learning p{margin:9px 0 13px}.hygiene-learning button{background:#245565;color:white;border:1px solid #70aab3;border-radius:7px;padding:7px 10px;cursor:pointer}.hygiene-learning button:disabled{opacity:.45;cursor:default}.hygiene-learning button[aria-pressed=true]{background:#187e85;border-color:#b1fbef}.hygiene-learning-progress{display:flex;gap:5px;margin-bottom:13px}.hygiene-learning-progress span{flex:1;text-align:center;border-bottom:3px solid #567078;color:#a9c7cc}.hygiene-learning-progress span.active{color:white;border-color:#68e0d2}.hygiene-modes{display:flex;flex-wrap:wrap;gap:5px;border:0;padding:0;margin:0 0 10px}.hygiene-modes legend{font-size:11px;color:#b6d5d6}.hygiene-learning-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.hygiene-hint,.hygiene-feedback{padding:9px;background:#31505a;border-left:3px solid #f4cb72}.hygiene-reflection{display:block}.hygiene-reflection textarea{display:block;width:100%;box-sizing:border-box;margin:8px 0;padding:8px;background:#edf5f4;color:#152932;border-radius:6px;resize:vertical}.hygiene-debrief{max-height:240px;overflow:auto}.hygiene-learning.is-minimized{width:auto}.hygiene-learning.is-minimized header{gap:18px}
+@media(max-width:700px){.hygiene-learning{right:8px;left:8px;bottom:8px;width:auto;max-height:47vh;font-size:13px}.hygiene-learning header{padding:7px 11px}.hygiene-learning-body{padding:9px}.hygiene-learning header h2{font-size:16px}}
+.hygiene-audio-controls{position:absolute;left:18px;bottom:18px;z-index:24;pointer-events:auto;background:#15313beb;border:1px solid #6b9196;border-radius:9px;padding:8px;color:#ecf5f4;font:12px system-ui,sans-serif;max-width:220px}.hygiene-audio-controls summary{cursor:pointer}.hygiene-audio-controls button{margin:5px 5px 5px 0;padding:5px;background:#245565;border:1px solid #70aab3;border-radius:5px;color:white}.hygiene-audio-controls label,.hygiene-audio-controls small{display:block}.hygiene-audio-controls input{width:100%}@media(max-width:700px){.hygiene-audio-controls{left:8px;bottom:calc(47vh + 14px)}}
+
+.phvr-shell[data-mode='mobile']:has(.phvr-shell-focus-state) .hygiene-learning.is-minimized{left:auto;right:8px;bottom:80px;width:auto;max-width:44vw}
+.phvr-shell[data-mode='mobile']:has(.phvr-shell-focus-state) .hygiene-audio-controls{left:8px;bottom:82px;max-width:42vw}
+/* FAC-003: Hygiene-only dock. The physical room remains at 1:1 scale. */
+.phvr-shell[data-scene='hygiene']{--hygiene-dock:min(320px,max(240px,30vw))}
+.phvr-shell[data-scene='hygiene'] .phvr-shell-objective{left:12px;right:auto;top:76px;bottom:auto;transform:none;width:var(--hygiene-dock);max-height:calc(100dvh - 156px);padding:10px 12px}
+.phvr-shell[data-scene='hygiene'] .phvr-shell-objective[data-open='false']{left:12px;top:76px;bottom:auto;transform:none;width:var(--hygiene-dock);max-height:56px}
+.phvr-shell[data-scene='hygiene'] .hygiene-learning{left:12px;right:auto;top:140px;bottom:auto;width:var(--hygiene-dock);max-width:none;max-height:calc(100dvh - 218px);border-radius:10px;font-size:13px}
+.phvr-shell[data-scene='hygiene'] .hygiene-learning header{padding:7px 10px;gap:8px;position:sticky;top:0;background:#112b35;z-index:1}
+.phvr-shell[data-scene='hygiene'] .hygiene-learning header h2{font-size:16px}
+.phvr-shell[data-scene='hygiene'] .hygiene-learning button{min-height:44px;min-width:44px}
+.phvr-shell[data-scene='hygiene']:has(.phvr-shell-objective[data-open='true']) .hygiene-learning{display:none}
+.phvr-shell[data-scene='hygiene'] .phvr-shell-actions{left:calc(var(--hygiene-dock) + 24px);right:12px;bottom:8px;transform:none;width:auto;max-width:none;z-index:40;min-height:56px}
+.phvr-shell[data-scene='hygiene'] .phvr-shell-action-buttons{display:flex;gap:6px;width:100%}
+.phvr-shell[data-scene='hygiene'] .phvr-shell-action-buttons button{flex:1;min-width:0;font-size:12px}
+.phvr-shell[data-scene='hygiene'] .hygiene-audio-controls{left:12px;bottom:8px;max-width:var(--hygiene-dock);z-index:30}
+.phvr-shell[data-scene='hygiene'] .hygiene-audio-controls summary{min-height:28px;display:flex;align-items:center}
+@media(max-width:699px) and (orientation:portrait){
+ .phvr-shell[data-scene='hygiene'] .phvr-shell-header{left:8px;right:8px;top:8px;max-width:none;min-height:52px}
+ .phvr-shell[data-scene='hygiene'] .phvr-shell-objective[data-open='false']{top:78px;left:8px;width:calc(100vw - 16px);max-height:50px;padding:2px 9px}
+ .phvr-shell[data-scene='hygiene'] .phvr-shell-objective[data-open='true'],.phvr-shell[data-scene='hygiene'] .hygiene-learning{left:8px;right:8px;top:auto;bottom:72px;transform:none;width:auto;max-width:none;max-height:min(290px,34dvh)}
+ .phvr-shell[data-scene='hygiene'] .hygiene-learning.is-minimized{left:8px;right:8px;top:auto;bottom:72px;width:auto;max-width:none}
+ .phvr-shell[data-scene='hygiene'] .phvr-shell-actions{left:8px;right:8px;bottom:8px;width:auto;min-height:56px;max-height:60px}
+ .phvr-shell[data-scene='hygiene'] .phvr-shell-action-buttons button{padding:6px;font-size:12px;line-height:1.2}
+ .phvr-shell[data-scene='hygiene'] .hygiene-audio-controls{left:auto;right:8px;bottom:auto;top:132px;max-width:150px;padding:3px 7px;font-size:10px}
+ .phvr-shell[data-scene='hygiene'] .hygiene-audio-controls[open]{max-width:180px}
+}
+@media(orientation:landscape) and (max-height:520px){
+ .phvr-shell[data-scene='hygiene'] .phvr-shell-header{top:8px;left:8px;right:8px;max-width:none;max-height:62px}
+ .phvr-shell[data-scene='hygiene'] .phvr-shell-objective[data-open='false']{top:76px;left:12px;padding:0 8px;max-height:48px}
+ .phvr-shell[data-scene='hygiene'] .hygiene-learning{top:130px;max-height:calc(100dvh - 204px)}
+ .phvr-shell[data-scene='hygiene'] .hygiene-learning header small{display:none}
+ .phvr-shell[data-scene='hygiene'] .hygiene-learning header h2{font-size:14px}
+ .phvr-shell[data-scene='hygiene'] .phvr-shell-actions{max-height:60px}
+}
+
+.phvr-shell[data-scene='hygiene'] .phvr-shell-actions:not(:has(button)){display:none}
+
+/* Override earlier mobile Focus offsets: an audio disclosure must never stretch vertically. */
+.phvr-shell[data-scene='hygiene'][data-mode='mobile']:has(.phvr-shell-focus-state) .hygiene-audio-controls{inset:auto auto 8px 12px;height:auto;max-width:180px}
+@media(max-width:699px) and (orientation:portrait){
+ .phvr-shell[data-scene='hygiene'][data-mode='mobile']:has(.phvr-shell-focus-state) .hygiene-audio-controls{inset:132px 8px auto auto;max-width:150px}
+}
+
+/* WORLD near a station also has a procedure action; keep all three controls in one row. */
+.phvr-shell[data-scene='hygiene'] .phvr-shell-actions:has(.phvr-interaction-prompt){display:flex;min-height:56px;width:auto;overflow:visible}
+.phvr-shell[data-scene='hygiene'] .phvr-interaction-prompt{flex:1;min-width:0}
+.phvr-shell[data-scene='hygiene'] .phvr-shell-actions:has(.phvr-interaction-prompt) .phvr-shell-action-buttons{flex:2;width:auto}
+.phvr-shell[data-scene='hygiene'] .phvr-interaction-prompt button{font-size:12px;line-height:1.2;min-height:44px;padding:6px;justify-content:center}
+.phvr-shell[data-scene='hygiene'] .phvr-interaction-state{display:none}
+
+.phvr-shell[data-scene='hygiene']:has(.phvr-inspection-actions) .hygiene-audio-controls{inset:76px auto auto 12px;height:auto;max-width:180px}
+.phvr-shell[data-scene='hygiene'] .phvr-inspection-actions{z-index:40}
+@media(orientation:landscape) and (max-height:520px){
+ .phvr-shell[data-scene='hygiene'][data-mode='mobile'] .phvr-inspection-panel{inset:76px 12px auto auto;width:210px;max-height:calc(100dvh - 156px)}
+}
