@@ -1,6 +1,6 @@
 # Pemulihan PharmVR setelah kerusakan komputer atau SSD
 
-Cabang `codex/safety-checkpoint-20261202` berisi proyek Git dan checkpoint sumber. Cabang `codex/release-backup-20261202` berisi arsip Wave 1–14 sampai R03-F, termasuk Master Excel terbaru, model, aset, paket dan bagian bukti yang lolos penyaringan. `INVENTORY.json` memetakan jalur asli dan SHA-256 setiap berkas. `SCAN-EXCLUSIONS.json` mencatat berkas terpilih yang kemudian ditahan oleh pemeriksaan.
+Cabang `codex/safety-checkpoint-20261202` berisi proyek Git dan checkpoint sumber. Cabang `codex/release-backup-20261202` berisi arsip Wave 1–14 sampai R03-F-R02, termasuk Master Excel terbaru, model, aset, paket dan bagian bukti yang lolos penyaringan. `INVENTORY.json` memetakan jalur asli dan SHA-256 setiap berkas. `SCAN-EXCLUSIONS.json` mencatat berkas terpilih yang kemudian ditahan oleh pemeriksaan.
 
 1. Masuk ke akun GitHub yang berizin dan pasang Git serta Python 3. Di komputer baru, ambil dua cabang ke folder terpisah.
 
@@ -17,7 +17,7 @@ Cabang `codex/safety-checkpoint-20261202` berisi proyek Git dan checkpoint sumbe
    python PharmVR-archive/restore.py --dest PharmVR-Wave-1-14-Recovered
    ```
 
-3. Gunakan `PharmVR-source` untuk kode aplikasi. Gunakan `PharmVR-Wave-1-14-Recovered` untuk memilih versi XR, dokumen, atau paket rilis sesuai inventaris. Master terakhir berada di `PharmVR-P1-Wave14-R03-F-20261202/academic/`. Instal dependensi sesuai lockfile target dan buat pengaturan lokal dari contoh yang aman. Ambil akses yang diperlukan dari penyimpanan rahasia resmi. Cadangan ini tidak memuat cadangan basis data VPS atau kredensial.
+3. Gunakan `PharmVR-source` untuk kode aplikasi. Gunakan `PharmVR-Wave-1-14-Recovered` untuk memilih versi XR, dokumen, atau paket rilis sesuai inventaris. Master terakhir berada di `PharmVR-P1-Wave14-R03-F-R02-20261202/academic/`. Instal dependensi sesuai lockfile target dan buat pengaturan lokal dari contoh yang aman. Ambil akses yang diperlukan dari penyimpanan rahasia resmi. Cadangan ini tidak memuat cadangan basis data VPS atau kredensial.
 
 4. Periksa lokal terlebih dahulu. Private staging, perubahan produksi, dan pengaktifan penilaian tetap terpisah.
 
