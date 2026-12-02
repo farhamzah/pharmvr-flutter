@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "case_id": "QA-001",
+  "version": "QA-001.1",
+  "batch": "SIM-TAB-001",
+  "synthetic": true,
+  "initial_status": "QUARANTINE",
+  "title": "Review batch tablet nonsteril",
+  "source_label": "Kasus sintetis terversi • draf untuk validasi ahli",
+  "documents": [
+    {
+      "id": "bmr",
+      "title": "BMR / BPR SIM-TAB-001",
+      "version": "03",
+      "valid": true,
+      "text": "Rekaman manufaktur dan pengemasan batch latihan. Gangguan aliran udara FBD tercatat pukul 10.14–10.22. Investigasi dampak proses masih terbuka. Rekonsiliasi bahan cetak belum selesai."
+    },
+    {
+      "id": "sop",
+      "title": "SOP Investigasi Deviasi",
+      "version": "02",
+      "valid": true,
+      "text": "Versi latihan berlaku saat kejadian. Amankan batch dan bukti, tentukan ruang lingkup, evaluasi risiko, lakukan investigasi dan susun CAPA. QC sesuai spesifikasi bukan pengganti kajian dampak proses."
+    },
+    {
+      "id": "obsolete",
+      "title": "SOP Investigasi Deviasi (historis)",
+      "version": "01",
+      "valid": false,
+      "text": "Versi historis, sudah digantikan sebelum kejadian. Tersedia untuk perbandingan. Tidak boleh digunakan sebagai dasar keputusan kasus ini."
+    },
+    {
+      "id": "qc",
+      "title": "Laporan QC latihan",
+      "version": "01",
+      "valid": true,
+      "text": "Identitas dan parameter tablet yang diuji sesuai spesifikasi latihan. Ruang lingkup laporan tidak membuktikan seluruh unit bebas dampak gangguan FBD atau kesalahan bahan kemas."
+    },
+    {
+      "id": "engineering",
+      "title": "Log FBD & Engineering",
+      "version": "01",
+      "valid": true,
+      "text": "Aliran udara FBD turun di bawah rentang proses latihan selama delapan menit. Pemeriksaan sensor/damper dan ketertelusuran kalibrasi belum lengkap; penyebab belum terkonfirmasi."
+    },
+    {
+      "id": "packaging",
+      "title": "Rekonsiliasi bahan kemas",
+      "version": "01",
+      "valid": true,
+      "text": "Leaflet: diterbitkan 10.200, digunakan 10.000, ditolak 110, dikembalikan 70. Karton: diterbitkan 10.200, digunakan 10.000, ditolak 120, dikembalikan 60. Rekaman hitung ulang dan investigasi selisih belum tersedia."
+    }
+  ],
+  "packaging": {
+    "leaflet": {
+      "issued": 10200,
+      "used": 10000,
+      "rejected": 110,
+      "returned": 70
+    },
+    "carton": {
+      "issued": 10200,
+      "used": 10000,
+      "rejected": 120,
+      "returned": 60
+    }
+  },
+  "modules": [
+    {
+      "id": "PPIC",
+      "status": "QA_REVIEW",
+      "detail": "Rencana distribusi menunggu rekomendasi QA latihan"
+    },
+    {
+      "id": "Produksi",
+      "status": "DEVIATION_OPEN",
+      "detail": "Gangguan aliran udara FBD; investigasi dampak belum selesai"
+    },
+    {
+      "id": "Engineering",
+      "status": "INVESTIGATION",
+      "detail": "Verifikasi sensor/damper dan kalibrasi belum lengkap"
+    },
+    {
+      "id": "QC",
+      "status": "WITHIN_TRAINING_SPEC",
+      "detail": "Hanya parameter dalam ruang lingkup pengujian"
+    },
+    {
+      "id": "Gudang",
+      "status": "QUARANTINE",
+      "detail": "Batch latihan tertahan; belum dapat didistribusikan"
+    }
+  ],
+  "validation": {
+    "stages": [
+      "URS",
+      "DQ",
+      "IQ",
+      "OQ",
+      "PQ"
+    ],
+    "gap": "Catatan kalibrasi sensor FBD dan kajian kebutuhan requalification belum lengkap."
+  },
+  "audit": {
+    "finding": "Ketertelusuran penghitungan ulang leaflet/karton belum lengkap.",
+    "supplier": "Pemasok bahan cetak simulasi — status kualifikasi perlu ditinjau; tidak disimpulkan sebagai penyebab."
+  },
+  "rubric": {
+    "evidence": 20,
+    "deviation": 25,
+    "risk": 20,
+    "capa": 15,
+    "decision": 20
+  },
+  "frameworks": {
+    "OBE": "Identifikasi risiko, evaluasi bukti, analisis deviasi, CAPA terukur, keputusan sesuai kewenangan.",
+    "TPACK": "Investigasi QA melalui eQMS dan digital twin dengan pembimbingan bertahap.",
+    "CAMIL": "Presence dan agency dengan informasi sesuai konteks ruang; beban informasi dibatasi.",
+    "CA": "Modeling, coaching, scaffolding, fading, articulation, reflection dan exploration."
+  }
+}
