@@ -1,0 +1,59 @@
+"""Original asset review renders. No manufacturer imagery; no runtime/progress writes.
+Run Blender background --python render_assets.py -- <output folder>.
+"""
+import bpy,math,sys,json
+from pathlib import Path
+from mathutils import Vector
+root=Path(__file__).resolve().parent
+bpy.ops.wm.open_mainfile(filepath=str(root/'tabletting-hero.blend'))
+out=Path(sys.argv[sys.argv.index('--')+1]) if '--' in sys.argv else root/'qa-renders'
+out.mkdir(parents=True,exist_ok=True)
+scene=bpy.context.scene
+scene.render.engine='CYCLES';scene.cycles.samples=24;scene.cycles.use_denoising=True
+scene.render.resolution_x=1200;scene.render.resolution_y=1200;scene.render.resolution_percentage=100
+scene.render.image_settings.file_format='PNG';scene.view_settings.view_transform='AgX'
+world=bpy.data.worlds.new('QA neutral studio');scene.world=world;world.use_nodes=True
+world.node_tree.nodes['Background'].inputs[0].default_value=(.22,.24,.26,1)
+world.node_tree.nodes['Background'].inputs[1].default_value=.45
+# Reuse original tooling meshes at the same runtime template offsets, QA render only.
+turret=bpy.data.objects['Turret asset'];tooling=[]
+for name,offset in [('Upper punch template',.30),('Lower punch template',-.28)]:
+ template=bpy.data.objects[name]
+ for i in range(36):
+  a=i*2*math.pi/36
+  instance=bpy.data.objects.new('QA linked '+name+' '+str(i),None);scene.collection.objects.link(instance);instance.parent=turret;instance.location=(math.cos(a)*.68,-math.sin(a)*.68,offset)
+  for mesh in template.children_recursive:
+   if mesh.type=='MESH':dup=mesh.copy();dup.data=mesh.data;scene.collection.objects.link(dup);dup.parent=instance;dup.matrix_local=mesh.matrix_local.copy()
+  tooling.append(instance)
+assets=list(bpy.data.objects)
+camdata=bpy.data.cameras.new('QA Camera');cam=bpy.data.objects.new('QA Camera',camdata);scene.collection.objects.link(cam);scene.camera=cam;camdata.type='ORTHO'
+lightobjects=[]
+for name,loc,power,size in [('Softbox key',(-4,-4,6),1100,5),('Softbox rim',(4,1,5),1000,4),('Fill',(-1,5,3),650,3)]:
+ data=bpy.data.lights.new(name,'AREA');data.energy=power;data.shape='DISK';data.size=size
+ obj=bpy.data.objects.new(name,data);scene.collection.objects.link(obj);lightobjects.append(obj)
+plane_mesh=bpy.data.meshes.new('QA floor mesh');plane_mesh.from_pydata([(-20,-20,0),(20,-20,0),(20,20,0),(-20,20,0)],[],[(0,1,2,3)])
+plane=bpy.data.objects.new('QA floor',plane_mesh);scene.collection.objects.link(plane)
+floor=bpy.data.materials.new('QA floor');floor.diffuse_color=(.17,.20,.21,1);plane.data.materials.append(floor)
+rows=[]
+for name,file in [('Golden press body','blender-press'),('Turret asset','blender-turret'),('Transparent Tablet Deduster','blender-deduster'),('Pharma Tablet Metal Detector','blender-metal-detector')]:
+ target=bpy.data.objects.get(name);assert target,name
+ selected={target,*target.children_recursive}
+ # Show HMI alongside the press; omit the other production assets from this isolated review.
+ if name=='Golden press body':
+  h=bpy.data.objects['Operator HMI asset'];h.location=(1.35,-1.42,1.42);h.rotation_euler.z=-.20;h.scale=(1.12,)*3
+  turret.location=(0,0,1.74);selected.update({h,*h.children_recursive,turret,*turret.children_recursive})
+ else:turret.location=(0,0,0)
+ for templateName in ['Upper punch template','Lower punch template']:
+  template=bpy.data.objects[templateName];selected.difference_update({template,*template.children_recursive})
+ bpy.context.view_layer.update()
+ for o in assets:o.hide_render=o not in selected
+ points=[o.matrix_world@Vector(p) for o in selected if o.type=='MESH' for p in o.bound_box]
+ low=Vector([min(p[i] for p in points) for i in range(3)]);high=Vector([max(p[i] for p in points) for i in range(3)])
+ center=(low+high)/2;extent=(high-low).length
+ cam.location=center+Vector((-1,-1.7,.8)).normalized()*extent*2;cam.rotation_euler=(center-cam.location).to_track_quat('-Z','Y').to_euler();camdata.ortho_scale=max(high-low)*1.6
+ plane.location.z=low.z-.012
+ for obj,(offset) in zip(lightobjects,[(-1.3,-1.7,1.5),(1.5,1.1,1.8),(-.8,1.5,1)]):
+  obj.location=center+Vector(offset)*extent;obj.rotation_euler=(center-obj.location).to_track_quat('-Z','Y').to_euler()
+ scene.render.filepath=str(out/(file+'.png'));bpy.ops.render.render(write_still=True)
+ rows.append({'file':file+'.png','source':name,'renderer':'Blender Cycles CPU 24 samples, original neutral QA studio','resolution':[1200,1200]})
+(out/'render-provenance.json').write_text(json.dumps(rows,indent=2)+'\n')

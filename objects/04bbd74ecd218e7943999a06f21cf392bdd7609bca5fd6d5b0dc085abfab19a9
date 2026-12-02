@@ -1,0 +1,154 @@
+"""PHVR-WXR-001C2: refine the APPROVED B .blend, export local real-time PBR.
+Blender 5.0.1 --background --python-exit-code 1 --python this_file.py
+No runtime code, accepted asset source, proposal A or learning data is written.
+"""
+import bpy, bmesh, json, math
+import numpy as np
+from pathlib import Path
+from mathutils import Vector
+
+ROOT = Path(__file__).resolve().parent
+REPO = ROOT.parent.parent
+SOURCE = REPO/'assets-source/hygiene-hero/proposal-B/hygiene-station.blend'
+OUT = REPO/'public/assets/hygiene'
+ROOT.mkdir(exist_ok=True); OUT.mkdir(parents=True, exist_ok=True)
+bpy.ops.wm.open_mainfile(filepath=str(SOURCE))
+bpy.context.preferences.filepaths.save_version = 0
+asset = bpy.data.objects['PharmVR.HygieneStation.B']
+asset['runtimeTask'] = 'PHVR-WXR-001C2'
+asset['contentValidation'] = 'CONTENT_VALIDATION_REQUIRED: equipment detail, not new SOP'
+
+# A formed basin remains 0.19 m deep. Move the drainage low point toward
+# the back and raise the floor; its cover is visible over the front lip
+# from the unchanged 001B standing operator camera. No flat insert.
+bowl = bpy.data.objects['Basin.Formed bowl and drainage slope']
+for v in bowl.data.vertices:
+    if v.co.z < .825:
+        t = (.825-v.co.z)/(.825-.608)
+        v.co.z = .825-t*(.825-.692)
+        v.co.y += .135*min(1, t)
+bowl.data.update()
+# Rear drainage profile now extends farther toward the wall. Route the existing
+# connection chase behind it, and join the drain neck to the original underbody.
+bpy.data.objects['StationBody.Rear connection chase'].location.y += .045
+neck=bpy.data.objects['UtilityConnections.Drain neck']
+neck.location.y=.1;neck.location.z=.635;neck.dimensions.z=.08
+for o in bpy.data.objects['Drain'].children_recursive:
+    if o.type == 'MESH':
+        o.location.y += .135
+        o.location.z += .084
+
+# Engine room geometry is unchanged. Four manufactured stand-offs span
+# the existing 78.5 mm gap from the integrated panel to the actual wall.
+connections = bpy.data.objects['UtilityConnections']
+steel = bpy.data.materials['Satin stainless']
+for x in [-.52, .52]:
+    for z in [.57, 1.58]:
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(x,.411,z))
+        o=bpy.context.object; o.name=f'UtilityConnections.Wall mounting {x} {z}'
+        o.dimensions=(.11,.079,.095); o.parent=connections
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        o.data.materials.append(steel)
+        m=o.modifiers.new('Mount edge radius','BEVEL'); m.width=.002; m.segments=2
+
+# Shared deterministic 512px directional micrograin normal and packed MR.
+# UV maps and glTF texture maps replace nonportable procedural preview shaders.
+n=512
+rng=np.random.default_rng(61831)
+grain=np.repeat(rng.uniform(-1,1,(n,1)),n,axis=1)
+grain=.8*grain+.2*rng.uniform(-1,1,(n,n))
+def image(name, pixels):
+    im=bpy.data.images.new(name,width=n,height=n,alpha=False)
+    im.colorspace_settings.name='Non-Color'; im.pixels.foreach_set(pixels.astype(np.float32).ravel())
+    im.filepath_raw=str(OUT/(name+'.png')); im.file_format='PNG'; im.save(); im.pack()
+    return im
+normal=np.ones((n,n,4),dtype=np.float32)
+normal[:,:,0]=.5; normal[:,:,1]=.5+grain*.014; normal[:,:,2]=.999
+normal_image=image('stainless-brush-normal',normal)
+settings={
+    'Satin stainless': ((.32,.345,.36),.36),
+    'Basin stainless': ((.27,.295,.31),.30),
+    'Fitting stainless': ((.43,.46,.48),.23),
+}
+for name,(color,rough) in settings.items():
+    m=bpy.data.materials[name]; nodes=m.node_tree.nodes; nodes.clear()
+    out=nodes.new('ShaderNodeOutputMaterial'); p=nodes.new('ShaderNodeBsdfPrincipled')
+    m.node_tree.links.new(p.outputs['BSDF'],out.inputs['Surface'])
+    p.inputs['Base Color'].default_value=(*color,1); p.inputs['Metallic'].default_value=1
+    p.inputs['Roughness'].default_value=rough
+    mr=np.ones((n,n,4),dtype=np.float32); mr[:,:,1]=np.clip(rough+grain*.023,0,1)
+    mr_image=image(name.lower().replace(' ','-')+'-mr',mr)
+    tex=nodes.new('ShaderNodeTexImage');tex.image=mr_image
+    separate=nodes.new('ShaderNodeSeparateColor');m.node_tree.links.new(tex.outputs['Color'],separate.inputs[0])
+    m.node_tree.links.new(separate.outputs['Green'],p.inputs['Roughness'])
+    m.node_tree.links.new(separate.outputs['Blue'],p.inputs['Metallic'])
+    nt=nodes.new('ShaderNodeTexImage');nt.image=normal_image
+    nm=nodes.new('ShaderNodeNormalMap');nm.inputs['Strength'].default_value=.30
+    m.node_tree.links.new(nt.outputs['Color'],nm.inputs['Color']);m.node_tree.links.new(nm.outputs[0],p.inputs['Normal'])
+
+# Evaluate edges/normals once, UV unwrap, remove degenerate exporter triangles,
+# and join only within each named educational component and material.
+components=['StationBody','Basin','Drain','SensorFaucet','Dispenser','DryingProvision','ServicePanel','UtilityConnections']
+dg=bpy.context.evaluated_depsgraph_get()
+before_meshes=len([o for o in asset.children_recursive if o.type=='MESH'])
+def evaluated_bounds(o):
+    evaluated=o.evaluated_get(dg)
+    return [evaluated.matrix_world@Vector(p) for p in evaluated.bound_box]
+actual_bowl=evaluated_bounds(bowl)
+actual_chase=evaluated_bounds(bpy.data.objects['StationBody.Rear connection chase'])
+actual_support=evaluated_bounds(bpy.data.objects['StationBody.Shallow service underbody'])
+rear_clearance=min(p.y for p in actual_chase)-max(p.y for p in actual_bowl)
+underbody_clearance=min(p.z for p in actual_bowl)-max(p.z for p in actual_support)
+assert rear_clearance>.02,'Service chase intersects formed bowl'
+assert underbody_clearance>.09,'Service support intersects formed bowl'
+for o in list(asset.children_recursive):
+    if o.type!='MESH': continue
+    o.data=bpy.data.meshes.new_from_object(o.evaluated_get(dg),depsgraph=dg)
+    o.modifiers.clear()
+    bm=bmesh.new();bm.from_mesh(o.data)
+    bmesh.ops.triangulate(bm,faces=list(bm.faces))
+    dead=[f for f in bm.faces if f.calc_area()<=1e-12]
+    if dead:bmesh.ops.delete(bm,geom=dead,context='FACES_ONLY')
+    bm.to_mesh(o.data);bm.free()
+    bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
+    bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66),island_margin=.015)
+    bpy.ops.object.mode_set(mode='OBJECT')
+for name in components:
+    group=bpy.data.objects[name]; by_material={}
+    for o in list(group.children_recursive):
+        if o.type=='MESH': by_material.setdefault(o.data.materials[0].name,[]).append(o)
+    for mat,objects in by_material.items():
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in objects:o.select_set(True)
+        bpy.context.view_layer.objects.active=objects[0]
+        if len(objects)>1:bpy.ops.object.join()
+        o=bpy.context.object;o.name=name+'.'+mat;o.parent=group
+
+# Studio retained in editable source only; selected hierarchy only is exported.
+for m in bpy.data.materials:
+    m.use_backface_culling=True
+bpy.ops.wm.save_as_mainfile(filepath=str(ROOT/'hygiene-station-B-runtime.blend'))
+bpy.ops.object.select_all(action='DESELECT');asset.select_set(True)
+for o in asset.children_recursive:o.select_set(True)
+bpy.ops.export_scene.gltf(filepath=str(OUT/'hygiene-station-B.glb'),export_format='GLB',
+    use_selection=True,export_apply=True,export_texcoords=True,export_normals=True,
+    export_materials='EXPORT',export_cameras=False,export_lights=False,export_extras=True)
+meshes=[o for o in asset.children_recursive if o.type=='MESH']
+triangles=0;bad=[]
+for o in meshes:
+    o.data.calc_loop_triangles();triangles+=len(o.data.loop_triangles)
+    if any(t.area<=1e-12 for t in o.data.loop_triangles):bad.append(o.name)
+assert not bad, bad
+assert all(o.data.uv_layers for o in meshes)
+coords=[o.matrix_world@Vector(p) for o in meshes for p in o.bound_box]
+stats={'source':str(SOURCE.relative_to(REPO)), 'approvedCheckpoint':'f8baddc46e4b793e527b2a7ef8c9c2435eaec169',
+    'blender':bpy.app.version_string,'beforeMeshObjects':before_meshes,'meshObjects':len(meshes),
+    'triangles':triangles,'materials':len({m.name for o in meshes for m in o.data.materials}),
+    'boundsBlender':{'min':[min(p[i] for p in coords) for i in range(3)],'max':[max(p[i] for p in coords) for i in range(3)]},
+    'namedComponents':components,'degenerateTriangles':0,'uvMappedMeshes':len(meshes),
+    'basinLipHeight':.893,'drainCoverHeight':.703,'drainBlenderY':.1,
+    'rearChaseBowlClearanceMetres':rear_clearance,'underbodyBowlClearanceMetres':underbody_clearance,
+    'glbBytes':(OUT/'hygiene-station-B.glb').stat().st_size,'texturesMaxDimension':512}
+(ROOT/'runtime-asset-validation.json').write_text(json.dumps(stats,indent=2)+'\n')
+print('RUNTIME_ASSET_PASS',json.dumps(stats),flush=True)

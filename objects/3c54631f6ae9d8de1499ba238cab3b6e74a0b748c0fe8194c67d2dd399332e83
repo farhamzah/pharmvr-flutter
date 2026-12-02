@@ -1,0 +1,107 @@
+"""Build the Gallery's separable parts from PharmVR's rotary press authoring geometry.
+
+Run in Blender with --background --factory-startup --python build_inspection_parts.py.
+The paired compression wheels are extracted from the same press assembled for the shared viewer.
+The die insert and exposed feed paddles illustrate features omitted by the installed assembly.
+"""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import math
+
+import bpy
+from mathutils import Matrix
+
+authoring = Path(__file__).resolve().parent
+source = authoring.parents[1] / 'src'
+inspection_output = source / 'features/learning-gallery-r01/media/tablet-press-parts.glb'
+press_output = source / 'components/tabletting/hero/media/tablet-press-body.glb'
+built = (authoring / 'build_assets.py').read_text(encoding='utf-8')
+prefix, separator, _ = built.partition('\njoin(turret)')
+assert separator and prefix.count('\njoin(press)') == 1
+prefix = prefix.replace('\njoin(press)', '\n# Preserve feed and compression meshes for component selection.')
+with TemporaryDirectory(prefix='pharmvr-press-inspection-') as temporary:
+    scratch = Path(temporary) / 'assets-source/tabletting-hero'
+    scratch.mkdir(parents=True)
+    authored = {'__file__': str(scratch / 'build_assets.py')}
+    exec(compile(prefix, str(authoring / 'build_assets.py'), 'exec'), authored)
+
+    group, lathe, ring, box, cyl = (authored[name] for name in ('group', 'lathe', 'ring', 'box', 'cyl'))
+    parts = group('Tablet parts')
+    press, turret = authored['press'], authored['turret']
+    static = authored['static']
+
+    def by_semantic(parent, name):
+        return next(obj for obj in parent.children if obj.get('semanticName') == name)
+
+    def attach(target, objects, basis=None):
+        for item in objects:
+            if item.type != 'MESH':
+                continue
+            mesh = item.copy()
+            mesh.data = item.data.copy()
+            bpy.context.collection.objects.link(mesh)
+            matrix = item.matrix_world.copy()
+            mesh.parent = target
+            mesh.matrix_world = matrix if basis is None else basis @ matrix
+
+    def part(name):
+        return group('Tablet.Part.' + name, parts)
+
+    feed = by_semantic(press, 'Feed assembly')
+    attach(part('hopper'), [o for o in feed.children if o.get('semanticName') in ('Hopper spun shell', 'Hopper rim')])
+    shoe = part('feeder')
+    attach(shoe, [by_semantic(feed, 'Feed shoe')])
+    for x in (-.655, -.445):
+        origin = (x, 1.899, -.32)
+        ring('Feed chamber lip', (x, 1.935, -.32), .106, .011, 'Process polished', parent=shoe)
+        cyl('Paddle hub', (x, 1.955, -.32), .028, .081, 'Machined technical', segments=24, parent=shoe)
+        for i in range(4):
+            angle = math.pi * i / 2
+            box('Paddle vane', (origin[0] + math.sin(angle)*.058, 1.935, origin[2] + math.cos(angle)*.058),
+                (.033 if i%2==0 else .077, .034, .077 if i%2==0 else .033), 'Process polished', .007, shoe)
+    attach(part('turret'), static.children_recursive)
+    die = part('die')
+    lathe('Bored die insert',[
+        (.035,-.057),(.072,-.057),(.081,-.048),(.081,.047),(.073,.056),(.035,.056),
+        (.031,.047),(.031,-.048),(.035,-.057),
+    ], (0,0,0), 'Process polished', 64, die)
+    attach(part('lower'), by_semantic(turret, 'Lower punch template').children_recursive)
+    attach(part('upper'), by_semantic(turret, 'Upper punch template').children_recursive)
+    # A common mounting distance and front angle compare tread diameters directly.
+    # Copy the wheels without their inboard bearing housings.
+    bpy.context.view_layer.update()
+    inspect_front = Matrix.Rotation(-math.pi / 2, 4, 'Z')
+    for id, station_name in [('pre', 'Pre-compression station'), ('main', 'Main compression station')]:
+        target = part(id)
+        rolls = by_semantic(by_semantic(press, station_name), 'Compression rolls')
+        for side, lift in [('Upper', .25), ('Lower', -.25)]:
+            wheel = by_semantic(rolls, side + ' compression roll')
+            copy = group(side + ' compression roll', target)
+            copy['compressionRollRadius'] = wheel['compressionRollRadius']
+            basis = Matrix.Translation(authored['co']((0, lift, 0))) @ inspect_front @ wheel.matrix_world.inverted()
+            attach(copy, wheel.children_recursive, basis)
+    attach(part('ejection'), by_semantic(by_semantic(press, 'Ejection guide'), 'Take-off blade').children_recursive)
+    attach(part('guard'), by_semantic(press, 'Front safety door').children_recursive)
+    assert len(parts.children) == 10 and all(item.children for item in parts.children)
+    def export(root, output):
+        authored['join'](root)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        bpy.ops.object.select_all(action='DESELECT')
+        for obj in [root, *root.children_recursive]:
+            obj.select_set(True)
+        bpy.ops.export_scene.gltf(filepath=str(output), export_format='GLB', use_selection=True,
+            export_apply=True, export_extras=True, export_draco_mesh_compression_enable=True,
+            export_draco_mesh_compression_level=6, export_materials='EXPORT',
+            export_animations=False, export_cameras=False, export_lights=False)
+        print(output.name, output.stat().st_size, 'bytes')
+
+    export(press, press_output)
+    # The Gallery's light field supplies reflections, so the small pack needs no duplicate maps.
+    for material in authored['M'].values():
+        if material.node_tree is None:
+            continue
+        shader = material.node_tree.nodes.get('Principled BSDF')
+        for key in ('Roughness', 'Normal'):
+            for link in list(shader.inputs[key].links):
+                material.node_tree.links.remove(link)
+    export(parts, inspection_output)

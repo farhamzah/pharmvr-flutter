@@ -1,0 +1,416 @@
+"""Original PharmVR hero asset source. Blender 5.0.1; no downloaded model/textures.
+Visual proportions only; no manufacturer/tooling/industrial specification.
+Run blender --background --factory-startup --python assets-source/tabletting-hero/build_assets.py
+"""
+import bpy, math, json, hashlib, random, sys
+from pathlib import Path
+from mathutils import Vector
+import numpy as np
+ROOT=Path(__file__).resolve().parents[2]
+OUT=ROOT/'public/assets/tabletting-hero'; OUT.mkdir(parents=True,exist_ok=True)
+SRC=Path(__file__).resolve().parent
+bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+for data in list(bpy.data.materials):bpy.data.materials.remove(data)
+# Three coordinates -> Blender coordinates, then standard glTF Y-up export.
+def co(p):return Vector((p[0],-p[2],p[1]))
+def image(name,arr,colorspace='Non-Color'):
+ h,w,_=arr.shape;im=bpy.data.images.new(name,width=w,height=h);im.colorspace_settings.name=colorspace
+ im.pixels.foreach_set(arr.astype(np.float32).ravel());im.filepath_raw=str(SRC/(name+'.png'));im.file_format='PNG';im.save();im.pack();return im
+rng=np.random.default_rng(23003);size=512
+lines=rng.normal(0,.016,(1,size));grain=rng.normal(0,.003,(size,size));yy_tex,xx_tex=np.mgrid[0:size,0:size];rough=np.clip(.38+lines+grain+.018*np.sin(xx_tex/91)*np.cos(yy_tex/113),.32,.45)
+a=np.ones((size,size,4));a[:,:,:3]=rough[:,:,None];rough_img=image('authored-brushed-roughness',a)
+n=np.ones((size,size,4));n[:,:,:3]=(.5,.5,1);n[:,:,0]=.5+np.clip(np.gradient(rough,axis=1)*1.5,-.075,.075);normal_img=image('authored-brushed-normal',n)
+M={}
+def mat(name,color,metal=.0,rough=.5,brushed=False,alpha=1):
+ m=bpy.data.materials.new(name);m.use_nodes=True;m.use_backface_culling=alpha>=1;p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(*color,alpha);p.inputs['Metallic'].default_value=metal;p.inputs['Roughness'].default_value=rough
+ if alpha<1:p.inputs['Alpha'].default_value=alpha;m.surface_render_method='DITHERED';m.diffuse_color=(*color,alpha)
+ if brushed:
+  tex=m.node_tree.nodes.new('ShaderNodeTexImage');tex.image=rough_img;m.node_tree.links.new(tex.outputs['Color'],p.inputs['Roughness'])
+  nt=m.node_tree.nodes.new('ShaderNodeTexImage');nt.image=normal_img;nm=m.node_tree.nodes.new('ShaderNodeNormalMap');nm.inputs['Strength'].default_value=.10;m.node_tree.links.new(nt.outputs['Color'],nm.inputs['Color']);m.node_tree.links.new(nm.outputs['Normal'],p.inputs['Normal'])
+  uv=m.node_tree.nodes.new('ShaderNodeTexCoord');mapping=m.node_tree.nodes.new('ShaderNodeMapping');mapping.inputs['Scale'].default_value=(1,4,1)
+  m.node_tree.links.new(uv.outputs['UV'],mapping.inputs['Vector'])
+  for texture in [tex,nt]:m.node_tree.links.new(mapping.outputs['Vector'],texture.inputs['Vector'])
+ M[name]=m;return m
+mat('Satin stainless',(.43,.47,.48),.88,.34,True);mat('Brushed shell',(.35,.39,.40),.84,.37,True)
+mat('Process polished',(.63,.67,.68),.92,.22);mat('Machined technical',(.105,.13,.145),.78,.31)
+mat('Seal polymer',(.018,.025,.029),0,.71);mat('Warm enamel',(.59,.62,.61),.18,.34)
+mat('Safety glazing',(.70,.79,.80),.06,.16,False,.12);mat('HMI charcoal',(.018,.025,.032),.12,.42)
+mat('Start control',(.045,.19,.16),.08,.3);mat('Stop control',(.33,.025,.025),.06,.3);mat('Emergency collar',(.8,.5,.015),0,.4)
+ASSETS={};current=None
+
+def group(name,parent=None):
+ o=bpy.data.objects.new(name,None);bpy.context.collection.objects.link(o);o['semanticName']=name;o['contentValidation']='CONTENT_VALIDATION_REQUIRED'
+ if parent:o.parent=parent
+ return o
+
+def start(name):
+ global current
+ current=group(name);ASSETS[name]=current;return current
+
+def finish(o,name,material,parent=None,bevel=0):
+ o.name=name;o.data.materials.append(M[material]);o['semanticName']=name
+ bpy.context.view_layer.objects.active=o;o.select_set(True)
+ bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+ if bevel:
+  mod=o.modifiers.new('Manufactured edge radius','BEVEL');mod.width=bevel;mod.segments=3;mod.affect='EDGES';bpy.ops.object.modifier_apply(modifier=mod.name)
+ bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
+ # Explicit UVs packed locally; original brush maps, no external texture requests.
+ bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.mesh.normals_make_consistent(inside=False);bpy.ops.uv.smart_project(angle_limit=1.15192,island_margin=.025);bpy.ops.object.mode_set(mode='OBJECT')
+ # UV/edit-mode operations clear custom normals; calculate weighted normals LAST.
+ for poly in o.data.polygons:poly.use_smooth=True
+ mod=o.modifiers.new('Area weighted surface normals','WEIGHTED_NORMAL');mod.keep_sharp=True;mod.weight=50
+ bpy.ops.object.modifier_apply(modifier=mod.name)
+ o.parent=parent or current;o.select_set(False);return o
+
+def box(name,p,dims,material='Satin stainless',r=.018,parent=None):
+ bpy.ops.object.select_all(action='DESELECT');bpy.ops.mesh.primitive_cube_add(size=1,location=co(p));o=bpy.context.object;o.dimensions=(dims[0],dims[2],dims[1]);return finish(o,name,material,parent,r)
+
+def cyl(name,p,r,h,material='Process polished',axis=(0,1,0),segments=32,parent=None,bevel=.006):
+ bpy.ops.object.select_all(action='DESELECT');bpy.ops.mesh.primitive_cylinder_add(vertices=segments,radius=r,depth=h,location=co(p));o=bpy.context.object;o.rotation_mode='QUATERNION';o.rotation_quaternion=Vector((0,0,1)).rotation_difference(co(axis).normalized());return finish(o,name,material,parent,bevel)
+
+def pipe(name,a,b,r=.026,material='Process polished',parent=None):
+ va,vb=Vector(a),Vector(b);return cyl(name,(va+vb)/2,r,(vb-va).length,material,tuple(vb-va),20,parent,.004)
+
+def lathe(name,profile,p=(0,0,0),material='Process polished',segments=48,parent=None):
+ vs=[];fs=[]
+ for rad,y in profile:
+  for i in range(segments):
+   a=2*math.pi*i/segments;vs.append(co((p[0]+rad*math.cos(a),p[1]+y,p[2]+rad*math.sin(a))))
+ for j in range(len(profile)-1):
+  for i in range(segments):a=j*segments+i;b=j*segments+(i+1)%segments;fs.append((a,b,b+segments,a+segments))
+ mesh=bpy.data.meshes.new(name);mesh.from_pydata(vs,[],fs);mesh.update();o=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(o);return finish(o,name,material,parent,0)
+
+def hose(name,points,r=.026,material='Seal polymer',parent=None):
+ curve=bpy.data.curves.new(name,'CURVE');curve.dimensions='3D';curve.resolution_u=10;curve.bevel_depth=r;curve.bevel_resolution=3
+ s=curve.splines.new('BEZIER');s.bezier_points.add(len(points)-1)
+ for b,p in zip(s.bezier_points,points):b.co=co(p);b.handle_left_type='AUTO';b.handle_right_type='AUTO'
+ o=bpy.data.objects.new(name,curve);bpy.context.collection.objects.link(o);bpy.context.view_layer.objects.active=o;o.select_set(True);bpy.ops.object.convert(target='MESH');return finish(bpy.context.object,name,material,parent,0)
+
+def ring(name,p,r,tube=.012,material='Process polished',axis=(0,1,0),parent=None):
+ bpy.ops.object.select_all(action='DESELECT');bpy.ops.mesh.primitive_torus_add(major_segments=40,minor_segments=8,location=co(p),major_radius=r,minor_radius=tube)
+ o=bpy.context.object;o.rotation_mode='QUATERNION';o.rotation_quaternion=Vector((0,0,1)).rotation_difference(co(axis).normalized());return finish(o,name,material,parent,0)
+
+def screws(center,width,height,parent=None):
+ for x in [-width/2,width/2]:
+  for y in [-height/2,height/2]:
+   p=(center[0]+x,center[1]+y,center[2]);cyl('Captive panel fastener',p,.009,.008,'Process polished',(0,0,1),12,parent,.001)
+   box('Driver recess',(p[0],p[1],p[2]+.005),(.009,.002,.001),'Machined technical',0,parent)
+
+def handle(p,h=.20,parent=None,footprint=1):
+ h*=footprint
+ a=(p[0],p[1]-h/2,p[2]);b=(p[0],p[1]+h/2,p[2]);
+ pipe('Handle lower post',(a[0],a[1],a[2]-.035*footprint),a,.014*footprint,parent=parent);pipe('Handle upper post',(b[0],b[1],b[2]-.035*footprint),b,.014*footprint,parent=parent);pipe('Door pull',a,b,.016*footprint,parent=parent)
+
+def join(root):
+ # One draw primitive per material and semantic island; detail does not mean hundreds of meshes.
+ children=[o for o in root.children if o.type=='MESH']
+ # Boolean-bored plates must not interpolate shading across sharp hole/cap boundaries.
+ for o in children:
+  edge_faces={}
+  for p in o.data.polygons:
+   for key in p.edge_keys:edge_faces.setdefault(tuple(sorted(key)),[]).append(p.normal.copy())
+  for edge in o.data.edges:
+   normals=edge_faces.get(tuple(sorted(edge.vertices)),[])
+   if len(normals)==2:edge.use_edge_sharp=normals[0].dot(normals[1])<math.cos(math.radians(40))
+  bpy.context.view_layer.objects.active=o
+  mod=o.modifiers.new('Final manufactured normals','WEIGHTED_NORMAL');mod.keep_sharp=True
+  bpy.ops.object.modifier_apply(modifier=mod.name)
+ for material in M.values():
+  parts=[o for o in root.children if o.type=='MESH' and o.data.materials and o.data.materials[0]==material]
+  if not parts:continue
+  bpy.ops.object.select_all(action='DESELECT')
+  for o in parts:o.select_set(True)
+  bpy.context.view_layer.objects.active=parts[0];bpy.ops.object.join();obj=bpy.context.object;obj.name=root.name+' / '+material.name;obj['semanticName']=obj.name
+  bpy.ops.object.transform_apply(location=True,rotation=True,scale=True);obj.select_set(False)
+ for c in list(root.children):
+  if c.type=='EMPTY':join(c)
+
+
+# D art pass: continuous formed surfaces and closed window frames, not a tube skeleton.
+def outline(w,d,r,steps=6):
+ pts=[]
+ for cx,cz,start in [(w/2-r,d/2-r,0),(-w/2+r,d/2-r,math.pi/2),(-w/2+r,-d/2+r,math.pi),(w/2-r,-d/2+r,3*math.pi/2)]:
+  for i in range(steps+1):
+   a=start+i*math.pi/2/steps;pts.append((cx+r*math.cos(a),cz+r*math.sin(a)))
+ return pts
+
+def formed(name,levels,material='Satin stainless',parent=None):
+ vs=[];fs=[];n=28
+ for y,w,d,cx,cz,r in levels:
+  vs.extend(co((cx+x,y,cz+z)) for x,z in outline(w,d,r))
+ for j in range(len(levels)-1):
+  for i in range(n):a=j*n+i;b=j*n+(i+1)%n;fs.append((a,b,b+n,a+n))
+ fs.append(tuple(reversed(range(n))));fs.append(tuple((len(levels)-1)*n+i for i in range(n)))
+ mesh=bpy.data.meshes.new(name);mesh.from_pydata(vs,[],fs);mesh.update();o=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(o);return finish(o,name,material,parent,.005)
+
+def window_frame(name,p,w,h,border,depth,material='Satin stainless',parent=None):
+ vs=[];fs=[];n=28
+ for z,ww,hh,r in [(-depth/2,w,h,.075),(depth/2,w,h,.075),(-depth/2,w-2*border,h-2*border,.05),(depth/2,w-2*border,h-2*border,.05)]:
+  vs.extend(co((p[0]+x,p[1]+y,p[2]+z)) for x,y in outline(ww,hh,r))
+ for i in range(n):
+  j=(i+1)%n
+  for a,b in [(0,n),(2*n,3*n),(0,2*n),(n,3*n)]:fs.append((a+i,a+j,b+j,b+i))
+ mesh=bpy.data.meshes.new(name);mesh.from_pydata(vs,[],fs);mesh.update();o=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(o);return finish(o,name,material,parent,.004)
+
+def curved_panel(name,c,r,y0,y1,a0,a1,material,parent,segments=40):
+ vs=[];fs=[]
+ for y in [y0,y1]:
+  for i in range(segments+1):
+   a=a0+(a1-a0)*i/segments;vs.append(co((c[0]+math.cos(a)*r,y,c[1]+math.sin(a)*r)))
+ for i in range(segments):fs.append((i,i+1,i+1+segments+1,i+segments+1))
+ mesh=bpy.data.meshes.new(name);mesh.from_pydata(vs,[],fs);mesh.update();o=bpy.data.objects.new(name,mesh);bpy.context.collection.objects.link(o)
+ solid=o.modifiers.new('Fabricated shell thickness','SOLIDIFY');solid.thickness=.009;bpy.context.view_layer.objects.active=o;o.select_set(True);bpy.ops.object.modifier_apply(modifier=solid.name);o.select_set(False)
+ return finish(o,name,material,parent,.003)
+
+# Press cabinet: formed panels, layered setbacks, radiused deck and credible access-door hardware.
+press=start('Golden press body')
+box('Lower cast plinth',(0,.15,0),(2.24,.22,1.5),'Machined technical',.08)
+formed('Continuous formed lower cabinet',[(.20,2.29,1.53,0,-.06,.14),(.29,2.42,1.66,0,-.06,.18),(1.04,2.42,1.66,0,-.06,.18),(1.125,2.31,1.58,0,-.06,.14)],'Brushed shell')
+box('Cabinet upper shadow joint',(0,1.132,-.02),(2.37,.025,1.64),'Seal polymer',.01)
+box('Radiused process deck',(0,1.18,-.02),(2.48,.08,1.74),'Process polished',.037)
+for x in [-.565,.565]:
+ box('Access door gasket',(x,.66,.778),(1.102,.825,.022),'Seal polymer',.052)
+ box('Inset access panel',(x,.663,.801),(1.075,.798,.027),'Satin stainless',.046)
+ handle((x+(.36 if x<0 else -.36),.7,.85),.18)
+ screws((x,.665,.819),.92,.65)
+for x in [-1.05,1.05]:
+ for z in [-.60,.6]:
+  cyl('Adjustable levelling stud',(x,.11,z),.035,.18,segments=16);lathe('Foot shoe',[(0,-.02),(.075,-.02),(.079,-.011),(.075,.026),(.045,.04),(0,.04)],(x,.04,z),'Seal polymer',32)
+# Folded enclosed cheeks continue the cabinet mass into the upper processing enclosure.
+for x in [-1.105,1.105]:
+ cheek=formed('Enclosed machine cheek',[(1.18,.33,1.62,x,-.02,.12),(1.30,.30,1.72,x,.015,.10),(2.35,.30,1.72,x,.015,.10),(2.53,.36,1.84,x,.015,.12)],'Satin stainless')
+ cut=box('Side opening tool',(x,1.83,.02),(.60,.93,1.13),'Seal polymer',.045)
+ bpy.context.view_layer.objects.active=cheek;mod=cheek.modifiers.new('Machined guard side opening','BOOLEAN');mod.operation='DIFFERENCE';mod.object=cut;bpy.ops.object.modifier_apply(modifier=mod.name);bpy.data.objects.remove(cut,do_unlink=True)
+ # One inset glazing surface over a genuine side aperture.
+ box('Side safety window',(x+(-.16 if x<0 else .16),1.83,.02),(.005,.93,1.13),'Safety glazing',.025)
+box('Rear service panel',(0,1.84,-.84),(1.99,1.12,.045),'Warm enamel',.045)
+for yy in [1.26,2.32]:box('Rear service seam',(0,yy,-.868),(1.78,.012,.006),'Seal polymer',.003)
+cover=group('Press top cover',press)
+formed('Continuous radiused upper enclosure',[(2.36,2.50,1.88,0,.015,.16),(2.44,2.59,1.99,0,.015,.19),(2.61,2.51,1.93,0,-.01,.18),(2.66,2.28,1.67,0,-.06,.16)],'Satin stainless',cover)
+box('Canopy gasket',(0,2.355,.91),(2.18,.018,.024),'Seal polymer',.006,cover)
+box('Generic identity inset',(-.68,2.49,1.016),(.51,.065,.006),'Machined technical',.012,cover)
+# Flush perimeter frames, meeting seals and compact hinge/latch cues.
+for x in [-.50,.50]:
+ g=group('Front safety door',press)
+ window_frame('Fabricated guard door',(x,1.84,.925),1.025,1.08,.052,.032,'Satin stainless',g)
+ window_frame('Continuous glazing seal',(x,1.84,.947),.925,.981,.013,.009,'Seal polymer',g)
+ box('Recessed clear safety glazing',(x,1.84,.945),(.897,.954,.005),'Safety glazing',.046,g)
+ handle((x+(-.40 if x<0 else .40),1.83,.976),.20,g,footprint=.65)
+ for yy in [1.50,2.18]:
+  box('Flush hinge leaf',(x+(-.49 if x<0 else .49),yy,.94),(.07,.105,.015),'Process polished',.016,g)
+  cyl('Hinge pin',(x+(-.512 if x<0 else .512),yy,.95),.014,.08,parent=g,segments=16)
+# Feed shoe is curved, formed geometry, with flanged hopper and a closed pipe connection.
+feed=group('Feed assembly',press)
+box('Feed shoe',(-.55,1.83,-.32),(.47,.155,.42),'Satin stainless',.065,feed)
+lathe('Feed stem',[(0,0),(.054,0),(.054,.47),(.07,.49),(.07,.52),(.054,.53),(.054,.66),(0,.66)],(-.55,1.86,-.32),parent=feed)
+lathe('Hopper spun shell',[(.056,0),(.064,.02),(.065,.08),(.32,.46),(.35,.51),(.35,.56),(.335,.57),(.328,.545),(.327,.51),(.052,.07),(.048,.02),(.056,0)],(-.55,2.49,-.32),'Brushed shell',64,feed)
+ring('Hopper rim',(-.55,3.047,-.32),.343,.014,parent=feed)
+cyl('Receiver connection flange',(-.55,3.05,-.32),.075,.025,parent=feed)
+# Ground steel wheels act on the passing punch heads; bearings are mounted inboard
+# so the circular outboard faces can be seen through the guard.
+for kind,angle,radius,width,upper_contact,lower_contact in (
+ ('Pre-compression station',math.pi*.62,.097,.094,2.214,1.290),
+ ('Main compression station',math.pi*.38,.157,.142,2.113,1.328),
+):
+ g=group(kind,press);radial=Vector((math.cos(angle),0,math.sin(angle)))
+ rolls=group('Compression rolls',g);bearings=group('Compression bearings',g)
+ wheel_heights=[]
+ for side,direction,contact in [('Upper',1,upper_contact),('Lower',-1,lower_contact)]:
+  y=contact+direction*radius;wheel_heights.append(y)
+  wheel=group(side+' compression roll',rolls)
+  wheel['compressionRollRadius']=radius;wheel['compressionRollDirection']=direction
+  axis=(1,0,0);face=width/2
+  cyl('Ground steel tread',(0,0,0),radius,width,'Process polished',axis,64,wheel,.008)
+  ring('Machined face relief',(face-.0005,0,0),radius*.84,.003,'Satin stainless',axis,wheel)
+  cyl('Bearing seal',(face+.003,0,0),radius*.41,.012,'Machined technical',axis,40,wheel,.002)
+  cyl('Axle end cap',(face+.014,0,0),radius*.26,.018,'Satin stainless',axis,32,wheel,.003)
+  for i in range(3):
+   a=i*2*math.pi/3;t=radius*.62
+   cyl('Recessed face fastener',(face+.001,t*math.cos(a),t*math.sin(a)),
+       radius*.065,.004,'Machined technical',axis,16,wheel,.001)
+  wheel.location=co((0,y,0))
+  cyl('Rear bearing carrier',(-face-.055,y,0),radius*.66,.093,'Machined technical',axis,40,bearings,.006)
+  cyl('Spindle shoulder',(-face-.012,y,0),radius*.47,.042,'Satin stainless',axis,32,bearings,.004)
+ for assembly in (rolls,bearings):
+  assembly.location=co(radial*.68)
+  assembly.rotation_euler.z=-angle
+ # Tie each bearing back to the outer frame while leaving the rolling surface exposed.
+ support=group('Side compression support',g)
+ edge=.93 if kind.startswith('Main') else -.93
+ formed('Side compression yoke',[(1.18,.24,.30,edge,.05,.045),(1.28,.135,.17,edge,.05,.035),(2.30,.135,.17,edge,.05,.035),(2.42,.23,.24,edge,.05,.045)],'Machined technical',support)
+ for y in wheel_heights:
+  radial_mount=radial*(.68-width/2-.06)
+  a=Vector((edge,y,.05));b=Vector((radial_mount.x,y,radial_mount.z))
+  arm=box('Formed compression support arm',(0,0,0),(.12,.105,(b-a).length),'Satin stainless',.024,support)
+  q=co((0,0,1)).normalized().rotation_difference(co(b-a).normalized())
+  for v in arm.data.vertices:v.co=q @ v.co+co((a+b)/2)
+  box('Yoke frame connection',(edge,y,.05),(.22,.20,.19),'Satin stainless',.032,support)
+# Fixed read-only take-off assembly AFTER main compression in top-view CCW order.
+g=group('Ejection guide',press);blade=group('Take-off blade',g)
+vs=[co(p) for p in [(.645,1.820,-.278),(.742,1.820,-.148),(1.01,1.820,-.12),(1.00,1.820,-.25),(.645,1.829,-.278),(.742,1.829,-.148),(1.01,1.829,-.12),(1.00,1.829,-.25)]]
+faces=[(0,3,2,1),(4,5,6,7),(0,1,5,4),(1,2,6,5),(2,3,7,6),(3,0,4,7)]
+mesh=bpy.data.meshes.new('Curved take-off contact blade');mesh.from_pydata(vs,[],faces);mesh.update();o=bpy.data.objects.new('Take-off contact blade',mesh);bpy.context.collection.objects.link(o);finish(o,o.name,'Process polished',blade,.004)
+box('Blade adjustment bracket',(.94,1.89,-.26),(.13,.12,.07),'Machined technical',.015,blade)
+box('Machined bracket shoe',(.94,1.815,-.32),(.20,.08,.20),'Satin stainless',.025,blade)
+cyl('Captive adjustment screw',(.94,1.967,-.26),.017,.038,parent=blade,segments=16)
+box('Supported blade mount',(1.02,1.49,-.34),(.09,.63,.10),'Satin stainless',.021,blade)
+chute_placeholder=group('Discharge chute reference',g)
+# Cover holds the blade from outside the tooling circle; no floating cleaning scraper.
+
+# Attached articulated HMI arm, no floor pole.
+for a,b in [((1.13,1.26,.40),(1.47,1.30,.74)),((1.47,1.30,.74),(1.20,1.40,1.49))]:
+ arm=box('Enclosed articulated operator arm',(0,0,0),(.075,.075,(Vector(b)-Vector(a)).length),'Satin stainless',.025)
+ q=co((0,0,1)).normalized().rotation_difference(co(Vector(b)-Vector(a)).normalized())
+ for v in arm.data.vertices:v.co=q @ v.co+co((Vector(a)+Vector(b))/2)
+ cyl('Arm joint',a,.058,.09,'Machined technical',segments=24)
+cyl('HMI ball joint',(1.20,1.42,1.51),.072,.08,'Satin stainless',(0,0,1),32)
+join(press)
+# Operator panel authored in its local plane; existing React text/callbacks sit on this surface.
+hmi=start('Operator HMI asset');case=group('HMI enclosure',hmi)
+box('Die-cast rear enclosure',(0,0,-.025),(.525,.81,.085),'Satin stainless',.045,case)
+box('Panel seal',(0,0,.046),(.52,.805,.025),'Seal polymer',.04,case)
+box('Operator front plate',(0,0,.064),(.51,.792,.016),'HMI charcoal',.028,case)
+box('Screen bezel',(0,.082,.077),(.452,.562,.009),'Machined technical',.018,case)
+box('Recessed display surround',(0,.082,.079),(.464,.574,.011),'Seal polymer',.018,case)
+for name,x,material in [('HMI START',-.10,'Start control'),('HMI STOP',.10,'Stop control')]:
+ g=group(name,hmi);cyl('Button collar',(x,-.32,.087),.045,.016,'Process polished',(0,0,1),32,g);cyl('Button face',(x,-.32,.103),.034,.025,material,(0,0,1),32,g,.006)
+g=group('HMI emergency',hmi);cyl('Emergency collar',(0,-.472,.08),.058,.024,'Emergency collar',(0,0,1),32,g);cyl('Emergency mushroom',(0,-.472,.109),.042,.048,'Stop control',(0,0,1),32,g,.009)
+join(hmi)
+# Turret static mesh plus reusable upper/lower tooling templates. Runtime owns motion.
+turret=start('Turret asset');static=group('Turret static',turret)
+lathe('Die table',[(0,-.073),(.74,-.073),(.83,-.065),(.85,-.044),(.85,.038),(.832,.065),(.77,.073),(0,.073)],material='Satin stainless',segments=96,parent=static)
+# Physical holes through the die-table and punch guides, boolean-baked to remove proxy dark dots.
+def perforate(obj,r,y,h):
+ cutters=[]
+ for i in range(36):
+  a=i*2*math.pi/36;bpy.ops.mesh.primitive_cylinder_add(vertices=12,radius=r,depth=h,location=co((math.cos(a)*.68,y,math.sin(a)*.68)));cutters.append(bpy.context.object)
+ bpy.ops.object.select_all(action='DESELECT')
+ for o in cutters:o.select_set(True)
+ bpy.context.view_layer.objects.active=cutters[0];bpy.ops.object.join();cutter=bpy.context.object
+ bpy.context.view_layer.objects.active=obj;mod=obj.modifiers.new('Bored tooling apertures','BOOLEAN');mod.operation='DIFFERENCE';mod.object=cutter;bpy.ops.object.modifier_apply(modifier=mod.name);bpy.data.objects.remove(cutter,do_unlink=True)
+for o in list(static.children):
+ if o.name.startswith('Die table'):perforate(o,.027,0,.3)
+for y in [-.27,.255]:
+ o=lathe('Lower guide' if y<0 else 'Upper guide',[(.15,-.035),(.70,-.035),(.745,-.025),(.76,.009),(.73,.032),(.15,.032),(.15,-.035)],(0,y,0),'Satin stainless',72,static);perforate(o,.029,y,.16)
+lathe('Turret shaft',[(0,-.59),(.115,-.59),(.115,-.44),(.18,-.43),(.18,-.365),(.13,-.345),(.13,.33),(.19,.35),(.19,.445),(.11,.465),(.11,.585),(0,.585)],material='Machined technical',segments=40,parent=static)
+for y in [-.39,.0,.39]:ring('Machined collar',(0,y,0),.18,.013,parent=static)
+for sign,name in [(1,'Upper punch template'),(-1,'Lower punch template')]:
+ g=group(name,turret)
+ # Visual end clearance follows the retained runtime stroke, not an industrial dimension.
+ profile=[(0,-.219),(.013,-.219),(.014,-.20),(.014,-.145),(.023,-.131),(.024,.132),(.029,.15),(.029,.16),(.038,.17),(.048,.184),(.048,.202),(.041,.213),(0,.213)]
+ if sign==1:profile=[(0,-.135),(.013,-.135),(.014,-.12),(.014,-.08),(.023,-.071),*profile[5:]]
+ if sign==-1:profile=[(r,-y) for r,y in reversed(profile)]
+ lathe('Tooling profile',profile,material='Process polished' if sign==1 else 'Brushed shell',segments=20,parent=g)
+join(turret)
+# Shared process-train anchors are exactly the runtime path contract, all Three world coordinates.
+train=start('Golden process train');transfer=group('Closed granule transfer',train)
+# Smaller, supported sanitary hose: routed behind source/press; no random unsupported arch.
+hose('Material transfer hose',[(-3.25,.28,-1.55),(-3.25,.29,-2.2),(-2.75,.6,-2.66),(-1.65,1.65,-2.64),(-1.42,2.88,-1.63),(-1.27,2.92,-1.43)],.019,parent=transfer)
+for p in [(-3.25,.28,-1.55),(-1.27,2.92,-1.43)]:ring('Sanitary hose ferrule',p,.036,.008,parent=transfer)
+for p in [(-2.8,.64,-2.66),(-1.7,1.60,-2.64)]:
+ ring('Hose support collar',p,.035,.009,'Machined technical',parent=transfer);pipe('Hose support standoff',p,(p[0],p[1],-3.82),.012,'Satin stainless',transfer)
+lathe('Receiver formed body',[(.056,0),(.071,.025),(.185,.14),(.196,.19),(.196,.39),(.187,.44),(.03,.47),(0,.47)],(-1.101,2.685,-1.3424),'Brushed shell',64,transfer)
+ring('Receiver lid clamp',(-1.101,3.10,-1.3424),.197,.012,parent=transfer)
+pipe('Receiver-to-hopper outlet',(-1.101,2.685,-1.3424),(-1.101,2.501,-1.3424),.052,parent=transfer)
+for y in [2.67,2.52]:ring('Outlet sanitary clamp',(-1.101,y,-1.3424),.057,.011,parent=transfer)
+box('Receiver covered mounting spine',(-1.101,2.63,-1.73),(.15,.71,.10),'Machined technical',.031,transfer)
+box('Receiver formed support saddle',(-1.101,2.91,-1.56),(.45,.055,.32),'Satin stainless',.025,transfer)
+hose('Receiver utility line',[(-1.101,3.15,-1.3424),(-1.12,3.08,-1.75),(-1.12,2.40,-1.80),(-1.65,1.4,-2.65),(-2.02,1.4,-3.87)],.016,'Machined technical',transfer)
+# Final Blend bin: formed IBC, dish shoulders, sanitary valve, support chassis/castors.
+bin=group('Final blend transfer container',train)
+box('Formed IBC vessel',(-3.25,1.045,-1.55),(1.02,.82,.87),'Brushed shell',.16,bin)
+lathe('Discharge cone',[(.39,.12),(.41,.07),(.085,-.24),(.07,-.28)],(-3.25,.655,-1.55),'Satin stainless',48,bin)
+lathe('Outlet valve',[(.07,-.10),(.08,-.08),(.08,.08),(.07,.10)],(-3.25,.30,-1.55),'Process polished',32,bin)
+box('Valve lever',(-3.13,.325,-1.49),(.25,.027,.036),'Machined technical',.009,bin)
+lathe('IBC dished lid',[(0,0),(.28,0),(.30,.018),(.30,.04),(.26,.06),(0,.07)],(-3.25,1.455,-1.55),'Satin stainless',48,bin)
+handle((-3.25,1.54,-1.55),.13,bin)
+for x in [-3.80,-2.70]:
+ for z in [-2.03,-1.07]:
+  box('IBC support rail',(x,.65,z),(.04,1.1,.04),'Satin stainless',.011,bin);cyl('Castor wheel',(x,.092,z),.067,.04,'Seal polymer',(1,0,0),20,bin)
+for z in [-2.03,-1.07]:box('Trolley base',(-3.25,.19,z),(1.16,.065,.045),'Satin stainless',.014,bin)
+# Deduster: formed lower vibration shroud, skirt, spring/isolation mounts and inspection section.
+ded=group('Transparent Tablet Deduster',train)
+box('Deduster foot',(1.3,.08,-1.02),(.63,.12,.59),'Satin stainless',.07,ded)
+cyl('Pedestal column',(1.3,.40,-1.02),.073,.62,'Machined technical',segments=32,parent=ded)
+lathe('Vibration drive cover',[(.13,0),(.29,.04),(.305,.08),(.305,.24),(.27,.28),(.26,.33)],(1.3,.63,-1.02),'Brushed shell',64,ded)
+for x,z in [(1.11,-1.16),(1.49,-1.16),(1.3,-.83)]:
+ cyl('Vibration isolation mount',(x,.96,z),.036,.085,'Seal polymer',segments=20,parent=ded)
+for y in [1.015,2.00]:
+ lathe('Rolled closure flange',[(.25,-.024),(.292,-.024),(.305,-.01),(.305,.012),(.29,.03),(.25,.03),(.25,-.024)],(1.3,y,-1.02),'Process polished',48,ded)
+curved_panel('Enclosed deduster rear shell',(1.3,-1.02),.287,1.045,1.987,math.pi*.93,math.pi*2.07,'Brushed shell',ded)
+curved_panel('Framed deduster viewing window',(1.3,-1.02),.283,1.095,1.945,math.pi*.07,math.pi*.93,'Safety glazing',ded)
+for a in [math.pi*.07,math.pi*.93]:
+ x,z=1.3+math.cos(a)*.284,-1.02+math.sin(a)*.284
+ box('Vertical window seal',(x,1.52,z),(.018,.86,.018),'Seal polymer',.006,ded)
+ box('Window clamp rail',(x,1.52,z+.014),(.025,.89,.023),'Satin stainless',.008,ded)
+for y in [1.075,1.966]:
+ curved_panel('Window gasket arc',(1.3,-1.02),.283,y-.009,y+.009,math.pi*.07,math.pi*.93,'Seal polymer',ded)
+box('Inspection latch',(1.558,1.50,-.918),(.047,.105,.025),'Machined technical',.01,ded)
+pipe('Deduster inner spine',(1.3,1.025,-1.02),(1.3,1.98,-1.02),.026,'Machined technical',ded)
+vs=[];fs=[]
+for i in range(169):
+ t=i/168;a=math.pi+t*7*math.pi;y=1.077+t*.863-.012
+ # Continuous folded trough with low formed retaining lip, not a wire helix.
+ for r,h in [(.153,.021),(.157,0),(.248,0),(.252,.021)]:vs.append(co((1.3+math.cos(a)*r,y+h,-1.02+math.sin(a)*r)))
+ if i<168:
+  for j in range(3):n=i*4+j;fs.append((n,n+4,n+5,n+1))
+mesh=bpy.data.meshes.new('Helical folded track');mesh.from_pydata(vs,[],fs);mesh.update();o=bpy.data.objects.new('Continuous helical tablet track',mesh);bpy.context.collection.objects.link(o);finish(o,o.name,'Process polished',ded)
+pipe('Dust extraction ferrule',(1.3,.84,-1.23),(1.3,.84,-1.50),.035,parent=ded)
+# Equipment-to-room connection is not part of the inspectable Deduster core.
+# Preserve the same hose geometry/world transform in a separate semantic island.
+connection=group('Deduster extraction connection',train)
+hose('Dust extraction hose',[(1.3,.84,-1.50),(1.3,.68,-2.55),(1.3,1.1,-3.87)],.027,'Seal polymer',connection)
+# Formed open product trough helper, oriented along existing visual path.
+def chute(name,a,b,parent):
+ va,vb=Vector(a),Vector(b);d=vb-va;mid=(va+vb)/2;g=group(name,parent)
+ floor=box('Formed product surface',(0,0,0),(d.length,.027,.155),'Process polished',.01,g)
+ for z in [-.082,.082]:box('Folded lip',(0,.027,z),(d.length,.068,.016),'Satin stainless',.007,g)
+ q=Vector((1,0,0)).rotation_difference(co(d).normalized())
+ for ob in list(g.children):
+  for v in ob.data.vertices:v.co=q @ v.co+co(mid)
+ return g
+chute('Press-to-deduster inlet',(.57,1.077,-1.014),(1.095,1.077,-1.02),ded)
+metal=group('Pharma Tablet Metal Detector',train)
+chute('Deduster outlet',(1.505,1.94,-1.02),(2.3,1.62,-1.02),metal)
+# Rounded sealed housing with a TRUE through-aperture, boolean baked.
+head=box('Metal detection aperture',(2.3,1.62,-1.02),(.28,.44,.43),'Brushed shell',.062,metal)
+cut=box('Aperture tool',(2.3,1.62,-1.02),(.50,.205,.19),'Seal polymer',.026,metal)
+bpy.context.view_layer.objects.active=head;mod=head.modifiers.new('Product aperture','BOOLEAN');mod.operation='DIFFERENCE';mod.object=cut;bpy.ops.object.modifier_apply(modifier=mod.name);bpy.data.objects.remove(cut,do_unlink=True)
+# Rounded housing at the path tangent; matching liner keeps it visibly open.
+for y in [1.435,1.805]:box('Detector cover seam',(2.3,y,-1.02),(.285,.009,.29),'Machined technical',.004,metal)
+formed('Enclosed detector pedestal',[(.14,.22,.18,2.32,-1.15,.055),(.29,.135,.12,2.32,-1.15,.042),(1.23,.135,.12,2.32,-1.15,.042),(1.41,.29,.20,2.32,-1.15,.06)],'Satin stainless',metal)
+box('Detector formed base',(2.32,.08,-1.15),(.62,.11,.46),'Satin stainless',.057,metal)
+box('Integrated controller',(2.38,1.34,-.74),(.32,.29,.10),'HMI charcoal',.032,metal)
+box('Controller bezel',(2.38,1.37,-.683),(.28,.19,.008),'Machined technical',.014,metal)
+chute('Detection product path',(2.3,1.62,-1.02),(2.68,1.35,-1.02),metal)
+chute('ACCEPT outlet',(2.68,1.35,-1.02),(3.55,.64,-1),metal);chute('REJECT outlet (inactive)',(2.68,1.35,-1.02),(2.85,.64,-.35),metal)
+formed('Sealed diverter housing',[(1.19,.22,.20,2.68,-1.07,.055),(1.32,.28,.23,2.68,-1.07,.06),(1.44,.22,.20,2.68,-1.07,.055)],'Satin stainless',metal)
+gate=group('Read-only diverter gate',metal);box('Diverter blade',(2.68,1.35,-1.02),(.115,.019,.135),'Machined technical',.006,gate)
+join(train)
+# Local original neutral photographic light-field; not a third-party HDRI or external CDN.
+w,h=512,256;yy,xx=np.mgrid[0:h,0:w];env=np.ones((h,w,4),dtype=np.float32);env[:,:,:3]=(.065,.072,.078)
+for cx,cy,sx,sy,power in [(70,100,13,43,7),(240,72,52,12,9),(410,116,17,49,4),(320,145,22,24,1.7)]:
+ soft=np.exp(-((xx-cx)/sx)**8-((yy-cy)/sy)**8)*power
+ for k,tint in enumerate([1,.98,.94]):env[:,:,k]+=soft*tint
+im=bpy.data.images.new('Original cleanroom reflection field',width=w,height=h,float_buffer=True);im.pixels.foreach_set(env.ravel());im.filepath_raw=str(OUT/'cleanroom-reflections.hdr');im.file_format='HDR';im.save();im.pack()
+# Authoring file with grouped editable semantic parts; no runtime state machine in this .blend.
+bpy.ops.wm.save_as_mainfile(filepath=str(SRC/'tabletting-hero.blend'),compress=True)
+previous_manifest=json.loads((OUT/'asset-manifest.json').read_text()) if any(a in sys.argv for a in ['--only-press','--operator-pass']) else None
+manifest={'generator':'Blender '+bpy.app.version_string,'sourceLicense':'Original PharmVR-authored geometry/texture/light-field; no third-party model/HDRI','contentValidation':'CONTENT_VALIDATION_REQUIRED','assets':[]}
+for name,filename in [('Golden press body','press-body.glb'),('Operator HMI asset','operator-hmi.glb'),('Turret asset','turret.glb'),('Golden process train','process-train.glb')]:
+ if '--only-press' in sys.argv and filename!='press-body.glb':continue
+ if '--operator-pass' in sys.argv and filename not in ['press-body.glb','operator-hmi.glb','process-train.glb']:continue
+ root=ASSETS[name];objects=[root]+list(root.children_recursive);bpy.ops.object.select_all(action='DESELECT')
+ for o in objects:o.select_set(True)
+ tris=0
+ for o in objects:
+  if o.type=='MESH':o.data.calc_loop_triangles();tris+=len(o.data.loop_triangles)
+ path=OUT/filename
+ bpy.ops.export_scene.gltf(filepath=str(path),export_format='GLB',use_selection=True,export_apply=True,export_extras=True,export_draco_mesh_compression_enable=True,export_draco_mesh_compression_level=6,export_materials='EXPORT',export_animations=False,export_cameras=False,export_lights=False)
+ manifest['assets'].append({'file':filename,'bytes':path.stat().st_size,'sha256':hashlib.sha256(path.read_bytes()).hexdigest(),'triangles':tris,'meshObjects':sum(o.type=='MESH' for o in objects),'semanticNodes':[o.name for o in objects if o.type=='EMPTY'],'compression':'KHR_draco_mesh_compression'})
+if previous_manifest:
+ updated={a['file']:a for a in manifest['assets']}
+ manifest['assets']=[updated.get(a['file'],a) for a in previous_manifest['assets']]
+manifest['environment']={'file':'cleanroom-reflections.hdr','sha256':hashlib.sha256((OUT/'cleanroom-reflections.hdr').read_bytes()).hexdigest(),'resolution':[w,h]}
+(OUT/'asset-manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+print('HERO_ASSETS',json.dumps(manifest))

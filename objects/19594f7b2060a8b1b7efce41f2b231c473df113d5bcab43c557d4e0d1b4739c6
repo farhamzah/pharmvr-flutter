@@ -1,0 +1,56 @@
+"""Create a narrowly enumerated review manifest/ZIP and security preflight.
+Never enumerate secrets, credential stores, other worktrees or runtime exports.
+Run Python after Blender validation and review_board.py --proposals.
+"""
+from pathlib import Path
+import hashlib,json,re,struct,subprocess,zipfile,datetime
+ROOT=Path(__file__).resolve().parents[2]
+ASSET=ROOT/'assets-source/hygiene-hero';DOC=ROOT/'docs/hygiene-hero'
+names=['build_assets.py','review_board.py','validate_assets.py','package_review.py',
+       'reference-board.png','owner-selection-board.png','asset-validation.json']
+paths=[ASSET/n for n in names]
+views=['01-front','02-three-quarter','03-side','04-operator-eye','05-basin-close','06-faucet-close','07-full-station']
+for code in ['A','B']:
+    folder=ASSET/('proposal-'+code)
+    paths.extend(folder/(n+'.png') for n in views)
+    paths.extend(folder/n for n in ['contact-sheet.png','hygiene-station.blend','station-preview.glb','geometry-summary.json','render-provenance.json'])
+paths.extend(DOC/n for n in ['PHVR-WXR-001C1_REPORT.md','DESIGN-REFERENCE.md','ASSET-AND-MATERIALS.md','OWNER-REVIEW.md','VALIDATION.md'])
+assert all(p.is_file() for p in paths),'Missing required deliverable'
+validation=json.loads((ASSET/'asset-validation.json').read_text());assert validation['result']=='PASS'
+baseline='31d9eb334ddf171f2860d63e441df578754be35a'
+preserved=['src','public','docs/learning','package.json','package-lock.json','assets-source/tabletting-hero']
+for scope in preserved:
+    result=subprocess.run(['git','diff','--exit-code',baseline,'--',scope],cwd=ROOT,capture_output=True)
+    assert result.returncode==0,'Preservation failure: '+scope
+patterns=[r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----',r'\bAKIA[A-Z0-9]{16}\b',
+          r'\bgh[pousr]_[A-Za-z0-9]{30,}\b',r'\bgithub_pat_[A-Za-z0-9_]{40,}\b']
+issues=[]
+for p in paths:
+    assert p.stat().st_size<95_000_000,'Git size limit risk'
+    if p.suffix in ['.py','.md','.json']:
+        content=p.read_text(encoding='utf-8')
+        if any(re.search(pattern,content) for pattern in patterns):issues.append(p.relative_to(ROOT).as_posix())
+    if p.suffix=='.glb':
+        blob=p.read_bytes();assert blob[:4]==b'glTF'
+        length,kind=struct.unpack_from('<II',blob,12);assert kind==0x4E4F534A
+        data=json.loads(blob[20:20+length])
+        assert not any('uri' in item for item in data.get('buffers',[])+data.get('images',[])),'External GLB resource'
+        assert not data.get('cameras'),'Camera leaked into GLB'
+assert not issues,'Security preflight requires review (paths only): '+str(issues)
+preflight={'task':'PHVR-WXR-001C1','result':'PASS','scope':'Enumerated outgoing asset/scripts/docs only',
+           'secretPatternFindings':0,'externalGlbResources':0,'runtimeDiff':'EMPTY',
+           'privateOrigin':'Authenticated GitHub metadata: farhamzah/pharmvr-webxr, private=true, visibility=private, 2026-10-09',
+           'limitations':'Pattern checks are not a guarantee; authored scripts and component extras also reviewed. No credentials or environment files included.'}
+(DOC/'security-preflight.json').write_text(json.dumps(preflight,indent=2)+'\n');paths.append(DOC/'security-preflight.json')
+rows=[{'path':p.relative_to(ROOT).as_posix(),'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in sorted(paths)]
+manifest={'task':'PHVR-WXR-001C1','baseline':baseline,'branch':'codex/phvr-wxr-001c1-hygiene-asset',
+          'status':'ASSET_READY_FOR_OWNER_SELECTION','files':rows,'excluded':'Diagnostics, old .blend1 backups, caches and runtime source; manifest itself is excluded from its own hashes.'}
+(DOC/'MANIFEST.json').write_text(json.dumps(manifest,indent=2)+'\n');paths.append(DOC/'MANIFEST.json')
+review=ROOT/'review/hygiene-hero-001c1';review.mkdir(parents=True,exist_ok=True)
+archive=review/'PHVR-WXR-001C1-owner-review.zip'
+with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+    for p in sorted(paths):z.write(p,p.relative_to(ROOT).as_posix())
+digest=hashlib.sha256(archive.read_bytes()).hexdigest()
+(review/'SHA256.txt').write_text(digest+'  '+archive.name+'\n')
+(review/'stage-paths.json').write_text(json.dumps([p.relative_to(ROOT).as_posix() for p in sorted(paths)],indent=2)+'\n')
+print(json.dumps({'security':'PASS','files':len(paths),'zipBytes':archive.stat().st_size,'zipSha256':digest},indent=2))

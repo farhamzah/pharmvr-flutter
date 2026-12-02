@@ -1,0 +1,422 @@
+"""PHVR-WXR-001C1: original design studies, Blender 5.0.1. NO runtime writes.
+blender --background --factory-startup --python assets-source/hygiene-hero/build_assets.py
+Optional: -- --proposal A --views 02-three-quarter (comma-separated, or all).
+Coordinates: metres, X right, Y toward wall, Z up; glTF export converts to Y-up.
+"""
+import bpy, bmesh, math, json, sys, argparse
+from pathlib import Path
+from mathutils import Vector
+
+ROOT = Path(__file__).resolve().parent
+args = argparse.ArgumentParser()
+args.add_argument('--proposal', choices=['A', 'B', 'both'], default='both')
+args.add_argument('--views', default='all')
+args.add_argument('--samples', type=int, default=48)
+args.add_argument('--resolution', type=int, default=100)
+args.add_argument('--device', choices=['CPU','OPTIX'], default='CPU')
+opt = args.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+M = {}; ASSET = None
+
+def material(name, color, metal=0, rough=.4, brush=False):
+    m = bpy.data.materials.new(name); m.use_nodes=True
+    p=m.node_tree.nodes.get('Principled BSDF')
+    p.inputs['Base Color'].default_value=(*color,1)
+    p.inputs['Metallic'].default_value=metal; p.inputs['Roughness'].default_value=rough
+    if brush:
+        p.inputs['Anisotropic'].default_value=.35
+        tc=m.node_tree.nodes.new('ShaderNodeTexCoord'); mapping=m.node_tree.nodes.new('ShaderNodeVectorMath')
+        mapping.operation='MULTIPLY'; mapping.inputs[1].default_value=(2,650,3)
+        noise=m.node_tree.nodes.new('ShaderNodeTexNoise'); noise.inputs['Scale'].default_value=5
+        noise.inputs['Detail'].default_value=2
+        ramp=m.node_tree.nodes.new('ShaderNodeValToRGB')
+        ramp.color_ramp.elements[0].color=(rough-.035,)*3+(1,)
+        ramp.color_ramp.elements[1].color=(rough+.035,)*3+(1,)
+        bump=m.node_tree.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value=.075
+        bump.inputs['Distance'].default_value=.00012
+        links=m.node_tree.links
+        links.new(tc.outputs['Generated'],mapping.inputs[0]);links.new(mapping.outputs[0],noise.inputs['Vector'])
+        links.new(noise.outputs['Fac'],ramp.inputs[0]);links.new(ramp.outputs[0],p.inputs['Roughness'])
+        links.new(noise.outputs['Fac'],bump.inputs['Height']);links.new(bump.outputs[0],p.inputs['Normal'])
+    M[name]=m; return m
+
+def group(name, parent=None):
+    o=bpy.data.objects.new(name,None);bpy.context.collection.objects.link(o);o.parent=parent
+    o['designOnly']=True;return o
+
+def finish(o,name,mat,parent=None,bevel=0,smooth=True):
+    o.name=name;o.data.materials.append(M[mat]);o.parent=parent or ASSET
+    bpy.context.view_layer.objects.active=o
+    if o.type=='MESH':
+        bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+        if bevel:
+            mod=o.modifiers.new('Manufactured edge radius','BEVEL')
+            # Keep opposing bevels apart on thin lenses/sheet parts, avoiding
+            # zero-area triangles when Blender clamps an oversized radius.
+            mod.width=min(bevel,min(o.dimensions)*.24);mod.segments=3
+        if smooth:
+            for p in o.data.polygons:p.use_smooth=True
+            mod=o.modifiers.new('Surface normals','WEIGHTED_NORMAL');mod.keep_sharp=True
+    return o
+
+def box(name,pos,dims,mat='Satin stainless',bevel=.003,parent=None):
+    bpy.ops.object.select_all(action='DESELECT');bpy.ops.mesh.primitive_cube_add(size=1,location=pos)
+    o=bpy.context.object;o.dimensions=dims
+    return finish(o,name,mat,parent,bevel)
+
+def cyl(name,pos,r,h,mat='Fitting stainless',axis=(0,0,1),parent=None,vertices=48):
+    bpy.ops.object.select_all(action='DESELECT');bpy.ops.mesh.primitive_cylinder_add(vertices=vertices,radius=r,depth=h,location=pos)
+    o=bpy.context.object;o.rotation_euler=Vector(axis).to_track_quat('Z','Y').to_euler()
+    return finish(o,name,mat,parent,.001)
+
+def mesh(name,verts,faces,mat,parent=None,smooth=True):
+    d=bpy.data.meshes.new(name);d.from_pydata(verts,[],faces);d.update()
+    o=bpy.data.objects.new(name,d);bpy.context.collection.objects.link(o)
+    finish(o,name,mat,parent,0,smooth)
+    # Curved formed surfaces need interpolated normals, not area weighting.
+    for mod in list(o.modifiers):
+        if mod.type=='WEIGHTED_NORMAL':o.modifiers.remove(mod)
+    return o
+
+def outline(w,d,r,z,cy=0):
+    # Straight sided rounded rectangle, 12 samples per manufactured corner.
+    pts=[]
+    for cx,yy,start in [(w/2-r,d/2-r,0),(-w/2+r,d/2-r,90),(-w/2+r,-d/2+r,180),(w/2-r,-d/2+r,270)]:
+        for i in range(12):
+            # Exclude arc endpoint: circular drain rings otherwise repeat a
+            # vertex at every quadrant and produce zero-area triangles.
+            a=math.radians(start+i*90/12);pts.append((cx+r*math.cos(a),cy+yy+r*math.sin(a),z))
+    return pts
+
+def loft(name,rings,mat,parent=None,cap_start=False,cap_end=False):
+    n=len(rings[0]);v=[p for ring in rings for p in ring];f=[]
+    for j in range(len(rings)-1):
+        for i in range(n):a=j*n+i;b=j*n+(i+1)%n;f.append((a,b,b+n,a+n))
+    if cap_start:f.append(tuple(reversed(range(n))))
+    if cap_end:f.append(tuple(range((len(rings)-1)*n,len(rings)*n)))
+    o=mesh(name,v,f,mat,parent)
+    # The sweep order is CCW outside and continuous into the bowl.
+    return o
+
+def basin():
+    g=group('Basin',ASSET)
+    # Deep-drawn bowl: outward lip, rolled transition, tapered wall, curved floor,
+    # then sloping drainage floor to an actual OPEN drain throat. Not a torus.
+    spec=[(1.065,.625,.135,.881),(1.055,.615,.135,.889),
+          (1.035,.595,.13,.893),(.990,.550,.123,.892),
+          (.970,.530,.123,.881),(.957,.517,.127,.863),
+          (.936,.496,.13,.825),(.902,.462,.13,.705),
+          (.884,.444,.13,.675),(.853,.413,.13,.654),
+          (.812,.372,.125,.640),(.750,.310,.12,.633),
+          (.670,.255,.10,.630),(.540,.207,.085,.627),
+          (.340,.160,.06,.624),(.170,.125,.046,.620),
+          (.094,.094,.047,.616),(.076,.076,.038,.608)]
+    rings=[outline(w,d,r,z,-.035) for w,d,r,z in spec]
+    o=loft('Basin.Formed bowl and drainage slope',rings,'Basin stainless',g)
+    solid=o.modifiers.new('Sheet thickness 1.5 mm','SOLIDIFY');solid.thickness=.0015
+    dg=group('Drain',ASSET)
+    cyl('Drain.Well', (0,-.035,.598),.038,.028,'Technical dark',parent=dg)
+    # Perforated removable cover, actual boolean holes.
+    cover=cyl('Drain.Perforated cover',(0,-.035,.619),.041,.003,'Fitting stainless',parent=dg,vertices=64)
+    for ix in range(-2,3):
+        for iy in range(-2,3):
+            if ix*ix+iy*iy>5:continue
+            bpy.ops.mesh.primitive_cylinder_add(vertices=12,radius=.0032,depth=.015,location=(ix*.012,-.035+iy*.012,.619))
+            cut=bpy.context.object;bpy.context.view_layer.objects.active=cover
+            mod=cover.modifiers.new('Drain perforation','BOOLEAN');mod.operation='DIFFERENCE';mod.object=cut
+            bpy.ops.object.modifier_apply(modifier=mod.name);bpy.data.objects.remove(cut,do_unlink=True)
+    for p in cover.data.polygons:p.use_smooth=False
+    # Boolean perforations can leave coplanar cap slivers after tessellation.
+    # Bake this cover only and remove zero-area faces for a portable clean mesh.
+    dg=bpy.context.evaluated_depsgraph_get()
+    cover.data=bpy.data.meshes.new_from_object(cover.evaluated_get(dg),depsgraph=dg)
+    cover.modifiers.clear()
+    bm=bmesh.new();bm.from_mesh(cover.data);bmesh.ops.triangulate(bm,faces=list(bm.faces))
+    dead=[f for f in bm.faces if f.calc_area()<=1e-12]
+    if dead:bmesh.ops.delete(bm,geom=dead,context='FACES_ONLY')
+    bm.to_mesh(cover.data);bm.free();cover.data.update()
+    return g
+
+def counter(body):
+    # Formed full counter with bowl opening; continuous side wings and rear ledge.
+    outer=outline(1.42,.68,.055,.88,-.03)
+    inner=outline(1.04,.60,.131,.88,-.035)
+    o=loft('StationBody.Counter with basin opening',[outer,inner],'Satin stainless',body)
+    solid=o.modifiers.new('Counter sheet','SOLIDIFY');solid.thickness=.003
+    bevel=o.modifiers.new('Counter lip radius','BEVEL');bevel.width=.0006;bevel.segments=3
+    # Formed apron: rolled top, rounded front corners, taper to underside.
+    rings=[outline(1.42,.68,.055,.877,-.03),outline(1.42,.68,.055,.862,-.03),
+           outline(1.40,.66,.055,.716,-.03),outline(1.34,.59,.06,.645,-.005)]
+    shell=loft('StationBody.Folded apron',rings,'Satin stainless',body)
+    for p in shell.data.polygons:p.flip()
+    sol=shell.modifiers.new('Apron sheet','SOLIDIFY');sol.thickness=.002
+
+def swept_spout(g,wall=False):
+    # Elliptical cast spout following a formed elbow; nozzle points downward.
+    path=[]
+    if wall:
+        path=[(.268,1.165),(.245,1.165),(.19,1.165),(.12,1.163),(.04,1.151),(-.025,1.126),(-.055,1.092)]
+    else:
+        path=[(.252,1.080),(.242,1.105),(.215,1.129),(.170,1.145),(.10,1.15),(.02,1.14),(-.045,1.118),(-.064,1.086)]
+    # Analytic smooth sweep avoids subdivision of end-cap ngons, which creates
+    # pinched highlights at the nozzle. Catmull-Rom samples define the elbow.
+    controls=[Vector(p) for p in path];path=[]
+    for j in range(len(controls)-1):
+        a,b,c,d=[controls[max(0,min(len(controls)-1,k))] for k in [j-1,j,j+1,j+2]]
+        for k in range(8):
+            t=k/8
+            path.append(tuple(.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t)))
+    path.append(tuple(controls[-1]))
+    verts=[];faces=[];n=48
+    for j,(y,z) in enumerate(path):
+        prev=Vector((0,*path[max(0,j-1)]));nxt=Vector((0,*path[min(len(path)-1,j+1)]))
+        tangent=(nxt-prev).normalized();cross=tangent.cross(Vector((1,0,0))).normalized()
+        for i in range(n):
+            taper=max(0,(j-(len(path)-7))/6)
+            rx=.031-.008*taper
+            a=2*math.pi*i/n;p=Vector((0,y,z))+Vector((1,0,0))*(math.cos(a)*rx)+cross*(math.sin(a)*.024)
+            verts.append(tuple(p))
+    for j in range(len(path)-1):
+        for i in range(n):a=j*n+i;b=j*n+(i+1)%n;faces.append((a,b,b+n,a+n))
+    faces.append(tuple(reversed(range(n))));faces.append(tuple(range((len(path)-1)*n,len(path)*n)))
+    o=mesh('SensorFaucet.Formed spout',verts,faces,'Fitting stainless',g)
+    o.data.polygons[-1].use_smooth=False;o.data.polygons[-2].use_smooth=False
+    tipy,tipz=path[-1]
+    tip=Vector((0,tipy,tipz));direction=Vector((0,tipy-path[-2][0],tipz-path[-2][1])).normalized()
+    across=direction.cross(Vector((1,0,0))).normalized()
+    cyl('SensorFaucet.Nozzle collar',tuple(tip+direction*.006),.024,.014,'Fitting stainless',axis=direction,parent=g)
+    cyl('SensorFaucet.Aerator',tuple(tip+direction*.014),.018,.003,'Technical dark',axis=direction,parent=g)
+    for i in range(7):
+        a=i*2*math.pi/7;p=tip+direction*.016+Vector((1,0,0))*(math.cos(a)*.011)+across*(math.sin(a)*.011)
+        cyl('SensorFaucet.Aerator outlet',tuple(p),.002,.001,'Satin stainless',axis=direction,parent=g,vertices=12)
+
+def faucet(wall=False):
+    g=group('SensorFaucet',ASSET)
+    if wall:
+        cyl('SensorFaucet.Wall escutcheon',(0,.290,1.163),.062,.021,axis=(0,1,0),parent=g)
+        cyl('SensorFaucet.Control housing',(0,.257,1.163),.042,.062,axis=(0,1,0),parent=g)
+        box('SensorFaucet.Sensor surround',(0,.229,1.12),(.047,.015,.025),'Technical dark',.009,g)
+        box('SensorFaucet.Sensor lens',(0,.220,1.12),(.029,.003,.014),'Sensor glass',.004,g)
+    else:
+        cyl('SensorFaucet.Base flange',(0,.252,.897),.058,.018,parent=g)
+        cyl('SensorFaucet.Base seal',(0,.252,.886),.056,.003,'Seal polymer',parent=g)
+        # Tapered machined housing with cap and seam.
+        rings=[]
+        for r,z in [(.041,.902),(.043,.918),(.040,1.050),(.037,1.098),(.035,1.105)]:
+            rings.append([(r*math.cos(a*2*math.pi/64),.252+r*math.sin(a*2*math.pi/64),z) for a in range(64)])
+        loft('SensorFaucet.Tapered sensor body',rings,'Fitting stainless',g,True,True)
+        cyl('SensorFaucet.Service cap',(0,.252,1.107),.035,.008,parent=g)
+        box('SensorFaucet.Sensor surround',(0,.213,1.013),(.032,.006,.046),'Technical dark',.008,g)
+        box('SensorFaucet.Sensor lens',(0,.208,1.013),(.021,.003,.031),'Sensor glass',.006,g)
+    swept_spout(g,wall)
+    return g
+
+def label(text,pos,size=.014,parent=None):
+    curve=bpy.data.curves.new('Engraved '+text,'FONT');curve.body=text;curve.size=size;curve.align_x='CENTER'
+    curve.extrude=.00005
+    o=bpy.data.objects.new('Marking.'+text,curve);bpy.context.collection.objects.link(o)
+    o.location=pos;o.rotation_euler=(math.pi/2,0,0);o.parent=parent or ASSET
+    curve.materials.append(M['Marking graphite'])
+    bpy.context.view_layer.objects.active=o;o.select_set(True);bpy.ops.object.convert(target='MESH');o.select_set(False)
+    # Converted font caps can contain collinear tessellation slivers. Keep only
+    # real engraved surfaces; this does not simplify authored equipment geometry.
+    bm=bmesh.new();bm.from_mesh(o.data);bmesh.ops.triangulate(bm,faces=list(bm.faces))
+    dead=[face for face in bm.faces if face.calc_area()<=1e-12]
+    if dead:bmesh.ops.delete(bm,geom=dead,context='FACES_ONLY')
+    loose=[v for v in bm.verts if not v.link_faces]
+    if loose:bmesh.ops.delete(bm,geom=loose,context='VERTS')
+    bm.to_mesh(o.data);bm.free();o.data.update()
+    return o
+
+def dispenser():
+    g=group('Dispenser',ASSET)
+    # Two existing lesson actions, two keyed reservoirs in a manufactured rail.
+    box('Dispenser.Mount rail',(-.570,.277,1.31),(.199,.032,.448),'Satin stainless',.009,g)
+    for z,title in [(1.41,'SOAP'),(1.19,'SANITIZER')]:
+        box('Dispenser.'+title+' housing',(-.570,.210,z),(.151,.109,.185),'Dispenser polymer',.019,g)
+        box('Dispenser.'+title+' brushed fascia',(-.570,.151,z+.007),(.139,.013,.163),'Satin stainless',.014,g)
+        box('Dispenser.'+title+' level window',(-.613,.142,z),(.009,.004,.064),'Sensor glass',.004,g)
+        box('Dispenser.'+title+' outlet',(-.570,.196,z-.096),(.037,.024,.016),'Technical dark',.005,g)
+        label(title,(-.558,.141,z+.048),.010,g)
+        cyl('Dispenser.'+title+' lock',(-.526,.14,z-.052),.003,.003,axis=(0,1,0),parent=g,vertices=16)
+    # Small ledge under outlet, continuous with mount.
+    box('Dispenser.Drip ledge',(-.570,.188,1.075),(.182,.181,.014),'Satin stainless',.006,g)
+
+def dryer():
+    g=group('DryingProvision',ASSET);g['validation']='CONTENT_VALIDATION_REQUIRED: visual design, not SOP equipment approval'
+    box('DryingProvision.Mount flange',(.563,.271,1.255),(.260,.027,.392),'Satin stainless',.025,g)
+    box('DryingProvision.Formed cover',(.563,.210,1.269),(.230,.113,.344),'Satin stainless',.037,g)
+    box('DryingProvision.Underbody outlet',(.563,.192,1.093),(.149,.038,.010),'Technical dark',.006,g)
+    box('DryingProvision.Sensor',(.563,.163,1.136),(.025,.005,.014),'Sensor glass',.005,g)
+    label('DRY',(.563,.148,1.297),.016,g)
+    # Discrete lower inlet grille; integral, no unrelated prop.
+    for i in range(6):box('DryingProvision.Inlet',(.497+i*.026,.150,1.192),(.013,.002,.018),'Technical dark',.003,g)
+
+def fasteners(panel,center,w,h):
+    for x in [-w/2,w/2]:
+        for z in [-h/2,h/2]:
+            cyl('ServicePanel.Captive fastener',(center[0]+x,center[1]-.004,center[2]+z),.0045,.002,axis=(0,1,0),parent=panel,vertices=20)
+            box('ServicePanel.Driver slot',(center[0]+x,center[1]-.006,center[2]+z),(.004,.001,.001),'Technical dark',.0002,panel)
+
+def support_A(body):
+    # Narrow service pedestal, knee space clear under basin. No oversized cabinet.
+    box('StationBody.Service pedestal',(0,.216,.34425),(.470,.192,.4915),'Satin stainless',.025,body)
+    for x in [-.18,.18]:
+        box('StationBody.Pedestal shoulder bracket',(x,.279,.627),(.033,.055,.075),'Satin stainless',.003,body)
+    panel=group('ServicePanel',ASSET)
+    box('ServicePanel.Gasket',(0,.113,.375),(.397,.006,.414),'Seal polymer',.013,panel)
+    box('ServicePanel.Removable hatch',(0,.108,.375),(.386,.008,.403),'Satin stainless',.012,panel)
+    fasteners(panel,(0,.103,.375),.329,.345)
+    box('StationBody.Recessed plinth',(0,.223,.0475),(.401,.156,.105),'Technical dark',.012,body)
+    # Positive physical wall bearing connections at rear.
+    for x in [-.56,.56]:
+        box('StationBody.Wall bracket',(x,.3095,.733),(.050,.085,.217),'Fitting stainless',.005,body)
+        box('StationBody.Upper wall standoff',(x,.325,1.455),(.060,.055,.060),'Fitting stainless',.005,body)
+    # Small covered disposal cup, an optional visual provision, no lesson action.
+    waste=group('WasteProvision',ASSET);waste['validation']='CONTENT_VALIDATION_REQUIRED: optional disposal provision'
+    box('WasteProvision.Back mount',(.552,.249,.462),(.091,.047,.270),'Fitting stainless',.006,waste)
+    box('WasteProvision.Removable body',(.552,.148,.372),(.238,.236,.310),'Satin stainless',.033,waste)
+    box('WasteProvision.Closed lid',(.552,.146,.530),(.245,.246,.014),'Satin stainless',.014,waste)
+    box('WasteProvision.Lid seam',(.552,.022,.522),(.205,.003,.002),'Seal polymer',.001,waste)
+
+def support_B(body):
+    # Flush building interface is part of proposal, not a room rebuild.
+    box('StationBody.Wall integration panel',(0,.329,.971),(1.42,.085,1.782),'Cleanroom enamel',.017,body)
+    for x in [-.693,.693]:box('StationBody.Panel edge trim',(x,.279,.971),(.017,.014,1.756),'Satin stainless',.005,body)
+    box('StationBody.Shallow service underbody',(0,.16,.493),(1.34,.347,.185),'Cleanroom enamel',.028,body)
+    panel=group('ServicePanel',ASSET)
+    box('ServicePanel.Perimeter seal',(0,-.018,.493),(.667,.007,.153),'Seal polymer',.009,panel)
+    box('ServicePanel.Flush removable hatch',(0,-.023,.493),(.655,.009,.141),'Satin stainless',.008,panel)
+    fasteners(panel,(0,-.029,.493),.600,.095)
+    # Drain/power/water connection bundles disappear into defined rear interface.
+    box('StationBody.Rear connection chase',(0,.285,.545),(.290,.046,.590),'Satin stainless',.014,body)
+
+def create_design(code):
+    global ASSET,M
+    # Empty factory file avoids unused brush-library references or stale assets.
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    M={}
+    material('Satin stainless',(.47,.49,.50),1,.32,True)
+    material('Basin stainless',(.47,.49,.50),1,.31,True)
+    material('Fitting stainless',(.56,.58,.59),1,.22,True)
+    material('Technical dark',(.017,.021,.024),.25,.38)
+    material('Seal polymer',(.023,.028,.030),0,.65)
+    material('Sensor glass',(.014,.025,.031),.2,.16)
+    material('Dispenser polymer',(.15,.17,.18),0,.38)
+    material('Cleanroom enamel',(.63,.69,.70),.08,.32)
+    material('Marking graphite',(.038,.053,.06),0,.42)
+    material('Review wall',(.42,.48,.49),0,.65)
+    material('Review floor',(.19,.23,.24),0,.62)
+    ASSET=group('PharmVR.HygieneStation.'+code)
+    ASSET['contentValidation']='CONTENT_VALIDATION_REQUIRED; original visual proposal, no certification'
+    ASSET['units']='metres';ASSET['baseline']='31d9eb334ddf171f2860d63e441df578754be35a'
+    body=group('StationBody',ASSET)
+    if code=='A':support_A(body)
+    else:support_B(body)
+    counter(body);basin()
+    # Backplate and rear upstand create a coherent physically joined wall interface.
+    box('StationBody.Stainless backsplash',(0,.288,1.239),(1.38,.023,.700),'Satin stainless',.009,body)
+    box('StationBody.Continuous rear upstand',(0,.285,.927),(1.395,.028,.092),'Satin stainless',.007,body)
+    for x in [-.684,.684]:box('StationBody.Return edge',(x,.302,1.239),(.014,.035,.685),'Satin stainless',.005,body)
+    box('StationBody.Sealed wall junction',(0,.310,1.590),(1.376,.006,.003),'Seal polymer',.001,body)
+    faucet(code=='B');dispenser();dryer()
+    # Drain underside includes pipe and sealed service penetration.
+    con=group('UtilityConnections',ASSET)
+    cyl('UtilityConnections.Drain neck',(0,-.035,.586),.028,.063,parent=con)
+    # concealed connection to service pedestal/chase, visible only under station.
+    box('UtilityConnections.Sealed drain cover',(0,.070,.567),(.093,.233,.072),'Satin stainless',.025,con)
+    for x in [-.09,.09]:cyl('UtilityConnections.Wall grommet',(x,.310,.683),.027,.006,'Seal polymer',axis=(0,1,0),parent=con)
+    label('PHARMVR  /  HYGIENE',(0,.272,1.528),.019,body)
+    # Reference/operator markers are EMPTY only, excluded from mesh-only export.
+    eye=group('REFERENCE.OperatorEye.001B',None);eye.location=(0,-1.51,1.54)
+    eye['target']=[0,-.025,.91];eye['referenceOnly']=True
+    return ASSET
+
+def studio():
+    scene=bpy.context.scene;scene.render.engine='CYCLES';scene.cycles.samples=opt.samples
+    scene.cycles.use_denoising=True;scene.cycles.device='CPU'
+    if opt.device=='OPTIX':
+        prefs=bpy.context.preferences.addons['cycles'].preferences
+        prefs.compute_device_type='OPTIX';prefs.get_devices()
+        available=[d for d in prefs.devices if d.type=='OPTIX']
+        if not available:raise RuntimeError('OPTIX unavailable; use --device CPU')
+        for d in prefs.devices:d.use=d.type=='OPTIX'
+        scene.cycles.device='GPU'
+    scene.render.resolution_x=1440;scene.render.resolution_y=1080;scene.render.resolution_percentage=opt.resolution
+    scene.render.image_settings.file_format='PNG';scene.view_settings.view_transform='AgX';scene.view_settings.exposure=-.35
+    world=bpy.data.worlds.new('Neutral product studio');scene.world=world;world.use_nodes=True
+    world.node_tree.nodes['Background'].inputs[0].default_value=(.32,.37,.41,1)
+    world.node_tree.nodes['Background'].inputs[1].default_value=.35
+    review=group('REVIEW_ONLY.Studio',None)
+    box('REVIEW_ONLY.Wall',(0,.432,1.8),(8,.16,4.0),'Review wall',.01,review)
+    box('REVIEW_ONLY.Floor',(0,-1.5,-.055),(12,12,.1),'Review floor',.008,review)
+    # quiet wall joints give scale without competing with asset.
+    for x in [-1.5,1.5]:box('REVIEW_ONLY.Wall joint',(x,.347,1.75),(.003,.001,3.5),'Technical dark',0,review)
+    for name,pos,power,size,target in [
+      ('Key softbox',(-2.8,-2.3,3.3),450,2.8,(0,0,1)),
+      ('Tall rim strip',(2.0,-.3,2.2),280,1.8,(0,0,1)),
+      ('Front fill',(.2,-3,1.3),100,2.3,(0,0,1)),
+      ('Overhead strip',(0,-.1,3.1),220,1.6,(0,-.1,.8))]:
+        data=bpy.data.lights.new(name,'AREA');data.energy=power;data.shape='RECTANGLE';data.size=size;data.size_y=size*.35
+        o=bpy.data.objects.new(name,data);bpy.context.collection.objects.link(o);o.location=pos
+        o.rotation_euler=(Vector(target)-o.location).to_track_quat('-Z','Y').to_euler();o.parent=review
+    data=bpy.data.cameras.new('Review camera');camera=bpy.data.objects.new('Review camera',data)
+    bpy.context.collection.objects.link(camera);scene.camera=camera;camera.parent=review
+    data.clip_start=.03;data.clip_end=100
+    return camera
+
+VIEWS=[
+ ('01-front',(0,-3.6,1.12),(0,0,.94),'ORTHO',2.65),
+ ('02-three-quarter',(2.55,-3.30,2.36),(0,0,.97),'PERSP',50),
+ ('03-side',(3.25,-.15,1.16),(0,0,.97),'ORTHO',2.72),
+ ('04-operator-eye',(0,-1.51,1.54),(0,-.025,.91),'PERSP',26),
+ ('05-basin-close',(.40,-.72,1.54),(0,-.035,.74),'PERSP',45),
+ ('06-faucet-close',(.42,-.48,1.35),(0,.115,1.07),'PERSP',68),
+ ('07-full-station',(-2.25,-3.80,2.16),(0,0,.97),'PERSP',54),
+]
+
+def export_summary(asset,out):
+    bpy.context.view_layer.update();bpy.ops.object.select_all(action='DESELECT')
+    objects=[o for o in asset.children_recursive if o.type=='MESH']
+    for o in objects:o.select_set(True)
+    asset.select_set(True)
+    for o in asset.children_recursive:
+        if o.type=='EMPTY':o.select_set(True)
+    bpy.context.view_layer.objects.active=asset
+    bpy.ops.export_scene.gltf(filepath=str(out/'station-preview.glb'),export_format='GLB',use_selection=True,
+        export_apply=True,export_extras=True,export_cameras=False,export_lights=False)
+    dg=bpy.context.evaluated_depsgraph_get();rows=[]
+    for o in objects:
+        ev=o.evaluated_get(dg);d=ev.to_mesh();d.calc_loop_triangles()
+        assert all(t.area>1e-12 for t in d.loop_triangles),o.name+' has degenerate tessellation'
+        rows.append({'name':o.name,'component':o.parent.name,'vertices':len(d.vertices),
+            'triangles':len(d.loop_triangles),'materials':[m.name for m in o.data.materials]})
+        ev.to_mesh_clear()
+    (out/'geometry-summary.json').write_text(json.dumps({'blender':bpy.app.version_string,
+        'meshObjects':len(rows),'triangles':sum(r['triangles'] for r in rows),'objects':rows,
+        'previewMaterialLimit':'Procedural micrograin/anisotropy is Blender-only. GLB has constant PBR fallback; future texture bake/LOD required.',
+        'stationEnvelopeMetres':[1.42,.68,1.59 if asset.name.endswith('A') else 1.862]},indent=2)+'\n')
+
+for code in (['A','B'] if opt.proposal=='both' else [opt.proposal]):
+    out=ROOT/('proposal-'+code);out.mkdir(parents=True,exist_ok=True)
+    asset=create_design(code);export_summary(asset,out);camera=studio();scene=bpy.context.scene
+    bpy.ops.wm.save_as_mainfile(filepath=str(out/'hygiene-station.blend'),compress=True)
+    metadata=[]
+    for name,pos,target,kind,value in VIEWS:
+        if opt.views!='all' and name not in opt.views.split(','):continue
+        camera.location=pos;camera.rotation_euler=(Vector(target)-camera.location).to_track_quat('-Z','Y').to_euler()
+        camera.data.type=kind
+        if kind=='ORTHO':camera.data.ortho_scale=value
+        else:camera.data.lens=value
+        scene.render.filepath=str(out/(name+'.png'))
+        print('RENDER_BEGIN',code,name,flush=True);bpy.ops.render.render(write_still=True)
+        metadata.append({'file':name+'.png','renderer':'Blender Cycles '+opt.device,'samples':opt.samples,
+           'resolution':[int(1440*opt.resolution/100),int(1080*opt.resolution/100)],'cameraMetres':pos,'targetMetres':target,'projection':kind,
+           'lensMmOrOrthoMetres':value,'assetProposal':code})
+        print('RENDER_DONE',code,name,flush=True)
+    # Save with operator camera for easy Owner opening.
+    _,pos,target,kind,lens=VIEWS[3];camera.location=pos
+    camera.rotation_euler=(Vector(target)-camera.location).to_track_quat('-Z','Y').to_euler()
+    camera.data.type=kind;camera.data.lens=lens
+    bpy.ops.wm.save_as_mainfile(filepath=str(out/'hygiene-station.blend'),compress=True)
+    (out/'render-provenance.json').write_text(json.dumps(metadata,indent=2)+'\n')
+print('ASSET_BUILD_COMPLETE',flush=True)

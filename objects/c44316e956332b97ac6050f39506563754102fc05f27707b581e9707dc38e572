@@ -1,0 +1,50 @@
+"""Reopen editable designs, check geometry/data portability, import GLB previews.
+Run Blender --background --python-exit-code 1 --python <this script>.
+No browser, backend or runtime access.
+"""
+import bpy, json, math
+from pathlib import Path
+from mathutils import Vector
+ROOT=Path(__file__).resolve().parent
+rows=[]
+for code in ['A','B']:
+    out=ROOT/('proposal-'+code)
+    bpy.ops.wm.open_mainfile(filepath=str(out/'hygiene-station.blend'))
+    expected=['StationBody','Basin','Drain','SensorFaucet','Dispenser','DryingProvision','ServicePanel']
+    for name in expected:
+        o=bpy.data.objects.get(name);assert o and o.type=='EMPTY',name
+        assert any(c.type=='MESH' for c in o.children_recursive),name+' has no modeled geometry'
+    assert not bpy.data.libraries,'External library dependency'
+    assert not [i for i in bpy.data.images if i.source=='FILE'],'External image dependency'
+    asset=bpy.data.objects['PharmVR.HygieneStation.'+code]
+    objects=[o for o in asset.children_recursive if o.type=='MESH'];dg=bpy.context.evaluated_depsgraph_get()
+    support=bpy.data.objects['StationBody.Service pedestal' if code=='A' else 'StationBody.Shallow service underbody']
+    support_top=max((support.matrix_world@Vector(p)).z for p in support.bound_box)
+    assert support_top<.598,'Underbody intrudes into formed basin floor'
+    triangles=0;degenerate=[]
+    for o in objects:
+        ev=o.evaluated_get(dg);m=ev.to_mesh();m.calc_loop_triangles()
+        assert len(m.polygons)>0,o.name
+        assert all(math.isfinite(c) for v in m.vertices for c in v.co),o.name
+        if any(t.area<=1e-12 for t in m.loop_triangles):degenerate.append(o.name)
+        triangles+=len(m.loop_triangles);ev.to_mesh_clear()
+    assert not degenerate,'Degenerate triangles: '+str(degenerate)
+    blend_result={'proposal':code,'namedComponents':expected,'meshObjects':len(objects),'triangles':triangles,
+       'externalLibraries':0,'externalImages':0,'operatorEyeMetres':list(bpy.data.objects['REFERENCE.OperatorEye.001B'].location),
+       'underbodyTopMetres':support_top,'basinThroatHeightMetres':.608,'underbodyClearance':'PASS (service support below bowl)'}
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=str(out/'station-preview.glb'))
+    assert not [o for o in bpy.data.objects if o.type in ['CAMERA','LIGHT']], 'Studio leaked into preview'
+    assert not [o for o in bpy.data.objects if o.name.startswith('REVIEW_ONLY')]
+    faucet=bpy.data.objects.get('SensorFaucet');assert faucet and any(o.type=='MESH' for o in faucet.children_recursive)
+    blend_result['glbImport']='PASS; named faucet retained, no studio cameras/lights'
+    provenance=json.loads((out/'render-provenance.json').read_text())
+    assert len(provenance)==7
+    for p in provenance:
+        image=bpy.data.images.load(str(out/p['file']))
+        assert list(image.size)==[1440,1080],p['file']
+        bpy.data.images.remove(image)
+    blend_result['renders']='7 actual Blender PNGs, 1440x1080'
+    rows.append(blend_result)
+(ROOT/'asset-validation.json').write_text(json.dumps({'result':'PASS','blender':bpy.app.version_string,'proposals':rows},indent=2)+'\n')
+print('ASSET_VALIDATION_PASS',json.dumps(rows),flush=True)

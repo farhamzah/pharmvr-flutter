@@ -1,0 +1,256 @@
+
+"""Original PharmVR R03 review assets, metres. No imported human scan or third-party model.
+Visual demonstration only: anatomy/door dimensions are art choices, not an approved GMP design.
+"""
+import bpy, math, sys, json
+from mathutils import Vector
+from pathlib import Path
+out=Path(sys.argv[sys.argv.index('--')+1]);out.parent.mkdir(parents=True,exist_ok=True)
+bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+def rgb(h):
+ v=[int(h[i:i+2],16)/255 for i in (0,2,4)]
+ return (*[x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4 for x in v],1)
+def material(name,h,metal=0,rough=.5,alpha=1,emit=0):
+ m=bpy.data.materials.new(name);m.use_nodes=True
+ p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=rgb(h)
+ p.inputs['Metallic'].default_value=metal;p.inputs['Roughness'].default_value=rough
+ if alpha<1:
+  p.inputs['Alpha'].default_value=alpha
+  if hasattr(m,'surface_render_method'):m.surface_render_method='DITHERED'
+ if emit:p.inputs['Emission Color'].default_value=rgb(h);p.inputs['Emission Strength'].default_value=emit
+ return m
+skin=material('PharmVR | skin satin','c59a7f',0,.54)
+nail=material('PharmVR | natural nail','d6b3a0',0,.32)
+suit=material('PharmVR | everyday trouser fabric','394958',0,.78)
+steel=material('PharmVR | finely brushed stainless','b7c5ca',.74,.27)
+edge=material('PharmVR | polished rolled edge','d9e4e7',.80,.19)
+panel=material('PharmVR | cleanroom satin porcelain','e5ebe7',.14,.36)
+gasket=material('PharmVR | sealed dark EPDM','263b44',0,.66)
+blue=material('PharmVR | blue-grey enamel','264e65',.27,.31)
+glass=material('PharmVR | neutral laminated glazing','8daeb7',.03,.16,.38)
+etched=material('PharmVR | etched glass band','d6e4e4',0,.44,.70)
+led=material('PharmVR | soft white jamb diffuser','d6f2ed',0,.35,1,.55)
+black=material('PharmVR | device glass','121f2a',.15,.22)
+def root(name,parent=None,pos=(0,0,0)):
+ o=bpy.data.objects.new(name,None);bpy.context.collection.objects.link(o);o.parent=parent;o.location=pos;return o
+def apply(o):
+ bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
+ if o.type!='MESH':bpy.ops.object.convert(target='MESH')
+ for m in list(o.modifiers):bpy.ops.object.modifier_apply(modifier=m.name)
+ return o
+def oval(name,pos,dim,mat,parent=None,segments=20,rings=12):
+ bpy.ops.mesh.primitive_uv_sphere_add(segments=segments,ring_count=rings,radius=.5)
+ o=bpy.context.object;o.name=name;o.location=pos;o.scale=dim
+ bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+ o.data.materials.append(mat);o.parent=parent
+ for p in o.data.polygons:p.use_smooth=True
+ return o
+def box(name,pos,dim,mat,parent=None,r=.006,seg=4):
+ bpy.ops.mesh.primitive_cube_add(size=1)
+ o=bpy.context.object;o.name=name;o.location=pos;o.scale=dim
+ bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);o.data.materials.append(mat);o.parent=parent
+ if r:
+  b=o.modifiers.new('Continuous radiused edge','BEVEL');b.width=r;b.segments=seg
+  n=o.modifiers.new('Weighted face normals','WEIGHTED_NORMAL');n.keep_sharp=True
+ return o
+def join(items,name):
+ bpy.ops.object.select_all(action='DESELECT')
+ for o in items:apply(o)
+ bpy.ops.object.select_all(action='DESELECT')
+ for o in items:o.select_set(True)
+ bpy.context.view_layer.objects.active=items[0];bpy.ops.object.join()
+ o=items[0];o.name=name;bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
+ return o
+
+# Hand rests in Blender XY, dorsal side +Z. Three.js: X lateral/Y up/-Z fingertips.
+H=root('HandRight')
+parts=[
+ oval('Palm thenar base',(0,.043,0),(.087,.106,.035),skin),
+ oval('Metacarpal arch',(.002,.080,.001),(.087,.057,.031),skin),
+ oval('Thenar pad',(-.029,.031,-.006),(.040,.071,.037),skin),
+ oval('Hypothenar pad',(.032,.035,-.003),(.030,.077,.031),skin),
+ oval('Wrist transition',(0,-.012,-.001),(.059,.051,.034),skin),
+]
+verts=[];faces=[]
+for j in range(9):
+ t=j/8;y=-.235+t*.229;rx=.043-.013*t;rz=.029-.012*t
+ for k in range(24):
+  a=k*math.tau/24;verts.append((rx*math.cos(a),y,rz*math.sin(a)-.001))
+  if j:faces.append(((j-1)*24+k,(j-1)*24+(k+1)%24,j*24+(k+1)%24,j*24+k))
+faces.append(tuple(range(23,-1,-1)));faces.append(tuple(8*24+k for k in range(24)))
+mesh=bpy.data.meshes.new('Forearm elliptical taper');mesh.from_pydata(verts,[],faces);mesh.materials.append(skin)
+arm=bpy.data.objects.new('Forearm',mesh);bpy.context.collection.objects.link(arm);parts.append(arm)
+fingers={}
+spec=[('index',-.031,.090,.084,.017,-.007),('middle',-.010,.101,.096,.017,.000),('ring',.012,.098,.088,.016,.004),('little',.033,.083,.068,.014,.008)]
+nails=[]
+for name,x,y,length,width,spread in spec:
+ points=[Vector((x+spread*t,y+length*t,-.002-.003*t)) for t in (0,.43,.74,1)]
+ fingers[name]=points
+ for i in range(3):
+  a,b=points[i:i+2];v=b-a;o=oval(name+' soft phalanx',tuple((a+b)/2),(width*(1-i*.11),v.length+.013,width*(.88-i*.11)),skin)
+  o.rotation_euler=Vector((0,1,0)).rotation_difference(v.normalized()).to_euler();parts.append(o)
+ for p in points[1:-1]:parts.append(oval(name+' joint',tuple(p),(width*.98,width*.91,width*.80),skin))
+ pos=points[-1]*.65+points[-2]*.35;pos.z+=width*.35
+ n=box(name+' nail',tuple(pos),(width*.64,.015 if name!='little' else .011,.0025),nail,r=.0032,seg=5);nails.append(n)
+points=[Vector(p) for p in [(-.029,.030,-.003),(-.047,.046,-.004),(-.060,.064,-.005),(-.068,.081,-.006)]]
+fingers['thumb']=points
+for i in range(3):
+ a,b=points[i:i+2];v=b-a;o=oval('Thumb pad',tuple((a+b)/2),(.025-i*.003,v.length+.019,.023-i*.003),skin)
+ o.rotation_euler=Vector((0,1,0)).rotation_difference(v.normalized()).to_euler();parts.append(o)
+n=box('Thumb nail',tuple((points[-1]+points[-2])*.5+Vector((0,0,.006))),(.012,.015,.0025),nail,r=.003,seg=5)
+n.rotation_euler.z=-.39;nails.append(n)
+body=join(parts,'Organic skin')
+rem=body.modifiers.new('Continuous sculpted skin','REMESH');rem.mode='VOXEL';rem.voxel_size=.0023;rem.use_smooth_shade=True;apply(body)
+sm=body.modifiers.new('Soft anatomical contours','SMOOTH');sm.factor=.46;sm.iterations=4;apply(body)
+dec=body.modifiers.new('WebXR surface budget','DECIMATE');dec.ratio=.48;apply(body)
+for p in body.data.polygons:p.use_smooth=True
+body=join([body]+nails,'HandRightSkin')
+# Per-vertex original subtle skin tone, no image texture or external source.
+color=body.data.color_attributes.new(name='SkinTone',type='FLOAT_COLOR',domain='CORNER')
+for p in body.data.polygons:
+ for li in p.loop_indices:
+  q=body.data.vertices[body.data.loops[li].vertex_index].co
+  warm=.975+.023*math.sin(q.x*319+q.y*177)+.010*math.cos(q.z*151)
+  base=rgb('c59a7f');color.data[li].color=(min(1,base[0]*warm),min(1,base[1]*warm),min(1,base[2]*warm),1)
+# Keep solid nail material; vertex-colour skin only.
+vc=skin.node_tree.nodes.new('ShaderNodeVertexColor');vc.layer_name='SkinTone';skin.node_tree.links.new(vc.outputs['Color'],skin.node_tree.nodes['Principled BSDF'].inputs['Base Color'])
+armdata=bpy.data.armatures.new('PharmVR articulated hand');rig=bpy.data.objects.new('HandRightRig',armdata);bpy.context.collection.objects.link(rig);rig.parent=H
+bpy.ops.object.select_all(action='DESELECT');rig.select_set(True);bpy.context.view_layer.objects.active=rig;bpy.ops.object.mode_set(mode='EDIT')
+w=armdata.edit_bones.new('wrist');w.head=(0,-.235,0);w.tail=(0,.073,0)
+bone_segments={}
+for name,points in fingers.items():
+ parent=w
+ for i in range(3):
+  b=armdata.edit_bones.new(name+'_'+str(i+1));b.head=points[i];b.tail=points[i+1];b.parent=parent
+  if i:b.use_connect=True
+  bone_segments[b.name]=(Vector(b.head),Vector(b.tail));parent=b
+bpy.ops.object.mode_set(mode='OBJECT')
+for name in ['wrist']+list(bone_segments):body.vertex_groups.new(name=name)
+def distance_segment(p,a,b):
+ d=b-a;t=max(0,min(1,(p-a).dot(d)/max(d.length_squared,1e-9)));return (p-(a+t*d)).length
+for v in body.data.vertices:
+ p=v.co
+ if p.y<.069 and not(p.x<-.040 and p.y>.026):
+  body.vertex_groups['wrist'].add([v.index],1,'REPLACE');continue
+ choices=[(distance_segment(p,a,b),name) for name,(a,b) in bone_segments.items()]
+ choices.sort();selected=choices[:2]
+ # Skin across the finger roots follows wrist rather than twisting adjacent fingers.
+ weights=[1/max(.000001,d*d)**2 for d,_ in selected];s=sum(weights)
+ for weight,(_,name) in zip(weights,selected):body.vertex_groups[name].add([v.index],weight/s,'REPLACE')
+body.parent=rig;am=body.modifiers.new('Individual hand articulation','ARMATURE');am.object=rig;am.use_vertex_groups=True
+
+# Everyday lower-leg volume for seated footwear demonstration, not an approved PPE type.
+L=root('SeatedLeg')
+loops=[(.12,.037,.038,.002),(.19,.046,.043,.008),(.31,.055,.050,.017),(.45,.060,.054,.030),(.51,.063,.058,.049)]
+v=[];f=[]
+for j,(height,rx,rz,z) in enumerate(loops):
+ for k in range(24):
+  a=k*math.tau/24;v.append((rx*math.cos(a),-z+rz*math.sin(a),height))
+  if j:f.append(((j-1)*24+k,j*24+k,j*24+(k+1)%24,(j-1)*24+(k+1)%24))
+f.append(tuple(range(23,-1,-1)));f.append(tuple((len(loops)-1)*24+k for k in range(24)))
+me=bpy.data.meshes.new('Trouser taper');me.from_pydata(v,[],f);me.materials.append(suit)
+o=bpy.data.objects.new('Seated calf',me);bpy.context.collection.objects.link(o);o.parent=L
+for p in me.polygons:p.use_smooth=True
+box('Folded cuff',(0,-.004,.127),(.081,.081,.026),suit,L,.012,4)
+oval('Bent knee',(0,-.030,.505),(.125,.135,.100),suit,L)
+oval('Seated thigh',(0,-.144,.508),(.122,.350,.107),suit,L)
+
+leg=join([o for o in list(L.children) if o.type=='MESH'],'Seated continuous trouser')
+leg.parent=L
+rm=leg.modifiers.new('Continuous garment folds','REMESH');rm.mode='VOXEL';rm.voxel_size=.006;rm.use_smooth_shade=True;apply(leg)
+sm=leg.modifiers.new('Soft fabric contour','SMOOTH');sm.factor=.35;sm.iterations=3;apply(leg)
+dm=leg.modifiers.new('Garment triangle budget','DECIMATE');dm.ratio=.30;apply(leg)
+for f in leg.data.polygons:f.use_smooth=True
+
+# Scene-metres helper: (x,y-up,z-forward) -> Blender.
+def xyz(p):return(p[0],-p[2],p[1])
+def dbox(name,parent,p,s,mat,r=.008,seg=4):
+ return box(name,xyz(p),(s[0],s[2],s[1]),mat,parent,r,seg)
+D=root('PremiumDoor')
+for sign in (-1,1):
+ x=sign*.982
+ dbox('Radiused stainless jamb',D,(x,1.175,.010),(.125,2.35,.20),steel,.022,5)
+ dbox('Rebated front reveal',D,(x,1.18,.113),(.092,2.30,.018),edge,.013,4)
+ dbox('Continuous dark gasket',D,(x-sign*.055,1.145,.115),(.014,2.25,.018),gasket,.004)
+ dbox('Soft white jamb inlay',D,(x+sign*.017,1.18,.125),(.010,2.19,.006),led,.004)
+dbox('Concealed linear drive',D,(0,2.285,.018),(2.10,.142,.212),steel,.026,6)
+dbox('Sealed transom cover',D,(0,2.291,.129),(1.90,.098,.015),panel,.019,5)
+dbox('Slender front reveal',D,(0,2.219,.137),(1.89,.012,.007),gasket,.003)
+dbox('Flush threshold',D,(0,.014,.014),(2.05,.028,.23),steel,.008)
+dbox('Discrete sensor',D,(0,2.26,.147),(.20,.037,.020),gasket,.012,6)
+dbox('Sensor optic',D,(0,2.26,.159),(.058,.008,.003),glass,.003)
+for sign in (-1,1):
+ leaf=root('DoorLeft' if sign<0 else 'DoorRight',D,xyz((sign*.458,0,.002)))
+ # Tall flush window, actual opening not a glass overlay over an opaque panel.
+ for y,h in[(.34,.64),(2.033,.29)]:
+  dbox('Pressed satin lower/upper skin',leaf,(0,y,0),(.899,h,.076),panel,.024,6)
+ for x in(-.363,.363):dbox('Flush vertical leaf stile',leaf,(x,1.27,0),(.174,1.42,.076),panel,.018,5)
+ for x in(-.274,.274):dbox('Bonded glazing reveal',leaf,(x,1.265,.018),(.026,1.34,.042),steel,.011,5)
+ for y in(.603,1.929):dbox('Glazing horizontal reveal',leaf,(0,y,.018),(.552,.027,.042),steel,.011,5)
+ for x in(-.262,.262):dbox('Continuous glazing seal',leaf,(x,1.265,.040),(.012,1.31,.012),gasket,.004)
+ for y in(.616,1.914):dbox('Continuous glazing seal',leaf,(0,y,.040),(.526,.012,.012),gasket,.004)
+ dbox('Neutral safety glazing',leaf,(0,1.265,.018),(.509,1.286,.016),glass,.009,5)
+ for y in(1.067,1.091):dbox('Quiet etched safety stripe',leaf,(0,y,.030),(.505,.010,.002),etched,.003)
+ dbox('Brushed kick plate',leaf,(0,.178,.042),(.855,.27,.008),steel,.018,5)
+ dbox('Flush recessed pull surround',leaf,(sign*-.381,1.02,.043),(.085,.29,.012),steel,.020,6)
+ dbox('Recessed dark grip',leaf,(sign*-.381,1.02,.050),(.041,.214,.006),gasket,.012,5)
+ dbox('Inner radiused pull edge',leaf,(sign*-.359,1.02,.055),(.009,.19,.007),edge,.004)
+ dbox('Leaf meeting seal',leaf,(sign*-.442,1.105,.006),(.020,2.19,.082),gasket,.006)
+ dbox('Low-noise guide',leaf,(sign*-.37,.042,.043),(.027,.055,.013),steel,.005)
+
+# Rounded architectural surround is flush to the wall; the existing opening/leaf tracks are unchanged.
+def portal_ring(parent):
+ def boundary(w,h,r,y0=0):
+  points=[]
+  for cx,cy,start in[(w/2-r,y0+h-r,0),(-w/2+r,y0+h-r,math.pi/2),(-w/2+r,y0+r,math.pi),(w/2-r,y0+r,3*math.pi/2)]:
+   for i in range(9):
+    a=start+i*math.pi/16;points.append((cx+r*math.cos(a),cy+r*math.sin(a)))
+  return points
+ outer=boundary(2.34,2.44,.14)
+ inner=boundary(2.055,2.22,.075,.028)
+ n=len(outer);v=[];f=[]
+ for z,points in[(.155,outer),(.155,inner),(.070,outer),(.070,inner)]:
+  for x,y in points:v.append(xyz((x,y,z)))
+ for i in range(n):
+  j=(i+1)%n
+  f.extend([(i,j,n+j,n+i),(2*n+j,2*n+i,3*n+i,3*n+j),(j,i,2*n+i,2*n+j),(n+i,n+j,3*n+j,3*n+i)])
+ me=bpy.data.meshes.new('Rounded sealed portal');me.from_pydata(v,[],f);me.materials.append(steel)
+ o=bpy.data.objects.new('Radiused brushed stainless portal surround',me);bpy.context.collection.objects.link(o);o.parent=parent
+ bevel=o.modifiers.new('Soft sealed front edges','BEVEL');bevel.width=.004;bevel.segments=3
+ normals=o.modifiers.new('Portal face normals','WEIGHTED_NORMAL');normals.keep_sharp=True
+
+ # Narrow enamel reveal, not a broad painted menu-like portal.
+ ao=boundary(2.312,2.411,.13,.014);ai=boundary(2.270,2.367,.11,.036);n=len(ao);v=[];f=[]
+ for z,points in[(.163,ao),(.163,ai),(.156,ao),(.156,ai)]:
+  for x,y in points:v.append(xyz((x,y,z)))
+ for i in range(n):
+  j=(i+1)%n;f.extend([(i,j,n+j,n+i),(j,i,2*n+i,2*n+j),(n+i,n+j,3*n+j,3*n+i)])
+ me=bpy.data.meshes.new('Fine enamel reveal');me.from_pydata(v,[],f);me.materials.append(blue)
+ o=bpy.data.objects.new('Fine blue-grey portal accent',me);bpy.context.collection.objects.link(o);o.parent=parent
+ b=o.modifiers.new('Soft inlay edge','BEVEL');b.width=.0015;b.segments=2
+
+portal_ring(D)
+
+# A phone is local prop geometry only, contains no real screen or data.
+P=root('PersonalPhone')
+dbox('Aluminium phone shell',P,(0,0,0),(.072,.010,.147),gasket,.009,6)
+dbox('Dark glass',P,(0,.006,0),(.066,.002,.139),black,.007,6)
+dbox('Speaker',P,(0,.007,-.062),(.020,.001,.002),steel,.0006,3)
+
+# Apply authored modifiers and merge per direct owner/material; never merge door leaves or rig.
+for ob in list(bpy.context.scene.objects):
+ if ob.type=='MESH' and ob!=body:apply(ob)
+for owner in [o for o in bpy.context.scene.objects if o.type=='EMPTY']:
+ buckets={}
+ for child in list(owner.children):
+  if child.type=='MESH' and child!=body:buckets.setdefault(child.data.materials[0].name,[]).append(child)
+ for name,items in buckets.items():
+  if len(items)>1:o=join(items,owner.name+' | '+name);o.parent=owner
+  else:items[0].name=owner.name+' | '+name
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',export_animations=False,export_cameras=False,export_lights=False,export_yup=True,export_skins=True,export_all_influences=False)
+triangles=sum(len(o.data.loop_triangles) if o.data.loop_triangles else sum(max(0,len(p.vertices)-2) for p in o.data.polygons) for o in bpy.context.scene.objects if o.type=='MESH')
+meta={'file':out.name,'bytes':out.stat().st_size,'meshTriangles':triangles,'roots':['HandRight','SeatedLeg','PremiumDoor','PersonalPhone'],'rights':'Original programmatically authored PharmVR geometry, no imported models/textures','purpose':'Local synthetic Hygiene review. No equipment/SOP certification.'}
+out.with_suffix('.provenance.json').write_text(json.dumps(meta,indent=2),encoding='utf-8')
+print(json.dumps(meta))
+

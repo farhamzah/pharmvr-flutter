@@ -1,0 +1,184 @@
+"""PharmVR door R04. Original authored geometry in metres, no licensed manufacturer model.
+Visual local prototype, not a hermetic/cleanroom equipment certification.
+Only visual assembly changes: root, leaf origins and travel remain R03-compatible.
+"""
+import bpy,math,sys,json,random
+from pathlib import Path
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+out=Path(sys.argv[sys.argv.index('--')+1]);out.parent.mkdir(parents=True,exist_ok=True)
+bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+def rgb(h):
+ s=[int(h[i:i+2],16)/255 for i in (0,2,4)]
+ return tuple(v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in s)+(1,)
+def mat(name,h,metal,rough,alpha=1):
+ m=bpy.data.materials.new(name);m.use_nodes=True;p=m.node_tree.nodes.get('Principled BSDF')
+ p.inputs['Base Color'].default_value=rgb(h);p.inputs['Metallic'].default_value=metal;p.inputs['Roughness'].default_value=rough
+ p.inputs['Alpha'].default_value=alpha
+ if alpha<1:m.surface_render_method='DITHERED'
+ m.diffuse_color=rgb(h)[:3]+(alpha,);m['base_hex']=h
+ return m
+satin=mat('PharmVR R04 | brushed stainless frame','aebbc1',.88,.29)
+polish=mat('PharmVR R04 | rolled stainless highlight','cbd6dc',.90,.20)
+porcelain=mat('PharmVR R04 | satin stainless leaf','aebbc1',.88,.32)
+gasket=mat('PharmVR R04 | graphite EPDM seal','25363d',0,.65)
+blue=mat('PharmVR R04 | steel brushed recess','70818a',.86,.38)
+glass=mat('PharmVR R04 | clear neutral vision glazing','eff7f9',.04,.13,.19)
+frost=mat('PharmVR R04 | etched vision marking','d0e3e6',0,.38,.65)
+def xyz(p):return(p[0],-p[2],p[1])
+def empty(name,parent=None,pos=(0,0,0)):
+ o=bpy.data.objects.new(name,None);bpy.context.collection.objects.link(o);o.parent=parent;o.location=xyz(pos);return o
+def apply(o):
+ bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o
+ for m in list(o.modifiers):bpy.ops.object.modifier_apply(modifier=m.name)
+def box(name,owner,pos,size,material,bevel=.004,segments=3):
+ bpy.ops.mesh.primitive_cube_add(size=1);o=bpy.context.object;o.name=name;o.parent=owner;o.location=xyz(pos);o.scale=(size[0],size[2],size[1])
+ bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);o.data.materials.append(material)
+ if bevel:
+  b=o.modifiers.new('Machined softened edge','BEVEL');b.width=bevel;b.segments=segments
+  n=o.modifiers.new('Surface normals','WEIGHTED_NORMAL');n.keep_sharp=True
+ return o
+def boundary(w,h,r,y0=0,steps=9):
+ p=[]
+ for cx,cy,a0 in[(w/2-r,y0+h-r,0),(-w/2+r,y0+h-r,math.pi/2),(-w/2+r,y0+r,math.pi),(w/2-r,y0+r,3*math.pi/2)]:
+  for i in range(steps):a=a0+i*(math.pi/2)/(steps-1);p.append((cx+r*math.cos(a),cy+r*math.sin(a)))
+ return p
+def mesh(name,owner,vertices,faces,material):
+ me=bpy.data.meshes.new(name);me.from_pydata([xyz(v) for v in vertices],[],faces);me.materials.append(material);me.update()
+ o=bpy.data.objects.new(name,me);bpy.context.collection.objects.link(o);o.parent=owner
+ return o
+def loft(name,owner,loops,material,cap=False):
+ n=len(loops[0]);v=sum(loops,[]);f=[]
+ for j in range(len(loops)-1):
+  for i in range(n):k=(i+1)%n;f.append((j*n+i,j*n+k,(j+1)*n+k,(j+1)*n+i))
+ if cap:f+=[tuple(range(n-1,-1,-1)),tuple((len(loops)-1)*n+i for i in range(n))]
+ o=mesh(name,owner,v,f,material)
+ for p in o.data.polygons:p.use_smooth=True
+ return o
+def loop(w,h,r,y0,z):return[(x,y,z)for x,y in boundary(w,h,r,y0)]
+def ring(name,owner,outer,inner,front,back,material):
+ a=[(x,y,front)for x,y in outer];b=[(x,y,front)for x,y in inner];c=[(x,y,back)for x,y in inner];d=[(x,y,back)for x,y in outer]
+ n=len(a);v=a+b+c+d;f=[]
+ for i in range(n):
+  k=(i+1)%n
+  f += [(i,k,n+k,n+i),(n+i,n+k,2*n+k,2*n+i),(2*n+i,2*n+k,3*n+k,3*n+i),(3*n+i,3*n+k,k,i)]
+ return mesh(name,owner,v,f,material)
+def curve_tube(name,owner,points,radius,material):
+ c=bpy.data.curves.new(name,'CURVE');c.dimensions='3D';c.resolution_u=8;c.bevel_depth=radius;c.bevel_resolution=3
+ sp=c.splines.new('BEZIER');sp.bezier_points.add(len(points)-1)
+ for p,v in zip(sp.bezier_points,points):p.co=xyz(v);p.handle_left_type='AUTO';p.handle_right_type='AUTO'
+ o=bpy.data.objects.new(name,c);bpy.context.collection.objects.link(o);o.parent=owner;o.data.materials.append(material)
+ bpy.ops.object.select_all(action='DESELECT');o.select_set(True);bpy.context.view_layer.objects.active=o;bpy.ops.object.convert(target='MESH')
+ for p in o.data.polygons:p.use_smooth=True
+ return o
+D=empty('PremiumDoor')
+# The existing moving leaf swept volume and existing R03 opening are unmodified.
+# Multi-step jamb lining is real 0.34m-deep geometry, not a flat border.
+for s in(-1,1):
+ box('Deep return lining',D,(s*1.013,1.155,-.064),(.113,2.31,.34),satin,.012,3)
+ box('Outer wall casing',D,(s*1.087,1.19,.102),(.128,2.38,.096),porcelain,.020,4)
+ box('Stepped stainless front rebate',D,(s*.982,1.17,.144),(.084,2.34,.088),polish,.012,4)
+ box('Inside reveal seal',D,(s*.939,1.13,.113),(.014,2.24,.041),gasket,.004)
+ box('Rear frame stop',D,(s*.971,1.145,-.227),(.072,2.27,.024),satin,.006)
+ box('Fine marine vertical inlay',D,(s*1.105,1.2,.155),(.013,2.23,.008),blue,.003)
+ # Short side plates give the canopy a visible termination at oblique angles.
+ box('Drive end cap',D,(s*1.132,2.31,.032),(.034,.224,.382),polish,.009,3)
+box('Deep overhead drive cover',D,(0,2.31,.034),(2.29,.224,.37),satin,.035,5)
+box('Radiused drive face',D,(0,2.318,.226),(2.18,.156,.020),porcelain,.027,4)
+box('Service seam under drive',D,(0,2.215,.220),(2.10,.010,.010),gasket,.003)
+box('Overhead rear return',D,(0,2.31,-.194),(1.95,.212,.058),satin,.012)
+box('Sensor body',D,(0,2.31,.250),(.214,.051,.038),gasket,.018,4)
+box('Sensor optic',D,(0,2.310,.271),(.071,.014,.006),glass,.004)
+box('Flush low threshold',D,(0,.012,-.050),(2.045,.024,.32),satin,.005)
+for x in(-.57,0,.57):box('Threshold fine guide',D,(x,.026,-.055),(.008,.004,.23),gasket,.001,2)
+
+for s in(-1,1):
+ leaf=empty('DoorLeft'if s<0 else'DoorRight',D,(s*.458,0,.002))
+ # Closed outer contour identical width/height: bevelled solid leaf, TRUE through opening.
+ outer=boundary(.899,2.19,.042,.025)
+ outer_front=boundary(.887,2.178,.039,.031)
+ inner=boundary(.478,1.286,.072,.624)
+ inner_front=boundary(.531,1.339,.094,.5975)
+ # Actual front face, thickness sidewall, rear face, sloping window reveal.
+ ring('Solid contoured door skin',leaf,outer_front,inner_front,.043,-.037,porcelain)
+ # Sloped metal seat, recessed away from the front surface by 36mm.
+ loft('Machined sloping glazing recess',leaf,[
+  [(x,y,.044)for x,y in inner_front],[(x,y,.009)for x,y in inner]],satin)
+ # A real outer perimeter with a bevel catches highlights rather than a painted line.
+ loft('Radiused leaf perimeter',leaf,[
+  [(x,y,-.032)for x,y in outer_front],[(x,y,-.025)for x,y in outer],[(x,y,.030)for x,y in outer],[(x,y,.043)for x,y in outer_front]],polish)
+ ring('Glazing black compression gasket',leaf,boundary(.485,1.293,.075,.6205),boundary(.458,1.266,.063,.634),.010,-.008,gasket)
+ # Clear glass has its own physical edge and a rounded silhouette. No transmission shader.
+ contour=boundary(.456,1.264,.062,.635)
+ loft('Laminated vision glass 16mm edge',leaf,[
+  [(x,y,.006)for x,y in contour],[(x,y,-.010)for x,y in contour]],glass,True)
+ for y in(1.099,1.120):box('Etched safety marking',leaf,(0,y,.0072),(.45,.007,.0015),frost,.002,2)
+ box('Brushed recessed kick plate',leaf,(0,.194,.047),(.847,.275,.009),satin,.017,4)
+ # Genuine 3D pull has a return curve and casts its local baked contact shade.
+ hx=s*-.372
+ box('Pull mount upper',leaf,(hx,1.245,.054),(.047,.052,.021),polish,.012,4)
+ box('Pull mount lower',leaf,(hx,.947,.054),(.047,.052,.021),polish,.012,4)
+ curve_tube('Curved solid stainless pull',leaf,[(hx,.947,.061),(hx,.979,.122),(hx,1.1,.132),(hx,1.216,.122),(hx,1.245,.061)],.0115,polish)
+ box('Recess below pull',leaf,(hx,1.098,.045),(.061,.347,.003),gasket,.020,4)
+ box('Meeting edge EPDM',leaf,(s*-.442,1.115,.003),(.018,2.18,.078),gasket,.004)
+ box('Flush lower guide',leaf,(s*-.366,.045,.040),(.034,.050,.020),satin,.005)
+# Apply all mesh construction; AO per rigid owner, never across independently moving leaves.
+for o in list(bpy.context.scene.objects):
+ if o.type=='MESH':apply(o)
+bpy.context.view_layer.update()
+owners=[D]+[o for o in D.children if o.type=='EMPTY']
+ao_meta={}
+for owner in owners:
+ objects=[o for o in owner.children if o.type=='MESH' and o.data.materials[0] not in(glass,frost)]
+ vertices=[];faces=[]
+ for o in objects:
+  matrix=o.matrix_local;offset=len(vertices)
+  vertices += [matrix@v.co for v in o.data.vertices]
+  faces += [tuple(offset+i for i in p.vertices)for p in o.data.polygons]
+ bvh=BVHTree.FromPolygons(vertices,faces,all_triangles=False,epsilon=.00003)
+ for o in objects:
+  o.data.calc_loop_triangles();ca=o.data.color_attributes.new(name='DoorLocalOcclusion',type='FLOAT_COLOR',domain='CORNER')
+  normalmatrix=o.matrix_local.to_3x3().inverted().transposed()
+  for p in o.data.polygons:
+   for li in p.loop_indices:
+    v=o.data.vertices[o.data.loops[li].vertex_index]
+    n=(normalmatrix@o.data.loops[li].normal).normalized()
+    if n.length<.5:n=(normalmatrix@p.normal).normalized()
+    pos=o.matrix_local@v.co+n*.0015
+    tangent=n.cross(Vector((0,0,1)))
+    if tangent.length<.1:tangent=n.cross(Vector((0,1,0)))
+    tangent.normalize();bit=n.cross(tangent).normalized()
+    occ=0
+    for k in range(12):
+     z=.14+.83*(k+.5)/12;a=k*2.3999632297;r=math.sqrt(1-z*z)
+     ray=(tangent*(math.cos(a)*r)+bit*(math.sin(a)*r)+n*z).normalized()
+     hit,_,_,dist=bvh.ray_cast(pos,ray,.145)
+     if hit is not None:occ+=(1-dist/.145)
+    shade=max(.49,1-.78*occ/12)
+    base=rgb(o.data.materials[0]['base_hex']);ca.data[li].color=(base[0]*shade,base[1]*shade,base[2]*shade,1)
+  # glTF vertex RGB multiplies the unchanged PBR base colour. AO has no cross-owner shadow.
+  m=o.data.materials[0]
+  if not m.get('ao_linked'):
+   vc=m.node_tree.nodes.new('ShaderNodeVertexColor');vc.layer_name='DoorLocalOcclusion'
+   m.node_tree.links.new(vc.outputs['Color'],m.node_tree.nodes['Principled BSDF'].inputs['Base Color']);m['ao_linked']=True
+ # Join by same owner/material: no instancing, no altered culling union of moving leaves.
+ buckets={m.name:[o for o in owner.children if o.type=='MESH' and o.data.materials[0]==m] for m in[satin,polish,porcelain,gasket,blue,glass,frost]}
+ for material in[satin,polish,porcelain,gasket,blue,glass,frost]:
+  items=buckets[material.name]
+  if not items:continue
+  bpy.ops.object.select_all(action='DESELECT')
+  for o in items:o.select_set(True)
+  bpy.context.view_layer.objects.active=items[0]
+  bpy.ops.object.join();o=items[0];o.name=owner.name+' | '+material.name;o.parent=owner
+  bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
+ ao_meta[owner.name]={'method':'12 source-geometry BVH hemisphere rays per face corner, radius .145m','crossOwnerOcclusion':False}
+# The two transparent materials export independently and never contribute opaque AO.
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.export_scene.gltf(filepath=str(out),export_format='GLB',export_animations=False,export_cameras=False,export_lights=False,export_yup=True,export_all_vertex_colors=True,export_skins=False)
+triangles=0
+for o in bpy.context.scene.objects:
+ if o.type=='MESH':o.data.calc_loop_triangles();triangles+=len(o.data.loop_triangles)
+meta={'file':out.name,'bytes':out.stat().st_size,'triangles':triangles,'roots':['PremiumDoor'],'leafOrigins':[[-.458,0,.002],[.458,0,.002]],'closedLeafWidth':.899,'leafHeight':2.19,'windowOpening':[.478,1.286],'glassThickness':.016,'jambLiningDepth':.34,'curvedPullDepth':.1435,'ownership':ao_meta,'rights':'Original PharmVR geometry and vertex occlusion, authored locally. No imported model, photograph or brand. Official door references used for visual study only.','scope':'Local visual prototype; no compliance/pressure/fire/air leakage certification.'}
+out.with_suffix('.provenance.json').write_text(json.dumps(meta,indent=2),encoding='utf-8')
+print(json.dumps(meta))
+

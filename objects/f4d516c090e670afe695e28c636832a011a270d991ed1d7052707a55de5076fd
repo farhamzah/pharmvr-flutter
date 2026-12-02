@@ -1,0 +1,180 @@
+"""Blender 5: reproducible FAC-002 concept only. Never writes runtime assets.
+blender --background --python-exit-code 1 --python assets-source/facility-002/build_concept.py
+Optional env PHVR_RENDER_ONLY camera id / PHVR_SKIP_RENDER=1.
+Scene coordinates metres (X,Y-height,Z) -> Blender (X,-Z,Y).
+"""
+import bpy,math,json,os,hashlib
+from pathlib import Path
+from mathutils import Vector
+HERE=Path(__file__).resolve().parent;ROOT=HERE.parents[1]
+D=json.loads((HERE/'layout.json').read_text(encoding='utf-8'))
+OUT=ROOT/'docs/facility-002/images';OUT.mkdir(parents=True,exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.context.preferences.filepaths.save_version=0
+scene=bpy.context.scene;scene.unit_settings.system='METRIC';scene.unit_settings.scale_length=1
+def xyz(p):return (p[0],-p[2],p[1])
+def mat(name,color,rough=.5,metal=0):
+ m=bpy.data.materials.new(name);m.diffuse_color=(*color,1);m.use_nodes=True
+ bs=m.node_tree.nodes.get('Principled BSDF');bs.inputs['Base Color'].default_value=(*color,1);bs.inputs['Roughness'].default_value=rough;bs.inputs['Metallic'].default_value=metal
+ return m
+wall=mat('Warm neutral cleanable wall',(.67,.72,.70),.64)
+floor=mat('Satin grey green sealed floor',(.18,.245,.23),.58)
+dirty=mat('Muted warm grey entry floor',(.31,.285,.24),.60)
+steel=mat('Brushed satin stainless',(.42,.48,.50),.36,.78)
+body=mat('Smooth pale cabinet enamel',(.40,.48,.48),.43,.12)
+dark=mat('Dark technical trim',(.055,.09,.10),.52,.2)
+teal=mat('Restrained teal signage',(.05,.19,.21),.58)
+white=mat('Sign lettering',(.88,.94,.91),.6)
+amber=mat('Flush boundary insert',(.44,.31,.12),.65)
+shoeDark=mat('Outdoor shoes',(.075,.07,.06),.8)
+shoeLight=mat('Production shoes',(.65,.72,.70),.65)
+ceiling=mat('Sealed ceiling',(.82,.85,.83),.72)
+emit=mat('Diffused light panel',(.94,.96,.91),.45)
+bs=emit.node_tree.nodes.get('Principled BSDF');bs.inputs['Emission Color'].default_value=(.94,.96,.91,1);bs.inputs['Emission Strength'].default_value=1.8
+items={};ceilingObjs=[]
+def box(name,c,size,material,bevel=.008):
+ bpy.ops.mesh.primitive_cube_add(size=1,location=xyz(c));o=bpy.context.object;o.name=name;o.dimensions=(size[0],size[2],size[1]);bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+ o.data.materials.append(material)
+ if bevel:
+  m=o.modifiers.new('Manufactured edge radius','BEVEL');m.width=min(bevel,min(size)/3);m.segments=3
+  o.modifiers.new('Weighted edge normals','WEIGHTED_NORMAL')
+ return o
+def txt(name,text,c,rot=(math.pi/2,0,0),size=.055,material=white):
+ cr=bpy.data.curves.new(name,'FONT');cr.body=text;cr.align_x='CENTER';cr.align_y='CENTER';cr.size=size;cr.extrude=.0002
+ o=bpy.data.objects.new(name,cr);scene.collection.objects.link(o);o.location=xyz(c);o.rotation_euler=rot;cr.materials.append(material);return o
+def right_sign(name,text,z,y=1.35,width=.62):
+ box(name+' plaque',[3.115,y,z],[.025,.18,width],teal,.006)
+ # Text normal points -X; text horizontal axis points -scene Z.
+ txt(name,text,[3.096,y,z],(math.pi/2,0,-math.pi/2),.040)
+def floorline(name,ax,bx,z):return box(name,[(ax+bx)/2,.003,z],[bx-ax,.005,.045],amber,0)
+W=D['room']['width'];depth=D['room']['depth'];H=D['room']['height']
+box('Floor.continuous clean zone',[0,-.055,0],[W,.10,depth],floor,.01)
+box('Floor.entry zone flush colour',[0,.001,-2.3],[W-.10,.003,2.5],dirty,0)
+for x in [-3.2,3.2]:
+ box('Wall.side'+str(x),[x,1.5,0],[.10,3,7.2],wall,0)
+ # Smooth cove profile swept along wall; no decorative loose skirting.
+ for side in [x]:
+  n=16;vs=[]
+  for z in [-3.55,3.55]:
+   for i in range(n+1):
+    t=math.pi*.5*i/n;r=.085
+    sx=(3.15-r+r*math.sin(t))*(1 if side>0 else -1)
+    vs.append(xyz([sx,r-r*math.cos(t),z]))
+  fs=[(i,i+1,n+2+i,n+1+i) for i in range(n)]
+  mesh=bpy.data.meshes.new('Cove profile');mesh.from_pydata(vs,[],fs);mesh.update();o=bpy.data.objects.new('Wall floor cove',mesh);scene.collection.objects.link(o);mesh.materials.append(wall)
+ for z in [-2.7,-1.8,-.9,0,.9,1.8,2.7]:box('Wall.sealed vertical joint',[x+(.051 if x<0 else -.051),1.5,z],[.002,2.98,.004],body,0)
+for z in [-3.6,3.6]:
+ for x in [-1.94,1.94]:box('Wall.door flank',[x,1.5,z],[2.52,3,.10],wall,0)
+ box('Wall.door head',[0,2.68,z],[1.36,.64,.10],wall,0)
+ceilingObjs.append(box('Ceiling.sealed plane',[0,3.04,0],[6.4,.08,7.2],ceiling,0))
+for x in [-2.4,-1.2,0,1.2,2.4]:ceilingObjs.append(box('Ceiling.sealed joint',[x,2.996,0],[.007,.003,7.1],body,0))
+for z in [-3,-1.8,-.6,.6,1.8,3]:ceilingObjs.append(box('Ceiling.sealed joint',[0,2.996,z],[6.3,.003,.007],body,0))
+for light in D['lighting']:
+ c=light['center'];sz=light['size'];ceilingObjs.append(box(light['id']+'.flush frame',c,[sz[0]+.05,sz[1],sz[2]+.05],steel,.005));ceilingObjs.append(box(light['id']+'.diffuser',[c[0],c[1]-.013,c[2]],[sz[0],.007,sz[2]],emit,.006))
+ bpy.ops.object.light_add(type='AREA',location=xyz([c[0],2.92,c[2]]));o=bpy.context.object;o.name='Light.'+light['id'];o.data.energy=210;o.data.shape='RECTANGLE';o.data.size=sz[0];o.data.size_y=sz[2]
+for h in D['hvac']:
+ c=h['center'];sz=h['size'];o=box('HVAC.'+h['id'],c,sz,body,.006)
+ if h['type']=='supply':
+  ceilingObjs.append(o)
+  for offset in [-.20,-.10,0,.10,.20]:ceilingObjs.append(box('HVAC.flush supply slot',[c[0]+offset,c[1]-.017,c[2]],[.016,.006,.46],dark,.002))
+ else:
+  for off in [-.12,-.06,0,.06,.12]:box('HVAC.return slot',[3.083,c[1]+off,c[2]],[.008,.009,.35],dark,.002)
+for d in D['doors']:
+ x,y,z=d['center'];inside=1 if z<0 else -1
+ for xx in [-.615,.615]:box('Door.'+d['id']+'.jamb',[xx,1.1,z],[.08,2.2,.13],steel,.008)
+ box('Door.'+d['id']+'.head',[0,2.18,z],[1.31,.08,.13],steel,.008)
+ box('Door.'+d['id']+'.leaf',[0,1.07,z],[1.10,2.10,.055],body,.009)
+ box('Door.'+d['id']+'.vision frame',[0,1.42,z+.037*inside],[.50,.76,.018],steel,.005)
+ box('Door.'+d['id']+'.vision panel',[0,1.42,z+.049*inside],[.45,.71,.008],dark,.003)
+ box('Door.'+d['id']+'.handle',[.42 if z<0 else -.42,1.01,z+.07*inside],[.11,.025,.07],steel,.008)
+ box('Door.'+d['id']+'.sign',[0,2.38,z+.061*inside],[1.22,.18,.018],teal,.006)
+ txt('Door.'+d['id']+'.text','PERSONNEL ENTRY' if z<0 else 'GOWNING  >',[0,2.38,z+.072*inside],(math.pi/2,0,0 if z<0 else math.pi),.070)
+# Install the approved actual B Blender asset without editing its source data.
+source=ROOT/D['station']['source']
+with bpy.data.libraries.load(str(source),link=False) as (f,t):t.objects=list(f.objects)
+asset=next(o for o in t.objects if o and o.name.startswith('PharmVR.HygieneStation.B'))
+assetObjects=[asset,*asset.children_recursive]
+for o in assetObjects:
+ if not o.users_collection:scene.collection.objects.link(o)
+asset.location=xyz(D['station']['anchor']);asset.rotation_euler=(0,0,math.pi/2)
+asset['fac002_source_preserved']=True
+for item in D['items']:
+ id=item['id'];c=item['center'];sz=item['size'];items[id]=item
+ if id in ['L','O','P']:
+  x,y,z=c;w,h,d=sz
+  box(id+'.sealed cabinet body',c,sz,body,.015)
+  box(id+'.sealed plinth',[x,.055,z],[w,.11,d],steel,.006)
+  # Right-wall casework: front -X, door seams and recessed pulls.
+  count=3 if id=='L' else 1;rows=2 if id=='L' else 3
+  for col in range(count):
+   for row in range(rows):
+    zz=z-d/2+(col+.5)*d/count;yy=.16+(row+.5)*(h-.21)/rows
+    box(id+'.door seam',[x-w/2-.004,yy,zz],[.012,(h-.21)/rows-.012,d/count-.014],body,.004)
+    box(id+'.recessed pull',[x-w/2-.013,yy,zz+d/count*.30],[.007,.085,.014],dark,.003)
+    if id!='L':
+     # Small closed flush label window and a shoe silhouette identify dedicated storage.
+     box(id+'.identification',[x-w/2-.013,yy,zz],[.005,.075,.14],teal if id=='P' else dark,.003)
+  right_sign(id+'.sign',{'L':'01  PERSONAL ITEMS','O':'02  OUTDOOR SHOES','P':'03  PRODUCTION SHOES'}[id],z,h+.13,1.14 if id=='L' else .62)
+  # Top is sloped, enclosed solid: 20 mm fall toward front, no open shelf.
+  verts=[xyz([x-w/2,h,z-d/2]),xyz([x-w/2,h,z+d/2]),xyz([x+w/2,h+.04,z+d/2]),xyz([x+w/2,h+.04,z-d/2]),xyz([x-w/2,h-.015,z-d/2]),xyz([x-w/2,h-.015,z+d/2]),xyz([x+w/2,h-.015,z+d/2]),xyz([x+w/2,h-.015,z-d/2])]
+  mesh=bpy.data.meshes.new(id+'.sloped top');mesh.from_pydata(verts,[],[(0,1,2,3),(4,7,6,5),(0,4,5,1),(1,5,6,2),(2,6,7,3),(3,7,4,0)]);mesh.materials.append(body);ob=bpy.data.objects.new(id+'.sloped top',mesh);scene.collection.objects.link(ob)
+ elif id=='B':
+  box('B.radiused transition seat',c,sz,steel,.018)
+  for x in [1.69,2.99]:box('B.sealed support',[x,.215,-1],[.11,.43,.36],body,.018)
+  box('B.boundary seat insert',[2.35,.477,-1],[1.58,.004,.016],amber,.001)
+  txt('B.dirty label','TRANSISI ALAS KAKI',[2.35,.31,-1.239],(math.pi/2,0,math.pi),.042,teal)
+ elif id in ['D1','D2','G']:
+  size=sz[:] if id!='G' else [1.17,1.02,.06]
+  box(id+'.cleanable transition panel',c,size,wall,.019)
+  box(id+'.satin radiused cap',[c[0],1.045,-1],[size[0],.015,.075],steel,.006)
+  if id=='G':
+   for yy in [.25,.85]:box('G.concealed hinge',[-.24,yy,-1.015],[.05,.11,.075],steel,.006)
+   box('G.recessed handle',[.83,.80,-1.041],[.07,.035,.018],steel,.006)
+   txt('G.guided passage label','AKSES TERBIMBING',[.35,.70,-1.038],(math.pi/2,0,math.pi),.043,teal)
+  else:box(id+'.sealed coved base',[c[0],.035,-1],[size[0],.07,.12],body,.015)
+ elif id=='M':
+  box('M.mirror frame',c,sz,steel,.015)
+  mir=mat('Low-glare mirror',(.46,.55,.56),.16,.9)
+  box('M.mirror face',[3.06,c[1],c[2]],[.01,sz[1]-.06,sz[2]-.06],mir,.008)
+  right_sign('M.sign','05  FINAL CHECK',1.55,2.30,.90)
+ elif id=='T':box('T.recessed existing mat provision',c,sz,mat('Muted mat',(.25,.40,.39),.7),.007)
+floorline('Boundary.flush floor cue',-3.15,3.15,-1)
+right_sign('Transition.zonal header','DIRTY  /  CLEAN',-1,1.65,1.05)
+# Small task-area plate on the wall, no floating hotspot or invented mandatory accessory.
+box('Wash.zone plaque',[-3.135,2.12,0],[.018,.19,1.25],teal,.005)
+txt('Wash.zone text','04  HAND HYGIENE',[-3.123,2.12,0],(math.pi/2,0,math.pi/2),.07)
+# Render configuration: actual physically scaled Blender scene; no production engine integration.
+world=bpy.data.worlds.new('Review neutral environment');world.use_nodes=True;world.node_tree.nodes['Background'].inputs[0].default_value=(.75,.81,.85,1);world.node_tree.nodes['Background'].inputs[1].default_value=.35;scene.world=world
+scene.render.engine='CYCLES';scene.cycles.samples=40;scene.cycles.use_denoising=True;scene.cycles.max_bounces=6
+scene.render.resolution_x=1440;scene.render.resolution_y=1080;scene.render.resolution_percentage=100
+scene.render.image_settings.file_format='PNG';scene.render.film_transparent=False
+scene.view_settings.view_transform='AgX'
+scene.view_settings.look='AgX - Medium High Contrast';scene.view_settings.exposure=-.65
+cameras={}
+for c in D['cameras']:
+ bpy.ops.object.camera_add(location=xyz(c['position']));cam=bpy.context.object;cam.name=c['id'];direction=Vector(xyz(c['target']))-cam.location;cam.rotation_euler=direction.to_track_quat('-Z','Y').to_euler()
+ if c['type']=='ORTHO':cam.data.type='ORTHO';cam.data.ortho_scale=c['orthoScale'];cam.rotation_euler=(0,0,0)
+ else:cam.data.lens=c['lens']
+ cam.data.clip_start=.05;cam.data.clip_end=60;cameras[c['id']]=cam
+scene.camera=cameras['04-entrance'];scene['PHVR_layout_sha256']=hashlib.sha256((HERE/'layout.json').read_bytes()).hexdigest();scene['review_only']=True
+bpy.context.view_layer.update()
+def world_bounds(objects):
+ pts=[o.matrix_world @ Vector(v) for o in objects if o.type=='MESH' for v in o.bound_box]
+ # Return runtime coordinates X,Y-height,Z.
+ return {'min':[min(p.x for p in pts),min(p.z for p in pts),min(-p.y for p in pts)],'max':[max(p.x for p in pts),max(p.z for p in pts),max(-p.y for p in pts)]}
+audit={'layoutSha256':scene['PHVR_layout_sha256'],'unitScale':scene.unit_settings.scale_length,'stationBounds':world_bounds(assetObjects),'objects':[]}
+for item in D['items']:
+ matches=[o for o in scene.objects if o.type=='MESH' and o.name.startswith(item['id']+'.')]
+ audit['objects'].append({'id':item['id'],'bounds':world_bounds(matches),'meshCount':len(matches)})
+(ROOT/'docs/facility-002/evidence/model-geometry.json').write_text(json.dumps(audit,indent=2),encoding='utf-8')
+bpy.ops.file.pack_all();bpy.ops.wm.save_as_mainfile(filepath=str(HERE/'PHVR-FAC-002-H1-concept.blend'))
+records=[]
+if os.environ.get('PHVR_SKIP_RENDER')!='1':
+ for c in D['cameras']:
+  if os.environ.get('PHVR_RENDER_ONLY') and c['id']!=os.environ['PHVR_RENDER_ONLY']:continue
+  for o in ceilingObjs:o.hide_render=bool(c.get('cutaway'))
+  scene.camera=cameras[c['id']];scene.render.filepath=str(OUT/(c['id']+'.png'))
+  bpy.ops.render.render(write_still=True)
+  records.append({'id':c['id'],'camera':c,'file':c['id']+'.png','sha256':hashlib.sha256((OUT/(c['id']+'.png')).read_bytes()).hexdigest(),'layoutSha256':scene['PHVR_layout_sha256']})
+ (ROOT/'docs/facility-002/evidence/render-provenance.json').write_text(json.dumps({'blender':bpy.app.version_string,'engine':'CYCLES','samples':40,'resolution':[1440,1080],'layoutSha256':scene['PHVR_layout_sha256'],'sourceAssetSha256':hashlib.sha256(source.read_bytes()).hexdigest(),'views':records},indent=2),encoding='utf-8')
+print('FAC-002 concept source/render complete; runtime untouched',flush=True)
