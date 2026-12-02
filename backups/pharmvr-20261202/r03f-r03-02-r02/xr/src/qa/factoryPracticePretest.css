@@ -1,0 +1,54 @@
+dialog.factory-practice {
+  color: #eef7ff;
+  background: #0e263a;
+  border: 1px solid #6e9bb9;
+  border-radius: 18px;
+  padding: 0;
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  box-shadow: 0 22px 65px #001019a6;
+  overflow: hidden;
+  pointer-events: auto;
+  font: 500 1rem/1.4 system-ui, sans-serif;
+}
+dialog.factory-practice[open] { display: flex; flex-direction: column; }
+dialog.factory-practice::backdrop { background: #041522b3; }
+.factory-practice header, .factory-practice footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background: #16354b;
+}
+.factory-practice header { border-bottom: 1px solid #537896; }
+.factory-practice footer { border-top: 1px solid #537896; justify-content: flex-end; flex-wrap: wrap; }
+.factory-practice header small { color: #ffdbab; font-size: .72em; letter-spacing: .08em; }
+.factory-practice h2 { font-size: 1.22em; margin: 2px 0 0; }
+.factory-practice h3 { font-size: 1.06em; margin: 13px 0 9px; }
+.factory-practice h3:focus-visible { outline: 2px solid #c6e7fc; outline-offset: 3px; }
+.factory-practice-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px 16px; }
+.factory-practice-notice { margin: 0 0 11px; color: #c3dcea; font-size: .86em; }
+.factory-practice-progress { display: flex; justify-content: space-between; gap: 8px; color: #b7d8ee; font-size: .85em; }
+.factory-practice progress { width: 100%; accent-color: #81d2e6; }
+.factory-practice fieldset { padding: 0; margin: 0; border: none; min-inline-size: 0; display: grid; gap: 7px; }
+.factory-practice label {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+  background: #17364b;
+  border: 1px solid #537896;
+  border-radius: 10px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.factory-practice label:has(input:checked) { background: #245467; border-color: #88d2e6; }
+.factory-practice input { accent-color: #88d2e6; }
+dialog.factory-practice button:disabled { opacity: .58; cursor: default; }
+dialog.factory-practice .factory-practice-primary { background: #91d5eb; color: #0c2635; }
+@media (max-width: 410px) {
+  .factory-practice header, .factory-practice footer, .factory-practice-body { padding: 10px 12px; }
+}

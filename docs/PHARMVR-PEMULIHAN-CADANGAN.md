@@ -24,3 +24,7 @@ Cabang `codex/safety-checkpoint-20261202` berisi proyek Git dan checkpoint sumbe
 ## Setelah setiap tahap pengembangan
 
 Saat satu tahap dinyatakan selesai, tambahkan snapshot sumber, model, aset, versi kurikulum/rubrik/assessment, Master bila berubah, manifest, artefak build dan bukti aman ke inventaris. Periksa rahasia dan data pribadi, pertahankan versi lama pada riwayat, lalu verifikasi target tetap privat dan cabang bebas pemicu deployment. Kirim hanya dua cabang cadangan dengan perubahan fast-forward. Cocokkan SHA lokal dan GitHub dan verifikasi pemulihan dari salinan GitHub sebelum menandai tahap tercadangkan. Jangan simpan file `.env` aktif, kredensial, data mahasiswa atau data penelitian sensitif.
+
+## R03-F-R03-02-R02
+
+Pulihkan folder `PharmVR-P1-Wave14-R03-F-R03-02-R02-20261203` melalui inventaris untuk memperoleh sumber, runtime 9017, serta ZIP dan bukti review.

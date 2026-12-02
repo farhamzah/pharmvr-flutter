@@ -1,0 +1,73 @@
+import './purchasing.css';
+import {useEffect,useRef,useState} from 'react';
+import {usePurchasing,type Zone} from './PurchasingState.js';
+import {eligibility,projectPPIC,rubric} from './procurement.js';
+import {planningImpact,labels} from '../purchasing-vendor/domain.js';
+const currency=(n:number)=>new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
+const names:Record<Zone,string>={inbox:'PR Inbox RM / PM',suppliers:'Supplier Evaluation',quotes:'Quotation Comparison',decision:'Procurement Decision Table',delivery:'Delivery Tracking',ppic:'Dampak pada perencanaan PPIC',learning:'Vira & bukti pembelajaran'};
+const statusNames:Record<string,string>={DRAFT:'Draf PO',PENDING_APPROVAL:'Menunggu approver',APPROVED:'Disetujui approver',ISSUED:'PO diterbitkan',ACKNOWLEDGED:'Dikonfirmasi pemasok',DELAYED:'Pengiriman terlambat',PARTIALLY_DELIVERED:'Diterima sebagian',NOT_RECEIVED:'Belum diterima',QUARANTINE:'Karantina',HOLD:'Ditahan fungsi mutu'};
+export function PurchasingPanel(){
+ const {state:s,zone,open,act,feed,error,message}=usePurchasing();
+ const [quantity,setQuantity]=useState('10'),[reason,setReason]=useState(''),[picked,setPicked]=useState<string[]>([]),[note,setNote]=useState(''),[reflection,setReflection]=useState(''),[hint,setHint]=useState(false);
+ const close=useRef<HTMLButtonElement>(null),pr=s.prs.find(p=>p.id===s.selectedPrId)!,quote=s.quotes.find(q=>q.id===s.selectedQuoteId),supplier=s.suppliers.find(p=>p.id===quote?.supplierId),pos=s.pos.filter(p=>p.prId===pr.id),offers=s.quotes.filter(q=>q.prId===pr.id);
+ useEffect(()=>{setQuantity(String(pr.quantity));setPicked([]);},[pr.id]);
+ useEffect(()=>{if(zone)close.current?.focus();},[zone]);
+ if(!zone)return null;
+ const result=rubric(s),impacts=planningImpact(projectPPIC(s));
+ return <div className="pur-scrim"><section className="pur-panel" role="dialog" aria-modal="true" aria-label={names[zone]} onKeyDown={e=>{if(e.key==='Escape')open(null);if(e.key==='Tab'){const nodes=[...e.currentTarget.querySelectorAll<HTMLElement>('button,input,select,textarea,[tabindex="0"]')].filter(el=>!el.hasAttribute('disabled')&&el.getClientRects().length);const first=nodes[0],last=nodes[nodes.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}}}>
+  <header><div><small>PHARMVR / PURCHASING · SIM-TAB-001</small><h1>{names[zone]}</h1><span className="pur-tag">DATA DEMO · {s.context.mode}</span></div><button ref={close} className="pur-quiet" onClick={()=>open(null)} aria-label="Tutup panel Purchasing">Tutup ×</button></header>
+  <nav aria-label="Zona Purchasing">{(Object.keys(names) as Zone[]).map(z=><button key={z} aria-current={zone===z?'page':undefined} onClick={()=>open(z)}>{z==='inbox'?'PR Inbox':z==='suppliers'?'Pemasok':z==='quotes'?'Penawaran':z==='decision'?'PO':z==='delivery'?'Pengiriman':z==='ppic'?'PPIC':'Bukti belajar'}</button>)}</nav>
+  {error&&<div className="pur-error" role="alert">{error}</div>}{message&&!error&&<div className="pur-notice" role="status">{message}</div>}
+  <div className="pur-current"><b>{pr.reference}</b><span>{pr.name} · {pr.quantity} {pr.uom} · dibutuhkan {pr.needBy}</span><span>{pr.approval==='APPROVED'?'PR disetujui': 'PR belum disetujui'} · {pr.reviewed?'Sudah ditinjau':'Belum ditinjau'}</span></div>
+  {zone==='inbox'&&<>
+   <p className="pur-intro">Tinjau kebutuhan yang telah disetujui dari fixture PPIC R02. PR yang masih diajukan belum dapat diproses menjadi PO.</p>
+   <div className="pur-grid">{s.prs.map(p=><button className={'pur-card '+(p.id===pr.id?'selected':'')} key={p.id} onClick={()=>act({type:'SELECT_PR',id:p.id})}><small>{p.kind} / {p.approval}</small><strong>{p.reference}</strong><span>{p.name}</span><b>{p.quantity} {p.uom}</b><span>Need-by {p.needBy}</span></button>)}</div>
+   <dl className="pur-facts"><div><dt>Spesifikasi</dt><dd>{pr.spec}</dd></div><div><dt>Sumber PR</dt><dd>PPIC R02 · fixture sintetis</dd></div><div><dt>Versi sumber</dt><dd>BOM R02 / snapshot latihan</dd></div></dl>
+   <details><summary>Jejak persetujuan PR</summary>{pr.approvalTrail.map((t,i)=><p key={i}><b>{t.actor_role}</b> · {t.event} · {t.at}<br/>{t.comment}</p>)}</details>
+   <div className="pur-actions"><button onClick={()=>act({type:'REVIEW_PR'})}>Tinjau PR terpilih</button><button className="pur-quiet" onClick={()=>open('suppliers')}>Lanjut evaluasi pemasok →</button></div>
+  </>}
+  {zone==='suppliers'&&<>
+   <p className="pur-intro">Kualifikasi berlaku untuk pasangan pemasok–material. Purchasing membaca persetujuan fungsi mutu dan mengevaluasi bukti; tidak menerbitkan persetujuan pemasok sendiri.</p>
+   <div className="pur-grid">{s.suppliers.map(p=>{const a=p.approvals.find(a=>a.materialCode===pr.materialCode),done=s.evaluated.includes(pr.id+':'+p.id);return <article className="pur-card" key={p.id}><small>{p.id}</small><h2>{p.name}</h2><span className={'pur-status '+(a?.status==='APPROVED'?'ok':'warning')}>{a?.status==='APPROVED'?'Disetujui untuk material ini':'Belum disetujui untuk material ini'}</span><p>{pr.materialCode}<br/>Berlaku sampai {a?.validUntil??'—'}</p><p>Ketepatan kirim fixture: <b>{p.onTime}%</b></p><p>Status kualifikasi: baca saja.</p><button onClick={()=>act({type:'EVALUATE_SUPPLIER',id:p.id})}>{done?'Tinjau ulang':'Evaluasi'} {p.id}</button>{done&&<small>Evaluasi tercatat untuk PR ini.</small>}</article>;})}</div>
+   <div className="pur-actions"><button onClick={()=>open('quotes')}>Bandingkan penawaran →</button></div>
+  </>}
+  {zone==='quotes'&&<>
+   <p className="pur-intro">Pilih sedikitnya dua quotation untuk dibandingkan. Total = jumlah PR × harga satuan + ongkos kirim sintetis. Harga bukan satu-satunya dasar keputusan.</p>
+   <div className="pur-notice"><b>{offers[0]?.rfqReference??'RFQ belum tersedia'}</b> · Quotation versi {offers[0]?.version??'—'} · spesifikasi {pr.spec}</div>
+   <div className="pur-table" tabIndex={0}><table><thead><tr><th>Bandingkan</th><th>Pemasok / penawaran</th><th>Harga / MOQ</th><th>ETA / spesifikasi</th><th>Total & keputusan</th></tr></thead><tbody>{offers.map(q=>{const e=eligibility(s,q.id),p=s.suppliers.find(p=>p.id===q.supplierId)!;return <tr key={q.id}><td><label><input type="checkbox" aria-label={'Bandingkan '+q.id} checked={picked.includes(q.id)} onChange={e=>setPicked(v=>e.target.checked?[...v,q.id]:v.filter(id=>id!==q.id))}/>{q.id}</label></td><td><b>{p.name}</b><small>Berlaku sampai {q.validUntil}</small></td><td>{currency(q.unitPrice)} / {q.uom}<small>MOQ {q.moq} {q.uom}<br/>Kirim {currency(q.shipping)}</small></td><td>{q.eta}<small>{q.spec}</small>{q.eta>pr.needBy&&<b className="pur-warning">ETA melewati kebutuhan</b>}</td><td><b>{currency(e.total)}</b><button className={q.id===s.selectedQuoteId?'':'pur-quiet'} onClick={()=>act({type:'SELECT_QUOTE',id:q.id})}>{q.id===s.selectedQuoteId?'Terpilih':'Pilih'} {q.id}</button>{e.reasons.map(r=><small className="pur-warning" key={r}>{r}</small>)}</td></tr>;})}</tbody></table></div>
+   <div className="pur-actions"><button disabled={picked.length<2} onClick={()=>act({type:'COMPARE',ids:picked})}>Bandingkan pilihan</button><button className="pur-quiet" onClick={()=>open('decision')}>Susun keputusan PO →</button></div>
+   <p className="pur-caption">Perbandingan tercatat: {s.comparison.join(', ')||'belum ada'}. Selisih spesifikasi, satuan dan status supplier tetap menjadi gate.</p>
+  </>}
+  {zone==='decision'&&<>
+   <p className="pur-intro">Susun draf dari PR dan quotation terpilih. Persetujuan PO berasal dari approver berbeda. PO baru dapat diterbitkan setelah jejak persetujuan tersedia.</p>
+   <dl className="pur-facts"><div><dt>Penawaran terpilih</dt><dd>{quote?.id??'Belum dipilih'}</dd></div><div><dt>Pemasok</dt><dd>{supplier?.name??'—'}</dd></div><div><dt>Estimasi total</dt><dd>{quote?currency(eligibility(s,quote.id).total):'—'}</dd></div></dl>
+   <div className="pur-form-grid"><label>Jumlah PO ({pr.uom})<input type="number" step={pr.uom==='pcs'?1:.001} min="0" value={quantity} onChange={e=>setQuantity(e.target.value)}/></label><label>Satuan<input value={pr.uom} readOnly/></label></div>
+   <label>Justifikasi pemilihan<textarea rows={3} value={reason} onChange={e=>setReason(e.target.value)} placeholder="Jelaskan kesesuaian spesifikasi, kualifikasi, biaya, ETA dan risiko."/></label>
+   <div className="pur-actions"><button disabled={!quote} onClick={()=>act({type:'DRAFT_PO',quantity:Number(quantity),reason})}>Simpan draf PO</button></div>
+   {pos.map(p=><article className="pur-order" key={p.id}><div><h2>{p.reference}</h2><span className="pur-status">{statusNames[p.status]??p.status}</span><p>{p.quantity} {pr.uom} · ETA {p.eta}</p></div><div className="pur-actions"><button disabled={p.status!=='DRAFT'} onClick={()=>act({type:'SUBMIT_PO',id:p.id})}>Ajukan persetujuan PO</button><button disabled={p.status!=='APPROVED'} onClick={()=>act({type:'ISSUE_PO',id:p.id})}>Terbitkan PO</button></div><details><summary>Jejak otorisasi PO</summary>{p.approvalTrail.map((t,i)=><p key={i}>{t.actor_role} / {t.actor_id} · {t.event}<br/>{t.comment}</p>)}</details></article>)}
+   <div className="pur-feed"><b>Umpan antarbagian · data demo</b><p>Perbarui untuk membaca langkah berikut dari approver/pemasok/Gudang/fungsi mutu pada skenario tetap. Ini bukan hak persetujuan Purchasing.</p><button className="pur-quiet" onClick={feed}>Perbarui umpan simulasi</button></div>
+  </>}
+  {zone==='delivery'&&<>
+   <p className="pur-intro">Konfirmasi ETA belum menambah stok boleh pakai. Goods receipt dan status mutu dibaca dari umpan bagian yang berwenang.</p>
+   {pos.length===0&&<div className="pur-empty">Belum ada PO untuk PR terpilih. Selesaikan evaluasi pemasok dan keputusan pembelian.</div>}
+   {pos.map(p=><article className="pur-order" key={p.id}><h2>{p.reference}</h2><dl className="pur-facts"><div><dt>Status pengadaan</dt><dd>{statusNames[p.status]}</dd></div><div><dt>ETA / kebutuhan</dt><dd>{p.eta} / {pr.needBy}</dd></div><div><dt>Dikonfirmasi / dipesan</dt><dd>{p.confirmedQuantity} / {p.quantity} {pr.uom}</dd></div><div><dt>Diterima Gudang</dt><dd>{p.receivedQuantity} {pr.uom}<small>{p.receiptReference??'Belum ada goods receipt'}</small></dd></div><div><dt>Status mutu</dt><dd>{statusNames[p.quality]} · baca saja</dd></div></dl>{p.issue&&<div className="pur-error">Laporan ketidaksesuaian: {p.issue}</div>}<label>Catatan tindak lanjut<textarea rows={3} value={note} onChange={e=>setNote(e.target.value)} placeholder="Tuliskan dampak keterlambatan atau tindak lanjut klaim pemasok."/></label><div className="pur-actions"><button onClick={()=>act({type:'NOTIFY_PPIC',text:note})}>Informasikan risiko ke PPIC</button><button disabled={!p.issue} className="pur-quiet" onClick={()=>act({type:'CLAIM',id:p.id,text:note})}>Catat klaim pemasok</button></div></article>)}
+   <div className="pur-feed"><b>Umpan antarbagian · data demo</b><p>Kasus: konfirmasi pemasok → ETA mundur → penerimaan sebagian oleh Gudang → material ditahan fungsi mutu.</p><button className="pur-quiet" onClick={feed}>Perbarui umpan simulasi</button></div>
+   {s.claims.map((c,i)=><div className="pur-notice" key={i}><b>Klaim tercatat</b> · {c.text}</div>)}
+  </>}
+  {zone==='ppic'&&<>
+   <p className="pur-intro">Readback lokal memakai model perhitungan PPIC R02. ETA dan risiko mengikuti keputusan pengadaan; tidak ada pembuatan stok released atau izin menjalankan mesin.</p>
+   <div className="pur-grid">{impacts.map(p=><article className="pur-card" key={p.operation}><small>{p.operation}</small><h2>{labels[p.status]}</h2><p>Need-by {p.need_by_date}<br/>ETA {p.earliest_eta??'Belum tersedia'}</p><span className={'pur-status '+(p.delayed?'warning':'')}>{p.delayed?'Perlu tinjauan jadwal':'Pantau kesiapan material'}</span><small>Material tertahan: {p.material_codes.join(', ')||'—'}</small></article>)}</div>
+   <div className="pur-notice"><b>Informasi Purchasing ke PPIC</b><p>{s.notification||'Belum ada catatan risiko yang dikirim pada sesi latihan ini.'}</p></div>
+   <p>Barang diterima ≠ barang diluluskan. Pelulusan mutu tetap mengikuti QA/QC yang berwenang.</p>
+  </>}
+  {zone==='learning'&&<>
+   <p className="pur-intro">Peran Anda: Purchasing Officer untuk SIM-TAB-001. Verifikasi PR, pertimbangkan pemasok, susun PO sesuai kewenangan, lalu komunikasikan konsekuensinya kepada PPIC.</p>
+   {s.context.mode!=='ASSESSMENT'&&<div className="pur-vira"><b>Vira · {s.context.mode==='TRAINING'?'modeling & scaffolding':'coaching opsional'}</b><p>{s.context.mode==='TRAINING'?'Mulai dari PR approved. Kualifikasi pemasok harus cocok dengan material. Bandingkan biaya, spesifikasi, MOQ dan ETA sebelum menyusun PO.':'Kerjakan kasus secara mandiri. Bantuan tersedia jika dibutuhkan dan dicatat pada event latihan.'}</p><button className="pur-quiet" onClick={()=>{act({type:'HINT'});setHint(true);}}>Minta panduan Vira</button>{hint&&<p>Evaluasi bukti persetujuan tiap material dahulu. Pemasok B pada fixture RM memenuhi spesifikasi dan ETA awal; pemasok A untuk RM belum approved. Periksa penawaran yang terlambat serta alternatif grade dengan cermat.</p>}</div>}
+   {s.context.mode==='ASSESSMENT'&&<div className="pur-notice">Assessment: tanpa petunjuk jawaban. Pelanggaran batas kewenangan dicatat terpisah dari skor.</div>}
+   <label>Refleksi keputusan<textarea rows={4} value={reflection} onChange={e=>setReflection(e.target.value)} placeholder="Jelaskan alasan keputusan, risiko ETA, status penerimaan/mutu, dan dampaknya pada rencana PPIC (minimal 40 karakter)."/></label><button onClick={()=>act({type:'REFLECT',text:reflection})}>Simpan refleksi</button>
+   <h2>Rubrik latihan · draf</h2><p className="pur-caption">Bobot dan indikator memerlukan validasi akademik/ahli. Skor ini bukan hasil penelitian atau bukti kompetensi resmi.</p><div className="pur-table"><table><thead><tr><th>Indikator</th><th>Bobot</th><th>Bukti</th></tr></thead><tbody>{result.items.map(i=><tr key={i.label}><td>{i.label}</td><td>{i.weight}</td><td>{i.earned}</td></tr>)}</tbody></table></div><p><b>Skor latihan {result.score}/100</b> · {result.critical?'Ada pelanggaran kritis tercatat':'Tinjau seluruh bukti keputusan'}</p>
+   <details><summary>Jejak keputusan sesi</summary>{s.events.slice(-18).map((e,i)=><p key={i}><b>{e.type}</b> · {e.outcome}<small>{e.actor_role} / {e.actor_id} · {e.at}</small>{e.detail}</p>)}</details>
+  </>}
+  <footer>Purchasing mengelola pengadaan. Approval, penerimaan Gudang, kualifikasi pemasok dan keputusan mutu tetap mengikuti aktor berwenang. Seluruh data di sini sintetis.</footer>
+ </section></div>;
+}
