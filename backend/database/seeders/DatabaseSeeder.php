@@ -28,6 +28,7 @@ class DatabaseSeeder extends Seeder
             HygieneAssessmentSeeder::class,
             GmpStandardRoomAssessmentSeeder::class,
             ProductionPathAssessmentSeeder::class,
+            ProductionPathQuestionBankExpansionSeeder::class,
             VrSeeder::class,
             AiSeeder::class,
         ]);

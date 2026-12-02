@@ -9,12 +9,17 @@ use Illuminate\Support\Collection;
 
 class AiRagHealthService
 {
+    public function __construct(private AiKnowledgeQualityService $qualityService)
+    {
+    }
+
     public function summarize(?int $days = null, float $lowConfidenceThreshold = 0.5): array
     {
         $messages = $this->assistantMessagesQuery($days)
             ->with('session.module')
             ->latest()
             ->get();
+        $knowledgeBase = $this->qualityService->knowledgeBaseSummary();
 
         $total = $messages->count();
         $grounded = $messages->where('response_mode', 'grounded')->count();
@@ -39,7 +44,8 @@ class AiRagHealthService
             'no_source_reasons' => $this->countByField($messages, 'no_source_reason'),
             'top_sources' => $this->topSources($messages),
             'recent_low_confidence' => $this->recentLowConfidence($messages, $lowConfidenceThreshold),
-            'warnings' => $this->warnings($total, $grounded, $noSource, $lowConfidence),
+            'knowledge_base' => $knowledgeBase,
+            'warnings' => $this->warnings($total, $grounded, $noSource, $lowConfidence, $knowledgeBase),
         ];
     }
 
@@ -123,13 +129,22 @@ class AiRagHealthService
             ->all();
     }
 
-    private function warnings(int $total, int $grounded, int $noSource, int $lowConfidence): array
+    private function warnings(int $total, int $grounded, int $noSource, int $lowConfidence, array $knowledgeBase): array
     {
-        if ($total === 0) {
-            return ['Belum ada pesan AI untuk dievaluasi.'];
+        $warnings = [];
+
+        if ($knowledgeBase['active_sources_without_chunks'] > 0) {
+            $warnings[] = "{$knowledgeBase['active_sources_without_chunks']} active source belum punya chunk. Reprocess atau nonaktifkan source tersebut.";
         }
 
-        $warnings = [];
+        if ($knowledgeBase['total_chunks'] > 0 && $knowledgeBase['embedding_coverage'] < 0.8) {
+            $warnings[] = 'Embedding coverage masih ' . round($knowledgeBase['embedding_coverage'] * 100, 1) . '%. Jalankan ai:embed-knowledge sampai mayoritas chunk semantic-ready.';
+        }
+
+        if ($total === 0) {
+            $warnings[] = 'Belum ada pesan AI untuk dievaluasi.';
+            return $warnings;
+        }
 
         if ($this->percentage($grounded, $total) < 60) {
             $warnings[] = 'Grounded rate masih rendah. Tambahkan knowledge source atau perbaiki topik/chunk.';

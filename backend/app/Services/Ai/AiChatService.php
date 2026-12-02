@@ -160,12 +160,19 @@ class AiChatService
     {
         return $chunks
             ->map(function (AiKnowledgeChunk $chunk) {
+                $source = $chunk->source;
+
                 return [
                     'source_id' => $chunk->source_id,
-                    'title' => $chunk->source?->title ?? 'Unknown source',
-                    'category' => $chunk->source?->category ?? 'General',
+                    'chunk_id' => $chunk->id,
+                    'title' => $source?->title ?? 'Unknown source',
+                    'category' => $source?->category ?? 'General',
+                    'topic' => $source?->topic,
+                    'source_type' => $source?->source_type?->value ?? (string) $source?->source_type,
+                    'url' => $source?->url,
+                    'page_number' => $chunk->page_number,
                     'section_title' => $chunk->section_title,
-                    'trust_level' => $chunk->source?->trust_level?->value ?? (string) $chunk->source?->trust_level,
+                    'trust_level' => $source?->trust_level?->value ?? (string) $source?->trust_level ?: 'verified',
                     'excerpt' => Str::limit(trim($chunk->chunk_text), 180),
                 ];
             })

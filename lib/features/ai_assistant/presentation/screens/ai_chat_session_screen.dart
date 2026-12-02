@@ -8,17 +8,20 @@ import 'package:pharmvrpro/features/ai_assistant/domain/models/ai_message.dart';
 import 'package:pharmvrpro/features/ai_assistant/presentation/providers/chat_provider.dart';
 import 'package:pharmvrpro/features/ai_assistant/presentation/widgets/ai_message_bubble.dart';
 import 'package:pharmvrpro/features/ai_assistant/presentation/widgets/ai_suggestion_chip.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class AiChatSessionScreen extends ConsumerStatefulWidget {
   final String? sessionId;
   final String? initialPrompt;
   final String? assistantMode;
+  final String? moduleId;
 
   const AiChatSessionScreen({
     super.key,
     this.sessionId,
     this.initialPrompt,
     this.assistantMode,
+    this.moduleId,
   });
 
   @override
@@ -57,6 +60,7 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
                 ? 'Chat: ${widget.initialPrompt}'
                 : 'Sesi PharmAI Baru',
             assistantMode: widget.assistantMode,
+            moduleId: widget.moduleId,
           );
       if (mounted) {
         setState(() {
@@ -102,7 +106,11 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
     try {
       await ref
           .read(chatControllerProvider(_currentSessionId!))
-          .sendMessage(text: trimmedText, assistantMode: widget.assistantMode);
+          .sendMessage(
+            text: trimmedText,
+            assistantMode: widget.assistantMode,
+            moduleId: widget.moduleId,
+          );
 
       // SUCCESS: Clear input (Requirement 3)
       _messageController.clear();
@@ -546,8 +554,18 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
           Navigator.pop(context);
           _sendMessage('Jelaskan lagi berdasarkan sumber "${source.title}".');
         },
+        onOpenSource: source.url?.trim().isNotEmpty == true
+            ? () => _openSourceUrl(source.url!)
+            : null,
       ),
     );
+  }
+
+  Future<void> _openSourceUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   void _showSessionInfo() {
@@ -558,10 +576,12 @@ class _AiChatSessionScreenState extends ConsumerState<AiChatSessionScreen> {
 class _SourceDetailSheet extends StatelessWidget {
   final CitedSource source;
   final VoidCallback onAskFromSource;
+  final VoidCallback? onOpenSource;
 
   const _SourceDetailSheet({
     required this.source,
     required this.onAskFromSource,
+    this.onOpenSource,
   });
 
   @override
@@ -572,6 +592,9 @@ class _SourceDetailSheet extends StatelessWidget {
     final topicLabel = source.topic?.trim().isNotEmpty == true
         ? source.topic!
         : source.category;
+    final sourceType = source.sourceType?.trim().isNotEmpty == true
+        ? source.sourceType!.toUpperCase()
+        : 'SOURCE';
 
     return SafeArea(
       child: Container(
@@ -651,11 +674,31 @@ class _SourceDetailSheet extends StatelessWidget {
                 children: [
                   _buildMeta('Kategori', source.category),
                   _buildMeta('Topik', topicLabel),
+                  _buildMeta('Tipe', sourceType),
                   _buildMeta('Halaman', pageLabel),
                   _buildMeta('Trust Level', source.trustLevel),
                 ],
               ),
               const SizedBox(height: 32),
+              if (onOpenSource != null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: PharmColors.primary,
+                      side: const BorderSide(color: PharmColors.primary),
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: onOpenSource,
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: const Text('Buka sumber asli'),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton.icon(

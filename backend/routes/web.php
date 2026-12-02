@@ -8,6 +8,8 @@ use App\Http\Controllers\Admin\Ai\AiAvatarWebController;
 use App\Http\Controllers\Admin\Ai\AiScenePromptWebController;
 use App\Http\Controllers\Admin\Ai\AiLogWebController;
 
+require __DIR__.'/batch-training-web.php';
+
 Route::get('/', function () {
     return redirect('/admin');
 });
@@ -70,7 +72,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin', 'throttle:a
         Route::patch('assessments/{assessment}/toggle', [\App\Http\Controllers\Admin\AssessmentController::class, 'toggle'])->name('assessments.toggle');
         
         Route::prefix('modules/{module}')->name('assessments.')->group(function () {
-            Route::resource('questions', \App\Http\Controllers\Admin\QuestionBankController::class);
+            Route::resource('questions', \App\Http\Controllers\Admin\QuestionBankController::class)
+                ->only(['index', 'store', 'update', 'destroy']);
         });
         
         Route::post('assessments/{assessment}/reset/{user}', [\App\Http\Controllers\Admin\AssessmentController::class, 'resetUserAttempts'])->name('assessments.reset-attempts');

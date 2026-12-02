@@ -3,7 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Enums\AiProcessingStatus;
+use App\Enums\AiSourceStatus;
 use App\Models\AiKnowledgeChunk;
+use App\Models\AiKnowledgeSource;
 use App\Services\Ai\GeminiService;
 use Illuminate\Console\Command;
 
@@ -45,6 +47,11 @@ class AiEmbedKnowledge extends Command
 
         $success = 0;
         $failed = 0;
+        $sourceIds = $chunks->pluck('source_id')->unique()->values();
+
+        AiKnowledgeSource::whereIn('id', $sourceIds)->update([
+            'indexing_status' => AiProcessingStatus::PROCESSING->value,
+        ]);
 
         foreach ($chunks as $chunk) {
             /** @var AiKnowledgeChunk $chunk */
@@ -73,8 +80,58 @@ class AiEmbedKnowledge extends Command
             $this->line("Embedded chunk #{$chunk->id}");
         }
 
+        $this->refreshSourceIndexingStatuses($sourceIds->all());
+
         $this->info("Embedding finished. Success: {$success}, Failed: {$failed}.");
 
         return $failed > 0 ? self::FAILURE : self::SUCCESS;
+    }
+
+    private function refreshSourceIndexingStatuses(array $sourceIds): void
+    {
+        AiKnowledgeSource::whereIn('id', $sourceIds)
+            ->withCount([
+                'chunks',
+                'chunks as completed_embedding_chunks_count' => fn ($query) => $query
+                    ->where('embedding_status', AiProcessingStatus::COMPLETED->value)
+                    ->whereNotNull('embedding_vector'),
+                'chunks as failed_embedding_chunks_count' => fn ($query) => $query
+                    ->where('embedding_status', AiProcessingStatus::FAILED->value),
+            ])
+            ->get()
+            ->each(function (AiKnowledgeSource $source) {
+                if ($source->chunks_count === 0) {
+                    $source->update([
+                        'indexing_status' => AiProcessingStatus::FAILED,
+                        'status' => AiSourceStatus::FAILED,
+                    ]);
+
+                    return;
+                }
+
+                if ($source->completed_embedding_chunks_count === $source->chunks_count) {
+                    $source->update([
+                        'indexing_status' => AiProcessingStatus::COMPLETED,
+                        'status' => $source->is_active ? AiSourceStatus::ACTIVE : AiSourceStatus::READY,
+                    ]);
+
+                    return;
+                }
+
+                if ($source->failed_embedding_chunks_count > 0
+                    && ($source->completed_embedding_chunks_count + $source->failed_embedding_chunks_count) === $source->chunks_count) {
+                    $source->update([
+                        'indexing_status' => AiProcessingStatus::FAILED,
+                        'status' => AiSourceStatus::FAILED,
+                    ]);
+
+                    return;
+                }
+
+                $source->update([
+                    'indexing_status' => AiProcessingStatus::PENDING,
+                    'status' => $source->is_active ? AiSourceStatus::INDEXED : AiSourceStatus::READY,
+                ]);
+            });
     }
 }

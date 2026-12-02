@@ -17,7 +17,12 @@ class AiAnswerService
     // Domain rules for industrial pharmacy
     protected array $supportedTopics = [
         'GMP', 'CPOB', 'cleanroom', 'gowning', 'line clearance', 
-        'pharmaceutical production', 'QC', 'IPC', 'equipment', 'learning module'
+        'pharmaceutical production', 'QA', 'QC', 'IPC', 'SOP', 'equipment', 'learning module',
+        'farmasi', 'obat', 'cara pembuatan obat', 'ruang bersih', 'sanitasi',
+        'validasi', 'kualifikasi', 'deviasi', 'capa', 'audit', 'batch record',
+        'dokumentasi', 'produksi', 'kontaminasi', 'higiene', 'penimbangan',
+        'granulasi', 'tabletting', 'coating', 'blistering', 'pembersihan',
+        'bahan baku', 'gudang', 'karantina', 'released', 'rejected',
     ];
 
     public function __construct(AiRetrievalService $retrievalService, GeminiService $geminiService) // Modified this line
@@ -50,13 +55,19 @@ class AiAnswerService
         
         // 4. Citation Formatting
         $citations = $chunks->map(function ($chunk) {
+            $source = $chunk->source;
+
             return [
                 'source_id' => $chunk->source_id,
-                'title' => $chunk->source->title,
-                'category' => $chunk->source->category ?? 'General',
+                'chunk_id' => $chunk->id,
+                'title' => $source?->title ?? 'Unknown source',
+                'category' => $source?->category ?? 'General',
+                'topic' => $source?->topic,
+                'source_type' => $source?->source_type?->value ?? (string) $source?->source_type,
+                'url' => $source?->url,
                 'page_number' => $chunk->page_number,
                 'section_title' => $chunk->section_title,
-                'trust_level' => $chunk->source->trust_level ?? 'verified',
+                'trust_level' => $source?->trust_level?->value ?? (string) $source?->trust_level ?: 'verified',
                 'excerpt' => Str::limit($chunk->chunk_text, 200)
             ];
         })->unique('source_id')->values()->toArray();
@@ -144,26 +155,21 @@ class AiAnswerService
             }
         }
 
-        // Fallback to stylized mocks if LLM fails or no context found
-        $prefix = $isVr ? "" : "Informasi Umum: ";
-        $limit = $isVr ? 180 : 300;
-        
-        switch ($mode) {
-            case 'gmp_expert':
-                $text = "Sesuai standar CPOB/GMP: " . Str::limit($question, 30) . " diatur secara ketat. Pastikan seluruh dokumentasi lengkap dan validasi lingkungan sesuai klasifikasi ruangan.";
-                break;
-                
-            case 'training_support':
-                $text = "Mengenai " . Str::limit($question, 30) . ": Hal ini sangat penting dalam kurikulum pelatihan. Jika Anda berada di area produksi, tujuannya adalah meminimalkan kontaminasi silang.";
-                break;
-                
-            default:
-                $text = Str::limit($question, 20) . " berkaitan dengan SOP untuk memastikan kualitas produk melalui kontrol ketat pada setiap tahapan proses produksi.";
-                break;
+        return $this->extractiveFallback($context, $isVr);
+    }
+
+    private function extractiveFallback(string $context, bool $isVr): string
+    {
+        $clean = trim(preg_replace('/\s+/', ' ', $context) ?? '');
+
+        if ($clean === '') {
+            return 'Saya menemukan sumber, tetapi belum bisa menyusun jawaban yang andal dari konteks saat ini.';
         }
 
-        $fullResponse = $prefix . $text;
-        return $isVr ? Str::limit($fullResponse, $limit) : $fullResponse;
+        $prefix = 'Berdasarkan sumber yang tersedia: ';
+        $limit = $isVr ? 260 : 900;
+
+        return Str::limit($prefix . $clean, $limit);
     }
 
     protected function generateSuggestedFollowups(string $question, ?string $mode): array

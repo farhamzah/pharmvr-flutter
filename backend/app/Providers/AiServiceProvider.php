@@ -4,11 +4,15 @@ namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
 use App\Services\Ai\Providers\AiProviderInterface;
+use App\Services\Ai\Providers\GeminiProvider;
 use App\Services\Ai\Providers\MockAiProvider;
+use App\Services\Ai\Providers\OpenAiProvider;
 use App\Services\Ai\AiPromptBuilder;
 use App\Services\Ai\AiChatService;
+use App\Services\Ai\GeminiService;
 use App\Services\Ai\AiRetrievalService;
 use App\Services\Ai\VrAiGuideService;
+use RuntimeException;
 
 class AiServiceProvider extends ServiceProvider
 {
@@ -18,8 +22,25 @@ class AiServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(AiProviderInterface::class, function ($app) {
-            // Future: check config for 'openai' or 'gemini'
-            return new MockAiProvider();
+            $provider = strtolower((string) config('ai.default_provider', 'mock'));
+
+            if ($provider === 'mock' && $app->environment('production')) {
+                throw new RuntimeException('AI_PROVIDER=mock is not allowed in production.');
+            }
+
+            return match ($provider) {
+                'gemini' => new GeminiProvider(
+                    $app->make(GeminiService::class),
+                    (string) config('ai.providers.gemini.model', 'gemini-flash-latest')
+                ),
+                'openai' => new OpenAiProvider(
+                    (string) config('ai.providers.openai.api_key', ''),
+                    (string) config('ai.providers.openai.model', 'gpt-4o-mini'),
+                    (string) config('ai.providers.openai.base_url', 'https://api.openai.com/v1')
+                ),
+                'mock' => new MockAiProvider(),
+                default => throw new RuntimeException("Unsupported AI provider [{$provider}]."),
+            };
         });
 
         $this->app->singleton(AiPromptBuilder::class, function ($app) {

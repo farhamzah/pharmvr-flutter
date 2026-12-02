@@ -14,6 +14,9 @@ class CitationCard extends StatelessWidget {
     final pageLabel = source.pageNumber == null
         ? 'Halaman tidak tersedia'
         : 'Hal. ${source.pageNumber}';
+    final sourceType = source.sourceType?.trim().isNotEmpty == true
+        ? source.sourceType!.toUpperCase()
+        : 'SOURCE';
 
     return Container(
       margin: const EdgeInsets.only(top: 8),
@@ -62,7 +65,7 @@ class CitationCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            '${source.category} - $pageLabel - ${source.trustLevel}',
+                            '${source.category} - $sourceType - $pageLabel - ${source.trustLevel}',
                             style: PharmTextStyles.caption.copyWith(
                               color: Colors.white.withOpacity(0.45),
                               fontSize: 10,

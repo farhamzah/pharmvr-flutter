@@ -21,9 +21,9 @@ class UpdateQuestionBankItemRequest extends FormRequest
             'difficulty' => 'nullable|string',
             'explanation' => 'nullable|string',
             'is_active' => 'boolean',
-            'options' => 'sometimes|required|array|size:4',
+            'options' => 'required_with:correct_option|array:A,B,C,D|size:4',
             'options.*' => 'required|string',
-            'correct_option' => 'sometimes|required|string|in:A,B,C,D',
+            'correct_option' => 'required_with:options|string|in:A,B,C,D',
         ];
     }
 }

@@ -319,12 +319,14 @@ class AppRouter {
                       final id = state.pathParameters['id'];
                       final prompt = state.uri.queryParameters['prompt'];
                       final mode = state.uri.queryParameters['mode'];
+                      final moduleId = state.uri.queryParameters['module_id'];
                       return _deferred(
                         ai_chat_session.loadLibrary,
                         () => ai_chat_session.AiChatSessionScreen(
                           sessionId: id == 'new' ? null : id,
                           initialPrompt: id == 'new' ? prompt : null,
                           assistantMode: mode,
+                          moduleId: moduleId,
                         ),
                       );
                     },

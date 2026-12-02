@@ -21,7 +21,7 @@ class StoreQuestionBankItemRequest extends FormRequest
             'difficulty' => 'nullable|string',
             'explanation' => 'nullable|string',
             'is_active' => 'boolean',
-            'options' => 'required|array|size:4',
+            'options' => 'required|array:A,B,C,D|size:4',
             'options.*' => 'required|string',
             'correct_option' => 'required|string|in:A,B,C,D',
         ];
@@ -30,8 +30,8 @@ class StoreQuestionBankItemRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'options.size' => 'Exactly 4 options are required.',
-            'correct_option_index.required' => 'Please select exactly 1 correct answer.',
+            'options.size' => __('Isi empat pilihan jawaban A–D.'),
+            'correct_option.required' => __('Pilih satu jawaban benar.'),
         ];
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Ai;
 use App\Http\Controllers\Controller;
 use App\Models\AiKnowledgeSource;
 use App\Models\TrainingModule;
+use App\Services\Ai\AiKnowledgeQualityService;
 use App\Services\Ai\AiSourceIngestionService;
 use App\Http\Requests\Admin\Ai\StoreAiKnowledgeSourceRequest;
 use App\Http\Requests\Admin\Ai\UpdateAiKnowledgeSourceRequest;
@@ -16,8 +17,10 @@ class AiSourceWebController extends Controller
 {
     protected $ingestionService;
 
-    public function __construct(AiSourceIngestionService $ingestionService)
-    {
+    public function __construct(
+        AiSourceIngestionService $ingestionService,
+        private AiKnowledgeQualityService $qualityService
+    ) {
         $this->ingestionService = $ingestionService;
     }
 
@@ -83,7 +86,7 @@ class AiSourceWebController extends Controller
         $data['status'] = $isDraft ? \App\Enums\AiSourceStatus::DRAFT : \App\Enums\AiSourceStatus::UPLOADED;
 
         if ($request->hasFile('file')) {
-            $path = $request->file('file')->store('knowledge_sources');
+            $path = $request->file('file')->store('knowledge_sources', 'public');
             $data['file_path'] = $path;
         }
 
@@ -120,7 +123,7 @@ class AiSourceWebController extends Controller
         $data = $request->validated();
         
         if ($request->hasFile('file')) {
-            $path = $request->file('file')->store('knowledge_sources');
+            $path = $request->file('file')->store('knowledge_sources', 'public');
             $data['file_path'] = $path;
         }
 
@@ -139,6 +142,14 @@ class AiSourceWebController extends Controller
     public function toggleActive(AiKnowledgeSource $source)
     {
         $newActive = !$source->is_active;
+
+        if ($newActive) {
+            $check = $this->qualityService->activationCheck($source);
+
+            if (!$check['ok']) {
+                return back()->with('error', implode(' ', $check['errors']));
+            }
+        }
         
         $status = $source->status;
         if ($newActive && $source->indexing_status === \App\Enums\AiProcessingStatus::COMPLETED) {
@@ -152,7 +163,12 @@ class AiSourceWebController extends Controller
             'status' => $status
         ]);
 
-        return back()->with('success', 'Source status updated to ' . strtoupper($status->value));
+        $message = 'Source status updated to ' . strtoupper($status->value);
+        if ($newActive && !empty($check['warnings'])) {
+            $message .= ' Warning: ' . implode(' ', $check['warnings']);
+        }
+
+        return back()->with('success', $message);
     }
 
     public function reindex(AiKnowledgeSource $source)

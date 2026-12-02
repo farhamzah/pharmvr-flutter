@@ -11,8 +11,8 @@ use App\Services\Ai\AiAnswerService;
 use App\Enums\ChatSender;
 use App\Enums\ChatSessionStatus;
 use App\Traits\ApiResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class AiChatController extends Controller
 {
@@ -42,18 +42,23 @@ class AiChatController extends Controller
     public function ask(AskAiChatRequest $request)
     {
         $session = AiChatSession::findOrFail($request->session_id);
+        $this->ensureSessionAccess($session);
+
+        $this->syncSessionContext($session, $request);
         
         // 1. Store user message
         AiChatMessage::create([
             'session_id' => $session->id,
             'sender' => ChatSender::USER,
             'message_text' => $request->question,
+            'scene_context' => $request->scene_context,
+            'object_context' => $request->object_context,
         ]);
 
         $startTime = microtime(true);
 
         // 2. Generate answer
-        $answerData = $this->answerService->generateAnswer($request->question, $session);
+        $answerData = $this->answerService->generateAnswer($request->question, $session->fresh(['module']));
 
         $responseTimeMs = (int)((microtime(true) - $startTime) * 1000);
 
@@ -86,12 +91,7 @@ class AiChatController extends Controller
 
     public function showSession(AiChatSession $session)
     {
-        /** @var \App\Models\User $user */
-        $user = Auth::user();
-        
-        if ($session->user_id !== Auth::id() && !$user->is_admin) {
-            abort(403);
-        }
+        $this->ensureSessionAccess($session);
 
         $session->load(['messages' => function ($q) {
             $q->oldest();
@@ -102,11 +102,46 @@ class AiChatController extends Controller
 
     public function messages(AiChatSession $session)
     {
-        if ($session->user_id !== Auth::id() && !Auth::user()->is_admin) {
-            abort(403);
-        }
+        $this->ensureSessionAccess($session);
 
         $messages = $session->messages()->oldest()->get();
         return $this->successResponse($messages, 'Messages retrieved.');
+    }
+
+    private function ensureSessionAccess(AiChatSession $session): void
+    {
+        $user = Auth::user();
+
+        if (!$user || ($session->user_id !== $user->id && !$user->is_admin)) {
+            abort(403);
+        }
+    }
+
+    private function syncSessionContext(AiChatSession $session, AskAiChatRequest $request): void
+    {
+        $updates = [];
+
+        if ($request->filled('module_id')) {
+            $requestedModuleId = (int) $request->module_id;
+
+            if ($session->module_id !== null && (int) $session->module_id !== $requestedModuleId) {
+                throw ValidationException::withMessages([
+                    'module_id' => 'Module context does not match this chat session.',
+                ]);
+            }
+
+            if ($session->module_id === null) {
+                $updates['module_id'] = $requestedModuleId;
+            }
+        }
+
+        if ($request->filled('assistant_mode') && !$session->assistant_mode) {
+            $updates['assistant_mode'] = $request->assistant_mode;
+        }
+
+        if (!empty($updates)) {
+            $session->update($updates);
+            $session->refresh();
+        }
     }
 }

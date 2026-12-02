@@ -37,6 +37,7 @@ class AiRagHealth extends Command
             ['Average confidence', $summary['average_confidence'] ?? '-'],
         ]);
 
+        $this->displayKnowledgeBase($summary['knowledge_base']);
         $this->displayAssociativeTable('Retrieval Methods', $summary['retrieval_methods']);
         $this->displayAssociativeTable('No Source Reasons', $summary['no_source_reasons']);
         $this->displayTopSources($summary['top_sources']);
@@ -50,6 +51,22 @@ class AiRagHealth extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    private function displayKnowledgeBase(array $knowledgeBase): void
+    {
+        $this->newLine();
+        $this->line('Knowledge Base');
+        $this->table(['Metric', 'Value'], [
+            ['Sources', $knowledgeBase['total_sources']],
+            ['Active sources', $knowledgeBase['active_sources']],
+            ['Active without chunks', $knowledgeBase['active_sources_without_chunks']],
+            ['Chunks', $knowledgeBase['total_chunks']],
+            ['Embedded chunks', $knowledgeBase['embedded_chunks']],
+            ['Pending embeddings', $knowledgeBase['pending_embedding_chunks']],
+            ['Failed embeddings', $knowledgeBase['failed_embedding_chunks']],
+            ['Embedding coverage', round($knowledgeBase['embedding_coverage'] * 100, 1) . '%'],
+        ]);
     }
 
     private function displayAssociativeTable(string $title, array $items): void

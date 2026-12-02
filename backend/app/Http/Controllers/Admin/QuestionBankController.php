@@ -5,10 +5,8 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\TrainingModule;
 use App\Models\QuestionBankItem;
-use App\Models\QuestionBankOption;
 use App\Http\Requests\Admin\StoreQuestionBankItemRequest;
 use App\Http\Requests\Admin\UpdateQuestionBankItemRequest;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 
@@ -19,8 +17,7 @@ class QuestionBankController extends Controller
      */
     public function index(TrainingModule $module)
     {
-        $questions = $module->questionBankItems()->with('options')->get();
-        return view('admin.assessments.questions_index', compact('module', 'questions'));
+        return redirect()->route('admin.assessments.show', $module);
     }
 
     /**
@@ -47,7 +44,7 @@ class QuestionBankController extends Controller
                 ]);
             }
 
-            return redirect()->back()->with('success', 'Neural asset encoded successfully.');
+            return redirect()->route('admin.assessments.show', $module)->with('success', __('Soal berhasil ditambahkan.'));
         });
     }
 
@@ -56,7 +53,9 @@ class QuestionBankController extends Controller
      */
     public function update(UpdateQuestionBankItemRequest $request, TrainingModule $module, QuestionBankItem $question)
     {
-        return DB::transaction(function () use ($request, $question) {
+        abort_unless((int) $question->module_id === (int) $module->getKey(), 404);
+
+        return DB::transaction(function () use ($request, $module, $question) {
             $question->update($request->only(['question_text', 'usage_scope', 'difficulty', 'explanation', 'is_active']));
 
             if ($request->has('options')) {
@@ -71,7 +70,7 @@ class QuestionBankController extends Controller
                 }
             }
 
-            return redirect()->back()->with('success', 'Neural asset recalibrated.');
+            return redirect()->route('admin.assessments.show', $module)->with('success', __('Soal berhasil diperbarui.'));
         });
     }
 
@@ -80,7 +79,9 @@ class QuestionBankController extends Controller
      */
     public function destroy(TrainingModule $module, QuestionBankItem $question)
     {
+        abort_unless((int) $question->module_id === (int) $module->getKey(), 404);
+
         $question->delete();
-        return redirect()->back()->with('success', 'Neural asset purged.');
+        return redirect()->route('admin.assessments.show', $module)->with('success', __('Soal berhasil dihapus.'));
     }
 }

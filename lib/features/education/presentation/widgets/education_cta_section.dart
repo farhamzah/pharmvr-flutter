@@ -240,8 +240,21 @@ class EducationCTASection extends ConsumerWidget {
             height: 54,
             child: OutlinedButton(
               onPressed: () {
-                final prompt = Uri.encodeComponent(_buildAiPrompt(module));
-                context.push('/ai-assistant/chat/new?prompt=$prompt');
+                final moduleId =
+                    module.trainingModuleId ??
+                    (module.type == 'module' &&
+                            module.sourceType != 'local_fallback'
+                        ? module.id
+                        : null);
+                final uri = Uri(
+                  path: '/ai-assistant/chat/new',
+                  queryParameters: {
+                    'prompt': _buildAiPrompt(module),
+                    'mode': 'training_support',
+                    if (moduleId != null) 'module_id': moduleId.toString(),
+                  },
+                );
+                context.push(uri.toString());
               },
               style: OutlinedButton.styleFrom(
                 side: BorderSide(

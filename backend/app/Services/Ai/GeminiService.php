@@ -8,31 +8,36 @@ use Illuminate\Support\Facades\Log;
 class GeminiService
 {
     protected string $apiKey;
-    protected string $baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent';
+    protected string $generationModel;
     protected string $embeddingModel;
     protected int $embeddingDimensions;
 
     public function __construct()
     {
-        $this->apiKey = config('services.gemini.key', '');
-        $this->embeddingModel = config('services.gemini.embedding_model', 'gemini-embedding-2');
-        $this->embeddingDimensions = (int) config('services.gemini.embedding_dimensions', 768);
+        $this->apiKey = config('ai.providers.gemini.api_key')
+            ?? config('services.gemini.key', '');
+        $this->generationModel = (string) config('ai.providers.gemini.model', 'gemini-flash-latest');
+        $this->embeddingModel = (string) config('ai.providers.gemini.embedding_model', 'gemini-embedding-2');
+        $this->embeddingDimensions = (int) config('ai.providers.gemini.embedding_dimensions', 768);
     }
 
     /**
      * Generate a response from Gemini based on the provided prompt.
      */
-    public function generateResponse(string $prompt): ?string
+    public function generateResponse(string $prompt, ?string $model = null, array $options = []): ?string
     {
         if (empty($this->apiKey)) {
-            Log::warning('Gemini API Key is missing form ENV/Config.');
+            Log::warning('Gemini API Key is missing from ENV/Config.');
             return null;
         }
 
+        $model = $model ?: $this->generationModel;
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent";
+
         try {
-            Log::debug('Gemini Request: sending prompt to ' . $this->baseUrl);
+            Log::debug('Gemini Request: sending prompt to ' . $url);
             
-            $response = Http::post("{$this->baseUrl}?key={$this->apiKey}", [
+            $response = Http::timeout((int) ($options['timeout'] ?? 45))->post("{$url}?key={$this->apiKey}", [
                 'contents' => [
                     [
                         'parts' => [
@@ -41,10 +46,10 @@ class GeminiService
                     ]
                 ],
                 'generationConfig' => [
-                    'temperature' => 0.7,
-                    'topK' => 40,
-                    'topP' => 0.95,
-                    'maxOutputTokens' => 2048,
+                    'temperature' => $options['temperature'] ?? 0.35,
+                    'topK' => $options['top_k'] ?? 40,
+                    'topP' => $options['top_p'] ?? 0.9,
+                    'maxOutputTokens' => $options['max_output_tokens'] ?? (($options['is_vr'] ?? false) ? 320 : 2048),
                 ]
             ]);
 

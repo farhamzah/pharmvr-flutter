@@ -16,21 +16,23 @@ class StoreAiKnowledgeSourceRequest extends FormRequest
 
     public function rules(): array
     {
+        $minManualLength = (int) config('ai.quality.minimum_manual_content_length', 80);
+
         return [
-            'title' => 'required|string|max:255',
+            'title' => 'required|string|max:255|unique:ai_knowledge_sources,title',
             'module_id' => 'nullable|exists:training_modules,id',
             'source_type' => ['required', new Enum(SourceType::class)],
             'trust_level' => ['nullable', new Enum(TrustLevel::class)],
-            'description' => 'nullable|string',
-            'category' => 'nullable|string',
-            'topic' => 'nullable|string',
-            'author' => 'nullable|string',
-            'publisher' => 'nullable|string',
+            'description' => 'nullable|string|max:5000',
+            'category' => 'nullable|string|max:120',
+            'topic' => 'nullable|string|max:180',
+            'author' => 'nullable|string|max:180',
+            'publisher' => 'nullable|string|max:180',
             'publication_year' => 'nullable|integer',
             'language' => 'nullable|string|max:10',
             'url' => 'required_if:source_type,web|nullable|url',
-            'content' => 'required_if:source_type,manual|nullable|string',
-            'file' => 'required_if:source_type,pdf,docx,txt,md|file', // Capacity freed for high-volume ingestion
+            'content' => "required_if:source_type,manual|nullable|string|min:{$minManualLength}",
+            'file' => 'required_if:source_type,pdf,docx,txt,md|file|mimes:pdf,docx,txt,md|max:51200',
         ];
     }
 }

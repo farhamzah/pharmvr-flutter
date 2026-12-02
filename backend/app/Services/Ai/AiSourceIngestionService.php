@@ -5,6 +5,7 @@ namespace App\Services\Ai;
 use App\Models\AiKnowledgeSource;
 use App\Models\AiKnowledgeChunk;
 use App\Enums\AiProcessingStatus;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -122,9 +123,9 @@ class AiSourceIngestionService
             }
         }
 
-        // 3. Handle Web Scraping (Current Stub)
+        // 3. Handle Web Sources
         if ($source->source_type->value === 'web') {
-            return "Content scraped from URL: {$source->url}. [SYSTEM_STUB: Remote traversal successful]";
+            return $this->extractWebText($source);
         }
 
         // 4. Handle PDF/DOCX
@@ -151,5 +152,33 @@ class AiSourceIngestionService
 
         // 5. Fallback for other types
         return $source->description ?? '';
+    }
+
+    private function extractWebText(AiKnowledgeSource $source): string
+    {
+        if (!$source->url) {
+            throw new \Exception('Web source URL is missing.');
+        }
+
+        $response = Http::timeout(15)
+            ->withHeaders([
+                'User-Agent' => 'PharmVR-RAGBot/1.0 (+https://pharmvr.local)',
+            ])
+            ->get($source->url);
+
+        if (!$response->successful()) {
+            throw new \Exception("Failed to fetch web source. HTTP status {$response->status()}.");
+        }
+
+        $body = $response->body();
+        $body = preg_replace('#<(script|style|noscript|svg|canvas)[^>]*>.*?</\1>#is', ' ', $body) ?? $body;
+        $text = html_entity_decode(strip_tags($body), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = trim(preg_replace('/\s+/', ' ', $text) ?? '');
+
+        if (mb_strlen($text) < 200) {
+            throw new \Exception('Fetched web source content is too short for reliable RAG ingestion.');
+        }
+
+        return $text;
     }
 }

@@ -55,6 +55,8 @@ Route::prefix('v1')->group(function () {
 
     // Protected Routes
     Route::middleware('auth:sanctum')->group(function () {
+        require __DIR__.'/batch-training.php';
+
         // Auth
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
