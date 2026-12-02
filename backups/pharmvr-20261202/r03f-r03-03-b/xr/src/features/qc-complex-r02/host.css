@@ -1,0 +1,34 @@
+.qc-hosted { position:absolute; inset:0; pointer-events:none; }
+.qc-hosted .qc-header { right:150px; pointer-events:auto; }
+.qc-hosted .qc-header-actions { flex-wrap:wrap; justify-content:flex-end; }
+.qc-hosted .qc-header-actions>button { min-height:44px; }
+.qc-hosted .qc-bottom { bottom:max(88px,calc(env(safe-area-inset-bottom) + 72px)); }
+.qc-hosted .qc-notice { bottom:154px; }
+.qc-host-stick { display:none!important; left:max(22px,env(safe-area-inset-left)); bottom:max(100px,calc(env(safe-area-inset-bottom) + 90px)); pointer-events:auto; }
+.qc-hosted .qc-minimap { width:150px; }
+.qc-hosted[data-paused=true] { pointer-events:none; visibility:hidden; }
+@media(pointer:coarse),(any-pointer:coarse) { .qc-host-stick { display:grid!important; } }
+@media(max-width:800px) {
+ .qc-hosted .qc-header { right:12px; padding:8px; }
+ .qc-hosted .qc-header-actions { flex-wrap:nowrap; }
+ .qc-hosted .qc-header-actions>button { display:inline-flex; align-items:center; font-size:10px; padding:6px 8px; }
+ .qc-hosted .qc-header-actions>button:first-child { display:none; }
+ .qc-hosted .qc-header-actions>button:nth-child(4) { display:none; }
+ .qc-hosted .qc-header-actions>button:last-child { display:inline-flex; }
+ .qc-hosted .qc-header-actions>button:last-child { font-size:0; min-width:55px; }
+ .qc-hosted .qc-header-actions>button:last-child:after { content:'Kembali'; font-size:10px; }
+ .qc-hosted .qc-mission { width:185px; }
+ .qc-hosted .qc-minimap { width:115px; top:182px; }
+ .qc-hosted .qc-notice { bottom:228px; }
+ .qc-hosted .qc-bottom { left:140px; }
+ .qc-hosted .qc-bottom>span,.qc-hosted .qc-bottom>button:last-child { display:none; }
+ .qc-session-entry { top:max(84px,calc(env(safe-area-inset-top) + 78px))!important; bottom:auto!important; right:12px!important; max-width:155px; }
+ .qc-session-entry button { font-size:11px!important; padding:8px 10px!important; min-height:44px; max-width:155px; }
+ .qc-session-entry .arrival-vr-fallback { display:block; font-size:10px; }
+}
+@media(max-height:550px) {
+ .qc-hosted .qc-header { right:115px; }
+ .qc-hosted .qc-mission { max-height:105px; }
+ .qc-hosted .qc-minimap { display:none; }
+ .qc-hosted .qc-notice { bottom:132px; max-width:calc(100% - 180px); }
+}

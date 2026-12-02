@@ -1,0 +1,169 @@
+.arrival{font-family:system-ui,sans-serif;color:#f3f8fb;background:#203b4b}
+.arrival *{box-sizing:border-box}
+.arrival,.arrival-world{position:fixed;inset:0;height:100dvh}
+.arrival-world,.arrival-joystick{touch-action:none;user-select:none}
+.arrival header,.arrival-wayfinding,.arrival-help,.arrival-action,.arrival-dialog{background:#142d3bee;border:1px solid #6d8e9f;border-radius:12px;box-shadow:0 8px 32px #102a3733}
+.arrival header{position:absolute;top:14px;left:16px;right:16px;display:flex;align-items:center;gap:12px;padding:8px 12px}
+.arrival header img{width:75px;height:38px;object-fit:contain;background:#f2f4f2;border-radius:5px}
+.arrival header div{display:grid;gap:1px;flex:1}
+.arrival small{font-size:10px;letter-spacing:.1em;color:#ccdfeb}
+.arrival button,.arrival a{font:inherit;font-weight:650;color:#f1f8ff;background:#254d63;border:1px solid #87a9bb;border-radius:8px;min-height:48px;padding:8px 12px;cursor:pointer}
+.arrival button:disabled{opacity:.53;cursor:default}
+.arrival a{display:inline-flex;align-items:center;margin:0 8px 12px 0}
+.arrival button:focus-visible,.arrival a:focus-visible{outline:3px solid #efc589;outline-offset:3px}
+.arrival-wayfinding{position:absolute;left:50%;transform:translateX(-50%);top:87px;display:flex;gap:20px;padding:8px 14px;width:max-content;max-width:calc(100% - 32px);text-align:center;font-size:.92rem;pointer-events:none}
+.arrival-wayfinding b{color:#efc589}
+.arrival-help{position:absolute;left:16px;bottom:18px;padding:8px;max-width:260px}
+.arrival-help p{margin:5px 3px 2px;font-size:.8rem}
+.arrival-action{position:absolute;right:16px;bottom:18px;display:flex;align-items:center;gap:10px;padding:8px;max-width:min(330px,54vw);font-size:.86rem}
+.arrival-caption{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:#142d3b;color:#fff;padding:2px 6px;pointer-events:none}
+.arrival-caption:empty{display:none}
+.arrival-joystick,.arrival-mobile{display:none}
+.arrival-dialog{position:absolute;top:27%;left:50%;transform:translateX(-50%);width:min(480px,calc(100vw - 24px));max-height:55dvh;overflow:auto;padding:18px}
+.arrival-dialog h2{margin:0 0 8px}
+.arrival-dialog p{line-height:1.5}
+.arrival-vr{position:absolute;right:14px;top:122px}
+.arrival-vr button{position:static!important}
+@media (pointer:coarse),(any-pointer:coarse),(max-width:650px){
+ .arrival header{top:6px;left:7px;right:7px;padding:5px;gap:7px}
+ .arrival header img{width:52px}
+ .arrival header strong{font-size:.95rem}
+ .arrival header button{font-size:.74rem;padding:4px 7px}
+ .arrival-wayfinding{top:68px;gap:8px;padding:6px;max-width:calc(100% - 14px);font-size:.71rem}
+ .arrival-help{left:7px;bottom:122px;max-width:124px;font-size:.78rem}
+ .arrival-help button{min-height:48px}
+ .arrival-desktop{display:none}
+ .arrival-mobile{display:inline}
+ .arrival-joystick{position:absolute;display:grid;place-items:center;width:94px;height:94px;border:2px solid #a7c2d2;border-radius:50%;left:max(16px,calc(12px + env(safe-area-inset-left,0px)));bottom:max(30px,calc(18px + env(safe-area-inset-bottom,0px)));background:#142d3bb8}
+ .arrival-joystick i{width:34px;height:34px;border-radius:50%;background:#d5e7f3;pointer-events:none}
+ .arrival-action{right:7px;bottom:13px}
+ .arrival-vr{top:118px;right:7px}
+}
+
+@media (min-width: 651px) and (pointer: fine){
+ .arrival header{right:auto;gap:10px;padding:7px 9px;background:#142d3bf2}
+ .arrival header img{width:49px}
+ .arrival header div{flex:0 1 auto}
+ .arrival header button{margin-left:9px}
+ .arrival-wayfinding{top:86px;background:#193746e8}
+ .arrival-vr{top:15px;right:16px}
+}
+
+
+.arrival-transfer{position:fixed;inset:0;pointer-events:none;z-index:1100000;background:#101b25;opacity:0;transition:opacity .20s ease}
+.arrival-transfer-covered{opacity:1}
+.arrival-progress-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}
+.arrival-progress-fields div{background:#244653;border:1px solid #607e8e;border-radius:7px;padding:8px}
+.arrival-progress-fields dt{font-size:.78rem;color:#d6e8ef}
+.arrival-progress-fields dd{margin:4px 0 0;font-weight:650;overflow-wrap:anywhere}
+.arrival-factory-return{position:absolute;bottom:14px;left:16px;z-index:1800;display:flex;gap:10px;align-items:center;flex-wrap:wrap;max-width:calc(100% - 32px);font:650 .9rem system-ui;color:#f3f8fb;background:#142d3bf2;border:1px solid #87a9bb;border-radius:9px;padding:7px 9px}
+.arrival-factory-return button{font:inherit;min-height:48px;color:inherit;background:#254d63;border:1px solid #87a9bb;border-radius:7px;padding:6px 10px;cursor:pointer}
+.arrival-factory-return button:focus-visible{outline:3px solid #efc589;outline-offset:2px}
+.arrival-vr-fallback{background:#142d3bf2;border:1px solid #6d8e9f;border-radius:9px;padding:7px 10px;font:600 .75rem system-ui;color:#f1f8ff}
+@media (prefers-reduced-motion:reduce){.arrival-transfer{transition:none}}
+
+@media (pointer:coarse),(any-pointer:coarse),(max-width:650px){.arrival-factory-return{bottom:121px;left:8px;max-width:calc(100% - 16px)}}
+
+/* Lobby screen actions share the existing world actions and leave the central view playable. */
+.arrival header{top:max(18px,env(safe-area-inset-top));left:max(24px,env(safe-area-inset-left));right:auto;max-width:calc(100% - 48px);gap:12px;padding:10px 14px;border-radius:14px;background:#123c4ced;z-index:90}
+.arrival header img{width:46px;height:38px;object-fit:contain}
+.arrival header strong{font-size:17px;font-weight:700;letter-spacing:-.02em}
+.arrival header small{font-size:9px;letter-spacing:.08em;line-height:1.4}
+.lobby-device-label{font-size:10px;color:#d9eae5;border:1px solid #63818b;border-radius:6px;padding:5px 7px;max-width:92px;line-height:1.3}
+.lobby-interface{position:fixed;inset:0;z-index:80;pointer-events:none}
+.lobby-utility{position:absolute;left:max(24px,env(safe-area-inset-left));top:92px;display:flex;gap:7px;pointer-events:auto}
+.arrival .lobby-utility button{min-height:44px;padding:9px 12px;font-size:12px;background:#123c4ced;border-color:#698993;border-radius:10px;box-shadow:0 3px 12px #112f3920}
+.arrival .lobby-utility .lobby-pause{background:#e9ce97;color:#253d40;border-color:#f1ddb7}
+.lobby-panel{position:absolute;left:max(24px,env(safe-area-inset-left));top:148px;width:318px;max-height:calc(100dvh - 180px);overflow:auto;overscroll-behavior:contain;padding:20px;border:1px solid #d0dcd8;border-radius:18px;background:#f6f8f3f5;color:#183e49;box-shadow:0 15px 44px #173c4a25;pointer-events:auto;scrollbar-width:thin}
+.lobby-panel-title>span,.lobby-neutral>div>span{font-size:9px;letter-spacing:.14em;font-weight:750;color:#50716d}
+.lobby-panel h1{margin:9px 0 8px;font-size:25px;font-weight:680;letter-spacing:-.045em;line-height:1.05;color:#143f48}
+.lobby-panel-title>p{margin:0 0 16px;font-size:12px;line-height:1.55;color:#526e70}
+.lobby-panel nav{display:grid;gap:8px}
+.arrival .lobby-panel button{font-size:12px;font-weight:650;min-height:44px;padding:10px 12px;border:1px solid #abc4bf;border-radius:10px;background:#edf3ed;color:#214f56;box-shadow:none;text-align:left}
+.arrival .lobby-panel button:hover{background:#e0ece5;border-color:#6d9c91}
+.arrival .lobby-panel button:focus-visible,.arrival .lobby-utility button:focus-visible{outline:3px solid #d6a441;outline-offset:3px}
+.arrival .lobby-panel .lobby-destination{display:grid;grid-template-columns:29px 1fr 12px;gap:9px;align-items:center;width:100%;min-height:68px;padding:11px 10px;background:#fffefa}
+.lobby-destination-number{display:grid;place-items:center;height:29px;width:29px;border-radius:8px;background:#e5efea;color:#49756c;font-size:10px}
+.lobby-destination strong{display:block;font-size:14px;font-weight:700;letter-spacing:-.015em}
+.lobby-destination small{display:block;margin-top:4px;font-size:10px;font-weight:450;line-height:1.4;color:#627976;letter-spacing:0}
+.lobby-server-note{font-size:10px;color:#667d79;line-height:1.55;margin:12px 0 2px}
+.arrival .lobby-panel .lobby-text-button{display:block;background:transparent;border-color:transparent;font-size:11px;min-height:44px;padding:8px 0;color:#2d6e68;text-decoration:underline;text-underline-offset:3px}
+.lobby-neutral{border-top:1px solid #d6e0d8;padding-top:15px;margin-top:9px}
+.lobby-neutral>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.lobby-neutral small{font-size:9px;color:#71817a;letter-spacing:0}
+.lobby-neutral p,.lobby-extra p,.lobby-control-help p{font-size:12px;line-height:1.6;color:#4f6f70;margin:10px 0}
+.lobby-neutral>button:not(.lobby-text-button){width:100%;background:#205c61;color:#f8fcf6;border-color:#205c61}
+.lobby-extra{margin-top:12px;padding-top:12px;border-top:1px solid #d6e0d8}
+.lobby-extra h2{font-size:16px;margin:0 0 10px;letter-spacing:-.02em}
+.lobby-extra>button{margin:4px 6px 4px 0}
+.lobby-extra dt{font-size:12px;font-weight:750;margin-top:10px}.lobby-extra dd{margin:3px 0 0;font-size:11px;line-height:1.5;color:#56736f}
+.lobby-status{font-size:12px;line-height:1.55;border-left:3px solid #bc9654;background:#fff4de;color:#5a563b;padding:10px 12px;border-radius:5px}
+.arrival-vr-fallback{display:none}
+.arrival-vr{top:20px;right:24px}
+.arrival-caption{bottom:max(22px,env(safe-area-inset-bottom));max-width:min(460px,calc(100% - 48px));padding:9px 13px;border-radius:9px;font-size:12px;line-height:1.5;text-align:center;z-index:85}
+.arrival .arrival-dialog{z-index:1000004;top:50%;transform:translate(-50%,-50%);max-height:72dvh;background:#f6f8f3;color:#21454a;border-color:#b3c9c0;border-radius:18px;box-shadow:0 24px 80px #102d4866}
+.arrival .arrival-dialog h2{font-size:21px;letter-spacing:-.025em}.arrival .arrival-dialog p{font-size:12px;line-height:1.6;color:#60726f}
+.arrival .arrival-progress-fields div{background:#e5ede6;border-color:#bed1c8}.arrival .arrival-progress-fields dt{color:#59766d}.arrival .arrival-progress-fields dd{font-size:12px;color:#294d47}
+.arrival .arrival-dialog button{background:#205c61;border-color:#205c61;color:white;font-size:12px}
+.presentation-controls-lobby .presentation-pause{display:none}
+.presentation-controls-lobby .presentation-scrim section{background:#f6f8f3;color:#21454a;border-color:#abc7bb}
+.presentation-controls-lobby .presentation-scrim span{color:#5a7a70}.presentation-controls-lobby .presentation-scrim p{color:#56736d}
+.lobby-pause-help{max-height:32dvh;overflow:auto;border-top:1px solid #c9d8ce;padding-top:8px;margin-top:12px}
+.lobby-pause-help summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:14px;font-weight:650;color:#285d58}
+.lobby-pause-help summary:focus-visible{outline:3px solid #d6a441;outline-offset:2px}
+@media(max-width:650px){
+ .arrival header{top:max(9px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));max-width:none;gap:8px;padding:9px 10px}
+ .arrival header img{width:37px;height:31px}.arrival header strong{font-size:15px}.arrival header small{font-size:9px;letter-spacing:.025em;max-width:180px}.lobby-device-label{font-size:9px;padding:5px;max-width:64px}
+ .lobby-utility{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));top:max(78px,calc(env(safe-area-inset-top) + 69px));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+ .arrival .lobby-utility button{min-height:44px;padding:7px 5px;font-size:11px;line-height:1.35;overflow-wrap:normal}
+ .lobby-panel{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));top:max(136px,calc(env(safe-area-inset-top) + 127px));width:auto;max-height:calc(100dvh - 300px);padding:15px;border-radius:14px}
+ .lobby-panel h1{font-size:24px}.lobby-panel-title>p{font-size:11px;margin-bottom:12px}.arrival .lobby-panel .lobby-destination{min-height:61px;padding:9px 10px}
+ .lobby-panel nav{gap:7px}.lobby-destination strong{font-size:14px}.lobby-destination small{font-size:11px}
+ .arrival-joystick{left:max(16px,env(safe-area-inset-left));bottom:max(26px,calc(env(safe-area-inset-bottom) + 20px))}
+ .arrival-vr{top:auto;bottom:max(102px,calc(env(safe-area-inset-bottom) + 102px));right:12px}
+ .arrival-caption{left:14px;right:125px;bottom:178px;transform:none;max-width:none;font-size:11px;text-align:left}
+ .arrival-action{right:12px;bottom:max(20px,env(safe-area-inset-bottom));max-width:calc(100% - 136px);font-size:11px;padding:6px;gap:6px}
+ .arrival .arrival-dialog{width:calc(100% - 24px);max-height:76dvh;padding:18px}
+}
+@media (min-width:651px) and (max-width:1100px){
+ .lobby-panel{width:286px;padding:16px;top:144px;max-height:calc(100dvh - 300px)}
+ .lobby-utility{gap:6px}.arrival .lobby-utility button{padding:9px 10px;font-size:11px}
+ .arrival header{left:20px;top:16px}.lobby-panel,.lobby-utility{left:20px}
+}
+@media (max-height:560px){.lobby-panel{top:128px;max-height:calc(100dvh - 148px)}.lobby-utility{top:74px;display:flex}.arrival header{top:6px}.arrival .lobby-utility button{min-height:44px}.lobby-panel h1{font-size:21px}}
+@media(prefers-reduced-motion:reduce){.lobby-panel,.lobby-utility button{scroll-behavior:auto;transition:none}}
+.lobby-panel-compact .lobby-neutral{margin-top:0;padding-top:0;border-top:0}
+@media(max-width:650px){.lobby-panel-compact{top:max(136px,calc(env(safe-area-inset-top) + 127px));bottom:auto;max-height:235px}.lobby-panel-compact .lobby-neutral p{margin:8px 0;font-size:12px}.lobby-panel-compact .lobby-text-button{margin-bottom:0}}
+
+/* R02: keep technical instructions and focus separate from the playable view. */
+.arrival-world:focus-visible{outline:3px solid #d6a441;outline-offset:-5px}
+.lobby-audio-caption{font-size:12px;line-height:1.55;color:#edf7f2;background:#183e49;border-radius:9px;padding:10px 12px;margin:12px 0 0}
+.arrival .lobby-neutral .lobby-end-control{width:100%;text-align:center}
+.presentation-controls-lobby .presentation-scrim{padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));touch-action:pan-y}
+.presentation-controls-lobby .presentation-scrim section{max-height:calc(100dvh - max(12px,env(safe-area-inset-top)) - max(12px,env(safe-area-inset-bottom)));overflow-y:auto;overscroll-behavior:contain;scroll-padding-block:12px}
+.presentation-controls-lobby .lobby-pause-help{touch-action:pan-y;scroll-padding-block:6px}
+@media(max-height:560px){
+ .lobby-panel-compact{top:128px;bottom:auto;max-height:calc(100dvh - 148px)}
+ .presentation-controls-lobby .presentation-scrim section{padding:16px}
+ .presentation-controls-lobby .presentation-scrim h2{font-size:20px;margin:8px 0}
+ .presentation-controls-lobby .presentation-scrim p{font-size:12px;line-height:1.45;margin:8px 0}
+ .presentation-controls-lobby .lobby-pause-help{max-height:28dvh;margin-top:8px}
+}
+@media(max-height:560px) and (min-width:480px){
+ .lobby-panel{left:max(132px,calc(env(safe-area-inset-left) + 132px));right:max(12px,env(safe-area-inset-right));width:min(420px,calc(100vw - 344px))}
+ .arrival-caption{left:max(132px,calc(env(safe-area-inset-left) + 132px));right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));transform:none;max-width:420px}
+}
+
+@media(max-height:560px) and (min-width:768px){.lobby-panel{width:min(420px,calc(100vw - 444px))}}
+
+.arrival-progress-panel{padding:12px 0 14px}
+.scene-ui-dialog .arrival-progress-notice{margin:0 0 14px;padding:10px 12px;border-radius:9px;background:#e6efec;color:#305657;font-size:.85rem;line-height:1.45}
+.arrival-progress-panel[data-progress-status="restricted"] .arrival-progress-notice,
+.arrival-progress-panel[data-progress-status="unavailable"] .arrival-progress-notice{background:#f6ecd7;color:#654f27}
+.arrival-progress-group + .arrival-progress-group{margin-top:14px}
+.arrival-progress-group h2{margin:0 0 7px;color:#24525a;font-size:.82rem;line-height:1.35;font-weight:750}
+.arrival-progress-group dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0}
+.arrival-progress-field{min-width:0;padding:9px 10px;border:1px solid #d2e1db;border-radius:10px;background:#eff5f0;overflow-wrap:anywhere}
+.arrival-progress-field dt{margin:0 0 3px;color:#385d60;font-size:.72rem;line-height:1.3}
+.arrival-progress-field dd{margin:0;color:#21424a;font-size:.82rem;line-height:1.35;font-weight:650}
+.arrival-progress-panel[data-progress-status="loading"] .arrival-progress-field dd{color:#52716f}

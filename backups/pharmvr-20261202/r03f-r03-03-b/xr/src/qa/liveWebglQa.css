@@ -1,0 +1,38 @@
+.phvr-live-qa-marker {
+  position: fixed;
+  top: 8px;
+  right: auto;
+  left: min(32vw, 420px);
+  z-index: 2000000;
+  padding: 8px 12px;
+  max-width: min(45vw, 270px);
+  border-radius: 8px;
+  border: 2px solid #9a3412;
+  background: #fff7ed;
+  color: #7c2d12;
+  font: 700 12px/1.35 system-ui;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+.phvr-hygiene-qa-controls{position:fixed;top:8px;right:8px;z-index:2000001;width:min(280px,35vw);max-height:38vh;overflow:auto;padding:8px;background:#fffdf4ed;border:1px solid #b9a966;border-radius:8px;color:#263b41;font:11px system-ui,sans-serif}.phvr-hygiene-qa-controls div{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}.phvr-hygiene-qa-controls button{font:10px system-ui,sans-serif;padding:3px 5px;border:1px solid #8aa5aa;border-radius:4px;background:white;cursor:pointer}
+@media(max-width:700px){.phvr-hygiene-qa-controls{width:min(210px,48vw);max-height:28vh;top:72px}}
+
+@media (max-width: 700px) {
+  .phvr-live-qa-marker {
+    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    right: 8px;
+    left: auto;
+    max-width: min(40vw, 200px);
+    font-size: 10px;
+  }
+}
+
+/* QA tools must not intercept the production shell's mobile inspection exit. */
+@media (max-width: 700px) {
+  .phvr-tabletting-qa-controls {
+    top: calc(env(safe-area-inset-top, 0px) + 184px) !important;
+    bottom: auto !important;
+    right: 8px !important;
+    max-width: calc(100vw - 16px) !important;
+  }
+}
