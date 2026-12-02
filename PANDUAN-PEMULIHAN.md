@@ -28,3 +28,7 @@ Saat satu tahap dinyatakan selesai, tambahkan snapshot sumber, model, aset, vers
 ## R03-F-R03-02-R02
 
 Pulihkan folder `PharmVR-P1-Wave14-R03-F-R03-02-R02-20261203` melalui inventaris untuk memperoleh sumber, runtime 9017, serta ZIP dan bukti review.
+
+## R03-F-R03-03
+
+Pulihkan folder `PharmVR-P1-Wave14-R03-F-R03-03-20261203` melalui inventaris untuk memperoleh sumber, runtime 9019, serta ZIP dan bukti review.
