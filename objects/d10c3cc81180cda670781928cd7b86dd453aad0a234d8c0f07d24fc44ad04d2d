@@ -1,0 +1,260 @@
+<?php
+
+namespace App\Services\AgentJ;
+
+use App\Models\User;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+
+final class IntakeStore
+{
+    public function authorize(int $actorId, bool $lock = false): void
+    {
+        $q = User::query();
+        $user = ($lock ? $q->lockForUpdate() : $q)->find($actorId);
+        if (!$user || !$user->isActive() || !$user->isAdmin() || !Gate::forUser($user)->allows('manage-content')) {
+            throw new IntakeException('ACCESS_DENIED', 403);
+        }
+    }
+
+    public function payload(object $revision): array
+    {
+        $json = Crypt::decryptString($revision->payload_ciphertext);
+        IntakePayload::require(hash_equals($revision->payload_sha256, hash('sha256', $json)), 'STORED_INTEGRITY_FAILURE');
+        return json_decode($json, true, 64, JSON_THROW_ON_ERROR);
+    }
+
+    private function append(int $itemId, int $version, string $kind, #[\SensitiveParameter] array $payload, bool $archived,
+        string $action, ?int $actor, ?string $sourceRevision = null, ?string $package = null): int
+    {
+        $meta = IntakePayload::metadata($kind, $payload);
+        $json = IntakePayload::json($payload);
+        $grouping = array_intersect_key($meta, array_flip(['module_code','section_code','content_status','bank_partition']));
+        // Plain private payload never enters SQL bindings or database query logs.
+        $revisionId = DB::table('j_intake_revisions')->insertGetId($grouping + [
+            'item_id' => $itemId, 'version' => $version, 'source_revision' => $sourceRevision,
+            'package_sha256' => $package, 'action' => $action, 'actor_id' => $actor,
+            'archived' => $archived, 'payload_ciphertext' => Crypt::encryptString($json),
+            'payload_sha256' => hash('sha256', $json), 'created_at' => now(),
+        ]);
+        DB::table('j_intake_items')->where('id', $itemId)->update($grouping + [
+            'version' => $version, 'archived' => $archived, 'updated_at' => now(),
+        ]);
+        return $revisionId;
+    }
+
+    /** Called only by the pinned ZIP importer/isolated tests, never an HTTP route. */
+    public function importRecords(string $packageHash, string $packageKind, #[\SensitiveParameter] array $records): array
+    {
+        IntakePayload::require(app()->runningInConsole(), 'CONSOLE_ONLY');
+        IntakePayload::require(preg_match('/\A[a-f0-9]{64}\z/D', $packageHash) === 1 && count($records) > 0, 'INVALID_PACKAGE');
+        // Unique package row serializes simultaneous redemption/import of the same package.
+        return DB::transaction(function () use ($packageHash, $packageKind, $records) {
+            DB::table('j_intake_batches')->insertOrIgnore([
+                'package_sha256' => $packageHash, 'package_kind' => $packageKind, 'record_count' => 0, 'created_at' => now(),
+            ]);
+            $batch = DB::table('j_intake_batches')->where('package_sha256', $packageHash)->lockForUpdate()->first();
+            if ($batch->record_count > 0) {
+                IntakePayload::require($batch->package_kind === $packageKind && $batch->record_count === count($records), 'PACKAGE_CONFLICT');
+                IntakePayload::require(DB::table('j_intake_batch_items')->where('batch_id', $batch->id)->count() === count($records), 'BATCH_INTEGRITY_FAILURE');
+                return ['package_sha256' => $packageHash, 'status' => 'ALREADY_IMPORTED', 'records' => count($records), 'inserted_revisions' => 0];
+            }
+            $seen = []; $inserted = 0;
+            // Consistent order also reduces cross-package lock-order inversions.
+            usort($records, fn ($a, $b) => strcmp($a['kind'].':'.$a['payload']['id'], $b['kind'].':'.$b['payload']['id']));
+            foreach ($records as $record) {
+                $kind = $record['kind']; $p = $record['payload'];
+                $meta = IntakePayload::metadata($kind, $p);
+                $sourceRevision = $p['revision'] ?? 'raw-r03';
+                IntakePayload::require(is_string($sourceRevision) && preg_match('/\A[A-Za-z0-9_.-]{1,100}\z/D', $sourceRevision), 'INVALID_SOURCE_REVISION');
+                $identity = $kind.':'.$p['id'];
+                IntakePayload::require(!isset($seen[$identity]), 'DUPLICATE_RECORD'); $seen[$identity] = true;
+                DB::table('j_intake_items')->insertOrIgnore($meta + ['version' => 0, 'archived' => false, 'created_at' => now(), 'updated_at' => now()]);
+                $item = DB::table('j_intake_items')->where('kind', $kind)->where('external_id', $p['id'])->lockForUpdate()->first();
+                $existing = DB::table('j_intake_revisions')->where('item_id', $item->id)->where('source_revision', $sourceRevision)->first();
+                if ($existing) {
+                    IntakePayload::require(hash_equals($existing->payload_sha256, hash('sha256', IntakePayload::json($p))), 'SOURCE_REVISION_CONFLICT');
+                    $this->payload($existing);
+                    $revisionId = $existing->id;
+                } else {
+                    // A new upstream revision must not silently supersede local editorial changes.
+                    IntakePayload::require($item->version === 0, 'EXISTING_ITEM_REQUIRES_ARBITRATION');
+                    $revisionId = $this->append($item->id, 1, $kind, $p, false, 'import', null, $sourceRevision, $packageHash);
+                    $inserted++;
+                }
+                DB::table('j_intake_batch_items')->insert(['batch_id' => $batch->id, 'revision_id' => $revisionId]);
+            }
+            DB::table('j_intake_batches')->where('id', $batch->id)->update(['record_count' => count($records)]);
+            return ['package_sha256' => $packageHash, 'status' => 'IMPORTED', 'records' => count($records), 'inserted_revisions' => $inserted];
+        }, 3);
+    }
+
+    public function create(int $actor, string $kind, #[\SensitiveParameter] array $fields): int
+    {
+        return DB::transaction(function () use ($actor, $kind, $fields) {
+            $this->authorize($actor, true);
+            $p = IntakePayload::edit($kind, $fields); $p['revision'] = 'local-1';
+            $meta = IntakePayload::metadata($kind, $p);
+            $id = DB::table('j_intake_items')->insertGetId($meta + ['version' => 0, 'archived' => false, 'created_at' => now(), 'updated_at' => now()]);
+            $this->append($id, 1, $kind, $p, false, 'create', $actor);
+            return $id;
+        }, 3);
+    }
+
+    public function change(int $actor, int $id, int $expected, string $action, #[\SensitiveParameter] array $fields = []): void
+    {
+        IntakePayload::require(in_array($action, ['edit','archive','restore'], true), 'INVALID_ACTION');
+        DB::transaction(function () use ($actor, $id, $expected, $action, $fields) {
+            $this->authorize($actor, true);
+            $item = DB::table('j_intake_items')->where('id', $id)->lockForUpdate()->first();
+            if (!$item) { throw new IntakeException('NOT_FOUND', 404); }
+            if ($item->version !== $expected || ($action === 'edit' && $item->archived)
+                || ($action === 'archive' && $item->archived) || ($action === 'restore' && !$item->archived)) {
+                throw new IntakeException('VERSION_CONFLICT', 409);
+            }
+            $revision = DB::table('j_intake_revisions')->where('item_id', $id)->where('version', $item->version)->first();
+            $p = $this->payload($revision);
+            if ($action === 'edit') {
+                $p = IntakePayload::edit($item->kind, $fields, $p); $p['revision'] = 'local-'.($expected + 1);
+                // Approval belongs to the preceding immutable content version, never to an edit.
+                unset($p['_intake_review']);
+            }
+            $this->append($id, $expected + 1, $item->kind, $p, $action === 'archive', $action, $actor);
+        }, 3);
+    }
+
+    private function contentHash(#[\SensitiveParameter] array $payload): string
+    {
+        unset($payload['_intake_review']);
+        return hash('sha256', IntakePayload::json($payload));
+    }
+
+    public function reviewState(#[\SensitiveParameter] array $payload): ?array
+    {
+        $review = $payload['_intake_review'] ?? null;
+        if ($review === null) { return null; }
+        IntakePayload::require(is_array($review) && is_string($review['content_sha256'] ?? null), 'STORED_INTEGRITY_FAILURE');
+        // Old application versions may copy unknown review metadata during an edit.
+        // Its historical decision never validates different content on redeployment.
+        if (!hash_equals($review['content_sha256'], $this->contentHash($payload))) { $review['state'] = 'OUTDATED'; }
+        return $review;
+    }
+
+    /** Private editorial review only; no runtime approval, publication or RAW promotion. */
+    public function review(int $actor, int $id, int $expected, string $action, #[\SensitiveParameter] array $fields): void
+    {
+        IntakePayload::require(in_array($action, ['submit_review','decide_review'], true), 'INVALID_ACTION');
+        $allowed = $action === 'submit_review' ? ['note','references'] : ['note','references','decision'];
+        IntakePayload::require(!array_diff(array_keys($fields), $allowed), 'UNEXPECTED_FIELDS');
+        foreach (['note','references'] as $key) {
+            IntakePayload::require(is_string($fields[$key] ?? null) && trim($fields[$key]) !== ''
+                && mb_strlen($fields[$key]) <= 4000, 'REVIEW_DETAILS_REQUIRED');
+        }
+        if ($action === 'decide_review') {
+            IntakePayload::require(in_array($fields['decision'] ?? null, ['VALIDATED','NEEDS_REVISION'], true), 'INVALID_REVIEW_DECISION');
+        }
+        DB::transaction(function () use ($actor, $id, $expected, $action, $fields) {
+            $this->authorize($actor, true);
+            $item = DB::table('j_intake_items')->where('id', $id)->lockForUpdate()->first();
+            if (!$item) { throw new IntakeException('NOT_FOUND', 404); }
+            if ($item->version !== $expected || $item->archived) { throw new IntakeException('VERSION_CONFLICT', 409); }
+            IntakePayload::require(in_array($item->kind, ['question','card'], true) && $item->content_status === 'DRAFT', 'REVIEW_DRAFT_ONLY');
+            $revision = DB::table('j_intake_revisions')->where('item_id', $id)->where('version', $expected)->first();
+            $p = $this->payload($revision);
+            $review = $this->reviewState($p);
+            $actorName = (string) User::query()->whereKey($actor)->value('name');
+            $time = now()->utc()->toIso8601String();
+            if ($action === 'submit_review') {
+                if ($review !== null && $review['state'] !== 'OUTDATED') { throw new IntakeException('REVIEW_STATE_CONFLICT', 409); }
+                $review = ['state'=>'PENDING', 'content_version'=>$expected, 'content_sha256'=>$this->contentHash($p),
+                    'request_version'=>$expected + 1, 'requested_by'=>$actor, 'requested_name'=>$actorName, 'requested_at'=>$time,
+                    'request_note'=>trim($fields['note']), 'request_references'=>trim($fields['references'])];
+            } else {
+                if (($review['state'] ?? null) !== 'PENDING') { throw new IntakeException('REVIEW_STATE_CONFLICT', 409); }
+                IntakePayload::require(hash_equals($review['content_sha256'], $this->contentHash($p)), 'REVIEW_CONTENT_CHANGED');
+                $review += ['decision_version'=>$expected + 1, 'validator_id'=>$actor, 'validator_name'=>$actorName, 'decided_at'=>$time,
+                    'decision_note'=>trim($fields['note']), 'decision_references'=>trim($fields['references'])];
+                $review['state'] = $fields['decision'];
+            }
+            $p['_intake_review'] = $review;
+            $this->append($id, $expected + 1, $item->kind, $p, false, $action, $actor);
+        }, 3);
+    }
+
+    /** One content approval action, single or selected/page batch; no publication or learning-data writes. */
+    public function approveMany(int $actor, array $versions): array
+    {
+        IntakePayload::require(count($versions) > 0 && count($versions) <= 30, 'SELECT_RECORDS');
+        $expected = [];
+        foreach ($versions as $id => $version) {
+            IntakePayload::require((is_int($id) || is_string($id)) && preg_match('/\A[1-9][0-9]{0,8}\z/D', (string) $id) === 1
+                && (is_int($version) || is_string($version)) && preg_match('/\A[1-9][0-9]{0,8}\z/D', (string) $version) === 1, 'INVALID_SELECTION');
+            $expected[(int) $id] = (int) $version;
+        }
+        ksort($expected, SORT_NUMERIC);
+        return DB::transaction(function () use ($actor, $expected) {
+            $this->authorize($actor, true);
+            $name = (string) User::query()->whereKey($actor)->value('name');
+            $approved = 0; $unchanged = 0;
+            foreach ($expected as $id => $version) {
+                $item = DB::table('j_intake_items')->where('id', $id)->lockForUpdate()->first();
+                if (!$item) { throw new IntakeException('NOT_FOUND', 404); }
+                if ((int) $item->version !== $version || $item->archived) { throw new IntakeException('VERSION_CONFLICT', 409); }
+                $revision = DB::table('j_intake_revisions')->where('item_id', $id)->where('version', $version)->first();
+                if (!$revision) { throw new IntakeException('STORED_INTEGRITY_FAILURE', 409); }
+                $p = $this->payload($revision);
+                if (($this->reviewState($p)['state'] ?? null) === 'VALIDATED') { $unchanged++; continue; }
+                $p['_intake_review'] = [
+                    'state' => 'VALIDATED', 'content_version' => $version, 'content_sha256' => $this->contentHash($p),
+                    'decision_version' => $version + 1, 'validator_id' => $actor, 'validator_name' => $name,
+                    'decided_at' => now()->utc()->toIso8601String(), 'approval_mode' => 'SIMPLE',
+                ];
+                $this->append($id, $version + 1, $item->kind, $p, false, 'approve', $actor);
+                $approved++;
+            }
+            return compact('approved', 'unchanged');
+        }, 3);
+    }
+
+    public function readback(): array
+    {
+        return DB::transaction(function () {
+        $verified = 0;
+        $observed = ['is_active_true' => 0, 'approved_true' => 0, 'published_true' => 0, 'research_use_true' => 0];
+        foreach (DB::table('j_intake_revisions')->orderBy('id')->cursor() as $revision) {
+            $p = $this->payload($revision);
+            foreach (['is_active','approved','published','research_use'] as $flag) {
+                if (($p[$flag] ?? false) === true) { $observed[$flag.'_true']++; }
+            }
+            $item = DB::table('j_intake_items')->where('id', $revision->item_id)->first();
+            $meta = IntakePayload::metadata($item->kind, $p);
+            foreach (['module_code','section_code','content_status','bank_partition'] as $field) {
+                IntakePayload::require($meta[$field] === $revision->$field, 'REVISION_METADATA_MISMATCH');
+            }
+            $verified++;
+        }
+        foreach (DB::table('j_intake_items')->orderBy('id')->cursor() as $item) {
+            $revisions = DB::table('j_intake_revisions')->where('item_id', $item->id);
+            $latest = (clone $revisions)->where('version', $item->version)->first();
+            IntakePayload::require($latest !== null && (clone $revisions)->count() === $item->version && (clone $revisions)->max('version') === $item->version, 'CURRENT_VERSION_MISMATCH');
+            foreach (['module_code','section_code','content_status','bank_partition','archived'] as $field) {
+                IntakePayload::require($latest->$field === $item->$field, 'CURRENT_METADATA_MISMATCH');
+            }
+        }
+        $counts = DB::table('j_intake_items')->select('module_code','section_code','kind','content_status','bank_partition','archived')
+            ->selectRaw('COUNT(*) AS total')->groupBy('module_code','section_code','kind','content_status','bank_partition','archived')
+            ->orderBy('module_code')->orderBy('section_code')->orderBy('kind')->get()->all();
+        $cohort = DB::table('j_intake_revisions as r')->join('j_intake_items as i','i.id','=','r.item_id')
+            ->whereIn('r.id', DB::table('j_intake_batch_items')->select('revision_id'))
+            ->select('r.module_code','r.section_code','i.kind','r.content_status','r.bank_partition')
+            ->selectRaw('COUNT(*) AS total')->groupBy('r.module_code','r.section_code','i.kind','r.content_status','r.bank_partition')
+            ->orderBy('r.module_code')->orderBy('r.section_code')->orderBy('i.kind')->get()->all();
+        return ['status' => 'DATABASE_READBACK', 'current_counts' => $counts, 'imported_cohort_counts' => $cohort, 'verified_revisions' => $verified,
+            'batches' => DB::table('j_intake_batches')->select('package_sha256','package_kind','record_count')->orderBy('id')->get()->all(),
+            'observed_private_payload_flags' => $observed,
+            'static_capability_declaration' => 'No publication/runtime-consumer integration in this intake.',
+            'official_data_preservation_evidence' => 'Requires independent operator before/after fingerprints; not established by this readback.'];
+        });
+    }
+}

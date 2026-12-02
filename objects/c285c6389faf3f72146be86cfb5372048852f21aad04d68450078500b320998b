@@ -1,0 +1,178 @@
+<?php
+namespace App\Services;
+
+use App\Models\{User,Scene,TrainingModule,Assessment,AssessmentAttempt,VrSession};
+use App\Services\Obe\{LearningContextService,ObeBuilder,ObeDocument,VrLearningContextService};
+use Illuminate\Http\{Request,Exceptions\HttpResponseException};
+use Illuminate\Support\Facades\{DB,Schema};
+use Illuminate\Support\{Carbon,Str};
+
+/** Explicit technical learning authorization. Never email proof or an official entitlement. */
+final class TechnicalLearningAccess
+{
+ public const CONTRACT='PHVR_TECHNICAL_LEARNING_ACCESS_1';
+ public function enabled():bool{return (bool)config('technical_learning.enabled',false);}
+ public function subject(User $u):bool{return $this->enabled()&&is_int(config('technical_learning.subject_user_id'))&&(int)$u->id===config('technical_learning.subject_user_id');}
+ private function fail(string $code='TECHNICAL_ACCESS_DENIED',int $status=403):never{
+  throw new HttpResponseException(response()->json(['success'=>false,'code'=>$code,'meta'=>['contract_version'=>self::CONTRACT]],$status));
+ }
+ private function ready():void{
+  try{$ok=Schema::hasTable('technical_learning_grants')&&Schema::hasColumns('technical_learning_grants',['id','user_id','cohort_id','module_id','scene_id','rps_version_id','rps_document_hash','assignment_revision','revision','approved_by','approved_at','expires_at','approval_reason','revoked_by','revoked_at','revocation_reason']);}
+  catch(\Throwable $e){$this->fail('TECHNICAL_ACCESS_UNAVAILABLE',503);}
+  if(!$ok)$this->fail('TECHNICAL_ACCESS_UNAVAILABLE',503);
+ }
+ public function raw(User $u):?object{
+  if(!$this->subject($u))return null;$this->ready();return DB::table('technical_learning_grants')->where('user_id',$u->id)->first();
+ }
+ private function rows(object $g,bool $lock):bool{
+  $query=fn(string $table)=>$lock?DB::table($table)->lockForUpdate():DB::table($table);
+  $hint=DB::table('obe_course_versions')->where('id',$g->rps_version_id)->first();if(!$hint)return false;
+  // Same course -> cohort -> version -> assignment -> member order as context capture.
+  $course=$query('obe_courses')->where('id',$hint->course_id)->first();
+  $cohort=$query('cohorts')->where('id',$g->cohort_id)->first();
+  $version=$query('obe_course_versions')->where('id',$g->rps_version_id)->first();
+  $assignment=$query('obe_course_assignments')->where('course_id',$hint->course_id)->where('cohort_id',$g->cohort_id)->first();
+  $member=$query('cohort_user')->where('user_id',$g->user_id)->where('cohort_id',$g->cohort_id)->first();
+  if(!$course||$course->archived_at||!$cohort||$cohort->status!=='active'||!$version||!$assignment||$assignment->status!=='active'
+    ||(int)$assignment->version_id!==(int)$g->rps_version_id||(int)$assignment->revision!==(int)$g->assignment_revision
+    ||!$member||$member->role_in_cohort!=='student')return false;
+  $hash=$version->status==='working'?app(ObeBuilder::class)->workingHash($version):null;
+  if($version->status==='active'&&$version->approved_by&&$version->approved_at&&is_string($version->approved_hash)){
+   $doc=json_decode($version->document,true,64,JSON_THROW_ON_ERROR);
+   if(hash_equals($version->approved_hash,app(ObeDocument::class)->hash($doc)))$hash=$version->approved_hash;
+  }
+  return is_string($hash)&&hash_equals($hash,(string)$g->rps_document_hash);
+ }
+ public function grant(User $u,bool $lock=false):?object{
+  if(!$this->subject($u))return null;$this->ready();
+  if($lock&&DB::transactionLevel()<1)throw new \LogicException('Technical writes require a transaction.');
+  $u=$lock?User::whereKey($u->id)->lockForUpdate()->first():$u->fresh();
+  if(!$u||!$u->isActive()||!$u->isStudent()||$u->can_bypass_prerequisites)return null;
+  $q=DB::table('technical_learning_grants')->where('user_id',$u->id);if($lock)$q->lockForUpdate();$g=$q->first();
+  if($g){
+   $approved=Carbon::parse($g->approved_at,'UTC');$expires=Carbon::parse($g->expires_at,'UTC');
+   if($expires->lte($approved)||$expires->gt($approved->copy()->addHours(24)))return null;
+  }
+  if(!$g||$g->revoked_at||Carbon::parse($g->expires_at,'UTC')->lte(Carbon::now('UTC'))||Carbon::parse($g->approved_at,'UTC')->gt(Carbon::now('UTC'))
+    ||(int)$g->module_id!==config('technical_learning.module_id')||(int)$g->scene_id!==config('technical_learning.scene_id')
+    ||!config('obe_builder.runtime_context_enabled',false)||!config('obe_builder.vr_context_enabled',false)
+    ||!app(LearningDataPurpose::class)->isTechnical((int)$u->id))return null;
+  $scene=Scene::find($g->scene_id);$module=TrainingModule::find($g->module_id);
+  if(!$scene||!$module||!$scene->is_active||!$module->is_active||(int)$scene->training_module_id!==(int)$module->id)return null;
+  return $this->rows($g,$lock)?$g:null;
+ }
+ public function identity(User $u):array{
+  if(!$this->enabled())return [];
+  $g=$this->grant($u);$out=['contract_version'=>self::CONTRACT,'allowed'=>false];
+  if($g)$out=['contract_version'=>self::CONTRACT,'allowed'=>true,'subject_id'=>(int)$u->id,'grant_id'=>$g->id,'data_purpose'=>'technical_fixture',
+   'cohort_id'=>(int)$g->cohort_id,'module_id'=>(int)$g->module_id,'scene_slug'=>Scene::find($g->scene_id)->slug,
+   'rps_version_id'=>(int)$g->rps_version_id,'rps_document_hash'=>$g->rps_document_hash,'assignment_revision'=>(int)$g->assignment_revision,
+   'expires_at'=>Carbon::parse($g->expires_at,'UTC')->toIso8601String(),'official_grade_available'=>false];
+  return ['technical_learning_access'=>$out];
+ }
+ public function module(User $u,int $moduleId,?int $sceneId=null,bool $lock=false):?object{
+  if(!$this->subject($u))return null;
+  $g=$this->grant($u,$lock);
+  if(!$g||(int)$g->module_id!==$moduleId||($sceneId!==null&&(int)$g->scene_id!==$sceneId))$this->fail();
+  return $g;
+ }
+ public function context(object $g,?array $c):void{
+  if(!$c||($c['purpose']??null)!=='technical_fixture'||($c['cohort']['id']??null)!==(int)$g->cohort_id
+   ||($c['rps_version']['id']??null)!==(int)$g->rps_version_id||($c['rps_version']['document_hash']??null)!==$g->rps_document_hash
+   ||($c['assignment_revision']??null)!==(int)$g->assignment_revision)$this->fail('TECHNICAL_ACCESS_CONFLICT',409);
+ }
+ public function assessment(User $u,Assessment $a,?array $c=null,bool $new=false,?AssessmentAttempt $attempt=null):void{
+  $g=$this->module($u,(int)$a->module_id,null,true);if(!$g)return;
+  if(!in_array($a->type->value,['pretest','posttest'],true))$this->fail();
+  if($attempt){
+   if((int)$attempt->user_id!==(int)$u->id||(int)$attempt->context_module_id!==(int)$g->module_id)$this->fail();
+   $this->context($g,$attempt->scoring_config_json['obe_context']??null);
+  }elseif($new||$c!==null)$this->context($g,$c);
+  if($a->type->value==='posttest'){
+   $finished=VrSession::where('user_id',$u->id)->where('scene_id',$g->scene_id)->where('training_module_id',$g->module_id)->where('session_status','completed')->whereNotNull('completion_verified_at')->get();
+   $valid=false;foreach($finished as $session){if(($session->completion_facts_json['completion_verified']??null)!==true)continue;$this->context($g,$session->summary_json[VrLearningContextService::KEY]['context']??null);$valid=true;}
+   if(!$valid)$this->fail();
+  }
+  if($new&&AssessmentAttempt::where('user_id',$u->id)->where('context_module_id',$g->module_id)->where('context_assessment_type',$a->type->value)->exists())$this->fail('TECHNICAL_ACCESS_CONFLICT',409);
+ }
+ public function vr(User $u,Scene $scene,?array $c=null,bool $new=false):void{
+  $g=$this->module($u,(int)$scene->training_module_id,(int)$scene->id,true);if(!$g)return;
+  if($new||$c!==null)$this->context($g,$c);
+  if($new&&VrSession::where('user_id',$u->id)->exists())$this->fail('TECHNICAL_ACCESS_CONFLICT',409);
+ }
+ public function authorizeRequest(Request $r,User $u,bool $lock=false):bool{
+  $g=$this->grant($u,$lock);if(!$g)return false;$uri=$r->route()?->uri();$read=in_array($r->method(),['GET','HEAD'],true);
+  if(\App\Services\RndPilot\RndPilotAdmission::allowsDerivedRoute($r))return true;
+  $id=fn($v)=>(int)(is_object($v)?$v->id:$v);
+  if($read&&$uri==='api/v1/me/obe-contexts')return true;
+  if($uri==='api/v1/assessments/{moduleSlug}/{type}'&&$read){
+   return in_array($r->route('type'),['pretest','posttest'],true)&&TrainingModule::whereKey($g->module_id)->where('slug',$r->route('moduleSlug'))->exists();
+  }
+  if($uri==='api/v1/assessments/{assessment}/start'&&$r->isMethod('POST')){
+   $a=Assessment::find($id($r->route('assessment')));return $a&&(int)$a->module_id===(int)$g->module_id&&in_array($a->type->value,['pretest','posttest'],true);
+  }
+  if(in_array($uri,['api/v1/assessment-attempts/{attempt}','api/v1/assessment-attempts/{attempt}/result','api/v1/assessment-attempts/{attempt}/submit'],true)){
+   $a=AssessmentAttempt::find($id($r->route('attempt')));if(!$a||(int)$a->user_id!==(int)$u->id||(int)$a->context_module_id!==(int)$g->module_id)return false;
+   $this->context($g,$a->scoring_config_json['obe_context']??null);return $read||($r->isMethod('POST')&&str_ends_with($uri,'/submit'));
+  }
+  if($read&&$uri==='api/v1/modules/{moduleSlug}/readiness')
+   return TrainingModule::whereKey($g->module_id)->where('slug',$r->route('moduleSlug'))->exists();
+  if($read&&$uri==='api/v1/vr/modules/{moduleSlug}/launch-readiness'){
+   $slug=$r->route('moduleSlug');
+   return TrainingModule::whereKey($g->module_id)->where('slug',$slug)->exists()
+    ||Scene::whereKey($g->scene_id)->where('training_module_id',$g->module_id)->where('slug',$slug)->exists();
+  }
+  if($read&&$uri==='api/v1/vr/readiness/{moduleId}')return $id($r->route('moduleId'))===(int)$g->module_id;
+  if($read&&$uri==='api/v1/vr/scenes/{sceneSlug}/readiness')return Scene::whereKey($g->scene_id)->where('slug',$r->route('sceneSlug'))->exists();
+  if($r->isMethod('POST')&&$uri==='api/v1/vr/webxr/sessions/start')return Scene::whereKey($g->scene_id)->where('slug',$r->input('scene_slug'))->exists();
+  if($r->isMethod('POST')&&$uri==='api/v1/vr/sessions/start')return TrainingModule::whereKey($g->module_id)->where('slug',$r->input('module_slug'))->exists()&&(!$r->input('scene_slug')||Scene::whereKey($g->scene_id)->where('slug',$r->input('scene_slug'))->exists());
+  if($read&&in_array($uri,['api/v1/vr/webxr/sessions/current','api/v1/vr/sessions/current'],true))return true;
+  $allowed=['api/v1/vr/webxr/sessions/{session}'=>['GET','HEAD'],'api/v1/vr/sessions/{session}'=>['GET','HEAD']];
+  foreach(['events','step-complete','mistakes','finish','interrupt']as$action)$allowed['api/v1/vr/webxr/sessions/{session}/'.$action]=['POST'];
+  if(isset($allowed[$uri])&&in_array($r->method(),$allowed[$uri],true)){
+   $s=VrSession::find($id($r->route('session')));if(!$s||(int)$s->user_id!==(int)$u->id||(int)$s->scene_id!==(int)$g->scene_id||(int)$s->training_module_id!==(int)$g->module_id)return false;
+   $this->context($g,$s->summary_json[VrLearningContextService::KEY]['context']??null);return true;
+  }
+  return false;
+ }
+ public function options(User $u):array{
+  if(!$this->subject($u)||!$u->isStudent()||!$u->isActive())return [];
+  return app(LearningContextService::class)->contexts((int)$u->id)['contexts'];
+ }
+ private function admin(Request $r):User{
+  $actor=$r->user()?->fresh();
+  if(!$actor||!$actor->isAdmin()||!$actor->isActive()||!$r->hasSession()||!app(AdminMfa::class)->verified($r))$this->fail();
+  return $actor;
+ }
+ public function approve(Request $r,User $target):void{
+  $actor=$this->admin($r);if(!$this->subject($target))$this->fail();$this->ready();
+  $in=$r->validate(['scope'=>'required|string|max:180','hours'=>'required|integer|min:1|max:24','reason'=>'required|string|max:2000','purpose_confirm'=>'required|accepted','revision'=>'required|integer|in:0']);
+  $parts=explode('/',$in['scope']);if(count($parts)!==4||!preg_match('/\A[1-9][0-9]*\z/D',$parts[0])||!preg_match('/\A[1-9][0-9]*\z/D',$parts[1])||!preg_match('/\A[0-9]+\z/D',$parts[2])||!preg_match('/\A[a-f0-9]{64}\z/D',$parts[3])||trim($in['reason'])==='')$this->fail('TECHNICAL_INPUT_INVALID',422);
+  DB::transaction(function()use($r,$actor,$target,$in,$parts){
+   $u=User::whereKey($target->id)->lockForUpdate()->firstOrFail();
+   if(!$u->isActive()||!$u->isStudent()||$u->can_bypass_prerequisites||$u->email_verified_at!==null)$this->fail();
+   if(DB::table('technical_learning_grants')->where('user_id',$u->id)->lockForUpdate()->exists()||AssessmentAttempt::where('user_id',$u->id)->exists()||VrSession::where('user_id',$u->id)->exists())$this->fail('TECHNICAL_ACCESS_CONFLICT',409);
+   $g=(object)['user_id'=>(int)$u->id,'cohort_id'=>(int)$parts[0],'rps_version_id'=>(int)$parts[1],'assignment_revision'=>(int)$parts[2],'rps_document_hash'=>$parts[3]];
+   if(!$this->rows($g,true))$this->fail('TECHNICAL_ACCESS_CONFLICT',409);
+   $module=TrainingModule::find(config('technical_learning.module_id'));$scene=Scene::find(config('technical_learning.scene_id'));
+   if(!$module||!$module->is_active||!$scene||!$scene->is_active||(int)$scene->training_module_id!==(int)$module->id)$this->fail('TECHNICAL_ACCESS_UNAVAILABLE',503);
+   $marker=DB::table('learning_data_purposes')->where('user_id',$u->id)->lockForUpdate()->first();
+   if(!$marker)DB::table('learning_data_purposes')->insert(['user_id'=>$u->id,'purpose'=>'technical_fixture','run_id'=>(string)Str::uuid(),'registered_by'=>$actor->id,'created_at'=>now()]);
+   elseif($marker->purpose!=='technical_fixture')$this->fail();
+   $row=(array)$g+['id'=>(string)Str::uuid(),'module_id'=>(int)$module->id,'scene_id'=>(int)$scene->id,'revision'=>1,'approved_by'=>$actor->id,'approved_at'=>Carbon::now('UTC')->format('Y-m-d H:i:s'),'expires_at'=>Carbon::now('UTC')->addHours((int)$in['hours'])->format('Y-m-d H:i:s'),'approval_reason'=>trim($in['reason'])];
+   DB::table('technical_learning_grants')->insert($row);
+   app(AdminAuditLogService::class)->record($r,$actor,'technical_learning.approved','technical_learning_grant',$u->id,null,null,$row);
+  });
+ }
+ public function revoke(Request $r,User $target):void{
+  $actor=$this->admin($r);if(!$this->subject($target))$this->fail();$this->ready();
+  $in=$r->validate(['revision'=>'required|integer|min:1','reason'=>'required|string|max:2000']);if(trim($in['reason'])==='')$this->fail('TECHNICAL_INPUT_INVALID',422);
+  DB::transaction(function()use($r,$actor,$target,$in){
+   User::whereKey($target->id)->lockForUpdate()->firstOrFail();$g=DB::table('technical_learning_grants')->where('user_id',$target->id)->lockForUpdate()->first();
+   if(!$g||$g->revoked_at||(int)$g->revision!==(int)$in['revision'])$this->fail('TECHNICAL_ACCESS_CONFLICT',409);
+   $after=['revoked_by'=>$actor->id,'revoked_at'=>Carbon::now('UTC')->format('Y-m-d H:i:s'),'revocation_reason'=>trim($in['reason']),'revision'=>$g->revision+1];
+   DB::table('technical_learning_grants')->where('id',$g->id)->where('revision',$g->revision)->update($after);
+   app(AdminAuditLogService::class)->record($r,$actor,'technical_learning.revoked','technical_learning_grant',$target->id,null,(array)$g,$after);
+  });
+ }
+}

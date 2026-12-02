@@ -1,0 +1,124 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const esbuild = require('../xr/node_modules/esbuild');
+
+const compiled = esbuild.buildSync({
+  stdin: { loader: 'ts', resolveDir: path.join(__dirname, '../xr'), contents: [
+    "export * from './src/features/rd-wave6-activities/industrialReadings';",
+    "export * from './src/features/rd-wave6-activities/catalog';",
+    "export * from './src/features/rd-wave6-activities/practiceRun';",
+    "export {dryerRoute,wursterRoute} from './src/features/rd-wave7-object-activities/AirProcessModels';",
+  ].join('\n') },
+  bundle: true, format: 'cjs', platform: 'node', jsx: 'automatic', write: false,
+});
+const fixture = new Module(__filename, module);
+fixture._compile(compiled.outputFiles[0].text, __filename);
+const {
+  activityCatalog, caseIdentity, startPractice, performOperation, practiceDocument,
+  qcMethods, filmPattern, filmDrying, dissolutionSamples, dissolutionMethod, dissolutionPercentKey,
+  concentrationKey, dryerRoute, wursterRoute, factorialKeys, centreKeys,
+} = fixture.exports;
+
+function runCase(id, supplied = {}) {
+  let run = startPractice(id, 'normal', 'wave10-unit');
+  for (const operation of activityCatalog[id].operations) {
+    const control = operation.input;
+    const value = supplied[operation.id] ?? (control ? control.kind === 'choice' ? control.options[0].id : control.min : '');
+    const next = performOperation(run, operation.id, String(value));
+    assert.equal(next.progress, run.progress + 1, `${id} ${operation.id}`);
+    run = next;
+  }
+  assert.equal(run.phase, 'complete');
+  assert.equal(practiceDocument(run).academic_score_available, false);
+  return run;
+}
+
+const checks = [];
+const cases = ['S08-CAPSULE', 'S09-QC-PAIR', 'S10-FILM', 'S10-SUGAR', 'S11-FBC', 'S11-SD', 'S12-PROFILE', 'S13-SUP', 'S13-OVU', 'S14-QBD'];
+assert.equal(Object.keys(activityCatalog).length, 18);
+assert.equal(Object.values(caseIdentity).reduce((sum, entry) => sum + entry.modules.length, 0), 19);
+assert.equal(Object.values(activityCatalog).reduce((sum, entry) => sum + entry.operations.length, 0), 108);
+assert.equal(cases.reduce((sum, id) => sum + activityCatalog[id].operations.length, 0), 62);
+checks.push('18 cases, 19 module links, 108 canonical actions and 62 actions in S08–S14');
+
+const capsule = runCase('S08-CAPSULE', { fill: 170 }).facts;
+assert.equal(capsule['Massa kotor (mg)'] - capsule['Massa shell tara (mg)'], capsule['Isi bersih (mg)']);
+checks.push('S08 same-sample capsule tare subtraction');
+
+let qc = startPractice('S09-QC-PAIR', 'normal', 'qc');
+for (const [key, input] of [['labels', ''], ['panel', 'assigned'], ['weigh', '']]) qc = performOperation(qc, key, input);
+const invalidLoad = performOperation(qc, 'hardness', '56');
+assert.equal(invalidLoad.progress, qc.progress);
+assert.deepEqual(invalidLoad.observations.at(-1).evidenceTargets, []);
+const qcPass = runCase('S09-QC-PAIR', { hardness: 75, friability: 19.5 });
+assert.equal(new Set(qcMethods.map(([id]) => id)).size, 6);
+assert.equal(qcPass.facts['Metode model unik'], 6);
+assert.equal(qcPass.facts['Susut massa model (%)'], 2.5);
+assert.equal(qcPass.facts['Tablet · gaya pecah (N)'], 57);
+assert.equal(qcPass.facts['Tablet · ketebalan (mm)'], 3.74);
+assert.equal(qcPass.facts['Kapsul C09-A/B/C · isi bersih (mg)'], '260 / 257 / 261');
+assert.equal(performOperation(qcPass, 'friability', '20'), qcPass);
+checks.push('S09 six unique QC method IDs across dosage forms, repeat grants no extra work, premature jaw limit yields no evidence');
+
+assert.match(filmPattern(8, 1), /melekat/);
+assert.match(filmPattern(1, 8), /kasar/);
+assert.notEqual(filmDrying(8, 1)['Suhu udara keluar model (°C)'], filmDrying(8, 8)['Suhu udara keluar model (°C)']);
+assert.match(runCase('S10-SUGAR', { build: 5 }).facts.Permukaan, /tidak rata/);
+checks.push('S10 wet/dry film responses and separate staged sugar response');
+
+const up = wursterRoute(.20, 0);
+const fall = wursterRoute(.67, 0);
+assert.ok(Math.hypot(up.x, up.z - .017) < Math.hypot(fall.x, fall.z - .017));
+assert.ok(wursterRoute(.22, 0).y > wursterRoute(.03, 0).y);
+assert.ok(wursterRoute(.90, 0).y < fall.y);
+const droplet = dryerRoute(.01, 4);
+const dry = dryerRoute(.59, 4);
+const cyclone = dryerRoute(.81, 4);
+assert.ok(droplet.y > dry.y && dry.size < droplet.size && dry.tint > droplet.tint);
+assert.ok(cyclone.x > dry.x && dryerRoute(.96, 4).y < cyclone.y);
+const sd = runCase('S11-SD', { atomize: 8 }).facts;
+assert.equal(Number((sd['Kolektor (g)'] + sd['Sisa ruang (g)']).toFixed(2)), sd['Massa padatan model (g)']);
+checks.push('S11 upward core/annular return versus shrinking droplets and tangential cyclone, collector mass closes');
+
+const profile = runCase('S12-PROFILE', { first: 1, second: 3 }).facts;
+const faster = runCase('S12-PROFILE', { method: 'paddle_fast', first: 1, second: 3 }).facts;
+assert.equal(profile['Waktu awal (menit)'], 5);
+assert.equal(profile['Waktu lanjut (menit)'], 20);
+assert.equal(profile[concentrationKey(1, dissolutionSamples[1])], 0);
+assert.ok(faster[dissolutionPercentKey(2, dissolutionSamples[0])] > profile[dissolutionPercentKey(2, dissolutionSamples[0])]);
+for (const sample of dissolutionSamples) {
+  const c1 = profile[concentrationKey(1, sample)];
+  const c2 = profile[concentrationKey(2, sample)];
+  const expected = (c2 * dissolutionMethod.volumeMl + c1 * dissolutionMethod.aliquotMl) / (1000 * dissolutionMethod.nominalMg) * 100;
+  assert.equal(profile[dissolutionPercentKey(2, sample)], Math.round(expected * 100) / 100);
+}
+checks.push('S12 three identifiable profiles, valid zero, condition response and prior-aliquot replacement correction');
+
+for (const [id, alternate] of [['S13-SUP', 'sup_peg'], ['S13-OVU', 'ovu_fat']]) {
+  const normal = runCase(id, { mold: id === 'S13-SUP' ? 'sup' : 'ovu', weigh: 28, fill: 8 }).facts;
+  const changed = runCase(id, { mold: alternate, weigh: 28, fill: 8 }).facts;
+  assert.notEqual(normal['Kalibrasi cetakan (g basis kosong/rongga)'], changed['Kalibrasi cetakan (g basis kosong/rongga)']);
+  assert.equal(changed['Rongga terisi'], 10);
+  assert.equal(Object.keys(changed).filter(key => /^Rongga \d+ \(g\)$/.test(key)).length, 10);
+  assert.equal(Number((changed['Basis di cetakan (g)'] + changed['Sisa basis (g)'] + changed['Limpasan ke baki (g)']).toFixed(2)), 28);
+}
+checks.push('S13 both forms and both bases, all ten cavity records and filled/residue/overflow mass balance');
+
+const doe = runCase('S14-QBD').facts;
+const wide = runCase('S14-QBD', { target: 'response_wide', confirm: 7 }).facts;
+assert.deepEqual(factorialKeys.map(key => doe[key]), [32, 49, 48, 72]);
+assert.deepEqual(centreKeys.map(key => doe[key]), [50, 51, 49]);
+assert.notDeepEqual(factorialKeys.map(key => wide[key]), factorialKeys.map(key => doe[key]));
+assert.deepEqual([doe['Selisih rata-rata A (indeks)'], doe['Selisih rata-rata B (indeks)'], doe['Kontras interaksi A×B (indeks)']], [20.5, 19.5, 3.5]);
+assert.equal(doe['SD sampel tiga titik pusat (indeks)'], 1);
+assert.equal(wide['A konfirmasi (rpm)'], 157.5);
+assert.equal(wide['B konfirmasi (kN)'], 10);
+assert.equal(wide['Selisih (indeks)'], 1);
+checks.push('S14 4 factorial + 3 centre + 1 confirmation, adjustable factor span, contrasts, repeatability and residual');
+
+const report = { status: 'PASS_W10_INDUSTRIAL_READINGS', scope: 'Local synthetic Practice and geometry calculations', checks,
+  physical_devices: 'NOT_RUN', scientific_validation: 'DRAFT_UNVALIDATED', official_score: false };
+fs.writeFileSync(path.join(__dirname, 'W10-industrial-readings.json'), JSON.stringify(report, null, 2) + '\n');
+console.log(report.status + ' · ' + checks.length + ' groups');

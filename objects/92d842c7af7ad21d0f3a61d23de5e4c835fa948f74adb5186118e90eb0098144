@@ -1,0 +1,37 @@
+# P1 · Masukan Laravel untuk alur S05 → S06
+
+**29 November 2026 · Draf desain untuk paket Owner**
+
+Mulai dengan satu kasus granulasi basah S05 di Pilot Plant. Bawa satu alikuot berlabel ke S06 di Prototype Testing dan pakai serbuk pembanding dengan ID terpisah. Uji rancangan untuk satu alur normal dan satu deviasi yang menghasilkan HOLD, koreksi, dan pemeriksaan ulang. P0 sudah menemukan kontrol mesin dan alur R&D lokal. Perekaman R&D ke Laravel dan penilaian mutu berbasis sampel masih merupakan gap. [Matriks gap P0](../PharmVR-P0-RnD-20261128/P0_GAP_MATRIX.md) · [Bukti P0 E04–E07](../PharmVR-P0-RnD-20261128/P0_EVIDENCE.md)
+
+## Reuse dan gap yang perlu ditutup
+
+| Bagian | Keputusan untuk P1 |
+|---|---|
+| Konteks kelas dan versi | Gunakan sesi VR dan snapshot yang sudah ada melalui VrLearningContextService. Ikat mahasiswa, kelas, mata kuliah, revisi penugasan, serta ID dan hash RPS working pada percobaan baru. Bekukan juga versi skenario, dataset, mesin/metode, rubrik, mode dan aturan yang dipakai kasus. Bukti P0 mencatat publikasi resmi nonaktif. Jika konteks working atau versinya belum dapat diverifikasi, tampilkan status draf tanpa hasil penilaian. |
+| Event dan serah terima | Pakai penyimpanan VrSessionEvent dan pemeriksaan kepemilikan sesi. Jalur event lama menyimpan waktu dan payload klien, lalu membuat baris baru. Tambahkan kontrak kejadian bertipe dan tervalidasi server untuk P1. Kunci idempotensi perlu benar-benar unik dalam cakupan sesi. Ulang kirim payload identik mengembalikan catatan sebelumnya. Konflik payload, urutan, atau serah terima ditolak tanpa menduplikasi lot, sampel, atau bukti. Uji kecukupan penyimpanan yang ada sebelum mengusulkan relasi atau indeks tambahan. |
+| Penilaian dan riwayat sendiri | Pakai pola snapshot, revisi tambah-saja, dan audit LearningActivityAssessmentService. Kontrak saat ini menilai partisipasi lewat completion record. Rubrik kualitas masih belum tersedia, dan tabel hasil mensyaratkan keterkaitan langkah serta VR step completion. P1 perlu sumber bukti kinerja yang terverifikasi dan kaitan ke kriteria. Pakai tautan completion hanya jika P1 sungguh menghasilkan langkah terverifikasi yang sesuai. Tinjau perubahan data minimum bila kaitan itu belum dapat didukung. Gunakan pola akses hasil sendiri dari OwnLearningResults untuk Student Web dan Android. Endpoint yang ada hanya memproyeksikan riwayat grant uji teknis tertentu. Perlu proyeksi P1 yang terikat ke subjek sebelum riwayat mahasiswa biasa dapat ditampilkan. |
+
+[Kontrak P0 penilaian dan integrasi](../PharmVR-P0-RnD-20261128/input/ASSESSMENT_AND_TECH.md) · [Receipt backend P0 dan batas bukti](../PharmVR-P0-RnD-20261128/P0_EVIDENCE.md#e07--obe-penilaian-basis-data-dan-web)
+
+## Jejak minimum untuk satu percobaan
+
+1. **S05 · Mesin dan lot.** Laravel mengambil identitas dari sesi yang terautentikasi, menerima aksi yang diizinkan untuk mode dan tahap saat ini, memeriksa versi kasus serta urutan, lalu mencatat fakta mesin, interlock, deviasi, keputusan dan waktu terima server. Dari serah terima yang sah, buat ID lot dan alikuot stabil dengan rujukan ke sesi dan event sumber. Tandai fixture sebagai data sintetis dengan status draf dan kelayakan publikasi resmi false.
+2. **S06 · Penerimaan dan uji.** Ambil sampel dari rujukan server. Cocokkan mahasiswa, kelas, mata kuliah, versi RPS dan kaitan kasus S05–S06. Simpan revisi metode, bacaan mentah beserta satuan, pengulangan sah/tidak sah, versi kalkulasi, keputusan dan alasan. Saat HOLD atau koreksi, hubungkan catatan baru ke bukti asal dan pertahankan hasil awal. Training, Practice dan Assessment memakai konteks mode tersendiri. Pratinjau bebas tetap menjadi sesi eksplorasi.
+3. **Bukti → nilai draf.** Gunakan indikator operasional dan ID kriteria dari versi yang terikat. Contoh, bukti mesin S05 merujuk S05-R04 Operasi. Bukti S06 merujuk S06-R03 Prosedur, S06-R04 Pengujian dan S06-R05 Interpretasi sesuai deskriptor yang disetujui. Server hanya memberi poin dari aturan kasus tervalidasi. Alasan dan interpretasi yang belum deterministik menunggu dosen. Tampilkan `score=null` untuk belum dinilai. Skor 0 tampil bila memang diperoleh. [Matriks draf P1](P1_MATRIKS_AKADEMIK.md)
+
+## Review dosen dan batas hasil
+
+Ruang Dosen cukup menampilkan satu detail per percobaan dengan identitas lot dan sampel, versi RPS/rubrik, jejak bukti, HOLD/koreksi, serta status setiap kriteria. Dosen aktif yang ditugaskan pada kelas itu dapat menilai atau meminta koreksi. Laravel memeriksa ulang penugasan, keanggotaan mahasiswa dan konteks bukti saat membaca maupun menyimpan. Simpan peninjau, alasan, kriteria, rujukan bukti, waktu dan revisi. Gunakan `expected_revision` untuk konflik penyuntingan dan kunci idempotensi untuk simpan ulang. Mahasiswa membuka catatan miliknya menurut status publikasi.
+
+| Cakupan | Batas hasil |
+|---|---|
+| Produk S01–S14 | P1 membuktikan satu jejak S05–S06. Agregat produk mengikuti master versi yang dipilih saat lengkap. Bobot produk S06 8%. |
+| Akademik resmi | Pertahankan S06 7,5% dari scan, subtotal Sub-CPMK 99,5%, UAS 10% dan bobot UTS belum diketahui. Hasil P1 tetap draf hingga pengampu menyetujui pemetaan, deskriptor, aturan agregasi dan kontribusi VR. Status CPL tetap belum dinilai selama bukti dan pemetaannya belum sah. |
+| Riset disertasi S05/S06/S07/S10 | Tetapkan versi protokol dan izin partisipan sebelum pengumpulan atau ekspor penelitian. Pakai pseudonim, akses serta retensi terpisah. Keluaran pre/post, kuesioner dan observasi punya definisi tersendiri. Fixture teknis dan simulasi uji tetap ditandai serta dikeluarkan dari rekap akademik dan data penelitian nyata. |
+
+[Rekonsiliasi bobot P0](../PharmVR-P0-RnD-20261128/bukti/05-rekonsiliasi-akademik.json)
+
+**Pembagian kerja.** F memegang kontrak Laravel untuk konteks, kepemilikan, bukti/sampel, penilaian draf dan proyeksi hasil. WebXR memegang simulasi dan telemetri tindakan. Student Web/Android memakai data server. Pengampu menyetujui metode, dataset, deskriptor, dan kriteria review. Owner mengarahkan tahap pelaksanaan.
+
+**Penerimaan P1.** Satu lintasan normal menautkan lot S05 hingga hasil draf S06. Satu lintasan deviasi mempertahankan raw evidence serta HOLD sampai koreksi sah. Retry dan resume menghasilkan ID yang sama. Akun di luar penugasan gagal membaca atau menulis. Dosen bisa menelusuri satu kriteria hingga bukti yang dipakai. Bukti P0 digunakan ulang. Rancangan ini belum menjalankan implementasi, build, migrasi, pengujian tambahan atau perubahan staging.

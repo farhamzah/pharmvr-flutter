@@ -1,0 +1,72 @@
+import {startPractice,performOperation,resolveDeviation,type PracticeRun} from '../rd-wave6-activities/practiceRun';
+import type {ActivityId} from '../rd-wave6-activities/catalog';
+import {protocols,materials,scan,specimens,pairs,type Channel,type Pair,type Sample} from './science';
+import {lotSummary} from '../pilot-b07/projects';
+import {readLedger} from '../analytical-c/ledger';
+export type Mode='Explorer'|'Training'|'Practice'|'Assessment';
+export const KEY='pharmvr.formulation.d/1';
+export type Formula={id:string;at:string;brief:string;target:string;cqa:string;ingredient:string;base:string;percent:number;lot:string;authorMode:Mode};
+type Risk={cma:string;cpp:string;hypothesis:string;priority:string;control:string};
+export type Experiment={run:PracticeRun;formula:string;mode:Mode;report?:string;prediction?:string;portions?:{method:string;source:string;containers:{id:string;g:number}[];unallocatedG:number}};
+export type Study={id:string;formula:string;mode:Mode;pair:Pair;lotA:string;lotB:string;condition:string;preparation:string;data:ReturnType<typeof scan>[];argument?:string;next?:string};
+export type Project={id:string;formulas:Formula[];risks:(Risk&{formula:string;at:string})[];experiments:Experiment[];studies:Study[];links:ReturnType<typeof evidence>[];notes:{at:string;formula:string;mode:Mode;decision:string;reason:string;references:string[]}[]};
+export type Notebook={schema:1;revision:number;projects:Project[]};
+export function readBook():Notebook{const s=localStorage.getItem(KEY);if(!s)return {schema:1,revision:0,projects:[]};const book=JSON.parse(s);if(book.schema!==1||!Number.isInteger(book.revision)||!Array.isArray(book.projects))throw Error('Format jurnal perangkat belum dikenali.');return book;}
+const check=(value:unknown,message:string)=>{if(!value)throw Error(message);};
+export async function transact(rev:number,fn:(book:Notebook)=>void){
+ const apply=()=>{const book=readBook();check(book.revision===rev,'Jurnal berubah di tab lain. Muat catatan terbaru sebelum melanjutkan.');fn(book);book.revision++;localStorage.setItem(KEY,JSON.stringify(book));return book;};
+ if(!navigator.locks)throw Error('Penyimpanan percobaan memerlukan dukungan penguncian browser lokal.');return navigator.locks.request(KEY,apply);
+}
+export const now=()=>new Date().toISOString();
+export const unique=()=>crypto.randomUUID().slice(0,12);
+export function revise(book:Notebook,id:string,f:Omit<Formula,'id'|'at'>){
+ check(/^[\w.-]{2,48}$/.test(id)&&/^[\w./-]{2,80}$/.test(f.lot),'Masukkan ID proyek dan lot yang dapat ditelusuri.');
+ check(f.target.trim()&&f.brief.trim()&&f.cqa.trim(),'Isi brief, QTPP dan CQA.');check(materials.some(m=>m.id===f.ingredient&&m.kind!=='Kemasan')&&materials.some(m=>m.id===f.base&&m.kind!=='Kemasan')&&f.ingredient!==f.base,'Pilih dua bahan berbeda.');
+ check(Number.isFinite(f.percent)&&f.percent>0&&f.percent<100,'Persen massa komponen pertama harus antara 0 dan 100; komponen kedua melengkapi hingga 100%.');
+ let p=book.projects.find(p=>p.id===id);if(!p){p={id,formulas:[],risks:[],experiments:[],studies:[],links:[],notes:[]};book.projects.push(p);}
+ p.formulas.push({...f,id:id+'/F'+(p.formulas.length+1),at:now()});return p;
+}
+export function saveRisk(p:Project,formula:string,r:Risk){check(Object.values(r).every(x=>x.trim()),'Lengkapi atribut bahan, parameter, prioritas, alasan dan strategi kendali.');p.risks.push({...r,formula,at:now()});}
+export function beginRun(p:Project,f:Formula,id:ActivityId,mode:Mode,variant:'normal'|'deviation'){check(mode!=='Explorer'&&!!protocols[id],'Pilih mode operasional.');const run=startPractice(id,variant,unique());run.lotId=f.lot;
+ const x={run,formula:f.id,mode};p.experiments.push(x);return x;}
+export function stepRun(x:Experiment,mode:Mode,input:string,correction:string,prediction:string){
+ check(x.mode===mode,'Mode percobaan terkunci.');const run=x.run,def=protocols[run.caseId];check(run.phase!=='complete','Siklus telah selesai.');
+ const op=def.operations[run.progress];
+ if(run.phase==='held'){x.run=resolveDeviation(run,correction,undefined,def);return;}
+ if(run.caseId==='S14-QBD'&&op.id==='confirm'){check(prediction.trim(),'Catat prediksi atau hipotesis sebelum membuka sampel konfirmasi.');}
+ x.run=performOperation(run,op.id,input,undefined,def);
+ if(x.run.progress>run.progress&&op.id==='confirm')x.prediction=prediction.trim();
+}
+export function recordPortions(x:Experiment,mode:Mode,input:string){
+ check(x.mode===mode&&mode!=='Explorer'&&x.run.caseId==='S03-POWDER'&&x.run.phase==='complete'&&!x.portions,'Selesaikan satu pencampuran dan gunakan lot yang belum dibagi.');
+ const tokens=input.trim().split(/\s+/);
+ check(tokens.length===10&&tokens.every(t=>/^\d+(?:[.,]\d{1,3})?$/.test(t)),'Masukkan sepuluh massa positif dalam gram, dipisahkan spasi.');
+ const mg=tokens.map(t=>Math.round(Number(t.replace(',','.'))*1000));
+ const batch=Math.round(Number(x.run.facts['Massa serbuk (g)'])*1000),total=mg.reduce((a,b)=>a+b,0);
+ check(mg.every(v=>Number.isSafeInteger(v)&&v>0)&&total<=batch,'Jumlah massa porsi harus berada dalam massa pulvis sumber.');
+ const source=x.run.lotId+'/'+x.run.id;
+ x.portions={method:'D-PORTION-SIM/1',source,containers:mg.map((mass,i)=>({id:source+'/P'+String(i+1).padStart(2,'0'),g:mass/1000})),unallocatedG:(batch-total)/1000};
+}
+export function registerStudy(p:Project,f:Formula,mode:Mode,pair:Pair,lotA:string,lotB:string,condition:string,preparation:string,identityA:string,identityB:string){
+ check(pairs[pair]?.[0]===identityA.trim()&&pairs[pair]?.[1]===identityB.trim(),'Identitas pada label tidak cocok dengan pasangan studi. Periksa kembali wadah.');
+ check(mode!=='Explorer'&&!!lotA.trim()&&!!lotB.trim()&&lotA.trim()!==lotB.trim()&&preparation.trim(),'Periksa kedua lot berbeda dan dokumentasikan penyiapan atau kontak.');
+ const s:Study={id:f.id+'/K'+(p.studies.length+1),mode,formula:f.id,pair,lotA,lotB,condition,preparation,data:[]};p.studies.push(s);return s;
+}
+export function acquire(s:Study,ch:Channel,sample:Sample,mode:Mode){
+ check(s.mode===mode&&!s.argument,'Studi ini terkunci atau sudah ditelaah.');const recorded=s.data.filter(d=>d.ch===ch);
+ check(!recorded.some(d=>d.s===sample),'Pembacaan sudah tersimpan pada studi ini.');check(sample==='Blanko'||recorded.some(d=>d.s==='Blanko'),'Rekam baseline instrumen sebelum sampel.');
+ s.data.push(scan(s.pair,ch,sample,s.condition));
+}
+export function closeStudy(s:Study,mode:Mode,argument:string,next:string){
+ check(!s.argument&&s.mode===mode&&argument.trim()&&next.trim(),'Sertakan argumentasi dengan keterbatasan dan pemeriksaan lanjutan.');
+ check(['DSC','ATR-FTIR'].every(ch=>specimens.every(k=>s.data.some(d=>d.ch===ch&&d.s===k))),'Dua metode, blanko, komponen pembanding serta pasangan awal dan terpapar diperlukan untuk telaah ini.');
+ s.argument=argument;s.next=next;
+}
+export function eligibleResults(f:Formula){
+ const b=readLedger();return b.tests.filter(t=>t.result&&b.samples.some(s=>s.id===t.sampleId&&s.source.provenance==='pilot-local'&&s.source.originLot===f.lot));
+}
+export function evidence(f:Formula,testId:string){
+ const pilot=lotSummary();if(!pilot||pilot.lot!==f.lot)throw Error('Lot Pilot Plant aktif harus sama dengan lot pada versi formula.');const t=eligibleResults(f).find(t=>t.id===testId);if(!t||!t.result)throw Error('Pilih hasil LIMS dari alikuot Pilot dengan lot asal yang sama.');
+ return {at:now(),projectFormula:f.id,lot:pilot.lot,pilotEvents:pilot.events,aliquot:t.sampleId,test:t.id,method:t.methodVersion,source:t.observationOrigin,mode:t.mode??'tidak tercatat',status:t.status,values:t.result.values,raw:t.raw,interpretation:t.interpretation,authority:'local-observation' as const};
+}
+

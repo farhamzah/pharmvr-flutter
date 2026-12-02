@@ -1,0 +1,158 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto'),Module=require('node:module');
+const root=path.resolve(__dirname,'../..'),src=path.join(root,'xr/src/features');
+const es=require('../../xr/node_modules/esbuild');
+const m=new Module(__filename);
+m._compile(es.buildSync({stdin:{contents:"export * from './analytical-c/ledger';export * from './analytical-c/methods'; export {replay,journalKey} from './tablet-b03/trial';export {outputs} from './coating-b05/study';export * as coating from './coating-b05/study';export {coreTrial} from './coating-b05/coreTrial';export * as micro from './particle-b06/study';",resolveDir:src},bundle:true,write:false,format:'cjs',platform:'node'}).outputFiles[0].text,__filename);
+const api=m.exports,{calculate,exampleRaw,METHODS,fixtures,observedFor,recommendedQuantity,coverage,pilotSources,emptyLedger,advanceLedger,replay}=api;
+const from=path.join(root,'../PharmVR-P1-Wave14-R03-B07-20261202/qa');
+const old=name=>JSON.parse(fs.readFileSync(path.join(from,name),'utf8')),when='2026-12-02T00:00:00.000Z',passed=[],guards=[];
+const near=(a,b)=>assert(Math.abs(a-b)<1e-8,JSON.stringify([a,b]));
+function negative(name,fn){assert.throws(fn);guards.push(name);}
+function check(name,fn){fn();passed.push(name);}
+const value=(k,raw='',i=0)=>calculate(k,raw||exampleRaw(k)).values[i].value;
+check('S06 raw → flow/angle, densities/Carr/Hausner, mass distribution, gross/tare LOD',()=>{
+ near(value('flow'),2.5);near(value('flow','',1),Math.atan(16/26)*180/Math.PI);
+ [0.5,0.625,20,1.25].forEach((expected,i)=>near(value('density','',i),expected));
+ [11,33,44,12,100,0].forEach((expected,i)=>near(value('sieve','',i),expected));near(value('lod'),3.5);
+ negative('volume ketuk melebihi volume awal',()=>calculate('density',{...exampleRaw('density'),tapped:'21'}));
+ negative('massa fraksi berlebih',()=>calculate('sieve',{...exampleRaw('sieve'),retained:'1,3,4,7'}));
+ negative('pan/urutan tidak benar',()=>calculate('sieve',{...exampleRaw('sieve'),openings:'500,0,250,0'}));
+ negative('LOD tidak sejalan dengan tara',()=>calculate('lod',{...exampleRaw('lod'),dry:'7'}));
+ negative('waktu nol',()=>calculate('flow',{...exampleRaw('flow'),seconds:'0'}));
+});
+check('S09 unit masses, paired dimensions & shell masses, breaking force, friability and disintegration',()=>{
+ near(value('balance','',3),251);near(value('dimensions','',3),3.03);near(value('breaking','',3),134/3);
+ near(value('friability'),.625);near(value('capsule','',0),251);near(value('capsule','',1),252);
+ near(value('disintegration','',3),(302+319+311)/3);
+ negative('tara melebihi kapsul utuh',()=>calculate('capsule',{...exampleRaw('capsule'),shell:'400,92,91'}));
+ negative('unit tidak berpasangan',()=>calculate('dimensions',{...exampleRaw('dimensions'),diameters:'8,8'}));
+ negative('angka kosong bukan nol',()=>calculate('balance',{masses:'10,,20'}));
+});
+check('S12 cumulative dissolution with and without replacement and separate dilutions',()=>{
+ const a={...exampleRaw('dissolution'),times:'5,10',concentrations:'10,20',volume:'100',aliquot:'10',dose:'10',dilution:'2'};
+ near(calculate('dissolution',a).series[1].y,42);near(calculate('dissolution',{...a,replacement:'tidak'}).series[1].y,38);
+ const placebo=calculate('dissolution',{...a,dose:'',concentrations:''});assert(!placebo.series);near(placebo.values[0].value,20);
+ negative('waktu sampling tidak urut',()=>calculate('dissolution',{...a,times:'8,8'}));
+ negative('volume media tidak cukup',()=>calculate('dissolution',{...a,aliquot:'60',replacement:'tidak'}));
+ negative('satu nilai konsentrasi hilang',()=>calculate('dissolution',{...a,concentrations:'10'}));
+});
+check('HPLC/UV blank, nonzero intercept, inverse response, dilution and range restriction',()=>{
+ for(const k of ['hplc','uv']){
+  const r={...exampleRaw(k),levels:'1,2,3',standardTakes:'1,2,3',responses:'4,6,8',blank:'1',sampleSignal:'7',dilution:'4'};
+  const a=calculate(k,r);near(a.values[0].value,2);near(a.values[1].value,1);near(a.values[2].value,1);near(a.values[3].value,10);assert.deepEqual(a.series.map(p=>p.y),[3,5,7]);
+  negative(k+' sinyal di luar rentang',()=>calculate(k,{...r,sampleSignal:'70'}));
+  negative(k+' tingkat duplikat',()=>calculate(k,{...r,levels:'1,1,3'}));
+  negative(k+' respon datar',()=>calculate(k,{...r,responses:'2,2,2'}));
+  negative(k+' preparasi stok tidak konsisten',()=>calculate(k,{...r,stock:'2'}));
+ }
+});
+const synthetic=fixtures(),ld=emptyLedger();let l=ld,n=0;
+function record(action,sources=synthetic){l=advanceLedger(l,action,sources,'E'+(++n),when);return l;}
+function receive(s,k,sources=synthetic){return record({type:'receive',sourceId:s.id,station:k,observed:observedFor(s,k)},sources);}
+function use(s,k,raw,sources=synthetic){return record({type:'use',sampleId:s.id,station:k,quantity:recommendedQuantity(k,raw,s.form),mode:'Practice'},sources).tests.at(-1);}
+function finish(t,raw,sources=synthetic){return record({type:'finish',testId:t.id,mode:'Practice',raw,interpretation:'Observasi individual dibandingkan dengan lembar kerja.'},sources);}
+check('Identitas delapan kolom termasuk lot induk, hold terdokumentasi dan tidak mendebit stok',()=>{
+ const s=synthetic[0],k='flow';for(const key of Object.keys(observedFor(s,k))){
+ const observed=observedFor(s,k);observed[key]=key==='units'?123:key==='massMg'?1:'SALAH';
+ record({type:'receive',sourceId:s.id,station:k,observed});assert.equal(l.samples.length,0);assert(l.holds.at(-1).reason.includes(key));}
+ const unknown={...observedFor(s,k),id:'XY'};record({type:'receive',sourceId:'XY',observed:unknown,station:k});assert.equal(l.samples.length,0);
+});
+const replayable=[];
+check('13 instruments, independent observations, consumptive debits and custody events',()=>{
+ for(const s of synthetic){const k=s.purpose,raw=exampleRaw(k,s.form);receive(s,k);const test=use(s,k,raw),atIssue=l.samples.at(-1);
+ assert.equal(test.status,'digunakan');assert.equal(test.result,undefined);
+ negative('penerbitan konkuren '+s.id,()=>use(s,k,raw));
+ if(s.provenance==='synthetic-analytical'&&k==='dissolution')negative('dataset kelarutan tanpa analit '+s.id,()=>finish(test,{...raw,concentrations:'',dose:''}));
+ finish(test,raw);const test2=l.tests.at(-1);assert.equal(test2.datasetId,s.datasetId);assert.equal(test2.observationOrigin,'synthetic-reference');assert.equal(test2.status,'selesai diuji');assert.deepEqual(test2.raw,raw);assert(test2.result.values.length>0);
+ const rem=l.samples.at(-1);if(METHODS[k].destructive){assert.equal(rem.remainingMg,atIssue.remainingMg);if(s.units!==null)assert.equal(rem.remainingUnits+test.quantity,s.units);}
+ else{assert.equal(rem.remainingMg,s.massMg);assert.equal(rem.remainingUnits,s.units);}
+ record({type:'review',testId:test.id,note:'Data mentah dan satuan sudah dibaca.'});assert.equal(l.tests.at(-1).status,'ditinjau');replayable.push(test2);
+ }
+ assert.equal(new Set(replayable.map(t=>t.station)).size,13);
+});
+check('Identical retries, stale or duplicate writes, unauthorized validation, purposeful uniqueness',()=>{
+ const s=synthetic[0],action={type:'receive',sourceId:s.id,station:s.purpose,observed:observedFor(s,s.purpose)},first=advanceLedger(ld,action,synthetic,'same',when);
+ assert.equal(advanceLedger(first,action,synthetic,'same',when),first);negative('ID sama isi berubah',()=>advanceLedger(first,{...action,sourceId:'X'},synthetic,'same',when));
+ negative('sumber diterima dua kali',()=>receive(s,s.purpose));negative('kewenangan fabricated',()=>record({type:'validate',testId:'X'}));
+ negative('kolom official tambahan',()=>record({type:'review',testId:'X',note:'test',official:true}));
+ const summary=coverage(l);assert.equal(summary.s06Complete,true);assert.equal(summary.s09Complete,true);assert.equal(summary.s12Pair,true);assert.equal(summary.s12ThreeFormsLocal,true);assert.equal(summary.official,false);assert.equal(summary.serverEvidence,'unlinked');
+ const powderOnly={...l,tests:l.tests.filter(t=>l.samples.find(s=>s.id===t.sampleId)?.source.form==='powder')};assert.equal(coverage(powderOnly).s06.length,4);assert.equal(coverage(powderOnly).s06Complete,false);assert.deepEqual(coverage(powderOnly).s06ByForm.granule,[]);
+ const mandatory={...l,tests:l.tests.filter(t=>['tablet','capsule'].includes(l.samples.find(s=>s.id===t.sampleId)?.source.form))};assert.equal(coverage(mandatory).s12Pair,true);assert.equal(coverage(mandatory).s12ThreeFormsLocal,false);
+ const one={...l,tests:l.tests.filter(t=>['balance','capsule'].includes(t.station))};assert.deepEqual(coverage(one).s09Methods,['mass']);assert.equal(coverage(one).s09Complete,false);
+ const noCaps={...l,tests:l.tests.filter(t=>l.samples.find(s=>s.id===t.sampleId)?.source.form!=='capsule')};assert.equal(coverage(noCaps).s12Pair,false);assert.equal(coverage(noCaps).s09Complete,false);
+});
+check('Destructive stock exhaustion; wrong number of unit readings refused; non-destructive return',()=>{
+ const s=synthetic.find(s=>s.purpose==='breaking');const stock=l.samples.find(v=>v.id===s.id).remainingUnits;
+ const t=record({type:'use',sampleId:s.id,station:'breaking',quantity:stock,mode:'Practice'}).tests.at(-1);
+ negative('pelaporan jumlah bacaan berbeda',()=>finish(t,{forces:'1'}));finish(t,{forces:Array.from({length:stock},()=>44).join(',')});assert.equal(l.tests.at(-1).observationOrigin,'learner-entered-local');
+ const priorUnits=l.tests.filter(v=>v.station==='breaking').flatMap(v=>v.unitIds);assert.equal(new Set(priorUnits).size,priorUnits.length);
+ negative('selisih stok habis',()=>record({type:'use',sampleId:s.id,station:'breaking',quantity:1,mode:'Practice'}));
+});
+check('Mode pinned on issue, independent continuation across global choice, historical unknown preserved',()=>{
+ const s=synthetic[0],k='flow',raw=exampleRaw(k,s.form),receive={type:'receive',station:k,sourceId:s.id,observed:observedFor(s,k)};
+ const received=advanceLedger(ld,receive,synthetic,'mode-receipt',when);
+ const issue={type:'use',sampleId:s.id,station:k,quantity:recommendedQuantity(k,raw,s.form),mode:'Assessment'};
+ const issued=advanceLedger(received,issue,synthetic,'mode-issue',when),old=JSON.parse(JSON.stringify(issued));
+ assert.equal(issued.tests[0].mode,'Assessment');assert.equal(api.pendingMode(JSON.parse(JSON.stringify(issued))),'Assessment');
+ const complete={type:'finish',testId:issued.tests[0].id,raw,interpretation:'Bacaan massa telah dibandingkan.',mode:'Assessment'};
+ negative('mode komitmen pengujian diganti',()=>advanceLedger(issued,{...complete,mode:'Training'},synthetic,'mode-wrong',when));
+ negative('pengeluaran bersamaan mode berbeda',()=>advanceLedger(issued,{...issue,mode:'Training'},synthetic,'mode-diff-issue',when));
+ negative('issue tanpa mode',()=>advanceLedger(received,{...issue,mode:undefined},synthetic,'mode-missing',when));
+ negative('Explorer mengeluarkan stok',()=>advanceLedger(received,{...issue,mode:'Explorer'},synthetic,'mode-explorer',when));
+ const completed=advanceLedger(issued,complete,synthetic,'mode-finish',when);
+ assert.equal(completed.tests[0].mode,'Assessment');assert.equal(api.pendingMode(completed),null);
+ delete old.tests[0].mode;assert.equal(api.pendingMode(old),'Assessment');negative('rekaman lama dinaikkan menjadi mode bimbingan',()=>advanceLedger(old,{...complete,mode:'Training'},synthetic,'legacy-wrong',when));
+ const older=advanceLedger(old,complete,synthetic,'legacy-finish',when);assert.equal(older.tests[0].mode,undefined);assert.equal(api.pendingMode(older),null);
+});
+const b07=old('science/CONTOH-JURNAL-B04.json');
+const st=replay(b07);const capsule=api.outputs(st).find(v=>v.kind==='IPC kapsul');
+assert(capsule);const ca={...b07,events:[...b07.events,{id:'C-QA-ALLOC-CAP',kind:'coating',request:{act:'allocate',source:capsule.id,purpose:'Disolusi',count:1}}]};
+const cap=pilotSources(ca).find(v=>v.form==='capsule');assert(cap);
+let tabletLog=api.coreTrial('C-QA-INTI-07'),tablets=api.outputs(replay(tabletLog))[0];tabletLog.events.push({id:'C-QA-ALLOC-TAB',kind:'coating',request:{act:'allocate',source:tablets.id,purpose:'Fisik',count:4}});
+const tab=pilotSources(tabletLog).find(v=>v.form==='tablet');assert.equal(tab.units,4);assert.equal(tab.parent,tablets.id);
+check('B03 and B04 real producers via B05 allocated unit, placebo observation and no concentration',()=>{
+ const src=pilotSources(ca);receive(cap,'dissolution',src);const t=use(cap,'dissolution',exampleRaw('dissolution'),src);
+ negative('konsentrasi analit pada lot placebo',()=>finish(t,exampleRaw('dissolution'),src));
+ finish(t,{...exampleRaw('dissolution'),dose:'',concentrations:''},src);assert.equal(l.tests.at(-1).result.series,undefined);assert.equal(l.tests.at(-1).datasetId,undefined);assert.equal(l.tests.at(-1).observationOrigin,'pilot-placebo-observation');
+ const consumed={...ca,events:[...ca.events,{kind:'coating',id:'B07-consumed-by-other',request:{act:'consume',sample:cap.id}}]};
+ assert(!pilotSources(consumed).some(s=>s.id===cap.id));
+});
+check('B05 film-coated allocated sample inherits closed vessel, mass and wet-v2 profile',()=>{
+ const log=api.coreTrial('C-QA-FILM'),b=api.coating,r=()=>replay(log).coating.runs.at(-1);
+ const push=request=>log.events.push({id:'film-'+log.events.length,kind:'coating',request});
+ push({act:'load',plan:{source:api.outputs(replay(log))[0].id,count:1600,machine:'BFC5-D1-div',density:.55,lot:'CT-FILM',note:'Trial karakterisasi salut',clean:true,suitable:true,identity:true,growth:'wet-v2'}});
+ const run=r().id;
+ for(let i=0;i<b.layers.film.length;i++){
+  push({act:'prepare',run,weighed:b.target(r()),lot:'LAYER-'+i,agitated:true});push({act:'apply',run,control:b.standard});push({act:'distribute',run});
+  for(let pass=0;r().phase==='distributed';pass++){assert(pass<20);push({act:'dry',run});}
+ }
+ push({act:'unload',run});push({act:'allocate',source:run,purpose:'Waktu hancur',count:3});
+ const sources=pilotSources(log),s=sources.find(v=>v.condition==='film');assert.equal(s.parent,run);assert.equal(s.modelVersion,'S10-PLACEBO-1/wet-v2');assert.equal(s.units,3);
+ const raw=exampleRaw('disintegration');receive(s,'disintegration',sources);const test=use(s,'disintegration',raw,sources);finish(test,raw,sources);assert.equal(l.samples.find(x=>x.id===s.id).remainingUnits,0);
+ negative('unit salut terpakai tak dapat diuji ulang',()=>use(s,'disintegration',raw,sources));
+});
+check('B02 sieve aliquot inherits measured fractions without creating mass',()=>{
+ let origin=old('science/TRIAL-langsung.json').origin;const raw={version:1,origin,events:[]};const s0=replay(raw).study.materials[0];
+ raw.events.push({id:'S06-SPLIT',kind:'particle',request:{station:'as',grams:50,source:s0.id,loss:2,binder:0,evaporation:0,endpoint:false,density:.5,rate:3,minutes:15,fractions:[16,22,10],method:'Ayakan trial',solventPercent:90,moistureTarget:2}});
+ const items=pilotSources(raw);assert.equal(items.length,3);assert.equal(new Set(items.map(s=>s.id)).size,3);assert.equal(items.reduce((sum,s)=>sum+s.massMg,0),48000);assert(items.every(s=>s.parent===replay(raw).study.transfers[0].child&&s.originLot===origin.lot));
+});
+check('B06 allocated fraction with distinct sample ID and inherited run/mass',()=>{
+ const origin={independent:true,lot:'S11-C-SOURCE',route:'langsung',grams:0,density:1},input={version:1,origin,events:[]};
+ const a=api.micro;const id='C-QA-SPRAY',plan={method:'spray',config:a.configurations.spray,lot:id,raw:'CARR',fluid:'AQUA',objective:'Membandingkan dua alikuot placebo',coreG:0,feedG:1000,solidsPct:20,density:.5,b02:'',qualified:true,clean:true};
+ const actions=[{act:'weigh',plan},{act:'prepare',id,checked:true},{act:'operate',id,settings:a.standard,hypothesis:'',correction:''},{act:'collect',id},{act:'operate',id,settings:{...a.standard,air:'tinggi'},hypothesis:'Kondisi udara berubah',correction:'Bandingkan dua setelan'},{act:'collect',id},{act:'close',id,reflection:'Bandingkan massa kering dan air.'},{act:'sample',id,purpose:a.purposes[0],mg:5000}];input.events=actions.map((request,i)=>({kind:'engineering',id:'S11-'+i,request}));
+ const [s]=pilotSources(input);assert.equal(s.massMg,5000);assert.equal(s.parent,id+'/B');assert.equal(s.form,'powder');assert.equal(s.modelVersion,a.version);
+});
+async function storageCheck(){
+ const store=new Map([[api.journalKey,JSON.stringify(tabletLog)]]);let fail=true,order=[];
+ global.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>{if(k===api.LEDGER_KEY&&fail){fail=false;throw Error('local quota fixture');}store.set(k,v);}};
+ Object.defineProperty(global,'navigator',{value:{locks:{request:async(k,fn)=>{order.push(k);return fn();}}},configurable:true});
+ const a={type:'receive',sourceId:tab.id,station:'balance',observed:observedFor(tab,'balance')};
+ await assert.rejects(()=>api.mutate(a,'01'));assert.equal(api.readLedger().samples.length,0);const sent=JSON.parse(store.get(api.journalKey));assert.equal(sent.events.at(-1).request.act,'consume');
+ const after=await api.mutate(a,'01');assert.equal(after.samples.length,1);assert.equal(store.get(api.journalKey),JSON.stringify(sent));assert.equal((await api.mutate(a,'01')).events.length,1);
+ assert.deepEqual(order.slice(0,2),[api.journalKey,api.LEDGER_KEY]);passed.push('B07 checkpoint atomic locks, correction after interrupted localStorage write, identical retries');
+ fs.writeFileSync(path.join(__dirname,'R03C-PILOT-TRANSFER-EXAMPLE.json'),JSON.stringify({note:'Jurnal QA berasal dari fungsi produk B07 dan alokasi B05. Tidak memuat identitas mahasiswa.',b07Log:tabletLog,sample:tab,methodVersion:METHODS.balance.version},null,2));
+ const hash=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+ fs.writeFileSync(path.join(__dirname,'R03C-DOMAIN-RECEIPT.json'),JSON.stringify({status:'PASS',scope:'Node, in-memory native B07/C domain and controlled storage, no HTTP/browser/VPS',stations:Object.keys(METHODS),passed,negativeCount:guards.length,negative:guards,coverage:coverage(l),sampleForms:synthetic.map(s=>[s.purpose,s.form]),sourceHashes:Object.fromEntries(['ledger.ts','methods.ts','domainChecks.ts'].map(f=>[f,hash(path.join(src,'analytical-c',f))])),researchData:false,expertValidation:false,officialScore:false},null,2));
+ console.log('PASS '+passed.length+' suites, '+guards.length+' negative paths, '+Object.keys(METHODS).length+' stations');
+}
+storageCheck().catch(e=>{console.error(e);process.exitCode=1;});

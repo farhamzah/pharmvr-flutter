@@ -1,0 +1,40 @@
+param([switch]$Verify, [switch]$Assessment, [switch]$Record, [switch]$LearningOnly)
+
+$ErrorActionPreference = 'Stop'
+if ($LearningOnly -and (!$Verify -or $Assessment)) {
+  throw 'LearningOnly memerlukan Verify tanpa Assessment.'
+}
+
+$runtimeFlags = @(
+  'PHARMVR_RND_QA_BROWSER_LOGIN',
+  'PHARMVR_RND_QA_RELEASE_ORIGINS',
+  'PHARMVR_RND_QA_XR_REVIEWER',
+  'PHARMVR_RND_QA_HSG_ASSESSMENT',
+  'PHARMVR_RND_QA_HSG_WORKFLOW',
+  'PHARMVR_RND_QA_ANALYTIC_DRAFT',
+  'PHARMVR_RND_QA_CONTEXTUAL_DRAFT',
+  'PHARMVR_RND_QA_METHOD_AWARE_REPEAT',
+  'PHARMVR_RND_QA_OBJECT_ASSESSMENT',
+  'PHARMVR_RND_QA_OPERATOR_RECORDS'
+)
+foreach ($runtimeFlag in $runtimeFlags) {
+  [Environment]::SetEnvironmentVariable($runtimeFlag, '1', 'Process')
+}
+$env:PHARMVR_RND_QA_APP_ENV = 'local'
+$env:PHARMVR_RND_QA_STAGING_REVIEWER = '0'
+$env:PHARMVR_RND_QA_HSG_FLOW_DEVIATION = '0'
+$env:PHARMVR_RND_QA_OBJECT_DEVIATION = '0'
+$env:PHVR_W7_QA_NORMAL_DIST = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../PharmVR-P1-Wave7-20261129/release/normal-parent/dist'))
+
+$reviewArgs = @((Join-Path $PSScriptRoot 'qa/wave6-release-browser.cjs'), 'wave10-operator-records')
+if (!$Verify) { $reviewArgs += 'review' }
+if ($Assessment) { $reviewArgs += $(if ($Verify) { 'assessment-only' } else { 'assessment' }) }
+if ($LearningOnly) { $reviewArgs += 'learning-only' }
+if ($Record) { $reviewArgs += 'record' }
+Push-Location -LiteralPath (Join-Path $PSScriptRoot 'backend-main')
+try {
+  & python qa/run_mariadb.py --port 8817 -- node @reviewArgs
+  if ($LASTEXITCODE -ne 0) { throw 'Pengujian Wave 10 berhenti. Periksa bukti lokal.' }
+} finally {
+  Pop-Location
+}

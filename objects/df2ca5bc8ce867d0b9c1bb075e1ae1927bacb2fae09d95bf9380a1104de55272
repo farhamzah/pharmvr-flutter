@@ -1,0 +1,44 @@
+@extends('layouts.admin')
+@section('header', __('modules_ux.materials_title'))
+@section('content')
+@include('admin.education.ux-style')
+<div class="emu emd">
+<a class="emu-back" href="{{ route('admin.education.index') }}">&larr; {{ __('modules_ux.back') }}</a>
+<div class="emu-heading"><div><h2>{{ $module->title }}</h2><p>{{ __('modules_ux.materials_intro') }}</p></div><div class="emu-heading-actions"><a class="emu-link" href="{{ route('admin.education.edit',$module) }}">{{ __('modules_ux.edit') }}</a><a class="emu-button primary" href="{{ route('admin.education.add-content',$module) }}">{{ __('modules_ux.add_material') }}</a></div></div>
+<div class="emd-grid">
+<section class="emd-card" aria-labelledby="module-overview"><h3 id="module-overview">{{ __('modules_ux.module_overview') }}</h3><dl class="emd-facts">
+<div><dt>{{ __('modules_ux.difficulty') }}</dt><dd>{{ in_array(strtolower(trim((string)$module->difficulty)),['beginner','intermediate','advanced'],true)?__('modules_ux.'.ucfirst(strtolower(trim((string)$module->difficulty)))):($module->difficulty ?: __('modules_ux.not_set')) }}</dd></div>
+<div><dt>{{ __('modules_ux.duration') }}</dt><dd>{{ filled($module->estimated_duration)?(preg_match('/\A[0-9]+(?:\.[0-9]+)?\z/D',trim((string)$module->estimated_duration))?__('modules_ux.minutes',['value'=>trim((string)$module->estimated_duration)]):$module->estimated_duration):__('modules_ux.not_set') }}</dd></div>
+<div><dt>{{ __('modules_ux.status') }}</dt><dd><span class="emu-badge {{ $module->is_active?'active':'' }}">{{ $module->is_active?__('modules_ux.active'):__('modules_ux.inactive') }}</span></dd></div>
+<div><dt>{{ __('modules_ux.saved_materials') }}</dt><dd>{{ $contents->count() }}</dd></div>
+</dl></section>
+<div class="emd-main"><section class="emd-card"><h3>{{ __('modules_ux.description') }}</h3><p class="emd-description">{{ filled($module->description)?$module->description:__('modules_ux.not_set') }}</p></section>
+@foreach([true,false] as $activeGroup)
+@php
+ $rows=$contents->filter(fn($row)=>(bool)$row->is_active===$activeGroup);
+@endphp
+@if($activeGroup || $rows->isNotEmpty())
+<section class="emd-card"><div class="emd-list-heading"><h3>{{ $activeGroup?__('modules_ux.active_materials'):__('modules_ux.inactive_materials') }}</h3><span class="emd-muted">{{ __('modules_ux.material_count',['count'=>$rows->count()]) }}</span></div>
+@if(!$activeGroup)<p class="emd-list-help">{{ __('modules_ux.inactive_materials_help') }}</p>@endif
+<ol class="emd-items">
+@forelse($rows as $item)
+@php
+ $kind=match(strtolower((string)$item->type)){'video'=>'Video','document'=>'Document',default=>'Interactive'};
+ $url=$kind==='Video' && $item->video_id?'https://www.youtube.com/watch?v='.$item->video_id:$item->file_full_url;
+ $canOpen=is_string($url) && in_array(strtolower((string)parse_url($url,PHP_URL_SCHEME)),['http','https'],true);
+@endphp
+<li class="emd-item"><div class="emd-item-top"><h4>{{ $item->title }}</h4><span class="emu-badge">{{ __('modules_ux.kind_'.$kind) }}</span></div>
+@if(filled($item->description))<p class="emd-description emd-item-description">{{ $item->description }}</p>@endif
+<p class="emd-item-meta">@if($item->duration_minutes!==null)<span>{{ __('modules_ux.minutes',['value'=>$item->duration_minutes]) }}</span>@endif<span>{{ $activeGroup?__('modules_ux.active'):__('modules_ux.inactive') }}</span></p>
+<div class="emd-actions">@if($canOpen)<a class="emu-button small" href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ __('modules_ux.open_material') }} <span class="emd-sr">{{ __('modules_ux.new_tab') }}</span></a>@else<span class="emd-muted">{{ __('modules_ux.no_material_link') }}</span>@endif
+<a class="emu-link" href="{{ route('admin.education.add-content',[$module,'content'=>$item->id]) }}">{{ __('modules_ux.edit_material') }}</a>
+<form method="POST" action="{{ route('admin.education.store-content',$module) }}">@csrf<input type="hidden" name="content_id" value="{{ $item->id }}"><input type="hidden" name="content_stamp" value="{{ $materialStamps[$item->id] }}"><input type="hidden" name="_action" value="{{ $activeGroup?'archive':'restore' }}"><button class="emd-text-button" type="submit">{{ $activeGroup?__('modules_ux.remove_material'):__('modules_ux.restore_material') }}</button></form>
+</div></li>
+@empty
+<li class="emd-empty"><strong>{{ __('modules_ux.no_active_materials') }}</strong><p>{{ __('modules_ux.add_material_help') }}</p><a class="emu-button primary" href="{{ route('admin.education.add-content',$module) }}">{{ __('modules_ux.add_material') }}</a></li>
+@endforelse
+</ol></section>
+@endif
+@endforeach
+</div></div></div>
+@endsection

@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+/** Private, versioned criterion and evidence contract for draft assessment. */
+final class CriterionDraftCatalog
+{
+    public const VERSION = 'PHVR-RND-CRITERION-CATALOG-1';
+    private const SHA256 = '687938e012529b6d43bb323d3d1c19226c0705e7108306107949c16f9f68002b';
+
+    private ?array $catalog = null;
+
+    public function definition(string $criterion): ?array
+    {
+        return $this->catalog()['criteria'][$criterion] ?? null;
+    }
+
+    public function forCase(string $case, string $revision): array
+    {
+        return array_filter($this->catalog()['criteria'], static fn (array $criterion): bool =>
+            ($criterion['linked_case_revisions'][$case] ?? null) === $revision);
+    }
+
+    public function rubricVersion(): string
+    {
+        return $this->catalog()['rubric_version'];
+    }
+
+    public function definitions(): array
+    {
+        return $this->catalog()['criteria'];
+    }
+
+    public function productWeights(): array
+    {
+        return $this->catalog()['product_weight_percent'];
+    }
+
+    public function validObservation(string $key, array $fact): bool
+    {
+        $expected = $this->catalog()['evidence_definitions'][$key] ?? null;
+
+        return $expected !== null && ($fact['source'] ?? null) === $expected['source']
+            && $this->matchesShape($fact['value'] ?? null, $expected['shape']);
+    }
+
+    /**
+     * Observations are internal records built by server adapters after reading a
+     * protected event ledger. Request payloads cannot supply this source map.
+     */
+    public function assessEvidence(
+        string $criterion,
+        string $caseId,
+        string $caseRevision,
+        array $observations,
+        array $inapplicable = [],
+    ): array {
+        $definition = $this->definition($criterion);
+        if ($definition === null || ($definition['linked_case_revisions'][$caseId] ?? null) !== $caseRevision) {
+            return ['valid' => false, 'path' => 'unbound_case'];
+        }
+
+        $path = match ($definition['method']) {
+            'DETERMINISTIC_CANDIDATE' => 'deterministic_rule_validation_pending',
+            'HYBRID_CANDIDATE' => 'faculty_and_validated_combination_required',
+            'HUMAN_REVIEW' => 'assigned_faculty_required',
+        };
+        $valid = true;
+        foreach ($definition['evidence_keys'] as $key) {
+            if (in_array($key, $inapplicable, true) && !array_key_exists($key, $observations)) {
+                continue;
+            }
+            if (!$this->validObservation($key, $observations[$key] ?? [])) {
+                $valid = false;
+                break;
+            }
+        }
+
+        return ['valid' => $valid, 'path' => $path];
+    }
+
+    private function catalog(): array
+    {
+        if ($this->catalog === null) {
+            $bytes = file_get_contents(resource_path('obe/rnd-draft-criteria.v1.json'));
+            if (!is_string($bytes) || !hash_equals(self::SHA256, hash('sha256', $bytes))) {
+                throw new \RuntimeException('The pinned draft criterion catalog is unavailable.');
+            }
+            $this->catalog = json_decode($bytes, true, 64, JSON_THROW_ON_ERROR);
+        }
+
+        return $this->catalog;
+    }
+
+    private function matchesShape(mixed $value, array $shape): bool
+    {
+        if (isset($shape['enum']) && !in_array($value, $shape['enum'], true)) {
+            return false;
+        }
+
+        return match ($shape['type']) {
+            'object' => $this->matchesObject($value, $shape),
+            'array' => $this->matchesList($value, $shape),
+            'string' => is_string($value) && mb_strlen(trim($value)) >= ($shape['minLength'] ?? 0)
+                && mb_strlen($value) <= ($shape['maxLength'] ?? PHP_INT_MAX),
+            'integer' => is_int($value) && $value >= $shape['minimum'],
+            'boolean' => is_bool($value),
+            'number' => (is_int($value) || is_float($value)) && is_finite((float) $value),
+            default => false,
+        };
+    }
+
+    private function matchesObject(mixed $value, array $shape): bool
+    {
+        if (!is_array($value) || array_diff($shape['required'], array_keys($value)) !== []
+            || array_diff_key($value, $shape['properties']) !== []) {
+            return false;
+        }
+        foreach ($value as $key => $field) {
+            if (!$this->matchesShape($field, $shape['properties'][$key])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function matchesList(mixed $value, array $shape): bool
+    {
+        if (!is_array($value) || !array_is_list($value)
+            || count($value) < $shape['minItems'] || count($value) > $shape['maxItems']) {
+            return false;
+        }
+        foreach ($value as $field) {
+            if (!$this->matchesShape($field, $shape['items'])) {
+                return false;
+            }
+        }
+
+        return !($shape['uniqueItems'] ?? false) || count(array_unique($value, SORT_STRING)) === count($value);
+    }
+}

@@ -1,0 +1,62 @@
+from pathlib import Path
+import hashlib,json,difflib
+out=Path(__file__).parent;base=out.parent.parent.parent
+root=base/'student-app/web-source';sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+old=json.loads((out.parent/'HANDOFF.json').read_text(encoding='utf8'))
+model='lib/features/rnd_obe_draft/domain/models/rnd_obe_draft.dart'
+repo='lib/features/rnd_obe_draft/data/repositories/rnd_obe_draft_repository.dart'
+provider='lib/features/rnd_obe_draft/presentation/providers/rnd_obe_draft_provider.dart'
+test='test/rnd_obe_draft/rnd_obe_draft_producer_compatibility_test.dart'
+binding='test/rnd_obe_draft/rnd_obe_draft_repository_test.dart'
+assert sha(out/'model-preimage.dart')==old['delta'][model]['after']
+assert sha(root/repo)==old['delta'][repo]['after'] and sha(root/provider)==old['delta'][provider]['after']
+assert sha(out/'repository-test-preimage.dart')==old['delta'][binding]['after']
+pins={p:sha(root/p) for p in [model,repo,provider,test,binding]}
+patch=''
+for p,pre in [(model,out/'model-preimage.dart'),(binding,out/'repository-test-preimage.dart'),(test,None)]:
+    before=pre.read_text(encoding='utf8').splitlines(True) if pre else []
+    patch+=''.join(difflib.unified_diff(before,(root/p).read_text(encoding='utf8').splitlines(True),fromfile='a/'+p if pre else '/dev/null',tofile='b/'+p))
+    dest=out/'frozen'/p;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes((root/p).read_bytes())
+(out/'SOURCE.patch').write_text(patch,encoding='utf8')
+baseline=json.loads((out.parent/'LEASE-BASELINE.json').read_text(encoding='utf8'))
+assert all(sha(root/p)==h for p,h in baseline['preserved'].items()),'BASELINE_DRIFT'
+sources={
+ 'complete':('W11-lineage-student-complete.json','495193a03a052381957e2b2f51eb444c777fe05b88109c24d97b8194a552919f','native serializer reprojection, not HTTP'),
+ 'partial_http':('W11-lineage-http-student.json','f81b2be4a93c61488d63d11a3ae355f26aac5e1932cb5603b96469bbedf09389','actual local HTTP bytes'),
+ 'empty':('W11-own-empty-raw.json','74c6252d754980ba821dbf93a3de61096a2500a748186ac92389c99dd46dcfe2','native decoded/reserialized empty'),
+ 'zero_http':('W11-faculty-zero-http-student.json','c972b423c929f6c9b4a6b501ff7250dad42a6223fe354169a9f78a85069d5a00','actual local HTTP bytes'),
+}
+evidence={}
+for name,(file,expected,kind) in sources.items():
+    p=base/'backend-main/qa'/file;assert sha(p)==expected,(name,sha(p))
+    d=json.loads(p.read_text(encoding='utf8'))['data']
+    cs=[c for m in d['modules'] for c in m['criteria']];xs=[x for c in cs for x in c['cases']]
+    evidence[name]={'file':str(p),'sha256':expected,'qualification':kind+'; synthetic local QA only',
+      'modules':len(d['modules']),'criteria':len(cs),'pairs':len(xs),'aggregate':d['aggregate'],
+      'null_evidence':sum(x['evidence_status'] is None for x in xs),
+      'review_cases':sum(x['review_level'] is not None for x in xs),'zero_cases':sum(x['draft_points']==0 for x in xs)}
+api={'parent_api_sha256':sha(out.parent/'PUBLIC-API.json'),'shared_pins':{p:pins[p] for p in [model,repo,provider]},
+ 'changes':{
+  'observation':'RndObeObservation.kind enum labelled|worksheet; worksheet:RndObeWorksheetObservation?; legacy label/unit/methodVersion nullable only when worksheet; value preserved labelled only.',
+  'worksheet':'resultRef/sampleId/methodRevision/source/datasetKind/formula String; raw/results Map<String,Object?>; eventRefs List<String>; valid bool; invalidReason/formId/methodId/originalRef String?; all nested JSON immutable.',
+  'worksheetObservations':'Separate List<RndObeWorksheetRecord>: id/kind/label/value, no conflation with instrument readings.',
+  'ledger':'RndObeSourceEvent.ledger String?; actual values workbench/operator_record/hsg; positive strictly increasing sequence per ledger; visibleIDs contain all anchor IDs/event correction/reading eventRefs. Only S05-S06-WET-COMPARISON ordered workbench:operate_wet + hsg:discharge same UUID alias retained. No global uniqueness assertion across independent ledgers.',
+  'originalRef':'Optional historical pointer validated nonempty when present; retained as reference text if not projected. UI may link only if visible in current same-case reading list. No invented ancestor.',
+  'empty':'Dashboard.scope nullable only for availability empty. Nullable case.evidenceStatus only not_assessed with null trial/source/hash/points and no review. Empty retains14/72/100 with all unknown facts, zero scored counts, null aggregate. Existing scope always matches expected Student ID.',
+ },'unchanged':'Provider/repository flags/auth/endpoint/fences/cancellation/retry/scoring/weights/official authority unchanged.'}
+(out/'PUBLIC-API.json').write_text(json.dumps(api,indent=2),encoding='utf8')
+receipt={'status':'LOCAL_PRODUCER_CONSUMER_COMPATIBILITY_PASS_NOT_BUILT',
+ 'parent_handoff_sha256':sha(out.parent/'HANDOFF.json'),'pins':pins,
+ 'delta':{model:{'before':old['delta'][model]['after'],'after':pins[model]},binding:{'before':old['delta'][binding]['after'],'after':pins[binding],'meaning':'One null-assertion fixture type follow-through only'},test:{'before':None,'after':pins[test]}},
+ 'shared_repo_provider_unchanged':True,'baseline_shared_core_pubspec_lock_drift':[],
+ 'public_api_sha256':sha(out/'PUBLIC-API.json'),'patch_sha256':sha(out/'SOURCE.patch'),
+ 'tests':{'compatibility_distinct_pass':23,'single_23_run':False,'bridge':'tests-02-final-shapes.log21PASS/2FAIL then tests-03-affected.log2PASS. One expectedactor-helper null dereference fixed; one F81 expectation mistakenly carried old97 count, corrected to actual85. No artifact mutation occurred; correction sent Root/F. InitialREDlogs preserved.',
+ 'predecessor':'Initial14sequelPASS retained as prior contract iteration; not added to23 total. Old74 suite not replayed.',
+ 'actual_zero':'Standalone pure Dart check_zero.dart exit0 against pinnedc972 local HTTP: S14-R04/S14-QBD draft0, objective null, review level0, one review, aggregate null/officialfalse. Not included in23Flutter count.'},
+ 'analyzer':{'affected3paths_exit':0,'new_issues':0,'global_not_retested':True},
+ 'style_bridge':{'tested_model_sha256':sha(out/'tested-model-prestyle.dart'),'only_after_test_change':'Six lint-required brace pairs; no runtime change. Scoped analyzer final0.'},
+ 'evidence':evidence,'logs':{p.name:sha(p) for p in sorted(out.glob('*.log'))},
+ 'limits':['No new HTTP request, login, credential, database/learning write, flag activation, APK/Web build or deployment by B.','These parse checks use existing synthetic local producer artifacts; no production/physical/student academic validation claimed.','Same-trial source retrieval is enforced by F producer; client validates references within each returned case, own actor and immutable lineage.','Legacy synthetic labelled fixture retained explicitly; actual structured reading projection is not normalized into fake unit/value fields.'],
+ 'rollback':'Restore exact model-preimage and repository-test-preimage; omit only new compatibility test. Retain original frozen HANDOFF and all failure logs.'}
+(out/'HANDOFF.json').write_text(json.dumps(receipt,indent=2),encoding='utf8')
+print(json.dumps({'handoff_sha256':sha(out/'HANDOFF.json'),'public_api_sha256':sha(out/'PUBLIC-API.json'),'pins':pins},indent=2))

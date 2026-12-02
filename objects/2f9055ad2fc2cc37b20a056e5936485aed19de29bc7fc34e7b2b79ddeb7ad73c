@@ -1,0 +1,317 @@
+const assert=require('node:assert/strict');
+const {spawn,spawnSync}=require('node:child_process');
+const {randomBytes}=require('node:crypto');
+const fs=require('node:fs');
+const path=require('node:path');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+
+const root=path.resolve(__dirname,'..');
+const origin='http://127.0.0.1:8800';
+const address=origin+'/review-wave5.html';
+const base='/__phvr/wave5';
+const ticket=randomBytes(32).toString('hex');
+const completed=[];
+const browserErrors=[];
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const shot=(page,name)=>page.screenshot({path:path.join(__dirname,name+'.png'),timeout:30000});
+const exact=(region,name)=>region.getByRole('button',{name,exact:true});
+const write=(name,object)=>fs.writeFileSync(path.join(__dirname,name+'.json'),JSON.stringify(object,null,2)+'\n');
+const options=new Set(process.argv.slice(2));
+
+async function recordReview(context,page){
+  const client=await context.newCDPSession(page);
+  const frames=[];
+  client.on('Page.screencastFrame',({sessionId,data,metadata})=>{
+    void client.send('Page.screencastFrameAck',{sessionId}).catch(()=>{});
+    const time=metadata.timestamp??Date.now()/1000;
+    if(!frames.length||time-frames.at(-1).time>.15)frames.push({time,data:Buffer.from(data,'base64')});
+  });
+  await client.send('Page.startScreencast',{format:'jpeg',quality:68,maxWidth:960,maxHeight:620,everyNthFrame:1});
+  return async ()=>{
+    await client.send('Page.stopScreencast');
+    await client.detach();
+    assert.ok(frames.length>=20);
+    const fps=6;
+    const duration=frames.at(-1).time-frames[0].time;
+    let current=0;
+    const selected=Array.from({length:Math.floor(duration*fps)+1},(_,index)=>{
+      while(frames[current+1]&&frames[current+1].time-frames[0].time<=index/fps)current++;
+      return frames[current].data;
+    });
+    const encoder=process.env.PHVR_W5_FFMPEG??'C:/Users/farha/AppData/Local/ms-playwright/ffmpeg-1011/ffmpeg-win64.exe';
+    const output=path.join(__dirname,'W5-HSG-TRAINING-ASSESSMENT.webm');
+    const result=spawnSync(encoder,['-loglevel','error','-f','image2pipe','-c:v','mjpeg','-framerate',String(fps),'-i','pipe:0',
+      '-an','-c:v','libvpx','-deadline','realtime','-cpu-used','7','-pix_fmt','yuv420p','-b:v','600k','-y',output],
+    {input:Buffer.concat(selected),windowsHide:true,timeout:90000});
+    assert.equal(result.status,0,result.error?.message??result.stderr?.toString());
+    return {duration_seconds:duration,captured_frames:frames.length,encoded_frames:selected.length};
+  };
+}
+
+async function ready(){
+  for(let i=0;i<50;i++){
+    try{if((await fetch(address,{signal:AbortSignal.timeout(1500)})).ok)return;}catch{}
+    await sleep(250);
+  }
+  throw Error('Preview lokal belum siap.');
+}
+async function openCandidate(page,id){
+  await page.locator('button[data-scene-action="menu"]').click();
+  await page.locator('button[data-scene-action="room:wave5-'+id+'"]').click();
+  const panel=page.locator('[data-machine="'+id+'"]');
+  await panel.waitFor();
+  return panel;
+}
+async function walk(page,key,predicate,argument){
+  const deadline=Date.now()+36000;
+  while(Date.now()<deadline){
+    await page.keyboard.down(key);
+    try{await page.waitForFunction(predicate,argument,{timeout:650});return;}
+    catch(error){if(error.name!=='TimeoutError')throw error;}
+    finally{await page.keyboard.up(key);}
+  }
+  throw Error('Pergerakan ruang tidak mencapai sasaran.');
+}
+const step=(page,key,axis,value,sign)=>walk(page,key,({axis,value,sign})=>{
+  const head=window.rdRuntime?.camera;
+  return head&&sign*(head.position[axis]-value)>=0;
+},{axis,value,sign});
+async function throughDoor(page,id){
+  await page.waitForFunction(id=>JSON.parse(document.body.dataset.rdProbe??'{}')?.doors?.[id],id);
+  await page.keyboard.press('e');
+  await page.waitForFunction(id=>{
+    const door=JSON.parse(document.body.dataset.rdProbe??'{}').doors?.[id];
+    return door?.progress>=.94;
+  },id,{timeout:9000});
+}
+async function testLabRoute(page){
+  await step(page,'d','x',-2.48,1);
+  await step(page,'s','z',-17.24,1);
+  await walk(page,'ArrowRight',()=>window.rdRuntime?.camera.rotation.y<=-Math.PI/2+.025);
+  await throughDoor(page,'pilot');
+  await step(page,'w','x',.09,1);
+  await step(page,'d','z',-7.25,1);
+  await throughDoor(page,'testing');
+  await step(page,'w','x',5.6,1);
+  assert.equal(await page.evaluate(()=>JSON.parse(document.body.dataset.rdProbe).area),'testing');
+}
+
+const plans={
+  roller_compactor:['Muat hopper','Mulai pemadatan'],
+  sugar_pan:['Muat inti model','Mulai penyalutan'],
+  analytical_sieve:['Timbang dan muat contoh','Mulai pengayakan'],
+  powder_flow:['Muat corong','Buka shutter dan catat waktu'],
+  bulk_tap_density:['Isi silinder','Rekam curah dan mulai ketukan'],
+  moisture_loss:['Tara pan dan timbang','Mulai pemanasan'],
+};
+async function candidateCycle(page,id){
+  const panel=await openCandidate(page,id);
+  await panel.getByLabel('Bagian mesin').waitFor({timeout:12000});
+  await exact(panel,'Practice').click();
+  for(const name of plans[id])await exact(panel,name).click();
+  await page.waitForFunction(id=>Number(document.querySelector('[data-machine="'+id+'"] [data-testid="w5-candidate-state"]')?.textContent.split('·')[1]?.trim().split(' ')[0])>=.6,id);
+  await exact(panel,'Jeda').click();
+  await panel.getByTestId('w5-candidate-state').filter({hasText:'paused'}).waitFor();
+  const paused=await panel.getByTestId('w5-candidate-state').innerText();
+  await page.waitForTimeout(450);
+  assert.match(paused,/paused/);
+  assert.equal(await panel.getByTestId('w5-candidate-state').innerText(),paused);
+  await exact(panel,'Lanjut').click();
+  await panel.getByTestId('w5-candidate-state').filter({hasText:'running'}).waitFor();
+  if(options.has('qa-all')){
+    await panel.getByTestId('w5-candidate-state').filter({hasText:'complete'}).waitFor({timeout:50000});
+    assert.ok(await panel.locator('dl dd').count()>=2);
+  }
+  await shot(page,'W5-'+id);
+  assert.equal(await page.locator('canvas').count(),1);
+  await exact(panel,'Tutup').click();
+  await panel.waitFor({state:'hidden'});
+  completed.push('candidate_model_input_response_pause:'+id);
+}
+
+async function verifyLearning(page){
+  await page.getByTestId('machine-guest').click();
+  await page.locator('button[data-scene-action="menu"]').click();
+  await page.locator('button[data-scene-action="room:machine-explorer"]').click();
+  const panel=page.getByTestId('hsg-explorer');
+  await panel.getByText('Peran mesin dan batas proses',{exact:true}).waitFor();
+  await panel.getByText('Perbandingan pengaturan rendah dan tinggi',{exact:true}).click();
+  assert.equal(await panel.getByText(/^Pengaturan relatif rendah\./).count(),8);
+  await exact(panel,'Training').click();
+  await panel.getByRole('heading',{name:'Peragaan 1 dari 7'}).waitFor();
+  await exact(panel,'Langkah berikutnya').click();
+  await panel.getByRole('heading',{name:'Peragaan 2 dari 7'}).waitFor();
+  await shot(page,'W5-HSG-TRAINING');
+  await exact(panel,'Practice').click();
+  const exercise=panel.getByLabel('Kasus Practice');
+  await exercise.selectOption('deviation');
+  await exercise.selectOption('normal');
+  const impeller=panel.getByLabel('Setpoint Impeler');
+  const original=await impeller.inputValue();
+  const changed=String(Number(original)+10);
+  await impeller.fill(changed);
+  await impeller.press('Tab');
+  await exact(panel,'START').click();
+  await panel.getByText('Aktual '+changed+' rpm',{exact:true}).waitFor();
+  await exact(panel,'Dosis pengikat').click();
+  await page.waitForTimeout(1700);
+  await shot(page,'W5-HSG-PARAMETER');
+  await exact(panel,'Jeda').click();
+  await panel.getByText('Dijeda',{exact:true}).waitFor();
+  completed.push('eight_hsg_learning_groups_parameter_comparison_training_guidance_practice_setpoint_actual_pause');
+}
+
+async function verifyAssessment(page,browser) {
+  await exact(page,'Mulai Assessment HSG').click();
+  const panel=page.getByTestId('hsg-explorer');
+  await panel.locator('fieldset').filter({hasText:'Catatan rute batch'}).waitFor();
+  const session=await (await page.request.get(origin+base+'/session')).json();
+  assert.equal(session.mode,'assessment');
+  const route=base+'/trials/'+session.trialId;
+  const contextPath=origin+route+'/hsg-assessment';
+  for(const lesson of ['/teaching/hsg/explorer','/teaching/hsg/training','/teaching/hsg/practice',
+    '/teaching/candidates/explorer','/teaching/candidates/training','/teaching/candidates/practice']){
+    assert.equal((await page.request.get(origin+base+lesson)).status(),423);
+  }
+  assert.equal((await page.request.get(origin+'/src/features/machine-explorer-r01/content/hsg-machine-training.v1.json')).status(),423);
+  assert.equal((await page.request.get(origin+base+'/trials/00000000-0000-0000-0000-000000000000/hsg-assessment')).status(),404);
+  assert.equal((await page.request.get(origin+'/api/v1/rnd-pilot/trials/'+session.trialId+'/hsg-assessment')).status(),401);
+  const outsider=await browser.newContext();
+  try { assert.equal((await outsider.request.get(contextPath)).status(),401); } finally { await outsider.close(); }
+  assert.equal(await panel.getByRole('button',{name:/Vira|Peragakan/}).count(),0);
+  assert.equal(await panel.getByRole('combobox',{name:'Tampilan mesin'}).count(),0);
+  await panel.getByLabel('Rute',{exact:true}).selectOption('wet');
+  await exact(panel,'Catat rute').click();
+  await panel.getByLabel('Identitas bahan diperiksa').check();
+  await panel.getByLabel('Kebersihan dan kesiapan alat diperiksa').check();
+  await exact(panel,'Kunci pemeriksaan').click();
+  await panel.getByText(/granulation/).first().waitFor();
+  const fields=panel.locator('fieldset.ph4-hmi .ph4-readings input[inputmode="decimal"]');
+  const values=['4','160','1200','0','5'];
+  assert.equal(await fields.count(),5);
+  for(let i=0;i<5;i++)await fields.nth(i).fill(values[i]);
+  await exact(panel,'Kirim setpoint').click();
+  await panel.getByText('Operator 4 kg',{exact:true}).waitFor();
+  await exact(panel,'Tutup pelindung').click();
+  await panel.getByText(/Guard tertutup/).first().waitFor();
+  await exact(panel,'START').click();
+  await panel.getByText(/Guard tertutup · running/).waitFor();
+  await exact(panel,'Dosis pengikat').click();
+  await panel.getByText('Laju cairan pengikat nol.',{exact:true}).waitFor();
+  await exact(panel,'Akui alarm').click();
+  await panel.getByText('Laju cairan pengikat nol.',{exact:true}).waitFor({state:'hidden'});
+  const state=async()=>(await (await page.request.get(contextPath)).json()).data;
+  const recovery=await state();
+  const flowLabel=recovery.hmi.parameters.find(row=>row.id==='binder_flow_ml_min').label;
+  await panel.getByLabel(flowLabel,{exact:true}).fill('120');
+  await exact(panel,'Kirim setpoint').click();
+  await panel.getByText('Operator 120 mL/min',{exact:true}).waitFor();
+  await exact(panel,'Dosis pengikat').click();
+  await panel.getByText(/granulation · dosing/).waitFor();
+  await panel.getByLabel(/Interval observasi/).fill('8');
+  await exact(panel,'Rekam observasi').click();
+  await panel.getByText(/granulation · wet_massing/).waitFor();
+  await panel.getByLabel(/Interval observasi/).fill('5');
+  await exact(panel,'Rekam observasi').click();
+  await panel.getByText(/granulation · ready/).waitFor();
+  assert.equal(await exact(panel,'Catat keputusan').isDisabled(),true);
+  await panel.getByLabel('Keputusan proses',{exact:true}).selectOption('end_batch');
+  await exact(panel,'Catat keputusan').click();
+  await exact(panel,'Keluarkan granul').click();
+  await panel.getByText(/^Lot SIM-LOT-/).waitFor();
+  await exact(panel,'Kumpulkan alikuot').click();
+  await panel.getByText(/^Sampel SIM-ALIQUOT-/).waitFor();
+  const final=await state();
+  assert.equal(final.contract_version,'PHVR_HSG_ASSESSMENT_2');
+  assert.equal(final.hmi.process.phase,'discharged');
+  assert.ok(final.hmi.process.lot_id&&final.hmi.process.sample_id);
+  const native=spawnSync('php',['qa/db_readback.php',session.trialId],{
+    cwd:path.join(root,'backend-main'),windowsHide:true,encoding:'utf8',timeout:30000,
+  });
+  assert.equal(native.status,0);
+  const persisted=JSON.parse(native.stdout);
+  const ledger=persisted.hsg_observations.map(row=>({action:row.action,revision:row.revision,run_state:row.run_state}));
+  for(const action of ['dose_binder','observe','acknowledge_alarm','record_decision','discharge'])assert.ok(ledger.some(row=>row.action===action),action);
+  assert.equal(persisted.total_score,null);
+  await shot(page,'W5-HSG-ASSESSMENT');
+  await exact(page,'Akhiri sesi Assessment').click();
+  await page.getByTestId('hsg-explorer').waitFor({state:'hidden'});
+  assert.equal((await page.request.get(contextPath)).status(),404);
+  assert.equal((await page.request.get(origin+base+'/teaching/hsg/explorer')).status(),200);
+  completed.push('own_assessment_ui_alarm_recovery_dose_observe_end_discharge_lot_sample');
+  return {id:session.trialId,lot:final.hmi.process.lot_id,sample:final.hmi.process.sample_id,
+    version:final.contract_version,mariaDB:persisted.engine,ledger,official_grade:false};
+}
+
+async function main(){
+  const recordedReview=options.has('review-proof');
+  const guestOnly=options.has('candidate-only');
+  const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','8800','--strictPort'],{
+    cwd:path.join(root,'xr'),windowsHide:true,stdio:['ignore','inherit','inherit'],
+    env:{...process.env,VITE_RND_P1_LOCAL:'true',VITE_DEPLOYMENT_PROFILE:'LOCAL_DEVELOPMENT',VITE_API_BASE_URL:'http://127.0.0.1:8801/api/v1',
+      RND_P1_LOCAL_API_PORT:'8801',VITE_MAIN_APP_BASE_URL:origin,PHVR_W5_REVIEW_TICKET:ticket},
+  });
+  let browser;let context;let page;
+  try{
+    await ready();
+    browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--enable-gpu','--use-angle=d3d11']});
+    context=await browser.newContext({viewport:{width:1365,height:820}});
+    await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+    page=await context.newPage();
+    page.on('pageerror',error=>browserErrors.push(error.message));
+    const requests=[];
+    page.on('request',request=>requests.push(new URL(request.url()).pathname));
+    await page.goto(guestOnly?address:address+'#review='+ticket);
+    if(guestOnly){
+      await page.getByTestId('machine-guest').click();
+      assert.equal(await exact(page,'Mulai Assessment HSG').count(),0);
+      await verifyCandidates(page);
+      assert.deepEqual(browserErrors,[]);
+      write('W5-CANDIDATE-BROWSER',{status:'PASS',completed,
+        scope:'Chrome guest; six model exercises reached complete with readouts, exact pause and resume. Synthetic only.'});
+      return;
+    }
+    await exact(page,'Mulai Assessment HSG').waitFor({timeout:20000});
+    assert.equal(new URL(page.url()).hash,'');
+    assert.equal(await page.evaluate(()=>document.cookie.includes('phvr_wave5_review')),false);
+    completed.push('launcher_ticket_redeemed_once_no_bearer_or_ticket_in_browser_url');
+    const finishRecording=recordedReview?await recordReview(context,page):null;
+    if(recordedReview){
+      await verifyLearning(page);
+    }else if(!options.has('assessment-only')){
+      await page.getByTestId('machine-guest').click();
+      for(const id of ['roller_compactor','sugar_pan'])await candidateCycle(page,id);
+      await testLabRoute(page);
+      completed.push('actual_doors_04_05_navigation_one_canvas');
+      for(const id of ['analytical_sieve','powder_flow','bulk_tap_density','moisture_loss'])await candidateCycle(page,id);
+    }
+    const assessment=await verifyAssessment(page,browser);
+    assert.deepEqual(browserErrors,[]);
+    assert.ok(requests.some(url=>url===base+'/assessment'));
+    write('W5-BROWSER'+(options.has('assessment-only')||recordedReview?'-ASSESSMENT':''),
+      {status:'PASS',mode:[...options],completed,assessment,scope:'Desktop Chrome with local Laravel and MariaDB; physical devices NOT RUN.'});
+    if(finishRecording)write('W5-HSG-TRAINING-ASSESSMENT-VIDEO',await finishRecording());
+    if(options.has('qa-all')){
+      const previous=completed.length;
+      await verifyCandidates(page);
+      assert.deepEqual(browserErrors,[]);
+      write('W5-CANDIDATE-BROWSER',{status:'PASS',completed:completed.slice(previous),
+        scope:'Chrome; six model exercises reached complete with readouts, exact pause and resume. Synthetic only.'});
+    }
+  }catch(error){
+    console.error(error.stack);
+    if(page)await shot(page,'W5-BROWSER-ATTEMPT').catch(()=>{});
+    write('W5-BROWSER-ATTEMPT',{status:'STOP',completed,error:error.name,browserErrors});
+    process.exitCode=1;
+  }finally{
+    if(browser)await browser.close();
+    server.kill();
+  }
+}
+async function verifyCandidates(page){
+  for(const id of ['roller_compactor','sugar_pan'])await candidateCycle(page,id);
+  await testLabRoute(page);
+  completed.push('actual_doors_04_05_navigation_one_canvas');
+  for(const id of ['analytical_sieve','powder_flow','bulk_tap_density','moisture_loss'])await candidateCycle(page,id);
+}
+void main();

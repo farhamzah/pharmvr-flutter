@@ -1,0 +1,194 @@
+import '../../domain/models/edit_profile_request.dart';
+import '../../../../core/models/user_profile.dart';
+import '../../domain/models/profile_update_outcome.dart';
+import '../../../../core/network/session_task.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/models/user.dart';
+import '../../../../core/network/dio_provider.dart';
+import '../../data/data_sources/profile_data_source.dart';
+import '../../data/repositories/profile_repository_impl.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
+
+final profileDataSourceProvider = Provider<ProfileDataSource>((ref) {
+  final dio = ref.watch(dioProvider);
+  return ProfileDataSource(dio);
+});
+
+final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
+  final dataSource = ref.watch(profileDataSourceProvider);
+  return ProfileRepositoryImpl(dataSource);
+});
+
+class ProfileState {
+  final User? user;
+  final bool isLoading;
+  final String? error;
+
+  const ProfileState({this.user, this.isLoading = false, this.error});
+
+  ProfileState copyWith({
+    User? user,
+    bool? isLoading,
+    String? error,
+    bool clearError = false,
+  }) {
+    return ProfileState(
+      user: user ?? this.user,
+      isLoading: isLoading ?? this.isLoading,
+      error: clearError ? null : (error ?? this.error),
+    );
+  }
+}
+
+class ProfileNotifier extends Notifier<ProfileState> {
+  int _sequence = 0;
+  bool _saving = false;
+
+  User _displayUser(User current, User response) {
+    if (response.id != current.id ||
+        response.role != current.role ||
+        response.email != current.email ||
+        response.profile == null) {
+      throw const ProfileInputFailure(
+        'Identitas profil tidak sesuai. Silakan coba lagi.',
+      );
+    }
+    final p = response.profile!;
+    final old = current.profile;
+    // Only display fields. Keep immutable identity and preferences/authority.
+    return current.copyWith(
+      name: response.name,
+      profile: UserProfile(
+        firstName: p.firstName,
+        lastName: p.lastName,
+        phone: p.phone,
+        avatarUrl: p.avatarUrl,
+        university: p.university,
+        institution: p.institution,
+        semester: p.semester,
+        nim: p.nim,
+        bio: old?.bio,
+        birthDate: old?.birthDate,
+        gender: old?.gender,
+      ),
+    );
+  }
+
+  @override
+  ProfileState build() {
+    // Listen to changes in authProvider globally so profile dynamically updates
+    ref.listen(authProvider.select((s) => s.user), (previous, next) {
+      if (next != state.user) {
+        state = ProfileState(user: next);
+      }
+    });
+
+    // Start with authProvider user initial state
+    final authUser = ref.read(authProvider).user;
+    return ProfileState(user: authUser);
+  }
+
+  Future<void> fetchProfile() async {
+    if (_saving) return;
+    final task = SessionTask(ref);
+    final identity = ref.read(authProvider);
+    if (!identity.isAuthenticated || identity.user == null) return;
+    final sequence = ++_sequence;
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final response = await ref.read(profileRepositoryProvider).getProfile();
+      if (!task.isCurrent || sequence != _sequence) return;
+      final user = _displayUser(ref.read(authProvider).user!, response);
+      state = state.copyWith(isLoading: false, user: user);
+      ref.read(authProvider.notifier).updateUser(user);
+    } catch (e) {
+      if (!task.isCurrent || sequence != _sequence) return;
+      state = state.copyWith(isLoading: false, error: _mapError(e));
+    }
+  }
+
+  Future<ProfileUpdateOutcome> updateProfile(EditProfileRequest request) async {
+    final task = SessionTask(ref);
+    final identity = ref.read(authProvider);
+    if (!identity.isAuthenticated || identity.user == null) {
+      return const ProfileUpdateOutcome.cancelled();
+    }
+    if (_saving) {
+      return const ProfileUpdateOutcome.failure(
+        'Penyimpanan masih berlangsung.',
+      );
+    }
+    try {
+      request.toJson();
+    } catch (e) {
+      return ProfileUpdateOutcome.failure(_mapError(e));
+    }
+    _saving = true;
+    final sequence = ++_sequence;
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final response = await ref
+          .read(profileRepositoryProvider)
+          .updateProfile(request);
+      if (!task.isCurrent || sequence != _sequence) {
+        return const ProfileUpdateOutcome.cancelled();
+      }
+      final user = _displayUser(ref.read(authProvider).user!, response);
+      state = state.copyWith(isLoading: false, user: user);
+      ref.read(authProvider.notifier).updateUser(user);
+      return const ProfileUpdateOutcome.success();
+    } catch (e) {
+      if (!task.isCurrent || sequence != _sequence) {
+        return const ProfileUpdateOutcome.cancelled();
+      }
+      final message = _mapError(e);
+      state = state.copyWith(isLoading: false, error: message);
+      return ProfileUpdateOutcome.failure(message);
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String newPasswordConfirmation,
+  }) async {
+    final task = SessionTask(ref);
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final repository = ref.read(profileRepositoryProvider);
+      await repository.changePassword(
+        currentPassword: currentPassword,
+        newPassword: newPassword,
+        newPasswordConfirmation: newPasswordConfirmation,
+      );
+      if (!task.isCurrent) return;
+      state = state.copyWith(isLoading: false);
+    } catch (e) {
+      if (!task.isCurrent) return;
+      state = state.copyWith(isLoading: false, error: _mapError(e));
+    }
+  }
+
+  String _mapError(Object e) {
+    if (e is ProfileInputFailure) return e.message;
+    if (e is DioException) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.sendTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.connectionError) {
+        return 'Koneksi terputus. Silakan coba lagi.';
+      }
+      if (e.response?.statusCode == 422) {
+        return 'Periksa kembali data yang diisi.';
+      }
+    }
+    return 'Perubahan belum berhasil. Silakan coba lagi.';
+  }
+}
+
+final profileProvider = NotifierProvider<ProfileNotifier, ProfileState>(() {
+  return ProfileNotifier();
+});

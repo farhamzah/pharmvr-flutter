@@ -1,0 +1,117 @@
+import * as T from 'three';
+import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type {Station} from './experiment';
+export const site:Record<Station,[number,number]>={hw:[-25.9,-22.45],cw:[-17.5,-16.7],as:[-29.2,-22.45],bt:[-23.4,-25.9],hsg:[-9,-16],fbd:[-14.2,-18.2],press:[-27,-25.2]};
+export const hsgInside={r:.15,h:.010/(Math.PI*.15**2)};
+export const fbdInside={bottom:.088,top:.158,h:.30};
+const colours={satin:'#aebfc0',trim:'#e0e7e1',frame:'#586e73',base:'#c1cfce',rubber:'#263e45',accent:'#2b6572',screen:'#142f3e',lime:'#8fc0a6',sample:'#cda56f',brass:'#b89c60',white:'#e9ede7',red:'#c4503c'};
+type Finish=keyof typeof colours;
+type At=[number,number,number];
+const materials=Object.fromEntries(Object.entries(colours).map(([k,c])=>[k,new T.MeshStandardMaterial({color:c,metalness:['satin','trim','frame','brass'].includes(k)?.58:.12,roughness:k==='screen'?.21:.37,side:T.DoubleSide})])) as Record<Finish,T.MeshStandardMaterial>;
+export function makeStation(id:Station){
+ const root=new T.Group(),moving=new T.Group(),second=new T.Group(),cover=new T.Group(),material=new T.Group();
+ root.name='RND-B02.'+id;
+ type Bucket=Map<Finish,T.BufferGeometry[]>;const buckets=new Map<T.Group,Bucket>();
+ function put(g:T.BufferGeometry,x:number,y:number,z:number,c:Finish,group=root,rot:At=[0,0,0]){
+  g.rotateX(rot[0]);g.rotateY(rot[1]);g.rotateZ(rot[2]);g.translate(x,y,z);
+  const bucket=buckets.get(group)??new Map();buckets.set(group,bucket);const list=bucket.get(c)??[];bucket.set(c,list);
+  const geom=g.index?g.toNonIndexed():g;if(geom!==g)g.dispose();geom.deleteAttribute('uv');list.push(geom);
+ }
+ const box=(x:number,y:number,z:number,w:number,h:number,d:number,c:Finish,g=root,rot:At=[0,0,0])=>put(new T.BoxGeometry(w,h,d),x,y,z,c,g,rot);
+ const tube=(x:number,y:number,z:number,rt:number,rb:number,h:number,c:Finish,g=root,rot:At=[0,0,0],open=false)=>put(new T.CylinderGeometry(rt,rb,h,24,1,open),x,y,z,c,g,rot);
+ const ring=(x:number,y:number,z:number,r:number,c:Finish,g=root)=>put(new T.TorusGeometry(r,.006,6,32),x,y,z,c,g,[Math.PI/2,0,0]);
+ function table(w:number,d:number,h:number,heavy=false){
+  box(0,h-.024,0,w,.048,d,'satin');box(0,.19,0,w-.07,.028,d-.07,'base');
+  for(const x of [-w/2+.045,w/2-.045])for(const z of [-d/2+.045,d/2-.045]){
+   box(x,h/2,z,heavy?.073:.044,h-.04,heavy?.073:.044,'frame');tube(x,.028,z,.041,.052,.046,'rubber');}
+ }
+ function controls(x:number,y:number,z:number,w=.22){
+  box(x,y,z,w,.151,.073,'frame');box(x-.021,y+.013,z+.039,w*.63,.083,.008,'screen');
+  for(let i=0;i<3;i++)box(x-w*.26,y+.034-i*.018,z+.045,.063-i*.008,.006,.003,'lime');
+  tube(x+w*.35,y-.023,z+.047,.015,.015,.015,'red',root,[Math.PI/2,0,0]);}
+ function hopper(x:number,y:number,z:number,r:number,h:number){tube(x,y,z,r,.036,h,'satin',root,[0,0,0],true);ring(x,y+h/2,z,r,'trim');}
+ function clamp(x:number,y:number,z:number,r:number){ring(x,y,z,r,'trim');box(x+r,y,z,.027,.032,.064,'frame');}
+ function receive(x:number,y:number,z:number,r:number,h:number){tube(x,y,z,r,r*.93,h,'satin',root,[0,0,0],true);ring(x,y+h/2,z,r,'trim');tube(x,y-h*.45,z,r*.93,r*.93,.01,'frame');}
+ if(id==='hw'||id==='cw'){
+  const hw=id==='hw',h=hw?.55:.69;table(hw?.99:.89,.66,h);
+  box(-.19,h+.239,-.035,.37,.47,.41,'base');box(-.19,h+.05,-.035,.41,.074,.47,'frame');controls(-.19,h+.32,.19);
+  for(let i=0;i<6;i++)box(-.19,h+.14+i*.014,.174,.20,.006,.004,'rubber');
+  const x=.17,y=h+.465;tube(-.01,y,-.008,.066,.066,.18,'frame',root,[0,0,Math.PI/2]);
+  if(hw){
+   tube(x,y,0,.14,.14,.21,'satin',root,[Math.PI/2,0,0],true);tube(x,y,.116,.145,.145,.016,'base',cover,[Math.PI/2,0,0]);
+   moving.position.set(x,y,.02);for(let i=0;i<4;i++){const a=i*Math.PI/2;box(Math.cos(a)*.069,Math.sin(a)*.069,0,.105,.027,.055,'trim',moving,[0,0,a]);}
+   tube(0,0,0,.039,.039,.109,'frame',moving,[Math.PI/2,0,0]);hopper(x,y+.26,0,.13,.27);
+   for(let i=0;i<9;i++){const a=Math.PI+i*Math.PI/8;box(x+.125*Math.cos(a),y+.125*Math.sin(a),.084,.015,.014,.037,'rubber');}
+  }else{
+   tube(x,y,0,.148,.052,.20,'satin',cover,[0,0,0],true);moving.position.set(x,y,0);
+   tube(0,0,0,.091,.028,.134,'trim',moving);for(let i=0;i<4;i++)box(0,0,0,.207,.026,.018,'frame',moving,[0,i*Math.PI/4,0]);
+   for(let i=0;i<18;i++){const a=i*Math.PI/9;box(x+Math.cos(a)*.095,y-.022,Math.sin(a)*.095,.009,.095,.009,'frame');}
+   hopper(x,y+.197,0,.149,.19);clamp(x,y+.10,0,.15);
+  }
+  clamp(x,y+.133,0,.10);tube(x,y-.19,0,.068,.045,.13,'trim');receive(x,h+.11,.013,.095,.19);
+ }else if(id==='as'){
+  table(.90,.73,.82,true);const base=.82;
+  box(0,base+.106,0,.417,.212,.384,'accent');controls(0,base+.103,.201,.28);
+  for(const x of [-.144,.144]){tube(x,base+.46,0,.012,.012,.51,'trim');box(x,base+.596,0,.048,.055,.066,'rubber');}
+  moving.position.set(0,base+.21,0);for(let i=0;i<4;i++){tube(0,.034+i*.063,0,.105,.101,.061,i%2?'brass':'satin',moving,[0,0,0],true);ring(0,.065+i*.063,0,.105,'trim',moving);}
+  for(const x of [-.06,-.03,0,.03,.06]){box(x,.20,0,.002,.002,.143,'frame',moving);box(0,.20,x,.143,.002,.002,'frame',moving);}
+  tube(0,base+.476,0,.11,.113,.018,'trim',cover);box(0,base+.514,0,.321,.024,.04,'rubber',cover);
+ }else if(id==='bt'){
+  table(1.17,1.22,.46,true);for(const x of [-.46,.46]){box(x,.12,0,.085,.10,1.10,'frame');for(const z of [-.48,.48])box(x,.026,z,.17,.052,.16,'satin');}box(0,.12,-.48,1.01,.10,.08,'frame');box(-.20,.88,-.05,.46,.77,.50,'base');controls(-.21,1.13,.218,.30);
+  const x=.226;box(x,.90,-.135,.424,.49,.32,'frame');hopper(.002,1.32,-.03,.128,.27);
+  tube(.096,1.106,-.03,.055,.055,.27,'satin',root,[0,0,Math.PI/2]);
+  for(let k=0;k<2;k++){const g=k?second:moving;g.position.set(x,.90+k*.122,.09);tube(0,0,0,.060,.060,.104,'satin',g,[Math.PI/2,0,0]);box(0,0,.056,.097,.008,.006,'frame',g);}
+  box(x,.957,.175,.28,.29,.017,'base',cover);box(x,.755,.14,.15,.018,.19,'satin',root,[.25,0,0]);receive(x,.566,.19,.12,.17);
+ }else if(id==='hsg'){
+  table(1.07,.68,.77,true);box(-.27,.99,-.06,.35,.44,.42,'base');controls(-.27,1.13,.163);
+  const x=.175,r=hsgInside.r,h=hsgInside.h,b=.965;
+  tube(x,b-.092,0,.085,.084,.18,'frame');tube(x,b+h/2,0,r,r,h,'satin',root,[0,0,0],true);tube(x,b,0,r,r,.006,'satin');clamp(x,b+h,0,r);
+  tube(x,b+h+.011,0,r+.006,r+.006,.012,'trim',cover);tube(x-.06,b+h+.045,0,.019,.019,.07,'satin',cover);
+  moving.position.set(x,b+.025,0);tube(0,0,0,.027,.03,.035,'frame',moving);
+  for(let i=0;i<3;i++){const a=i*2*Math.PI/3;box(Math.cos(a)*.061,0,Math.sin(a)*.061,.117,.018,.032,'trim',moving,[0,-a,.03]);}
+  tube(x+.134,b+.062,0,.023,.023,.092,'frame',root,[0,0,Math.PI/2]);second.position.set(x+.093,b+.062,0);box(0,0,0,.016,.072,.013,'trim',second);
+  tube(x,b+.004,.162,.027,.027,.085,'trim',root,[Math.PI/2,0,0]);receive(x,.856,.219,.07,.10);
+  material.position.set(x,b+.008,0);tube(0,.034,0,.142,.142,.068,'sample',material);
+ }else if(id==='fbd'){
+  const x=-.19,b=.64;box(.24,.84,-.09,.39,1.62,.43,'base');controls(.24,1.26,.147,.29);box(0,.099,0,.95,.09,.60,'frame');
+  tube(x,b+.15,0,fbdInside.top,fbdInside.bottom,.30,'satin',cover,[0,0,0],true);
+  for(const side of [-1,1])box(x+side*.18,.38,0,.026,.48,.033,'frame');
+  box(x,.146,0,.46,.035,.43,'satin');for(const dx of [-.186,.186])for(const dz of [-.16,.16])tube(x+dx,.097,dz,.036,.036,.025,'rubber',root,[0,0,Math.PI/2]);
+  tube(x,b-.08,0,.088,.048,.16,'frame');tube(x,b+.003,0,.088,.088,.012,'trim');clamp(x,b+.30,0,.161);
+  tube(x,1.205,0,.169,.16,.52,'satin',cover,[0,0,0],true);for(const dx of [-.062,0,.062])tube(x+dx,1.31,0,.028,.027,.23,'white');
+  tube(x,1.505,0,.065,.173,.095,'trim');tube(x,1.59,0,.047,.047,.11,'satin');box(.005,1.657,0,.476,.08,.083,'frame');
+  material.position.set(x,b+.026,0);tube(0,.027,0,.099,.087,.054,'sample',material);
+ }else{table(.80,.57,.79);receive(0,.95,0,.147,.27);controls(.28,1.0,.13,.15);}
+ // Removable heads, fasteners and guards share the static material batches.
+ if(id==='hw'||id==='cw'){
+  const base=id==='hw'?.55:.69,y=base+.465;
+  for(const sign of [-1,1]){tube(-.007,y+sign*.064,-.008,.014,.014,.096,'trim',root,[0,0,Math.PI/2]);box(.17+sign*.108,y+.111,.054,.017,.067,.021,'frame');}
+  for(let k=0;k<8;k++){const a=k*Math.PI/4;tube(.17+Math.cos(a)*.126,y+Math.sin(a)*.126,.122,.009,.009,.01,'trim',cover,[Math.PI/2,0,0]);}
+  clamp(.17,y-.155,0,.068);box(.282,base+.15,.013,.029,.068,.017,'frame');
+ }else if(id==='bt'){
+  for(const x of [.085,.368])for(const y of [.825,1.10])tube(x,y,.16,.023,.023,.025,'trim',root,[Math.PI/2,0,0]);
+  for(let n=0;n<6;n++){box(.057+n*.022,1.108,.032,.012,.069,.01,'trim',root,[0,0,-.40]);}
+  box(-.17,.93,.209,.21,.12,.015,'rubber');for(let n=0;n<6;n++)box(-.17,.886+n*.016,.22,.18,.003,.003,'satin');
+ }else if(id==='as'){
+  for(const x of [-.144,.144]){tube(x,1.426,0,.029,.027,.038,'rubber');box(x,1.414,.025,.014,.025,.056,'frame');}
+ }else if(id==='hsg'){
+  box(-.056,1.01,-.021,.147,.079,.10,'frame');tube(.498,1.028,0,.031,.031,.39,'frame',root,[0,0,Math.PI/2]);
+  for(let n=0;n<5;n++)box(.398+n*.026,1.031,0,.015,.107,.12,'base');
+  tube(.244,1.168,-.055,.012,.012,.15,'trim',cover,[0,0,.24]);ring(.247,1.234,-.055,.018,'trim',cover);
+ }else if(id==='fbd'){
+  // Local exhaust adapter meets the room coupling at x+.65, z-.28, y1.81.
+  tube(.44,1.657,0,.049,.049,.42,'satin',root,[0,0,Math.PI/2]);
+  tube(.65,1.657,-.14,.05,.05,.28,'satin',root,[Math.PI/2,0,0]);
+  tube(.65,1.735,-.28,.092,.052,.157,'trim');clamp(.65,1.804,-.28,.094);
+  for(let n=0;n<3;n++)clamp(-.19,.94+n*.23,0,.164);
+  for(const sign of [-1,1]){box(-.19+sign*.17,.958,.018,.019,.074,.028,'frame');tube(-.19+sign*.171,.954,.022,.014,.014,.06,'trim',root,[Math.PI/2,0,0]);}
+  tube(-.19,.47,-.117,.053,.053,.25,'frame',root,[Math.PI/2,0,0]);box(.03,.47,-.228,.43,.095,.084,'frame');
+  for(const dx of [-.057,0,.057])for(let k=0;k<10;k++)ring(-.19+dx,1.209+k*.021,0,.028,'trim');
+ }
+ if(id==='bt'){material.position.set(.226,.78,.18);box(0,0,0,.082,.009,.12,'sample',material,[.46,0,0]);}
+ if(id==='hw'||id==='cw'){material.position.set(.17,id==='hw'?.78:.92,.018);for(let i=0;i<12;i++)tube(Math.cos(i*2)*.026,i*.008,Math.sin(i*2)*.022,.005,.005,.006,'sample',material);}
+ if(id==='as'){material.position.set(0,1.248,0);tube(0,0,0,.084,.084,.009,'sample',material);}
+ for(const [group,sets] of buckets){for(const [finish,list] of sets){const geom=mergeGeometries(list);list.forEach(g=>g.dispose());if(!geom)throw Error('Incompatible station geometry');group.add(new T.Mesh(geom,materials[finish]));}}
+ root.add(moving,second,cover,material);material.visible=false;
+ return {root,moving,second,cover,material};
+}

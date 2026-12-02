@@ -1,0 +1,95 @@
+import { defineConfig } from 'vite'
+import { resolveEnvironment } from './src/core/config/environment'
+import react from '@vitejs/plugin-react'
+import mkcert from 'vite-plugin-mkcert'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const projectRoot = dirname(fileURLToPath(import.meta.url))
+const apiProxyTarget = process.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8000'
+
+export default defineConfig(({ mode }) => {
+  const localPilot = mode === 'development' && process.env.VITE_RND_P1_LOCAL === 'true'
+  return ({
+  root: projectRoot,
+  plugins: [{
+    name: 'validated-runtime-configuration',
+    configResolved(config) { resolveEnvironment(config.env, config.mode); },
+  }, react(), ...(localPilot ? [] : [mkcert()])],
+
+  server: {
+    host: '0.0.0.0',
+    port: 3001,
+    https: mode === 'quest' ? {} : undefined,
+    proxy: {
+      '/api': {
+        target: localPilot ? 'http://127.0.0.1:8766' : apiProxyTarget,
+        changeOrigin: true,
+        secure: false,
+      },
+    },
+  },
+
+  build: {
+    // 600 kB is the realistic floor for a WebXR app with Three.js.
+    // vendor-three (~667 kB) cannot be reduced further.
+    chunkSizeWarningLimit: 700,
+
+    rollupOptions: {
+      input: resolve(projectRoot, 'index.html'),
+      output: {
+        entryFileNames: 'assets/[name]-[hash].js',
+        chunkFileNames: 'assets/[name]-[hash].js',
+        assetFileNames: 'assets/[name]-[hash][extname]',
+        manualChunks(id: string) {
+          const normalizedId = id.replace(/\\/g, '/');
+          // ── Vendor: React core ──────────────────────────────────────────
+          if (
+            normalizedId.includes('/node_modules/react/') ||
+            normalizedId.includes('/node_modules/react-dom/') ||
+            normalizedId.includes('/node_modules/react-router') ||
+            normalizedId.includes('/node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+
+          // ── Vendor: Three.js core ───────────────────────────────────────
+          if (normalizedId.includes('/node_modules/three/')) {
+            return 'vendor-three';
+          }
+
+          // ── Vendor: React Three Fiber + Drei + XR ──────────────────────
+          if (
+            normalizedId.includes('/node_modules/@react-three/fiber') ||
+            normalizedId.includes('/node_modules/@react-three/drei') ||
+            normalizedId.includes('/node_modules/@react-three/xr')
+          ) {
+            return 'vendor-r3f';
+          }
+
+          // ── Vendor: Zustand + state management ─────────────────────────
+          if (
+            normalizedId.includes('/node_modules/zustand/') ||
+            normalizedId.includes('/node_modules/immer/')
+          ) {
+            return 'vendor-state';
+          }
+
+          // ── Vendor: WebXR polyfill (loaded only when native XR absent) ─
+          // Isolated so it doesn't inflate vendor-misc.
+          if (normalizedId.includes('/node_modules/webxr-polyfill/')) {
+            return 'vendor-webxr-polyfill';
+          }
+
+          // ── Vendor: remaining node_modules ─────────────────────────────
+          if (normalizedId.includes('/node_modules/')) {
+            return 'vendor-misc';
+          }
+
+          // Let Rollup group app modules with mutually dependent initialization.
+        },
+      },
+    },
+  },
+  });
+})

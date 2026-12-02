@@ -1,0 +1,415 @@
+part of 'student_web_pages.dart';
+
+/// Inspection routes only. START/RESUME authority stays in the existing detail
+/// workspace and backend; an overview card never launches or replaces a session.
+class _SimulationCatalog extends ConsumerStatefulWidget {
+  const _SimulationCatalog();
+
+  @override
+  ConsumerState<_SimulationCatalog> createState() => _SimulationCatalogState();
+}
+
+class _SimulationCatalogState extends ConsumerState<_SimulationCatalog> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _refresh() => ref.invalidate(productionJourneyProvider);
+
+  @override
+  Widget build(BuildContext context) {
+    final journey = ref.watch(productionJourneyProvider);
+    return StudentPageLayout(
+      children: [
+        const StudentEyebrow('PRAKTIK DI LINGKUNGAN VIRTUAL'),
+        const SizedBox(height: 8),
+        const StudentSectionHeading(
+          'Ruang simulasi',
+          subtitle:
+              'Pilih ruang dan periksa kesiapan sesi sebelum membuka simulasi.',
+        ),
+        StudentMachineExplorerLink(
+          navigate: (uri) =>
+              ref.read(studentPublicLobbyNavigationProvider)(uri),
+        ),
+        journey.when(
+          loading: () => const StudentAsyncState(
+            message: 'Memeriksa ketersediaan simulasi…',
+            loading: true,
+          ),
+          error: (_, _) => StudentAsyncState(
+            message: 'Status simulasi belum dapat dimuat. Silakan coba lagi.',
+            onRetry: _refresh,
+          ),
+          data: (scenes) {
+            final available = scenes.where(_canInspectSimulation).toList();
+            final active = available
+                .where(
+                  (s) =>
+                      s.unlocked == true &&
+                      s.vrStatus == 'in_progress' &&
+                      s.nextAction == 'continue_vr',
+                )
+                .firstOrNull;
+            final suggested =
+                active ??
+                available.where((s) => s.nextAction == 'launch_vr').firstOrNull;
+            final unknown = scenes.any(_simulationStatusUnknown);
+            final query = _search.text.trim().toLowerCase();
+            final visible = [
+              for (final (i, scene) in scenes.indexed)
+                if (scene.title.toLowerCase().contains(query) ||
+                    scene.slug.toLowerCase().contains(query))
+                  (i, scene),
+            ];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                StudentColumns(
+                  primary: StudentTaskPanel(
+                    eyebrow: active != null
+                        ? 'SESI TERCATAT AKTIF'
+                        : 'PERSIAPAN SIMULASI',
+                    title: suggested?.title ?? 'Pilih ruang Anda',
+                    status: active != null
+                        ? 'Periksa sesi yang sedang berlangsung sebelum melanjutkan di XR.'
+                        : 'Kesiapan ruang dan sesi diperiksa kembali sebelum simulasi dibuka.',
+                    action: suggested == null
+                        ? FilledButton.icon(
+                            onPressed: () => context.go('/journey'),
+                            icon: const Icon(Icons.route_outlined),
+                            label: const Text('Lihat perjalanan belajar'),
+                          )
+                        : FilledButton.icon(
+                            key: const ValueKey('simulation-primary'),
+                            onPressed: () =>
+                                context.go('/simulation/${suggested.slug}'),
+                            icon: const Icon(Icons.arrow_forward),
+                            label: Text(
+                              active != null
+                                  ? 'Tinjau sesi aktif'
+                                  : 'Siapkan simulasi',
+                            ),
+                          ),
+                  ),
+                  secondary: const _SimulationTrainingCard(),
+                ),
+                const SizedBox(height: 28),
+                _LearnSectionHeader(
+                  title: 'Jelajahi ruang',
+                  description:
+                      'Status pretest, sesi VR, dan posttest ditampilkan terpisah.',
+                  action: TextButton.icon(
+                    onPressed: journey.isRefreshing ? null : _refresh,
+                    icon: const Icon(Icons.refresh),
+                    label: Text(
+                      journey.isRefreshing
+                          ? 'Memperbarui status…'
+                          : 'Perbarui status',
+                    ),
+                  ),
+                ),
+                if (unknown) ...[
+                  const Text(
+                    'Sebagian status ruang belum tersedia. Perbarui status untuk memeriksanya kembali.',
+                  ),
+                  const SizedBox(height: 14),
+                ],
+                Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  child: TextField(
+                    key: const ValueKey('simulation-search'),
+                    controller: _search,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      labelText: 'Cari ruang simulasi',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Hapus pencarian',
+                              onPressed: () => setState(_search.clear),
+                              icon: const Icon(Icons.close),
+                            ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                if (scenes.isEmpty)
+                  StudentAsyncState(
+                    message: 'Daftar ruang simulasi belum tersedia.',
+                    onRetry: _refresh,
+                  )
+                else if (visible.isEmpty)
+                  const StudentAsyncState(
+                    message: 'Tidak ada ruang yang sesuai dengan pencarian.',
+                  )
+                else
+                  _LearnGrid(
+                    children: [
+                      for (final (i, scene) in visible)
+                        _SimulationRoomCard(
+                          scene: scene,
+                          number: i + 1,
+                          onRefresh: _refresh,
+                        ),
+                    ],
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+bool _simulationStatusUnknown(LearnerScene scene) =>
+    scene.contractError ||
+    scene.unlocked == null ||
+    studentModuleContext(scene.slug) == null;
+
+bool _canInspectSimulation(LearnerScene scene) =>
+    studentModuleContext(scene.slug) != null &&
+    !scene.contractError &&
+    (scene.unlocked == true ||
+        (scene.unlocked != false && scene.nextAction == 'continue_vr'));
+
+class _SimulationTrainingCard extends StatelessWidget {
+  const _SimulationTrainingCard();
+
+  @override
+  Widget build(BuildContext context) => StudentPanel(
+    key: const ValueKey('simulation-training-entry'),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: StudentWebTheme.paleTeal,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.school_outlined,
+                color: StudentWebTheme.teal,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(child: StudentEyebrow('LATIHAN PENGANTAR')),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Text('Pengenalan CPOB', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        const Text('Produksi tablet nonsteril'),
+        const SizedBox(height: 12),
+        const Text(
+          'Lihat status pretest dan persiapan latihan Anda. Ruang latihan 3D dibuka di PharmVR XR.',
+        ),
+        const SizedBox(height: 18),
+        const Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            _TrainingEntryStep(number: '01', label: 'Pelajari materi'),
+            _TrainingEntryStep(number: '02', label: 'Periksa pretest'),
+            _TrainingEntryStep(number: '03', label: 'Latihan di XR'),
+          ],
+        ),
+        const Divider(height: 32),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              key: const ValueKey('training-preparation'),
+              onPressed: () =>
+                  context.go(trainingModuleContext.simulationRoute),
+              icon: const Icon(Icons.checklist_outlined),
+              label: const Text('Lihat persiapan latihan'),
+            ),
+            TextButton(
+              onPressed: () => context.go(trainingModuleContext.pretestRoute),
+              child: const Text('Lihat pretest'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+/// An orientation sequence, not learner completion or an access decision.
+class _TrainingEntryStep extends StatelessWidget {
+  const _TrainingEntryStep({required this.number, required this.label});
+  final String number;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        number,
+        style: Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: StudentWebTheme.teal),
+      ),
+      const SizedBox(width: 6),
+      Flexible(
+        child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ),
+    ],
+  );
+}
+
+class _SimulationRoomCard extends StatelessWidget {
+  const _SimulationRoomCard({
+    required this.scene,
+    required this.number,
+    required this.onRefresh,
+  });
+  final LearnerScene scene;
+  final int number;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final unknown = _simulationStatusUnknown(scene);
+    final canInspect = _canInspectSimulation(scene);
+    final active =
+        scene.vrStatus == 'in_progress' && scene.nextAction == 'continue_vr';
+    return StudentPanel(
+      key: ValueKey('simulation-room-${scene.slug}'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              CircleAvatar(
+                backgroundColor: StudentWebTheme.paleTeal,
+                child: Text(number.toString().padLeft(2, '0')),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  scene.title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: StudentStatusPill(
+              unknown
+                  ? 'Status belum tersedia'
+                  : scene.unlocked == false
+                  ? 'Ruang terkunci'
+                  : 'Akses ruang tersedia',
+              icon: unknown
+                  ? Icons.help_outline
+                  : scene.unlocked == false
+                  ? Icons.lock_outline
+                  : Icons.check_circle_outline,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 24,
+            runSpacing: 14,
+            children: [
+              _SimulationFact(
+                label: 'Pretest',
+                value: switch (scene.pretestCompleted) {
+                  true => 'Selesai',
+                  false => 'Belum selesai',
+                  null => 'Belum tersedia',
+                },
+              ),
+              _SimulationFact(
+                label: 'Sesi VR',
+                value: switch (scene.vrStatus) {
+                  'not_started' => 'Belum dimulai',
+                  'in_progress' => 'Berlangsung',
+                  'completed' => 'Selesai',
+                  'failed' => 'Berakhir',
+                  _ => 'Belum tersedia',
+                },
+              ),
+              _SimulationFact(
+                label: 'Posttest',
+                value: switch (scene.posttestPassed) {
+                  true => 'Lulus',
+                  false => 'Belum lulus',
+                  null => 'Belum tersedia',
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          if (unknown)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Kesiapan belum dapat dipastikan. Coba perbarui status.',
+              ),
+            )
+          else if (scene.unlocked == false)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('Akses ruang belum tersedia untuk akun Anda.'),
+            ),
+          if (canInspect)
+            OutlinedButton.icon(
+              key: ValueKey('simulation-inspect-${scene.slug}'),
+              onPressed: () => context.go('/simulation/${scene.slug}'),
+              icon: Icon(
+                active ? Icons.play_arrow_outlined : Icons.arrow_forward,
+              ),
+              label: Text(
+                unknown
+                    ? 'Periksa status sesi'
+                    : active
+                    ? 'Tinjau sesi aktif'
+                    : 'Periksa kesiapan',
+              ),
+            )
+          else if (unknown)
+            OutlinedButton.icon(
+              key: ValueKey('simulation-retry-${scene.slug}'),
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Perbarui status'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SimulationFact extends StatelessWidget {
+  const _SimulationFact({required this.label, required this.value});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(label, style: Theme.of(context).textTheme.bodySmall),
+      const SizedBox(height: 4),
+      Text(value, style: Theme.of(context).textTheme.titleSmall),
+    ],
+  );
+}

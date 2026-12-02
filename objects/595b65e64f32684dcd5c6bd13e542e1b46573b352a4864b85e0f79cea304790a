@@ -1,0 +1,46 @@
+"""Bind the previously reviewed gallery flows to the Wave 12 compiled normal XR build."""
+
+from hashlib import file_digest, sha256
+import json
+from pathlib import Path
+import re
+
+qa = Path(__file__).resolve().parent
+root = qa.parent
+viz = Path("C:/Users/farha/.codex/visualizations/2026/10/08/01a11df4-3ea6-7863-9f04-7a11643de42b/factory-white-r01")
+dist = root / "release/normal-r02/dist"
+assert (dist / "index.html").is_file()
+manifest = {}
+for path in sorted(dist.rglob("*")):
+    if path.is_file():
+        with path.open("rb") as file:
+            digest = file_digest(file, "sha256").hexdigest()
+        manifest[path.relative_to(dist).as_posix()] = {"sha256": digest, "bytes": path.stat().st_size}
+aggregate = sha256("".join(f"{row['sha256']}  {name}\n" for name, row in sorted(manifest.items())).encode()).hexdigest()
+pin_path = qa / "W12-NORMAL-GALLERY-MANIFEST.json"
+pin_path.write_text(json.dumps({"sourceId": "W12-source", "buildId": aggregate, "files": manifest}, indent=2) + "\n", encoding="utf-8")
+cases = {
+    "mixing": "gallery-final-mixing-learning-r02/verify-learning.mjs",
+    "tanks": "gallery-vacuum-practice-r01/verify-tanks.mjs",
+    "packing": "gallery-packing-principles-r01/check-packing-principles.mjs",
+}
+pins = {}
+for name, prior in cases.items():
+    original = (viz / prior).read_bytes()
+    code = original.decode("utf-8-sig")
+    # Keep the original Playwright actions and assertions. All served files must come from one compiled dist.
+    code, asset_refs = re.subn(r"^const assets=.*?;\r?$", "const assets={};", code, flags=re.M)
+    code, fallbacks = re.subn(r"^const (active|parent)=.*?;\r?$", r"const \1={all_files:{}};", code, flags=re.M)
+    code, pins_count = re.subn(r"^const (built|build)=.*?;\r?$", r"""const \1=JSON.parse(fs.readFileSync(path.join(task,'W12-NORMAL-GALLERY-MANIFEST.json'),'utf8'));""", code, flags=re.M)
+    code, refs = re.subn(r"dist=path\.join\(task,.*?\);", "dist=path.resolve(task,'../release/normal-r02/dist');", code)
+    if (asset_refs, fallbacks, pins_count, refs) != (1, 1, 1, 1):
+        raise RuntimeError(f"Review the harness difference for {prior}")
+    target = qa / f"W12-gallery-{name}.mjs"
+    target.write_text(code, encoding="utf-8")
+    pins[name] = {"parent": prior, "parent_sha256": sha256(original).hexdigest(),
+                  "harness_sha256": sha256(target.read_bytes()).hexdigest()}
+(qa / "W12-GALLERY-HARNESS.json").write_text(json.dumps({
+    "normal_xr_aggregate": aggregate, "assets": len(manifest), "sources": pins,
+    "adaptation": "exact normal build only, previous active snapshot and external asset fallback removed",
+}, indent=2) + "\n", encoding="utf-8")
+print("Gallery harnesses pinned to normal XR", aggregate)

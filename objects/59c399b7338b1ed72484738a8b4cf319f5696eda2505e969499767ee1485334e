@@ -1,0 +1,39 @@
+from pathlib import Path
+import json,hashlib,re
+from zipfile import ZipFile,ZIP_DEFLATED
+r=Path(__file__).resolve().parents[1];prior=r.parent/'PharmVR-P1-Wave14-R03-B05-20261201';files={}
+def sha(f):return hashlib.sha256(f.read_bytes()).hexdigest()
+def add(f,alias=None):
+ p=r/f;assert p.is_file(),p
+ files[alias or p.relative_to(r).as_posix()]=p
+for n in ['preview.cjs','BUKA-PREVIEW.cmd','MULAI.html','PharmVR-R03-B06-Review.pdf','Matriks-kapasitas.csv','xr/tsconfig.b03.json','xr/index.html','xr/vite.config.ts','xr/package.json','xr/package-lock.json']:add(n)
+changed=[]
+for f in (r/'xr/src').rglob('*'):
+ if not f.is_file():continue
+ rel=f.relative_to(r);old=prior/rel
+ if not old.is_file() or sha(f)!=sha(old):changed.append(rel.as_posix());add(f)
+for folder in ['ref','model','review']:
+ for p in (r/folder).iterdir():
+  if p.is_file() and p.stem!='diagnosis':add(p)
+for p in (r/'qa').iterdir():
+ if p.is_file() and p.suffix in ['.json','.cjs','.py'] and not p.name.startswith(('S11-UI-avant','S11-UI-superposition','S11-UI-label','S11-UI-form','S11-UI-checkbox')):add(p)
+runtime=[]
+for f in (r/'release/b06-final').rglob('*'):
+ if f.is_file():
+  n=f.relative_to(r/'release/b06-final').as_posix();key='release/verified/'+n
+  assert sha(f)==sha(r/key),key
+  add(f,key);runtime.append(n)
+for n in re.findall(r'(?:src|href)="(/[^"]+)"',(r/'release/verified/index.html').read_text()):assert n[1:] in runtime
+br=json.loads((r/'qa/S11-UI.json').read_text(encoding='utf-8'));assert br['status']=='PASS' and set(br['passes'])=={'wurster','spray'} and not br['errors']
+def read(p):return json.loads((r/p).read_text(encoding='utf-8'))
+manifest={'revision':'R03-B06','base':'R03-B05','baseManifestSHA256':sha(prior/'MANIFEST-R03-B05.json'),'sourceDelta':sorted(changed),'preview':'http://127.0.0.1:9006/','runtimeFiles':len(runtime),'typecheck':'tsc scoped, exit 0','rubric':read('qa/S11-TRACE.json')['counts'],'modeCoverage':br['modes'],'localBrowser':'two S11 methods, two weighed aliquots each','physicalDevices':'NOT RUN','scientificValidation':'PENDING','officialScore':False,'privateStaging':'HOLD','production':'HOLD','files':{k:{'size':p.stat().st_size,'sha256':sha(p)} for k,p in sorted(files.items())}}
+m=r/'MANIFEST-R03-B06.json';m.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8');add(m)
+z=r/'PharmVR-R03-B06-Preview-dan-Bukti.zip'
+with ZipFile(z,'w',ZIP_DEFLATED,compresslevel=4) as a:
+ for k,p in sorted(files.items()):a.write(p,k)
+with ZipFile(z) as a:
+ assert set(a.namelist())==set(files) and a.testzip() is None
+ for k,v in manifest['files'].items():assert hashlib.sha256(a.read(k)).hexdigest()==v['sha256'],k
+receipt={'file':z.name,'bytes':z.stat().st_size,'entries':len(files),'sha256':sha(z),'integrity':'Verified by decompression and SHA-256','manifestSha256':sha(m)}
+(r/'RECEIPT-R03-B06.json').write_text(json.dumps(receipt,indent=2),encoding='utf-8');print(receipt)
+

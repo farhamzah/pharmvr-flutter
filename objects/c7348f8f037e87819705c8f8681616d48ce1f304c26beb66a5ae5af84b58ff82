@@ -1,0 +1,57 @@
+"""Construct a browser QA mirror from the exact public staging release and checked shared bytes."""
+from hashlib import sha256
+import json
+from pathlib import Path
+from zipfile import ZipFile
+
+
+BASE = Path(__file__).resolve().parents[1]
+PARENT_DIR = BASE.parents[1] / ".artifacts/PHVR-OBE-INTEGRATION-R01/agent-0/gallery-packing-principles-stage-r01"
+PARENT = PARENT_DIR / "FINAL-XR-BASELINE.json"
+NORMAL = BASE / "release/normal-parent/dist"
+
+
+def write_leaf(key, data, previous):
+    key = Path(key)
+    assert not key.is_absolute() and ".." not in key.parts and "\\" not in key.as_posix()
+    row = previous[key.as_posix()]
+    assert row["sha256"] == sha256(data).hexdigest() and row["bytes"] == len(data), key
+    path = NORMAL / key
+    path.parent.mkdir(exist_ok=True, parents=True)
+    path.write_bytes(data)
+
+
+def main():
+    parent = json.loads(PARENT.read_text(encoding="utf-8-sig"))
+    previous = parent["all_files"]
+    added = set()
+    with ZipFile(PARENT_DIR / "RUNTIME-DELTA.zip") as release:
+        for member in release.namelist():
+            key = member.removeprefix("payload/")
+            if member == key or key.endswith("/") or key not in previous:
+                continue
+            write_leaf(key, release.read(member), previous)
+            added.add(key)
+    public = BASE / "xr/public"
+    shared = []
+    for file in sorted(public.rglob("*")):
+        if not file.is_file():
+            continue
+        key = file.relative_to(public).as_posix()
+        if key not in previous or key in added or file.stat().st_size != previous[key]["bytes"]:
+            continue
+        data = file.read_bytes()
+        if sha256(data).hexdigest() == previous[key]["sha256"]:
+            write_leaf(key, data, previous)
+            shared.append(key)
+    assert "index.html" in added
+    assert sha256((NORMAL / "index.html").read_bytes()).hexdigest() == parent["xr_index_sha256"]
+    result = {"status":"PASS_MIRROR_OF_VERIFIED_PUBLIC_BYTES", "rollout_payload_files":len(added),
+              "common_files":len(shared), "index_sha256":parent["xr_index_sha256"],
+              "scope":"Local public route and shared asset mirror. Full historical runtime inventory not copied."}
+    (BASE / "qa/W7-LOCAL-PUBLIC-MIRROR.json").write_text(json.dumps(result, indent=2)+"\n", encoding="utf-8")
+    print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    main()

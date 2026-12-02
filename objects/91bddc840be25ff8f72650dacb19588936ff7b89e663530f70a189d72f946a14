@@ -1,0 +1,26 @@
+# STG-01 — continuation candidate, no deployment
+
+Current status: **READY FOR OWNER REVIEW, ACTIVATION HOLD**. `STG01-BASIC-AUTH.locations.conf` provides an independent nginx Basic Auth option for Learning only. It changes the three Learning locations from the fail-closed auth_request stub; reviewer entry and assets still use the separate 403 stub. Existing root, Gallery, TLS, APIs, Student and backend are untouched. Both entry routes remain statically configured; no dynamic switching.
+
+No existing private nginx grant verifier was established from the inspected safe receipts. An application login/handoff endpoint is not an auth_request verifier. The Laravel candidate retains WEBXR_BASE_URL configuration and existing authenticated handoff/exchange routes; source defaults do not establish deployed environment values. Do not reuse an arbitrary Laravel endpoint for nginx access checks or read secret environment files to infer one.
+
+## Exact activation option after approval
+
+Use only approved HTTPS `xr-staging.pharmvr.cloud`. Owner supplies a versioned htpasswd file **outside releases and webroots**, `/etc/pharmvr-private/wave7/<reviewed-version>.htpasswd`, using an interactive secure method on the host. No credential is created, sent or logged here. Require root-owned directory/file, nginx worker read access only (e.g. root:actual-worker-group, directory0750/file0640); no service-writable ancestors. Bind its version/path in the reviewed config; never include its contents in the release manifest or reports. Confirm installed nginx supports Basic Auth and auth_request before isolated syntax/testing. Unset W7_RELEASE/W7_CREDENTIAL_VERSION placeholders are hard stop.
+
+The private gate is only admission to static Learning. PharmVR app authentication, one-time WebXR handoff, account ownership and backend grants remain required wherever the app requires them. Basic Auth cannot replace those controls. No API proxy is added and private Basic credentials must never be copied into application token storage or forwarded as backend credentials. Abort if browser behavior changes the existing genuine handoff. Reviewer stays403, STG-02/03 and official results remain OFF.
+
+Owner/D must approve the exact release and credential-file reference before live operations. The next permitted action is **review this candidate and its actual isolated nginx/browser proofs**; this file is not permission to transfer, create credentials, change nginx or reload. If Owner approves STG-01 later, D alone performs the bounded deployment with the following stop conditions:
+
+1. Compare actual current XR pointer and protected internal config/files against the 4285-file baseline receipt. Public readback cannot replace this protected precheck. Snapshot affected config includes/symlinks/checksums; retain prior config and unchanged normal XR pointer.
+2. Verify immutable Learning release and asset manifest, root-owned ancestors and read-only service access. Resolve inherited security headers explicitly. Do not publish reviewer payload via Learning/shared aliases.
+3. On an isolated candidate config, show guest401/WWW-Authenticate for Learning, valid private gate entry/assets200, writes403, credential query400, unknown/foreign files404, and reviewer403 even with the Learning gate satisfied. Test exact file hashes, no unintended backend requests, and genuine app auth/handoff remains intact. Test browser and config changes before any authorized reload.
+4. Promote only the reviewed Learning config; validate protected public bytes and Learning visual behavior. Leave production, backend, database, Student and reviewer unchanged.
+
+Rollback: restore the recorded pre-operation include (or the sealed Learning403 version), validate nginx syntax, and reload only under the operation authorization. Verify Learning closed and Gallery hashes unchanged. Retain release/evidence; no database restore or release deletion. If the private credential is exposed, close Learning and revoke that credential outside the application login system.
+
+## Evidence update
+
+- `qa/W7-LIVE-PUBLIC-READBACK.json`: Root observed actual HTTPS200 for lobby, factory, Gallery, index JS. HTML SHA `a111f0fcf5bff7b32e7b12b6914fbf712b18f4b351666ad1c988fb36cb17bf2d`; JS `39853a66b36152e8e3e0e60f075953527f2d007982007475eddddb915bde2866`; accepted parent receipt e8179869…41f7. This closes public-byte drift only; actual current pointer/internal hashes remain operator precheck.
+- `LOCAL-INGRESS-PROOF.json`: 97 local HTTP assertions PASS on exact Wave7 dist indexes and namespace files. Synthetic localhost grant only; not nginx, Basic Auth, live grants or E2E evidence. Root separately owns actual nginx TLS/browser execution; do not substitute this model for those receipts.
+- Wave7 `backend-main/W7-ASSESSMENT-MANIFEST.json` extends Wave6 manifest SHA `e9354826f1003c6a1f1a6e23e3ac614fcb32bea569491afc93855863d42c9d89` (locally hash matched). Full lineage is accepted588 preimages → P1-Next → Wave3 → Wave4 → Wave5 → Wave6 → Wave7. Native backend PASS remains local; no claim this chain is deployed. STG-01 activation does not deploy backend changes.

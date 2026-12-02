@@ -1,0 +1,47 @@
+"""Compare the local revision to the accepted working reference before reporting it."""
+from hashlib import sha256
+from collections import Counter
+import json
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+prior = root.parent / "PharmVR-P1-Wave14-R03-B01-20261201"
+allowed = {
+    "rd-complex-r01/BayFitout.tsx", "rd-complex-r01/ServiceFittings.tsx",
+    "rd-complex-r01/WetBayArchitecture.tsx", "machine-explorer-r01/HsgMachine.tsx",
+    "rd-wave7-machines/DevelopmentDryer.tsx", "rd-wet-bay/WetBayContext.tsx",
+    "rd-wet-bay/WetStudyDesk.tsx", "rd-wet-bay/WetBayWorkbench.tsx", "rd-wet-bay/wet-bay.css",
+}
+def index(directory):
+    return {p.relative_to(directory).as_posix(): sha256(p.read_bytes()).hexdigest()
+            for p in directory.rglob("*") if p.is_file() and "storage/logs/" not in p.relative_to(directory).as_posix()}
+
+def fold(mapping):
+    return sha256("".join(f"{mapping[p]}  {p}\n" for p in sorted(mapping)).encode()).hexdigest()
+
+result = {"status": "PASS", "reference": prior.name, "candidate": root.name, "comparisons": {}}
+for part in ["xr/src", "backend-main/app", "content", "baseline-content"]:
+    before, after = index(prior / part), index(root / part)
+    edits = sorted(p for p in before.keys() | after.keys() if before.get(p) != after.get(p))
+    result["comparisons"][part] = {"beforeCount": len(before), "afterCount": len(after), "before": fold(before),
+                                   "after": fold(after), "changes": edits}
+    if not before or (part != "xr/src" and edits) or any(p.removeprefix("features/") not in allowed for p in edits):
+        result["status"] = "STOP"
+catalog = Path("backend-main/qa/batch-room-steps.json")
+result["batchCatalogUnchanged"] = (prior / catalog).read_bytes() == (root / catalog).read_bytes()
+registry_file = Path("backend-main/app/resources/obe/rnd-draft-criteria.v1.json")
+registry=json.loads((root/registry_file).read_text(encoding="utf-8-sig"))
+criteria=list(registry["criteria"].values())
+methods=dict(Counter(row["method"] for row in criteria))
+academic={"registry":str(registry_file.as_posix()),"byteIdentical":(prior/registry_file).read_bytes()==(root/registry_file).read_bytes(),
+          "modules":len({row["module_id"] for row in criteria}),"criteria":len(criteria),"caseLinks":sum(len(row["linked_case_revisions"]) for row in criteria),
+          "methods":methods,"officialAvailable":registry["official_grade_available"]}
+result["academic"]=academic
+if not academic["byteIdentical"] or (academic["modules"],academic["criteria"],academic["caseLinks"])!=(14,72,100) or methods!=registry["methods"] or academic["officialAvailable"]:
+    result["status"]="STOP"
+result["protectedExamples"] = ["Gallery and Production mass/load logic", "Vira and four modes", "assessment, OBE, rubrics", "server sample contracts", "bay footprint, collision limits, navigation"]
+if not result["batchCatalogUnchanged"]:
+    result["status"] = "STOP"
+(root / "qa/R02-INTEGRITY.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+print(result["status"], result["comparisons"]["xr/src"]["changes"])
+raise SystemExit(0 if result["status"] == "PASS" else 1)

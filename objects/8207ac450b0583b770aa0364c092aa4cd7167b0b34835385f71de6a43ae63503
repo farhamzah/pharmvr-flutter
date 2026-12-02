@@ -1,0 +1,62 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Services\Cms;
+
+use PDO;
+use RuntimeException;
+use Throwable;
+
+/** A bounded connection scope, never a server/global timezone change. */
+final class UtcSession
+{
+    public static function timezone(PDO $db): string
+    {
+        try {
+            if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+                throw new RuntimeException();
+            }
+            $zone = $db->query('SELECT @@SESSION.time_zone')->fetchColumn();
+            if (!is_string($zone) || $zone === '') { throw new RuntimeException(); }
+            return $zone;
+        } catch (Throwable) {
+            throw new RuntimeException('CMS_TIME_SESSION_UNAVAILABLE');
+        }
+    }
+
+    public static function restore(PDO $db, string $zone): void
+    {
+        try {
+            $statement = $db->prepare('SET SESSION time_zone = ?');
+            if (!$statement->execute([$zone]) || self::timezone($db) !== $zone) {
+                throw new RuntimeException();
+            }
+        } catch (Throwable) {
+            // Do not expose PDO errors, connection details, or return a success response.
+            throw new RuntimeException('CMS_TIME_SESSION_RESTORE_FAILED');
+        }
+    }
+
+    public static function run(PDO $db, callable $callback): mixed
+    {
+        if ($db->inTransaction()) { throw new RuntimeException('CMS_TIME_OUTER_TRANSACTION'); }
+        $original = self::timezone($db);
+        try {
+            try {
+                if ($db->exec("SET SESSION time_zone = '+00:00'") === false) {
+                    throw new RuntimeException();
+                }
+                $row = $db->query('SELECT @@SESSION.time_zone zone, TIMESTAMPDIFF(SECOND,UTC_TIMESTAMP(),CURRENT_TIMESTAMP) utc_delta')->fetch(PDO::FETCH_ASSOC);
+                if (!is_array($row) || ($row['zone'] ?? null) !== '+00:00'
+                    || !isset($row['utc_delta']) || (int)$row['utc_delta'] !== 0) {
+                    throw new RuntimeException();
+                }
+            } catch (Throwable) {
+                throw new RuntimeException('CMS_TIME_UTC_NOT_VERIFIED');
+            }
+            return $callback();
+        } finally {
+            self::restore($db, $original);
+        }
+    }
+}

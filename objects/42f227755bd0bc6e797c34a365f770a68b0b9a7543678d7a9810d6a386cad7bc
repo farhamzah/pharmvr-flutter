@@ -1,0 +1,23 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        if (DB::getDriverName() !== 'mysql' || config('onboarding.enabled')) throw new RuntimeException('Finalize requires MySQL with onboarding disabled and a separately approved writer freeze.');
+        if (DB::table('users')->whereNull('email_identity_key')->exists()) throw new RuntimeException('Incomplete backfill.');
+        DB::table('users')->select(['id', 'email', 'email_identity_key'])->orderBy('id')->chunkById(500, function ($rows) {
+            foreach ($rows as $row) {
+                if (\App\Services\Onboarding\EmailIdentity::key($row->email) !== $row->email_identity_key) throw new RuntimeException('Identity drift; no automatic merge.');
+            }
+        });
+        DB::statement('ALTER TABLE users MODIFY email_identity_key VARBINARY(191) NOT NULL');
+    }
+    public function down(): void
+    {
+        if (config('onboarding.enabled') || DB::getDriverName() !== 'mysql') throw new RuntimeException('Explicit disabled MySQL rollback required.');
+        DB::statement('ALTER TABLE users MODIFY email_identity_key VARBINARY(191) NULL');
+    }
+};

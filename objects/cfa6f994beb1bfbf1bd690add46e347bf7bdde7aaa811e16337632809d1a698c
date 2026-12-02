@@ -1,0 +1,35 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        Schema::create('student_signup_intents', function (Blueprint $t) {
+            $t->id(); $t->string('public_selector', 32)->unique();
+            $t->string('email_original', 191); $t->binary('email_identity_key', 191)->unique();
+            $t->string('password_digest', 255)->nullable();
+            $t->string('proposed_name', 255)->nullable(); $t->string('proposed_institution', 255)->nullable();
+            $t->string('state', 32)->default('pending'); $t->unsignedInteger('version')->default(1);
+            $t->timestamp('expires_at'); $t->timestamp('last_sent_at')->nullable();
+            $t->foreignId('completed_user_id')->nullable()->constrained('users'); $t->timestamps();
+        });
+        Schema::create('onboarding_email_actions', function (Blueprint $t) {
+            $t->id(); $t->string('selector', 32)->unique();
+            $t->foreignId('intent_id')->constrained('student_signup_intents');
+            $t->foreignId('user_id')->nullable()->constrained('users');
+            $t->string('purpose', 24); $t->string('verifier_digest', 64);
+            $t->binary('email_identity_key', 191); $t->unsignedInteger('subject_version');
+            $t->timestamp('expires_at'); $t->timestamp('consumed_at')->nullable();
+            $t->timestamp('revoked_at')->nullable(); $t->unsignedBigInteger('parent_action_id')->nullable();
+            $t->timestamps(); $t->index(['intent_id', 'purpose']);
+        });
+    }
+    public function down(): void
+    {
+        if (config('onboarding.enabled')) throw new RuntimeException('Preserve onboarding records; approved rollback required.');
+        Schema::dropIfExists('onboarding_email_actions'); Schema::dropIfExists('student_signup_intents');
+    }
+};

@@ -1,0 +1,9 @@
+@props(['src' => null])
+<div x-data="{ failed: false }" class="w-full h-full flex items-center justify-center" data-module-thumbnail>
+    @if($src)
+    <img src="{{ $src }}" alt="" {{ $attributes }} x-show="!failed" x-on:error="failed = true">
+    @endif
+    <svg @if($src) x-show="failed" style="display: none" @endif class="w-8 h-8 text-text-tertiary" viewBox="0 0 24 24" fill="none" stroke="currentColor" role="img" aria-label="{{ __('Module image unavailable') }}">
+        <path stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M4 5h16v14H4zM4 15l5-5 4 4 3-3 4 4M15 8h.01" />
+    </svg>
+</div>

@@ -1,0 +1,73 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');const path=require('node:path');
+module.exports=async function verify({page,base,showPoint,write,shot,tailOnly=false,btOnly=false}){
+ const evidence=tailOnly||btOnly?JSON.parse(fs.readFileSync(path.join(__dirname,'B02-ACTUAL.json'),'utf8')):{screens:[],runs:[],performance:[],blocked:[],physical:'NOT_RUN'};const save=()=>write('B02-ACTUAL',evidence);
+ const lab=page.getByRole('dialog',{name:'Meja trial partikel'});
+ const b=(name)=>lab.getByRole('button',{name,exact:true});
+ const field=(name)=>lab.getByLabel(name,{exact:false});
+ const outlet=lab.locator('output');
+ async function expectText(text){await outlet.filter({hasText:text}).waitFor({timeout:5000});}
+ async function sample(name,act){const sampling=page.evaluate(()=>new Promise(resolve=>{
+  const dt=[];let last;function frame(t){if(last!==undefined)dt.push(t-last);last=t;if(dt.length<80)return requestAnimationFrame(frame);dt.sort((a,b)=>a-b);resolve({n:dt.length,p50:dt[39],p95:dt[75],max:dt[79],viewport:[innerWidth,innerHeight],buffer:[document.querySelector('canvas').width,document.querySelector('canvas').height],devicePixelRatio});}requestAnimationFrame(frame);
+ }));await act();evidence.performance.push({phase:name,...await sampling});save();}
+ async function start(route){
+  await showPoint(page,base,'particle');
+  await page.getByRole('button',{name:'Meja trial partikel'}).click();
+  await field('Jalur eksperimen').selectOption(route);await b('Buka lot percobaan').click();
+  await expectText('dibuka');
+ }
+ async function stage(id,setup){await field('Stasiun').selectOption(id);if(setup)await setup();
+  await page.screenshot({path:path.join(__dirname,'B02-INSPEKSI-'+id+'.png')});await b('Jalankan').click();await expectText('Tutup pelindung');await b('Tutup pelindung').click();
+  if(['hw','cw','as','bt'].includes(id)){await field('Konfigurasi alat').selectOption('gangguan');await b('Jalankan').click();await expectText('HOLD');await field('Konfigurasi alat').selectOption('ok');evidence.blocked.push(id+' gangguan');}
+  await b('Jalankan').click();await expectText('berjalan');
+  if(id==='bt')await sample('rol bergerak',async()=>{});
+  if(id==='cw'){await b('STOP').click();await expectText('belum dipindahkan');await b('Jalankan').click();await expectText('berjalan');}
+  await b('Tampung & timbang').click();await expectText('ditampung');
+  evidence.runs.push({id,readback:await outlet.textContent()});
+  await b('Tutup meja').click();
+  await shot(page,'B02-'+id.toUpperCase());evidence.screens.push(id);
+  const opener=page.getByRole('button',{name:'Meja trial partikel',exact:true});await opener.click();save();
+ }
+ await require('./b01-gaze.cjs').observeScene(page);
+ if(!btOnly){
+ if(!tailOnly){
+ await start('basah');await stage('hsg');
+ await field('Stasiun').selectOption('cw');await field('Umpan (g)').fill('2000');await b('Tutup pelindung').click();await b('Jalankan').click();
+ await expectText('1.000');evidence.blocked.push('CW menolak 2000 g');await b('Lihat bagian dalam').click();await field('Umpan (g)').fill('800');
+ await stage('cw');await stage('fbd',async()=>{await field('Evaluasi endpoint metode lokal').click();await page.waitForFunction(()=>document.querySelector('.b02-tools fieldset input[type=checkbox]')?.checked);await field('Air teruapkan (g)').fill('50');});
+ await stage('as');await start('kering');await stage('bt');await stage('hw');await stage('as');
+ await start('langsung');await stage('as');await stage('press',async()=>{await field('Wadah sumber').selectOption({index:0});});
+ await b('Tutup meja').click();
+ }
+ evidence.performance=evidence.performance.filter(p=>p.phase==='rol bergerak');
+ await showPoint(page,base,'particle');await page.bringToFront();await page.mouse.click(235,155);await page.waitForTimeout(2200);
+ const pose=()=>page.locator('[data-rd-host]').getAttribute('data-rd-pose');const beforeWalk=await pose();
+ await sample('gerak operator',async()=>{await page.keyboard.down('d');await page.waitForTimeout(880);await page.keyboard.up('d');});
+ evidence.walk=[beforeWalk,await pose()];assert.notEqual(evidence.walk[0],evidence.walk[1]);
+ await sample('buka panel',async()=>{await page.getByRole('button',{name:'Meja trial partikel',exact:true}).click();await b('Tutup meja').click();});
+ assert.equal(await page.locator('canvas').count(),1);
+ await showPoint(page,base,'particle');
+ // Matched survey pose for the reference-board photograph only; no trial runs here.
+ const old=await page.evaluate(()=>{const v=window.b01GazeScene?.();if(!v)return null;const c=v.camera;
+ const save={p:c.position.toArray(),r:c.rotation.toArray()};c.position.set(-4.2,1.65,-21.90);c.rotation.set(-.075,2.00,0,'YXZ');c.updateMatrixWorld();return save;});
+ if(old){await page.waitForTimeout(700);await page.screenshot({path:path.join(__dirname,'B02-PANORAMA.png')});
+ await page.evaluate(old=>{const c=window.b01GazeScene().camera;c.position.fromArray(old.p);c.rotation.fromArray(old.r);c.updateMatrixWorld();},old);await page.waitForTimeout(400);}
+ // Project the physical drive cabinet from the live scene, then click its pixels.
+ const target=await page.evaluate(()=>{const s=window.b01GazeScene?.();if(!s)return null;
+ const group=s.scene.getObjectByName('B02-station-hw');if(!group)return null;const p=s.camera.position.clone().set(-.19,.86,.2);group.localToWorld(p);p.project(s.camera);
+ const r=document.querySelector('canvas').getBoundingClientRect();return [r.left+(p.x+1)*r.width/2,r.top+(1-p.y)*r.height/2];});
+ if(!target)throw Error('Proyeksi mesin pada layar belum tersedia');
+ await page.mouse.click(...target);await lab.waitFor({timeout:6000});evidence.directObject='HW-1 cabinet via pixels';evidence.objectHits=['hw'];save();
+ await b('Buka lot percobaan').click();await expectText('dibuka');
+ }else{await start('kering');}
+ for(const [station,x,y,z] of (btOnly?[['bt',-.21,1.13,.218]]:[['cw',-.19,1.01,.18],['as',0,.925,.19],['bt',-.21,1.13,.218]])){
+  if(!(await lab.isVisible()))await page.getByRole('button',{name:'Meja trial partikel',exact:true}).click();
+  await field('Stasiun').selectOption(station);await b('Tutup meja').click();
+  const point=await page.evaluate(([id,x,y,z])=>{const {camera,scene}=window.b01GazeScene(),group=scene.getObjectByName('B02-station-'+id);
+   const pos=camera.position.clone().set(x,y,z);group.localToWorld(pos);pos.project(camera);
+   const r=document.querySelector('canvas').getBoundingClientRect();return [r.left+(pos.x+1)*r.width/2,r.top+(1-pos.y)*r.height/2];},[station,x,y,z]);
+  await page.mouse.click(...point);await lab.waitFor({timeout:5000});
+  assert.equal(await field('Stasiun').inputValue(),station);evidence.objectHits.push(station);save();
+ }
+ evidence.directObject='HW-1, CW-50, AS 200, BT 120 · klik posisi komponen pada Canvas';evidence.status='PASS';save();
+};

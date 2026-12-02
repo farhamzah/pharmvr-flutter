@@ -1,0 +1,15 @@
+# Peninjauan ingress PharmVR Wave 12
+
+| Jalur | Akses pada preview lokal | Kondisi pemasangan |
+| --- | --- | --- |
+| Lobby Premium, Factory Lobby, Learning Gallery dan aset normal | Tamu dapat masuk. Otorisasi latihan kelas diperiksa saat memulai aktivitas terlindungi. | Jalur normal harus tetap tersedia bagi tamu. Cocokkan peta dan aset dengan baseline aktif. |
+| `/scene/rnd-machine-explorer`, `/rnd-learning/`, `/rnd-learning-assets/` | Gate Learning lokal dan autentikasi PharmVR dengan izin Learning atau izin teknis. | STG-01 membutuhkan persetujuan aktivasi terpisah. |
+| `/scene/rnd-assessment-review`, `/rnd-assessment-assets/` | Gate Reviewer terpisah, handoff PharmVR terikat jalur, pemeriksaan izin reviewer di Laravel. | STG-02 HOLD. Pertahankan pemisahan aset dan kemampuan editor percobaan. |
+| `/api/v1/me/rnd-obe` | Token akun Student, batas teknis sesuai penugasan yang sah. | STG-03 memerlukan flag aktif, APP_DEBUG false, staging reviewer berizin, cohort latihan yang dipatok, waktu kedaluwarsa UTC, grant aktif dan izin ingress. |
+| `/teaching/cohorts/{cohort}/rnd-obe` dan `/teaching/cohorts/{cohort}/rnd-obe.csv` | Sesi Dosen terverifikasi dan kelas yang ditugaskan. CSV memiliki pembatas permintaan. | Hanya GET/HEAD pada rute tambahan. Mutasi tinjauan tetap di rute lama yang dilindungi. |
+
+Preview menggunakan Nginx tiruan pada localhost melalui `qa/release-host.cjs`. Cookie gate dan TLS lokal hanya milik peninjauan. Peta ini perlu dibandingkan dengan ingress VPS sebelum aktivasi.
+
+Pemeriksaan instalasi memerlukan preimage, penolakan tamu pada halaman dan aset privat, uji akun PharmVR, pemisahan Learning dan Reviewer, serta uji ulang Lobby, Factory, Gallery dan Student. Simpan receipt hasil tersebut sebelum menyatakan akses HTTPS siap.
+
+Seluruh nilai akademik resmi tetap OFF. Production, STG-01 activation, STG-02 dan STG-03 berstatus HOLD.

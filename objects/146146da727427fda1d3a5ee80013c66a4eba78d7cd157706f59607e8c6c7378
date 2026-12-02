@@ -1,0 +1,591 @@
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+
+// qa/W14-gallery-unit.ts
+var import_strict = __toESM(require("node:assert/strict"));
+var import_node_fs = require("node:fs");
+
+// xr/src/features/learning-gallery-r01/formulation.ts
+var FORMULATION = {
+  capsule: {
+    number: "08",
+    title: "Pengisian Kapsul",
+    machine: "Rotary Capsule Filler",
+    position: [-25.2, 0, 6.7],
+    yaw: Math.PI / 2,
+    objective: "Hubungkan pengisian cangkang, massa isi, dan pemilahan kapsul.",
+    observe: "Pilih miniatur mesin. Ikuti cangkang dari hopper ke turret, penutupan, dan timbangan sortir.",
+    detail: "Cangkang terdiri atas badan dan tutup. Turret memindahkannya melalui posisi pemisahan, pengisian, penutupan, dan pengeluaran. Timbangan memeriksa kapsul yang sudah ditutup.",
+    question: "Apa yang dilakukan pada kapsul latihan yang massanya di luar rentang simulasi?",
+    options: ["Arahkan ke wadah sortir", "Campur kembali dengan kapsul yang lolos", "Tambahkan ke kemasan"],
+    answer: 0,
+    steps: 9,
+    params: [
+      { label: "Kecepatan turret", unit: "rpm", min: 6, max: 18, step: 2, initial: 12 },
+      { label: "Takaran isi", unit: "mg", min: 150, max: 250, step: 10, initial: 200 },
+      { label: "Ukuran cangkang", unit: "", min: 0, max: 2, step: 1, initial: 1, choices: ["00", "0", "1"] }
+    ],
+    cases: ["Serbuk \xB7 takaran stabil", "Pelet \xB7 takaran berubah"],
+    loadLabel: "Siapkan cangkang dan bahan",
+    preparedLabel: "Cangkang & bahan siap",
+    guide: [
+      { title: "Masuk dan pisah", text: "Hopper memasok cangkang tertutup. Di turret, badan dan tutup dipisah agar badan dapat diisi." },
+      { title: "Isi dan tutup", text: "Serbuk atau pelet masuk ke badan kapsul. Badan diangkat kembali ke tutup hingga mengunci." },
+      { title: "Timbang dan sortir", text: "Kapsul melintasi timbangan. Bandingkan massa isi terhadap rentang latihan untuk melihat jalur ke wadah hijau atau merah." },
+      { title: "Coba bandingkan", text: "Jalankan serbuk, lalu pilih pelet dengan takaran berubah. Amati kapsul yang dialihkan. Ubah satu setelan pada setiap percobaan." }
+    ]
+  },
+  syrup: {
+    number: "09",
+    title: "Pencampuran Sirup",
+    machine: "Tangki berjaket \xB7 agitator \xB7 sirkulasi",
+    position: [-25.2, 0, -0.8],
+    yaw: Math.PI / 2,
+    objective: "Amati hubungan pengadukan, suhu, waktu, dan pelarutan.",
+    observe: "Isi air murni dan tambahkan bahan larut. Lihat aliran lalu pindahkan sirup ke penampung saat latihan selesai.",
+    detail: "Agitator menggerakkan fase cair. Jaket memindahkan panas melalui dinding, dan pompa membantu mensirkulasikan cairan.",
+    question: "Apa yang dibandingkan saat mengubah kecepatan pengaduk pada latihan?",
+    options: ["Waktu dan pola pelarutan", "Bentuk cangkang kapsul", "Tipe karton"],
+    answer: 0,
+    steps: 10,
+    params: [
+      { label: "Kecepatan agitator", unit: "rpm", min: 50, max: 130, step: 10, initial: 90 },
+      { label: "Suhu target", unit: "\xB0C", min: 25, max: 55, step: 5, initial: 45 },
+      { label: "Waktu aduk", unit: "detik", min: 20, max: 60, step: 4, initial: 36 }
+    ],
+    cases: ["Larutan mudah mengalir", "Larutan lebih kental"],
+    loadLabel: "Tambahkan bahan larut",
+    preparedLabel: "Air murni & bahan siap",
+    guide: [
+      { title: "Isi tangki", text: "Buka manway. Masukkan air murni, tambahkan bahan contoh, lalu tutup sebelum menyalakan agitator." },
+      { title: "Amati pelarutan", text: "Di tampilan bagian dalam, ikut butiran yang beredar bersama cairan dan makin sedikit saat larut. Perhatikan pembacaan suhu." },
+      { title: "Sirkulasi dan transfer", text: "Aktifkan pompa sirkulasi untuk mengamati jalur kembali ke tangki. Setelah pelarutan latihan tercapai, pindahkan sirup ke penampung." },
+      { title: "Coba bandingkan", text: "Ulangi dengan larutan lebih kental atau kecepatan berbeda. Ubah satu kondisi dan amati berapa banyak butiran yang tersisa." }
+    ]
+  },
+  vacuum: {
+    number: "10",
+    title: "Vacuum Mixer",
+    machine: "Scraper \xB7 homogenizer \xB7 pompa vakum",
+    position: [-25.2, 0, -8.25],
+    yaw: Math.PI / 2,
+    objective: "Bedakan fungsi scraper, homogenizer, dan pengurangan gelembung dengan vakum.",
+    observe: "Buka tampilan tangki. Amati pengaduk penyapu dinding, rotor-stator, dan perubahan gelembung saat vakum aktif.",
+    detail: "Scraper menggerakkan massa di dinding. Rotor-stator membantu mendispersikan fase. Tekanan rendah membantu mengurangi udara yang terperangkap.",
+    question: "Apa langkah sebelum membuka manway setelah pengadukan dalam vakum?",
+    options: ["Seimbangkan tekanan terlebih dahulu", "Tambah putaran homogenizer", "Buka manway saat pompa aktif"],
+    answer: 0,
+    steps: 10,
+    params: [
+      { label: "Kecepatan scraper", unit: "rpm", min: 20, max: 60, step: 10, initial: 40 },
+      { label: "Homogenizer", unit: "rpm", min: 1e3, max: 3e3, step: 500, initial: 2e3 },
+      { label: "Tekanan target", unit: "kPa abs.", min: 25, max: 75, step: 10, initial: 45 }
+    ],
+    cases: ["Krim latihan ringan", "Gel latihan lebih kental"],
+    loadLabel: "Masukkan basis latihan",
+    preparedLabel: "Basis latihan sudah masuk",
+    guide: [
+      { title: "Scraper dan rotor-stator", text: "Scraper menyapu massa dari dinding. Rotor-stator memberi geser lokal untuk mendispersikan fase." },
+      { title: "Udara dan tekanan", text: "Aktifkan pompa saat manway tertutup. Tekanan absolut yang lebih rendah menunjukkan vakum yang lebih kuat. Amati gelembung berkurang." },
+      { title: "Akhiri dengan vent", text: "Hentikan pengadukan, lalu pilih Seimbangkan tekanan. Manway dapat dibuka setelah tekanan kembali setara dengan udara luar." },
+      { title: "Coba bandingkan", text: "Ulangi satu siklus dengan vakum mati, satu lagi dengan vakum aktif. Bandingkan sisa gelembung dan pertahankan setelan lain." }
+    ]
+  }
+};
+var formulationExhibits = Object.keys(FORMULATION).map((id) => {
+  const { number, title, machine, position, yaw, objective, observe, detail, question, options, answer } = FORMULATION[id];
+  return { id, number, title, machine, position, yaw, objective, observe, detail, question, options, answer };
+});
+
+// xr/src/features/learning-gallery-r01/labContent.ts
+var LAB_EXHIBITS = [
+  { id: "particle-counter", number: "L1", title: "Particle Counter", machine: "PharmVR Airborne Particle Counter", position: [24.3, 0, 2.4], yaw: 0, objective: "Membedakan hitungan partikel udara dan pemeriksaan mikrobiologi.", observe: "Amati inlet, jalur sampling dan layar alat. Particle counter menghitung partikel udara; demonstrasi ini tidak mengukur udara ruangan nyata.", detail: "Inlet dan sensor optik berfungsi berbeda. Hitungan partikel total tidak mengidentifikasi mikroorganisme dan bukan bukti sterilitas. Batas ruang dan strategi sampling memerlukan SOP yang disahkan.", question: "Apakah particle counter otomatis membuktikan ruangan steril?", options: ["Ya, jika layar menyala", "Tidak; hitungan partikel berbeda dari uji mikrobiologi", "Ya, tanpa pemeriksaan lain"], answer: 1 },
+  { id: "environment-monitor", number: "L2", title: "Pemantauan Lingkungan", machine: "Beda Tekanan \xB7 Suhu \xB7 Kelembapan", position: [32, 0, 9], yaw: -Math.PI / 2, objective: "Membedakan variabel pemantauan lingkungan.", observe: "Nyalakan pemantauan. Buka pintu contoh dan amati pengaruhnya pada beda tekanan. Suhu dan kelembapan tampil pada layar terpisah.", detail: "Beda tekanan dinyatakan dalam satuan tekanan; suhu dan RH adalah variabel lain. Nilai target serta hubungan antarruang harus mengikuti desain dan SOP yang disahkan.", question: "Apakah beda tekanan sama dengan jumlah partikel udara?", options: ["Ya", "Tidak, keduanya variabel berbeda", "Hanya saat pintu terbuka"], answer: 1 },
+  { id: "hplc", number: "L3", title: "Kromatografi", machine: "HPLC Analytical System", position: [17.2, 0, 3], yaw: Math.PI / 2, objective: "Mengenali alur pelarut, injeksi, kolom dan deteksi.", observe: "Siapkan pelarut, pasang vial dan amati bagaimana puncak muncul pada kromatogram latihan.", detail: "Pompa membawa pelarut ke injektor. Sampel masuk ke kolom dan komponennya mencapai detektor pada waktu berbeda, sehingga muncul sebagai puncak terpisah. Grafik di sini adalah contoh latihan.", question: "Apa yang diperlukan untuk menafsirkan hasil HPLC?", options: ["Warna casing", "Metode yang sesuai dan tervalidasi", "Hanya menekan tombol start"], answer: 1 },
+  { id: "dissolution", number: "L4", title: "Uji Disolusi", machine: "Dissolution Tester", position: [17.2, 0, -3], yaw: Math.PI / 2, objective: "Membedakan disolusi dan disintegrasi.", observe: "Amati vessel, bath dan pengaduk. Uji disolusi mengevaluasi pelepasan zat dalam kondisi metode yang ditetapkan.", detail: "Disintegrasi adalah pecahnya sediaan; disolusi mengkaji pelarutan atau pelepasan zat. Medium, waktu, suhu dan kriteria ditetapkan oleh metode resmi, bukan demo ini.", question: "Apakah tablet yang sudah hancur pasti memenuhi disolusi?", options: ["Ya, selalu", "Tidak; disintegrasi dan disolusi berbeda", "Ya, tanpa pengujian"], answer: 1 },
+  { id: "uv-vis", number: "L5", title: "Spektrofotometri", machine: "UV-Vis Spectrophotometer", position: [32, 0, -3], yaw: -Math.PI / 2, objective: "Mengenali kompartemen sampel dan pembacaan absorbansi.", observe: "Amati kompartemen kuvet dan bagian optik. Tidak ada absorbansi sampel nyata atau hasil kadar yang dibuat.", detail: "UV-Vis mengukur interaksi cahaya dengan sampel pada metode yang sesuai. Blanko, sampel, panjang gelombang dan metode memerlukan prosedur yang disahkan.", question: "Apa yang memengaruhi interpretasi absorbansi?", options: ["Hanya warna luar alat", "Blanko, sampel dan metode yang sesuai", "Jumlah lampu di museum"], answer: 1 },
+  { id: "physical-testing", number: "L6", title: "Uji Fisik Tablet", machine: "Hardness \xB7 Friability \xB7 Disintegration", position: [32, 0, 3], yaw: -Math.PI / 2, objective: "Membedakan kekuatan pecah, kerapuhan dan waktu hancur.", observe: "Tiga alat memperlihatkan cara uji yang berbeda: gaya pemecahan, abrasi dalam drum, dan gerak basket dalam medium.", detail: "Hasil uji fisik tidak dapat saling menggantikan. Kriteria penerimaan bergantung pada produk dan metode yang disahkan. Tidak ada angka PASS atau kelulusan dibuat di sini.", question: "Apakah kekerasan saja cukup untuk menyimpulkan seluruh mutu tablet?", options: ["Ya", "Tidak; diperlukan pengujian yang relevan", "Ya, bila bentuknya rapi"], answer: 1 },
+  { id: "premises", number: "L7", title: "Premises", machine: "Tata Ruang \xB7 HVAC \xB7 Jalur Personel/Material", position: [24.3, 0, -3], yaw: 0, objective: "Menghubungkan desain fasilitas, kebersihan dan pemisahan alur.", observe: "Pada maket ini, pilih jalur personel berwarna biru, jalur material berwarna oranye, atau sirkulasi udara.", detail: "Atap terbuka agar jalur mudah diikuti. Perhatikan pintu perpindahan material dan airlock personel yang terpisah pada contoh tata ruang ini.", question: "Apa tujuan alur personel dan material dirancang secara logis?", options: ["Meminimalkan kekeliruan dan risiko kontaminasi", "Menghilangkan semua pemeriksaan", "Membuka semua pintu tanpa izin"], answer: 0 },
+  { id: "pw-generator", number: "L8", title: "PW Generator", machine: "Purified Water \xB7 Pretreatment \xB7 RO \xB7 Storage & Loop", position: [24.3, 0, -10], yaw: 0, objective: "Mengenali produksi, penyimpanan dan distribusi Purified Water.", observe: "Ikuti aliran dari air masuk ke RO, EDI dan tangki. Buka titik pakai untuk melihat cabang keluar dan jalur balik ke tangki.", detail: "RO memisahkan aliran hasil pemurnian dari jalur buang. Unit EDI menyempurnakan pengolahan pada contoh ini. Tangki menyimpan PW, lalu pompa menjaga aliran menuju titik pakai dan kembali ke tangki.", question: "Apakah kualitas PW dapat dinyatakan lulus hanya dari animasi aliran?", options: ["Ya", "Tidak; perlu sistem terkualifikasi dan pengujian yang sesuai", "Ya, bila tangki mengkilap"], answer: 1 }
+];
+
+// xr/src/features/learning-gallery-r01/content.ts
+var EXHIBITS = [
+  {
+    id: "weighing",
+    number: "01",
+    title: "Penimbangan",
+    machine: "Timbangan presisi \xB7 Timbangan analitik",
+    position: [-8, 0, 6],
+    yaw: Math.PI / 2,
+    objective: "Menimbang berat bersih dan mengenali fungsi pelindung angin.",
+    observe: "Pilih timbangan presisi dengan piring terbuka atau timbangan analitik dengan pintu kaca. Tekan bagian alat atau gunakan kontrol tertulis.",
+    detail: "Tara menolkan berat wadah. Pada timbangan analitik, tutup pintu kaca dan tunggu angka stabil sebelum mencatat. Angka di stan ini adalah contoh latihan.",
+    question: "Kapan pembacaan timbangan analitik dapat dicatat?",
+    options: ["Setelah pintu kaca tertutup dan indikator Stabil", "Saat sedang menuangkan serbuk", "Segera setelah meletakkan wadah"],
+    answer: 0
+  },
+  {
+    id: "granulation",
+    number: "02",
+    title: "Granulasi",
+    machine: "HSG / Wet Sieve / FBD / Dry Sieve",
+    position: [-8, 0, -2],
+    yaw: Math.PI / 2,
+    objective: "Membedakan fungsi granulasi, pengayakan dan pengeringan.",
+    observe: "Amati pembentukan granul, ayak basah, pengeringan dan ayak kering. Urutan aktual mengikuti proses yang disahkan.",
+    detail: "HSG membentuk massa granul; FBD dipakai pada pengeringan. Angka proses resmi tidak disimulasikan.",
+    question: "Apa fungsi FBD dalam rangkaian ini?",
+    options: ["Mengemas tablet", "Mengeringkan granul", "Mencetak karton"],
+    answer: 1
+  },
+  {
+    id: "mixing",
+    number: "03",
+    title: "Final Mixing",
+    machine: "IBC Bin \xB7 Drum Mixer \xB7 V-Blender",
+    position: [-8, 0, -10],
+    yaw: Math.PI / 2,
+    objective: "Membedakan cara kerja tiga mesin pencampuran akhir.",
+    observe: "Pilih IBC Bin Blender, Drum Mixer, atau V-Blender. Perhatikan cara wadah dipasang dan bagaimana bentuk wadah mengarahkan aliran granul.",
+    detail: "Buka tampilan bagian dalam saat latihan untuk membandingkan aliran granul. Periksa pengunci dan pelindung sebelum menjalankan mesin.",
+    question: "Apa yang diperiksa sebelum bin berputar?",
+    options: ["Buka pelindung", "Pengunci dan pelindung aman", "Lepas identitas bahan"],
+    answer: 1
+  },
+  {
+    id: "tabletting",
+    number: "04",
+    title: "Tabletting",
+    machine: "Rotary Tablet Press",
+    position: [0, 0, -9],
+    yaw: 0,
+    objective: "Menghubungkan pengisian die, kompresi dan pengeluaran tablet.",
+    observe: "Amati hopper, die yang beredar bersama turret, kompresi punch, lalu pengeluaran tablet. Gerak diperlambat untuk belajar.",
+    detail: "Cutaway memperlihatkan die table dan pasangan punch. Ini ilustrasi mekanisme, bukan parameter atau spesifikasi produksi.",
+    question: "Bagian mana yang mengompresi bahan di dalam die?",
+    options: ["Punch atas dan bawah", "Layar HMI", "Roda mesin"],
+    answer: 0
+  },
+  {
+    id: "coating",
+    number: "05",
+    title: "Coating",
+    machine: "Perforated Coating Pan",
+    position: [8, 0, -10],
+    yaw: -Math.PI / 2,
+    objective: "Membedakan pan, semprotan dan aliran udara.",
+    observe: "Tablet bergerak dalam pan berlubang. Semprotan dan udara mendukung pembentukan dan pengeringan lapisan.",
+    detail: "Perforasi mendukung aliran udara. Warna visual bukan titik akhir atau bukti kelulusan proses.",
+    question: "Mengapa aliran udara perlu dikendalikan?",
+    options: ["Mengganti identitas batch", "Menghapus dokumentasi", "Mendukung pengeringan lapisan"],
+    answer: 2
+  },
+  {
+    id: "blister",
+    number: "06",
+    title: "Primary Packaging",
+    machine: "Blister dan Strip Packing",
+    position: [8, 0, -2],
+    yaw: -Math.PI / 2,
+    objective: "Mengenali pembentukan pocket, pengisian dan sealing.",
+    observe: "Film membentuk pocket, tablet diisikan, lidding disegel, lalu strip dipotong. Integritas kemasan tetap diperiksa.",
+    detail: "Rol film, jalur pocket, stasiun pengisian dan sealing memiliki fungsi yang berbeda.",
+    question: "Apa yang diperiksa pada blister?",
+    options: ["Integritas segel dan identitas kemasan", "Hanya kilau foil", "Jumlah kursi operator"],
+    answer: 0
+  },
+  {
+    id: "cartoning",
+    number: "07",
+    title: "Secondary Packaging",
+    machine: "Cartoner / Finished Goods Quarantine",
+    position: [8, 0, 6],
+    yaw: -Math.PI / 2,
+    objective: "Membedakan pengemasan, karantina dan pelulusan.",
+    observe: "Blister masuk karton bersama informasi produk. Finished goods tetap pada status karantina sampai keputusan resmi.",
+    detail: "Exhibit pengetahuan ini tidak membuka akses fisik pengemasan sekunder di pabrik. Jalur dan izin tetap terpisah.",
+    question: "Apakah masuk karton berarti produk otomatis diluluskan?",
+    options: ["Ya, selalu", "Tidak; perlu pemeriksaan dan keputusan resmi", "Ya, bila karton tampak bagus"],
+    answer: 1
+  }
+];
+var ALL_EXHIBITS = [...EXHIBITS, ...LAB_EXHIBITS, ...formulationExhibits];
+
+// xr/src/features/learning-gallery-r01/granulationPractice.ts
+var granulationKinds = ["hsg", "wet", "fbd", "dry"];
+var granulationProfiles = {
+  hsg: {
+    title: "High Shear Granulator",
+    short: "HSG",
+    purpose: "Mencampur serbuk premiks dan menambahkan pengikat hingga terbentuk massa granul basah.",
+    feed: "Serbuk premiks",
+    output: "Massa granul basah",
+    load: "Masukkan serbuk premiks",
+    collect: "Keluarkan massa granul",
+    scale: 1.12,
+    center: 1.49,
+    look: "Amati impeller menyapu dasar mangkuk. Saat pengikat masuk, serbuk membentuk gumpalan basah, lalu chopper memecah gumpalan besar di sisi mangkuk.",
+    settings: [
+      { label: "Kecepatan impeller", unit: "rpm", initial: 240, min: 120, max: 400, step: 40, effect: "Kecepatan impeller mengubah laju pencampuran dan beban motor." },
+      { label: "Kecepatan chopper", unit: "rpm", initial: 1200, min: 600, max: 2100, step: 150, effect: "Chopper bekerja setelah pengikat masuk untuk memecah gumpalan besar." },
+      { label: "Titik akhir arus motor", unit: "A", initial: 9.5, min: 8, max: 13, step: 0.5, effect: "Amati perubahan arus akibat beban impeller. Pada latihan ini siklus berhenti saat arus mencapai sasaran." }
+    ],
+    parts: [
+      { label: "Tutup dan interlock", model: "Granulation.HSG.Lid", position: [0, 1.92, 0.74], use: "Tutup menahan bahan di dalam mangkuk. Interlock menghalangi motor bekerja saat tutup terbuka." },
+      { label: "Mangkuk pencampur", model: "Granulation.HSG.Bowl", position: [-0.68, 1.58, 0.7], use: "Menampung premiks dan massa basah selama impeller mengedarkan bahan." },
+      { label: "Impeller", model: "Granulation.HSG.Impeller", position: [-0.27, 1.27, 0.29], use: "Bilah utama menyapu dasar mangkuk, mencampur serbuk dan menyebarkan pengikat." },
+      { label: "Chopper", model: "Granulation.HSG.Chopper", position: [0.7, 1.55, 0.34], use: "Pisau samping memecah gumpalan basah yang terlalu besar saat granulasi." },
+      { label: "Nosel pengikat", model: "Granulation.HSG.BinderNozzle", position: [0.49, 1.86, 0.09], use: "Mengalirkan pengikat ke serbuk yang bergerak di dalam mangkuk." },
+      { label: "Saluran keluar", model: "Granulation.HSG.Discharge", position: [0.69, 1.06, 0.96], use: "Mengarahkan massa basah ke penampung untuk tahap ayak basah." }
+    ]
+  },
+  wet: {
+    title: "Pengayak Basah",
+    short: "Ayak basah",
+    purpose: "Memecah massa basah dan melewatkannya melalui ayakan sebelum dikeringkan.",
+    feed: "Massa granul basah",
+    output: "Granul basah",
+    load: "Masukkan massa basah",
+    collect: "Ambil granul basah",
+    scale: 1.42,
+    center: 1.04,
+    look: "Amati gumpalan di hopper, lalu butiran yang melewati ayakan dan jatuh ke wadah.",
+    settings: [
+      { label: "Kecepatan osilasi", unit: "siklus/mnt", initial: 70, min: 40, max: 110, step: 10, effect: "Rotor berayun untuk mendorong massa ke permukaan ayakan." },
+      { label: "Bukaan ayakan", unit: "mm", initial: 1.5, min: 1, max: 2.5, step: 0.25, effect: "Bukaan lebih besar memberi jalur lewat yang lebih lebar." },
+      { label: "Laju umpan", unit: "kg/mnt", initial: 2, min: 1, max: 3, step: 0.5, effect: "Umpan yang lebih cepat memperpendek waktu pemasukan bahan pada simulasi." }
+    ],
+    parts: [
+      { label: "Hopper umpan", model: "Granulation.Wet.Hopper", position: [0.15, 1.64, 0.23], use: "Menerima massa basah dan mengarahkannya ke ruang pengayak." },
+      { label: "Rotor pengayak", model: "Granulation.Wet.Rotor", position: [0.17, 1.26, 0.35], use: "Mengayun dan mendorong massa basah melewati lubang ayakan." },
+      { label: "Ayakan berlubang", model: "Granulation.Wet.Screen", position: [0.15, 1.13, 0.43], use: "Menyeragamkan ukuran granul basah sebelum masuk ke pengering." },
+      { label: "Penampung granul", model: "Granulation.Wet.Bin", position: [0.23, 0.72, 0.55], use: "Menerima granul basah dari ayakan agar bisa dipindahkan ke FBD." }
+    ]
+  },
+  fbd: {
+    title: "Fluid Bed Dryer",
+    short: "FBD",
+    purpose: "Mengeringkan granul basah dengan aliran udara yang mengangkat dan menggerakkan butiran.",
+    feed: "Granul basah",
+    output: "Granul kering",
+    load: "Masukkan granul basah",
+    collect: "Ambil granul kering",
+    scale: 0.69,
+    center: 2.13,
+    look: "Tarik troli untuk memuat granul, pasang kembali hingga terkunci, lalu ikuti aliran udara dari pelat distributor ke filter.",
+    settings: [
+      { label: "Suhu udara masuk", unit: "\xB0C", initial: 55, min: 40, max: 70, step: 5, effect: "Pada latihan ini udara masuk yang lebih hangat mempercepat pengeringan." },
+      { label: "Setelan aliran udara", unit: "%", initial: 65, min: 40, max: 85, step: 5, effect: "Aliran udara mengangkat granul. Persentase menunjukkan setelan blower latihan." },
+      { label: "Target kadar air", unit: "%", initial: 4, min: 2, max: 6, step: 0.5, effect: "Pengering berhenti saat pembacaan kadar air simulasi mencapai target." }
+    ],
+    parts: [
+      { label: "Jalur udara masuk", model: "Granulation.FBD.AirInlet", position: [-1.45, 1.07, 0.06], use: "Menyalurkan udara yang telah dikondisikan ke bagian bawah wadah produk." },
+      { label: "Pelat distributor", model: "Granulation.FBD.Distributor", position: [0, 1.62, 0.84], use: "Menyebarkan udara dari bawah agar granul terangkat merata." },
+      { label: "Ruang fluidisasi", model: "Granulation.FBD.Chamber", position: [0.1, 2.57, 1.01], use: "Tempat butiran bergerak dalam aliran udara dan kehilangan kelembapan." },
+      { label: "Kantong filter", model: "Granulation.FBD.Filter", position: [0, 3.65, 0.43], use: "Menahan partikel halus. Pada model ini filter diguncang setelah aliran berhenti." },
+      { label: "Wadah produk", model: "Granulation.FBD.ProductBowl", position: [0.12, 1.4, 0.97], use: "Troli membawa wadah saat pengisian dan pengambilan granul. Pengering hanya dapat dijalankan ketika wadah terpasang." },
+      { label: "Keluaran udara", model: "Granulation.FBD.Exhaust", position: [0, 4.22, -0.57], use: "Mengalirkan udara dari ruang atas sesudah filter menahan partikel halus." }
+    ]
+  },
+  dry: {
+    title: "Pengayak Kering",
+    short: "Ayak kering",
+    purpose: "Menyeragamkan ukuran granul yang telah dikeringkan dan menahan gumpalan yang terlalu besar.",
+    feed: "Granul kering",
+    output: "Granul terayak",
+    load: "Masukkan granul kering",
+    collect: "Ambil granul terayak",
+    scale: 1.41,
+    center: 1.02,
+    look: "Amati granul kecil yang lolos dan gumpalan yang tertahan di atas ayakan.",
+    settings: [
+      { label: "Kecepatan osilasi", unit: "siklus/mnt", initial: 65, min: 35, max: 105, step: 10, effect: "Mengubah laju gerak rotor dan aliran melalui ayakan." },
+      { label: "Bukaan ayakan", unit: "mm", initial: 1, min: 0.5, max: 1.5, step: 0.25, effect: "Bukaan lebih kecil menahan lebih banyak gumpalan pada sampel latihan ini." },
+      { label: "Laju umpan", unit: "kg/mnt", initial: 2, min: 1, max: 3, step: 0.5, effect: "Amati perubahan laju aliran granul saat umpan dinaikkan." }
+    ],
+    parts: [
+      { label: "Hopper granul kering", model: "Granulation.Dry.Hopper", position: [0.14, 1.66, 0.18], use: "Menampung granul hasil pengeringan sebelum masuk ke ruang ayakan." },
+      { label: "Rotor osilasi", model: "Granulation.Dry.Rotor", position: [0.18, 1.14, 0.38], use: "Menggerakkan granul bolak-balik di atas permukaan ayakan." },
+      { label: "Ayakan ukuran akhir", model: "Granulation.Dry.Screen", position: [0.18, 1.06, 0.4], use: "Meloloskan granul yang dapat melewati bukaan dan menahan gumpalan yang besar." },
+      { label: "Wadah keluaran", model: "Granulation.Dry.Bin", position: [0.21, 0.68, 0.51], use: "Menampung fraksi yang lolos untuk proses selanjutnya." }
+    ]
+  }
+};
+var granulationExhibit = EXHIBITS.find((item) => item.id === "granulation");
+var isGranulationKind = (value) => granulationKinds.some((kind) => kind === value);
+var granulationPages = [
+  { id: "gran-operate", view: "operate", label: "Praktik" },
+  { id: "gran-settings", view: "settings", label: "Parameter" },
+  { id: "gran-parts", view: "parts", label: "Bagian" }
+];
+var granulationFocusActions = {
+  hsg: "gran-focus-hsg",
+  wet: "gran-focus-wet",
+  fbd: "gran-focus-fbd",
+  dry: "gran-focus-dry"
+};
+var granulationFocusAction = (kind) => granulationFocusActions[kind];
+var granulationPartActions = ["gran-part-0", "gran-part-1", "gran-part-2", "gran-part-3", "gran-part-4", "gran-part-5"];
+var granulationPartAction = (index) => granulationPartActions[index];
+var granulationSettingActions = [
+  { less: "gran-less-0", more: "gran-more-0" },
+  { less: "gran-less-1", more: "gran-more-1" },
+  { less: "gran-less-2", more: "gran-more-2" }
+];
+var granulationLoadActions = { less: "gran-load-less", more: "gran-load-more" };
+var batchLoad = { min: 10, max: 70, initial: 40, step: 10 };
+var hasAdjustableGranulationLoad = (device) => device === "hsg" || device === "fbd";
+var cap = (n) => Math.max(0, Math.min(1, n));
+var moistureStart = 18;
+var currentDry = (rpm) => 2.8 + rpm * 5e-3;
+function initialGranulation(kind) {
+  const [a, b, c] = granulationProfiles[kind].settings;
+  return {
+    settings: [a.initial, b.initial, c.initial],
+    view: "operate",
+    part: 0,
+    phase: "empty",
+    progress: 0,
+    current: 0,
+    moisture: moistureStart,
+    retained: 0,
+    loadKg: batchLoad.initial
+  };
+}
+function selectSetting(action) {
+  const index = granulationSettingActions.findIndex((setting) => setting.less === action || setting.more === action);
+  if (index < 0) return;
+  return { index, direction: granulationSettingActions[index].less === action ? -1 : 1 };
+}
+function allowsGranulation(s2, action) {
+  const target = granulationKinds.find((kind) => granulationFocusAction(kind) === action);
+  if (target || action === "gran-overview") return !s2.running && !s2.filterShaking && (target ? target !== s2.device : isGranulationKind(s2.device));
+  const g = s2.granulation;
+  if (!g || !isGranulationKind(s2.device)) return false;
+  if (granulationPages.some((page) => page.id === action)) return true;
+  if (granulationProfiles[s2.device].parts.some((_, i) => granulationPartAction(i) === action)) return g.view === "parts";
+  if (action === granulationLoadActions.less || action === granulationLoadActions.more) {
+    const accessible = g.phase === "empty" || g.phase === "loaded" && !s2.guardClosed;
+    return hasAdjustableGranulationLoad(s2.device) && accessible && !s2.running && !s2.filterShaking && (action === granulationLoadActions.less ? g.loadKg > batchLoad.min : g.loadKg < batchLoad.max);
+  }
+  const adjust = selectSetting(action);
+  if (adjust) {
+    const profile = granulationProfiles[s2.device].settings[adjust.index], value = g.settings[adjust.index];
+    return !s2.running && !s2.filterShaking && (adjust.direction < 0 ? value > profile.min : value < profile.max);
+  }
+  switch (action) {
+    case "power":
+      return !s2.running && !s2.filterShaking;
+    case "guard":
+      if (s2.device === "hsg") return !s2.running;
+      return s2.device === "fbd" && !s2.running && !s2.filterShaking && ["empty", "loaded", "finished", "collected"].includes(g.phase);
+    case "load":
+      return s2.powered && !s2.running && !s2.filterShaking && g.phase === "empty" && (!hasAdjustableGranulationLoad(s2.device) || !s2.guardClosed);
+    case "start":
+      return s2.powered && s2.guardClosed && !s2.running && !s2.filterShaking && s2.sample && g.phase !== "finished" && g.phase !== "collected";
+    case "binder":
+      return s2.device === "hsg" && s2.running && g.phase === "binder";
+    case "stop":
+      return s2.running;
+    case "shake":
+      return s2.device === "fbd" && s2.powered && s2.guardClosed && !s2.running && !s2.filterShaking && s2.sample;
+    case "shakeDone":
+      return s2.device === "fbd" && s2.filterShaking === true;
+    case "gran-collect":
+      return !s2.running && !s2.filterShaking && g.phase === "finished" && (s2.device !== "fbd" || !s2.guardClosed);
+    case "gran-reset":
+      return !s2.running && !s2.filterShaking && g.phase !== "empty";
+    default:
+      return false;
+  }
+}
+function updateGranulation(s2, action) {
+  if (!allowsGranulation(s2, action)) return s2;
+  const next = granulationKinds.find((kind2) => granulationFocusAction(kind2) === action);
+  if (next || action === "gran-overview") return {
+    ...s2,
+    partFocused: false,
+    partOrientation: void 0,
+    device: next ?? "granulation",
+    granulation: next ? initialGranulation(next) : void 0,
+    powered: false,
+    guardClosed: next !== "hsg",
+    running: false,
+    sample: false,
+    binderAdded: false,
+    filterShaking: false
+  };
+  const g = s2.granulation, kind = s2.device, mode = g.phase;
+  const page = granulationPages.find((item) => item.id === action);
+  if (page) return { ...s2, partFocused: page.view === "parts" && s2.partFocused, granulation: { ...g, view: page.view } };
+  const part = granulationProfiles[kind].parts.findIndex((_, i) => granulationPartAction(i) === action);
+  if (part >= 0) return { ...s2, partOrientation: void 0, granulation: { ...g, part } };
+  const adjust = selectSetting(action);
+  if (adjust) {
+    const profile = granulationProfiles[kind].settings[adjust.index], settings = [...g.settings];
+    settings[adjust.index] = Math.max(profile.min, Math.min(profile.max, settings[adjust.index] + profile.step * adjust.direction));
+    return { ...s2, granulation: { ...g, settings } };
+  }
+  switch (action) {
+    case "power":
+      return { ...s2, powered: !s2.powered };
+    case "guard":
+      return { ...s2, guardClosed: !s2.guardClosed };
+    case "load":
+      return { ...s2, sample: true, granulation: { ...g, phase: "loaded" } };
+    case "gran-load-less":
+    case "gran-load-more":
+      return { ...s2, granulation: { ...g, loadKg: g.loadKg + (action === "gran-load-less" ? -batchLoad.step : batchLoad.step) } };
+    case "start":
+      return { ...s2, running: true, granulation: mode === "loaded" ? { ...g, phase: kind === "hsg" ? "premix" : kind === "fbd" ? "drying" : "sieving" } : g };
+    case "binder":
+      return { ...s2, binderAdded: true, granulation: { ...g, phase: "wet-mass", progress: 0 } };
+    case "stop":
+      return { ...s2, running: false };
+    case "shake":
+      return { ...s2, filterShaking: true };
+    case "shakeDone":
+      return { ...s2, filterShaking: false };
+    case "gran-collect":
+      return { ...s2, sample: false, granulation: { ...g, phase: "collected" } };
+    case "gran-reset":
+      return { ...s2, sample: false, binderAdded: false, guardClosed: kind === "fbd" || s2.guardClosed, granulation: { ...initialGranulation(kind), settings: g.settings, loadKg: g.loadKg } };
+    default:
+      return s2;
+  }
+}
+function advanceGranulation(s2, dt) {
+  if (s2.id !== "granulation" || !s2.running || !s2.granulation || !isGranulationKind(s2.device) || !Number.isFinite(dt) || dt <= 0) return s2;
+  const g = s2.granulation, [a, b, c] = g.settings;
+  if (g.phase === "binder") return s2;
+  let progress = g.progress, current = g.current, moisture = g.moisture, retained = g.retained, finished = false;
+  switch (g.phase) {
+    case "premix": {
+      progress = cap(progress + dt * 0.3 * a / 240);
+      return { ...s2, granulation: { ...g, progress, current: currentDry(a), phase: progress === 1 ? "binder" : "premix" } };
+    }
+    case "wet-mass": {
+      const limit = cap((c - currentDry(a)) / 10.4);
+      const from = progress, proposed = cap(progress + dt * (0.118 + 0.045 * a / 240 + 0.019 * b / 1200));
+      finished = proposed >= limit;
+      progress = finished ? Math.max(from, limit) : proposed;
+      current = finished && from <= limit ? c : currentDry(a) + 10.4 * progress;
+      break;
+    }
+    case "drying":
+      moisture = Math.min(moisture, Math.max(c, moisture - dt * (1.2 + 0.024 * (a - 40) + 0.024 * (b - 40)) / (0.66 + 0.34 * g.loadKg / batchLoad.initial)));
+      progress = cap((moistureStart - moisture) / (moistureStart - c));
+      finished = moisture <= c;
+      break;
+    case "sieving":
+      progress = cap(progress + dt * (0.075 + 0.035 * a / 65 + 0.04 * b + 0.022 * c));
+      retained = s2.device === "dry" ? cap(0.43 - 0.29 * b + 0.035 * (c - 2)) * progress : 0;
+      finished = progress === 1;
+      break;
+    default:
+      return s2;
+  }
+  return { ...s2, running: !finished, granulation: { ...g, progress, current, moisture, retained, phase: finished ? "finished" : g.phase } };
+}
+function nextGranulationAction(s2) {
+  const g = s2.granulation;
+  if (!g || s2.filterShaking) return;
+  if (g.phase === "collected") return "gran-reset";
+  if (g.phase === "finished") return s2.device === "fbd" && s2.guardClosed ? "guard" : "gran-collect";
+  if (s2.running) return g.phase === "binder" ? "binder" : void 0;
+  if (!s2.powered) return "power";
+  if (g.phase === "empty") return hasAdjustableGranulationLoad(s2.device) && s2.guardClosed ? "guard" : "load";
+  return s2.guardClosed ? "start" : "guard";
+}
+var numberFormat = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+
+// qa/W14-gallery-unit.ts
+var s = { id: "granulation", device: "granulation", powered: false, guardClosed: true, running: false, sample: false };
+var run = (action) => s = updateGranulation(s, action);
+var blocked = (action) => {
+  import_strict.default.equal(allowsGranulation(s, action), false, action);
+  import_strict.default.strictEqual(updateGranulation(s, action), s);
+};
+run("gran-focus-fbd");
+run("power");
+blocked("load");
+blocked("start");
+run("guard");
+import_strict.default.equal(nextGranulationAction(s), "load");
+run("gran-load-more");
+run("load");
+blocked("start");
+blocked("shake");
+run("guard");
+blocked("gran-load-less");
+run("start");
+blocked("guard");
+blocked("shake");
+blocked("gran-load-less");
+blocked("gran-more-0");
+s = advanceGranulation(s, 2);
+(0, import_strict.default)(s.granulation.moisture < 18);
+run("stop");
+blocked("guard");
+var stopped = s;
+import_strict.default.equal(advanceGranulation(stopped, 20), stopped);
+run("start");
+s = advanceGranulation(s, 60);
+import_strict.default.equal(s.granulation.phase, "finished");
+import_strict.default.equal(s.granulation.moisture, s.granulation.settings[2]);
+blocked("gran-collect");
+run("shake");
+blocked("guard");
+blocked("gran-collect");
+run("shakeDone");
+run("guard");
+blocked("shake");
+run("gran-collect");
+import_strict.default.equal(s.granulation.phase, "collected");
+import_strict.default.equal(s.sample, false);
+run("gran-reset");
+import_strict.default.equal(s.guardClosed, true);
+import_strict.default.equal(s.granulation.loadKg, 50);
+run("gran-overview");
+run("gran-focus-hsg");
+run("power");
+import_strict.default.equal(s.guardClosed, false);
+run("load");
+blocked("start");
+run("guard");
+run("start");
+s = advanceGranulation(s, 20);
+import_strict.default.equal(s.granulation.phase, "binder");
+run("binder");
+s = advanceGranulation(s, 20);
+import_strict.default.equal(s.granulation.phase, "finished");
+run("gran-collect");
+import_strict.default.equal(s.granulation.phase, "collected");
+var output = {
+  status: "PASS_GALLERY_REDUCER",
+  checks: ["FBD bowl and blower interlock", "Load selection before running", "Moisture and pause/resume", "Filter and unloading lock", "Reset restores safe dock", "HSG loading, premix, binder and discharge"],
+  scope: "Real source state transitions in Node, simulated training parameters, no physical acceptance."
+};
+(0, import_node_fs.writeFileSync)("qa/W14-GALLERY-REDUCER.json", JSON.stringify(output, null, 2) + "\n");
+console.log(output.status);

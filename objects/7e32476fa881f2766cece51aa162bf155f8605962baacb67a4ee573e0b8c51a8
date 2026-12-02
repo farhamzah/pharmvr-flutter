@@ -1,0 +1,133 @@
+import os,stat,pathlib,json,re,hashlib,subprocess,datetime
+P=pathlib.Path; R=P('/srv/pharmvr-staging-008'); O=R/'operations/w7-learning-cb3c633091ac'
+routes=['/scene/rnd-machine-explorer','/rnd-learning-assets/index-BDfMSMD6.js','/learning-gallery']
+out={'status':'READONLY_DIAGNOSTIC','observed_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'network_probes':0,'remote_writes':0,'gaps':[],'configs':[],'auth_forwarding':[],'logs':[],'permissions':[],'services':{},'pointers':{}}
+def gap(code):
+ if code not in out['gaps']:out['gaps'].append(code)
+def meta(p):
+ try:
+  s=p.lstat();return {'path':str(p),'uid':s.st_uid,'gid':s.st_gid,'mode':oct(stat.S_IMODE(s.st_mode)),'symlink':stat.S_ISLNK(s.st_mode),'mtime_utc':datetime.datetime.fromtimestamp(s.st_mtime,datetime.timezone.utc).isoformat()}
+ except OSError:return {'path':str(p),'status':'MISSING_OR_UNREADABLE'}
+def regular_bytes(p,limit=1048576):
+ s=p.stat()
+ if not stat.S_ISREG(s.st_mode) or s.st_size>limit:raise ValueError('BOUNDS')
+ return p.read_bytes()
+texts={};logs=[];log_names={};queue=[R/'nginx.conf',P('/etc/nginx/sites-enabled/zzzz-phvr-staging-onepass-008.conf')];seen=set()
+while queue and len(seen)<10:
+ p=queue.pop(0)
+ if str(p) in seen:continue
+ seen.add(str(p))
+ try:
+  b=regular_bytes(p);text=b.decode('utf-8');texts[str(p)]=text
+  out['configs'].append({'path':str(p),'sha256':hashlib.sha256(b).hexdigest()})
+  for i,line in enumerate(text.splitlines(),1):
+   line=line.strip()
+   if line.startswith('#'):continue
+   if re.match(r'proxy_set_header\s+Authorization\b',line,re.I):
+    v=re.sub(r'^proxy_set_header\s+Authorization\s+','',line,flags=re.I).split(';')[0].strip()
+    cls='CLEAR' if v in ('""',"''") else 'EXPLICIT_PRESERVE' if v.strip('"\'')=='$http_authorization' else 'REPLACE'
+    out['auth_forwarding'].append({'file':str(p),'line':i,'directive':'proxy_set_header Authorization','classification':cls,'effective_scope':'REQUIRES_LOCATION_INHERITANCE_REVIEW'})
+   if re.match(r'proxy_pass_request_headers\b',line):out['auth_forwarding'].append({'file':str(p),'line':i,'directive':'proxy_pass_request_headers','classification':'OFF' if re.search(r'\boff\s*;',line) else 'ON_OR_UNRESOLVED'})
+   for am in re.finditer(r'access_log\s+([^\s;]+)(?:\s+([A-Za-z0-9_]+))?\s*(?:;|buffer=|gzip|flush=|if=)',line):log_names[am[1].strip("\"'")]=am[2] or 'combined'
+   for kind,name in re.findall(r'\b(access_log|error_log)\s+([^\s;]+)',line):
+    name=name.strip('"\'');lp=P(name)
+    if lp.is_absolute() and (str(lp).startswith('/var/log/nginx/') or str(lp).startswith(str(R/'logs')+'/')):logs.append((kind,lp))
+    elif name not in ('off','stderr'):gap('LOG_PATH_OUTSIDE_ALLOWLIST_OR_VARIABLE')
+   for name in re.findall(r'\binclude\s+([^\s;]+)',line):
+    name=name.strip('"\'')
+    if '*' in name or '$' in name:gap('INCLUDE_GLOB_OR_VARIABLE_UNRESOLVED');continue
+    q=P(name) if name.startswith('/') else p.parent/name
+    if not (str(q).startswith('/etc/nginx/') or str(q).startswith(str(R)+'/')) or re.search(r'(secret|passwd|\.env|\.key|\.pem)',str(q),re.I):gap('INCLUDE_EXCLUDED');continue
+    if q not in queue and str(q) not in seen:queue.append(q)
+ except Exception:gap('CONFIG_UNREADABLE_OR_OUT_OF_BOUNDS')
+if queue:gap('INCLUDE_LIMIT')
+if not out['auth_forwarding']:gap('AUTH_FORWARDING_NO_EXPLICIT_RULE_FOUND_NOT_EFFECTIVE_PROOF')
+for p in [O/'nginx.before',P('/etc/nginx/sites-enabled/pharmvr-https-hold')]:
+ try:out['configs'].append({'path':str(p),'sha256':hashlib.sha256(regular_bytes(p)).hexdigest(),'resolved':str(p.resolve())})
+ except Exception:gap('PROTECTED_CONFIG_UNREADABLE')
+try:
+ p=O/'CONFIG-PINS.json';v=json.loads(regular_bytes(p));out['config_pins']={k:v[k] for k in ('before','after','mode','uid','gid') if k in v};center=p.stat().st_mtime
+ out['log_window']={'start_utc':datetime.datetime.fromtimestamp(center-600,datetime.timezone.utc).isoformat(),'end_utc':datetime.datetime.fromtimestamp(center+600,datetime.timezone.utc).isoformat(),'basis':'CONFIG-PINS mtime; not request timestamp proof'}
+except Exception:center=None;gap('CONFIG_PINS_OR_LOG_WINDOW_MISSING')
+out['rollback_file_metadata']=meta(O/'rollback.tmp')
+for n in ['xr/current','web/current','backend/current']:
+ p=R/n;out['pointers'][n]={'target':str(p.resolve()),'is_symlink':p.is_symlink()}
+for unit in ['nginx','phvr-staging-008-http','phvr-staging-008-fpm','phvr-staging-008-mysql']:
+ try:
+  r=subprocess.run(['systemctl','show',unit,'-p','MainPID','-p','ActiveState','-p','SubState','-p','User','-p','Group'],capture_output=True,text=True,timeout=5)
+  fields=dict(x.split('=',1) for x in r.stdout.splitlines() if '=' in x);out['services'][unit]={'exit':r.returncode,**{k:v for k,v in fields.items() if k in ('MainPID','ActiveState','SubState','User','Group')}}
+ except Exception:gap('SERVICE_METADATA_UNAVAILABLE')
+try:
+ master=int(out['services']['phvr-staging-008-http']['MainPID']);ids=[master]+[int(n) for n in P(f'/proc/{master}/task/{master}/children').read_text().split()]
+ out['workers']=[]
+ for pid in ids[:16]:
+  data=P(f'/proc/{pid}/status').read_text();out['workers'].append({'pid':pid,**{k:[int(x) for x in re.search(r'^'+k+r':\s*(.*)$',data,re.M).group(1).split()] for k in ('Uid','Gid','Groups')}})
+except Exception:gap('WORKER_METADATA_UNAVAILABLE')
+release=R/'wave7/releases/w7-learning-cb3c633091ac/learning';auth=R/'wave7/private/w7-learning-cb3c633091ac/owner.htpasswd'
+paths=set()
+for leaf in [release/'index.html',release/'rnd-learning-assets/index-BDfMSMD6.js',auth]:
+ for q in [leaf,*leaf.parents]:
+  if str(q).startswith(str(R)):paths.add(q)
+for p in sorted(paths):
+ row=meta(p)
+ if p.exists():
+  mode='-x' if p.is_dir() else '-r'
+  try:row['dedicated_user_accessible']=subprocess.run(['runuser','-u','phvr_staging_008','--','test',mode,str(p)],capture_output=True,timeout=5).returncode==0
+  except Exception:row['dedicated_user_accessible']='UNAVAILABLE'
+ out['permissions'].append(row)
+# No credential file contents or hashes were read. Logs are bounded and never echoed.
+formats='\n'.join(texts.values());unsafe_format=bool(re.search(r'\$(http_authorization|http_cookie|request_body|cookie_|arg_(token|password|access_token))', ' '.join(re.findall(r'log_format\s+.*?;',formats,re.S))))
+logpaths=[]
+for kind,p in logs:
+ for q in (p,P(str(p)+'.1')):
+  if (kind,q) not in logpaths:logpaths.append((kind,q))
+counts={p:0 for p in routes}
+format_defs={'combined':'$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent"'}
+for fm in re.finditer(r"log_format\s+(\w+)(?:\s+escape=\w+)?\s+((?:'[^']*'\s*|\"[^\"]*\"\s*)+);",formats,re.S):
+ parts=re.findall(r"'([^']*)'|\"([^\"]*)\"",fm[2]);format_defs[fm[1]]=''.join(a or b for a,b in parts)
+def compiled_format(name):
+ template=format_defs.get(name)
+ if template is None or re.search(r'\$(http_authorization|http_cookie|request_body|cookie_|arg_)',template):return None,None
+ pattern='';variables=[];pos=0
+ for vm in re.finditer(r'\$([a-zA-Z0-9_]+)',template):
+  pattern+=re.escape(template[pos:vm.start()]);variables.append(vm[1]);pattern+='(?P<v'+str(len(variables)-1)+'>.*?)';pos=vm.end()
+ return re.compile('^'+pattern+re.escape(template[pos:])+'$'),variables
+for kind,p in logpaths[:4]:
+ info={'path':str(p),'kind':kind,'records':[]}
+ fmtname=log_names.get((str(p)[:-2] if str(p).endswith('.1') else str(p)),'combined');parser,variables=compiled_format(fmtname)
+ if center is None or parser is None:info['status']='UNSAFE_OR_UNSUPPORTED_LOG_FORMAT_OR_WINDOW';out['logs'].append(info);continue
+ try:
+  if p.is_symlink() or not p.is_file():raise ValueError('LOG_CUSTODY')
+  with p.open('rb') as f:
+   size=p.stat().st_size;start=max(0,size-16*1024*1024);f.seek(start);data=f.read(16*1024*1024)
+  lines=data.decode('utf-8',errors='replace').splitlines();lines=lines[1:] if start else lines
+  for line in lines:
+   m=parser.fullmatch(line)
+   if kind=='access_log' and m:
+    fields={v:m['v'+str(i)] for i,v in enumerate(variables)};request=fields.get('request','')
+    rm=re.fullmatch(r'(GET|HEAD|POST) ([^ ]+) HTTP/[0-9.]+',request)
+    if not rm:continue
+    path=rm[2].split('?',1)[0]
+    if path not in routes or counts[path]>=100:continue
+    try:
+     stamp=datetime.datetime.fromisoformat(fields['time_iso8601']) if 'time_iso8601' in fields else datetime.datetime.strptime(fields['time_local'],'%d/%b/%Y:%H:%M:%S %z')
+     code=int(fields['status']);assert 100<=code<=599
+    except Exception:continue
+    if not center-600<=stamp.timestamp()<=center+600:continue
+    upstream=fields.get('upstream_status','UNAVAILABLE')
+    if not re.fullmatch(r'(?:[1-5][0-9]{2}|-)(?:[,: ]+(?:[1-5][0-9]{2}|-))*',upstream):upstream='UNAVAILABLE'
+    info['records'].append({'time_utc':stamp.astimezone(datetime.timezone.utc).isoformat(),'method':rm[1],'path':path,'status':code,'upstream_status':upstream})
+    counts[path]+=1
+   elif kind=='error_log' and any(path in line for path in routes):
+    m2=re.match(r'(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2})',line)
+    if not m2:continue
+    # Error-log timezone is unspecified; do not silently infer UTC interval.
+    gap('ERROR_LOG_TIMEZONE_UNVERIFIED_NO_ERROR_RECORDS_EMITTED')
+  info['status']='BOUNDED_SAFE_PARSE';info['bytes_scanned']=len(data)
+ except Exception:info['status']='MISSING_UNREADABLE_OR_CUSTODY_FAILED'
+ out['logs'].append(info)
+if len(logpaths)>4:gap('LOG_FILE_LIMIT')
+if not any(counts.values()):gap('NO_SUPPORTED_ROUTE_RECORDS_IN_BOUNDED_WINDOW')
+if not any(r.get('upstream_status') not in ('UNAVAILABLE',None) for l in out['logs'] for r in l['records']):gap('UPSTREAM_STATUS_UNAVAILABLE_IN_MATCHED_RECORDS')
+out['readiness']='PROCESS_METADATA_ONLY_NO_HTTP_TEST';out['effective_auth_routing']='UNVERIFIED_UNTIL_SCOPE_INHERITANCE_REVIEW'
+print(json.dumps(out,separators=(',',':')))

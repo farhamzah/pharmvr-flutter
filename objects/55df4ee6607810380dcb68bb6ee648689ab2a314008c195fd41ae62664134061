@@ -1,0 +1,95 @@
+<?php
+
+namespace App\Services\Cms;
+
+use App\Models\Cms\AuditEvent;
+use App\Models\Cms\Entry;
+use App\Models\Cms\Review;
+use App\Models\Cms\Revision;
+use App\Models\Cms\RevisionState;
+use App\Models\User;
+use App\Policies\Cms\CmsCapabilityPolicy;
+use Illuminate\Support\Facades\DB;
+
+final class RevisionService
+{
+    public function __construct(private readonly CmsCapabilityPolicy $policy, private readonly PayloadValidator $validator) {}
+
+    public function save(int $actorId, int $entryId, string $locale, array $payload, int $expectedVersion, ?int $parentId = null): Revision
+    {
+        return DB::transaction(function () use ($actorId, $entryId, $locale, $payload, $expectedVersion, $parentId) {
+            $entry = $this->lockContext($actorId, $entryId, $locale, 'site.edit');
+            if ($entry->kind === 'android_release_metadata') { throw new CmsException('METADATA_READ_ONLY', 403); }
+            if ($entry->lock_version !== $expectedVersion) { throw new CmsException('VERSION_CONFLICT', 409); }
+            $body = $this->validator->validateForKind($entry->kind, $payload);
+            foreach ($body['sections'] as $block) {
+                if ($block['type'] === 'module_reference' && $entry->training_module_id === null && $entry->education_content_id === null) {
+                    throw new CmsException('SOURCE_REFERENCE_REQUIRED');
+                }
+            }
+            $parent = Revision::where('entry_id', $entryId)->where('locale', $locale)->orderByDesc('revision_no')->first();
+            if ($parentId !== null && $parentId !== $parent?->id) { throw new CmsException('ANCESTRY_CONFLICT', 409); }
+            if (Entry::whereKey($entryId)->where('lock_version', $expectedVersion)->update(['lock_version' => $expectedVersion + 1]) !== 1) {
+                throw new CmsException('VERSION_CONFLICT', 409);
+            }
+            $revision = Revision::create(['entry_id' => $entryId, 'locale' => $locale, 'revision_no' => ($parent?->revision_no ?? 0) + 1,
+                'parent_revision_id' => $parent?->id, 'schema_version' => '1.1', 'payload' => $body, 'created_by' => $actorId, 'reason_code' => $parent ? 'edit' : 'create']);
+            $audit = $this->audit($revision, $actorId, 'revision_created');
+            RevisionState::create(['revision_id' => $revision->id, 'state' => 'DRAFT', 'lock_version' => 0, 'last_audit_event_id' => $audit->id]);
+            return $revision;
+        });
+    }
+
+    public function submit(int $actorId, int $revisionId, int $expectedStateVersion): void
+    {
+        $this->transition($actorId, $revisionId, $expectedStateVersion, 'site.submit', function (Revision $r, RevisionState $s) use ($actorId) {
+            if ((int) $r->created_by !== $actorId) { throw new CmsException('SUBMIT_DENIED', 403); }
+            if ($s->state !== 'DRAFT') { throw new CmsException('STATE_CONFLICT', 409); }
+            return ['IN_REVIEW', 'submitted'];
+        });
+    }
+
+    public function review(int $actorId, int $revisionId, int $expectedStateVersion, string $expectedHash, string $decision): void
+    {
+        $this->transition($actorId, $revisionId, $expectedStateVersion, 'site.review', function (Revision $r, RevisionState $s) use ($actorId, $expectedHash, $decision) {
+            if ((int) $r->created_by === $actorId) { throw new CmsException('SELF_REVIEW_DENIED', 403); }
+            if ($s->state !== 'IN_REVIEW' || ! hash_equals($r->payload_sha256, $expectedHash)) { throw new CmsException('STATE_CONFLICT', 409); }
+            if (! in_array($decision, ['approve', 'reject'], true)) { throw new CmsException('INVALID_DECISION'); }
+            Review::create(['revision_id' => $r->id, 'reviewer_id' => $actorId, 'review_type' => 'editorial', 'decision' => $decision, 'reviewed_payload_sha256' => $r->payload_sha256]);
+            return $decision === 'approve' ? ['APPROVED', 'approved'] : ['REJECTED', 'rejected'];
+        });
+    }
+
+    private function transition(int $actorId, int $revisionId, int $expectedVersion, string $permission, callable $operation): void
+    {
+        DB::transaction(function () use ($actorId, $revisionId, $expectedVersion, $permission, $operation) {
+            // Unlocked lookup is a hint only. Immutable context is reloaded after principal/entry locks.
+            $hint = Revision::find($revisionId);
+            if (! $hint) { throw new CmsException('NOT_FOUND', 404); }
+            $this->lockContext($actorId, $hint->entry_id, $hint->locale, $permission);
+            $revision = Revision::whereKey($revisionId)->lockForUpdate()->firstOrFail();
+            $state = RevisionState::whereKey($revisionId)->lockForUpdate()->first();
+            $latest = Revision::where('entry_id', $revision->entry_id)->where('locale', $revision->locale)->max('revision_no');
+            if (! $state || $state->lock_version !== $expectedVersion || $revision->revision_no !== (int) $latest
+                || ! hash_equals($revision->payload_sha256, PayloadValidator::digest($revision->payload))) { throw new CmsException('STATE_CONFLICT', 409); }
+            [$next, $action] = $operation($revision, $state);
+            $audit = $this->audit($revision, $actorId, $action);
+            if (RevisionState::whereKey($revisionId)->where('lock_version', $expectedVersion)->update(['state' => $next, 'lock_version' => $expectedVersion + 1, 'last_audit_event_id' => $audit->id]) !== 1) {
+                throw new CmsException('VERSION_CONFLICT', 409);
+            }
+        });
+    }
+
+    private function lockContext(int $actorId, int $entryId, string $locale, string $permission): Entry
+    {
+        $user = User::whereKey($actorId)->lockForUpdate()->first();
+        $entry = Entry::whereKey($entryId)->lockForUpdate()->first();
+        if (! $user || ! $entry || ! $this->policy->allows($actorId, $permission, $entryId, $locale)) { throw new CmsException('FORBIDDEN', 403); }
+        return $entry;
+    }
+
+    private function audit(Revision $revision, int $actorId, string $action): AuditEvent
+    {
+        return AuditEvent::create(['entry_id' => $revision->entry_id, 'revision_id' => $revision->id, 'actor_id' => $actorId, 'action' => $action, 'revision_sha256' => $revision->payload_sha256]);
+    }
+}

@@ -1,0 +1,25 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'rnd_pilot_own_result.dart';
+
+void main(List<String> args) {
+  if (args.isEmpty) {
+    throw ArgumentError('Provide the student response JSON made by readback QA.');
+  }
+  final body = jsonDecode(File(args.single).readAsStringSync()) as Map<String, Object?>;
+  final source = body['data'] as Map<String, Object?>;
+  final id = source['id'].toString();
+  final result = RndPilotOwnResult.fromResponse(body, requestedTrial: id);
+  if (result.criteria['S06-R05']?.points != 0 ||
+      result.criteria['S06-R02']?.points != null) {
+    throw StateError('Expected reviewed zero and separately pending criterion.');
+  }
+  final instructorEnvelope = {...body, 'data': {...source, 'viewer_role': 'instructor'}};
+  try {
+    RndPilotOwnResult.fromResponse(instructorEnvelope, requestedTrial: id);
+    throw StateError('Instructor projection leaked into Student adapter.');
+  } on FormatException {
+    stdout.writeln('PASS: actual Laravel own result, zero/pending, student scope.');
+  }
+}

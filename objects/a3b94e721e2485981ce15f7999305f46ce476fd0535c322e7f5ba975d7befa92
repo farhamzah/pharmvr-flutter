@@ -1,0 +1,27 @@
+# WebXR P1 lokal · S05 → S06
+
+Kandidat XR memakai 954 preimage dari rilis XR `76d1ce76b2e26d4110a51aae10e6ff4685f7458a8cab6c9ae538f6a2dd31d2fd`, seluruhnya cocok sebelum perubahan. File proyek aktif dan sumber beku dipertahankan. Entry lokal memakai `RdSharedHost`, `PharmVRXRCanvas`, ruang 04/05, posisi ruang, navigasi, pintu, collision, Pause dan renderer yang sama. Flag lokal hanya aktif di Vite development pada loopback. Rollup reguler tetap menggunakan `index.html`. [Baseline](XR-BASELINE.json) · [Delta](XR-DELTA.json)
+
+## Jalankan lokal
+
+Mulai Laravel sintetis dengan `backend/tools/serve.ps1` pada port 8766. Dari folder `xr`, hidupkan Vite sebagai berikut.
+
+```powershell
+$env:VITE_DEPLOYMENT_PROFILE='LOCAL_DEVELOPMENT'
+$env:VITE_API_BASE_URL='http://127.0.0.1:8766/api/v1'
+$env:VITE_MAIN_APP_BASE_URL='http://127.0.0.1:8765'
+$env:VITE_RND_P1_LOCAL='true'
+node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 8765 --strictPort
+```
+
+Buka [entri lokal](http://127.0.0.1:8765/p1-local.html) dan masukkan token `student` fixture dari instalasi lokal Laravel. Masukkan ID percobaan jika ingin melanjutkan dari tahap terakhir yang tersimpan di server. Token tidak ditulis ke URL, browser storage, screenshot atau artifact QA. Vite meneruskan permintaan dengan origin yang sama ke Laravel pada port loopback 8766. Tampilan “Kecepatan visual” mengatur demonstrasi animasi, tanpa nilai proses farmasi. Semua operasi memakai dataset sintetis. Ruang Pilot memakai HSG, pengayak basah, FBD dan pengayak kering existing. Konsol menyediakan inspeksi dan observasi tiap tahap. Kempa langsung maupun granulasi kering dapat dibandingkan melalui materi tahap awal. Keduanya belum menjalankan mesin pada slice ini.
+
+Setelah transfer, tutup panel dan berjalan dari Pilot 04 melalui koridor ke Prototype Testing 05. Pada desktop, gunakan WASD, seret untuk berputar dan tekan E untuk pintu/konsol. Pada mobile gunakan joystick, area seret dan tindakan kontekstual. Gaze/controllers memakai presenter spasial yang sama. Pelajar dapat salah memindai label, melihat HOLD, melakukan koreksi dan menguji granul serta pembanding. Identitas lot, alikuot, bacaan dan skor draf berasal dari Laravel. Petunjuk Vira berbeda menurut mode dan diambil dari sumber konten J.
+
+## Bukti dan batas
+
+- [Smoke stasiun desktop dan Android emulasi](qa/xr-fixture-result.json) serta screenshot [desktop](qa/xr-fixture-desktop-pilot.png) dan [Android emulasi](qa/xr-fixture-android-emulated-pilot.png).
+- [Percobaan XR selesai di Laravel lokal](qa/xr-real-completed-trial.json) · [Hasil browser desktop](qa/xr-real-result.json) · [Serah terima dari ruang 04](qa/xr-real-desktop-transfer.png) · [HOLD di ruang 05](qa/xr-real-desktop-hold.png) · [Bukti dan nilai draf](qa/xr-real-desktop-readback.png).
+- Probe desktop mencoba berjalan dari ruang 04. Pintu Pilot dan koridor terlewati. Pengujian transaksi 05 dilanjutkan setelah pembacaan autentik atas ID percobaan yang sama, karena probe pintu 05 mengalami timeout. Jejak server mengikat kedua tahap percobaan ke lot dan alikuot yang sama. Petugas dosen tidak menggunakan alur browser mahasiswa ini.
+- [Runner lokal Chrome](qa/xr-smoke.cjs) menerima `fixture` untuk smoke perenderan dan `real` untuk menjalankan jalur Laravel. `P1_BACKEND_OWN=1` menjalankan Laravel dan Vite dalam proses pengujian yang sama. `P1_NAVIGATE=1` mengaktifkan lintasan desktop melalui pintu.
+- Perangkat HP fisik, Meta Quest fisik dan parameter ilmiah metode belum divalidasi. Cakupan teknis ini terdiri dari satu metode pada kasus sintetis S06. Seluruh S05 maupun S06 belum lengkap secara akademik.

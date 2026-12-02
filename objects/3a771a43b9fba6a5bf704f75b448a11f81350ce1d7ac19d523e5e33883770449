@@ -1,0 +1,6 @@
+$ErrorActionPreference='Stop'
+$PSModuleAutoLoadingPreference='None'
+$source=[IO.Path]::Combine([IO.Path]::GetDirectoryName($PSCommandPath),'diagnose_readonly.py')
+ $stream=$null;$algorithm=$null
+ try {$stream=[IO.File]::OpenRead($source);$algorithm=[Security.Cryptography.SHA256]::Create();$hash=[BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-','').ToLowerInvariant();if($hash -ne '7e32476fa881f2766cece51aa162bf155f8605962baacb67a4ee573e0b8c51a8'){throw 'COLLECTOR_HASH_MISMATCH'}} finally {if($stream){$stream.Dispose()};if($algorithm){$algorithm.Dispose()}}
+[Console]::WriteLine('PASS_EXACT_DISK_BYTES_DOTNET_WINPS51_NO_NETWORK')

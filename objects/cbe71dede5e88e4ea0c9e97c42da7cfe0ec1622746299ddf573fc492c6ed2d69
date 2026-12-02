@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\AdminMfa;
+use Closure;
+use Illuminate\Http\Request;
+
+final class DenyAdminApiWithoutMfaContract
+{
+    public function handle(Request $request, Closure $next)
+    {
+        $route = $request->route();
+        $admin = $request->is('api/v1/admin', 'api/v1/admin/*')
+            || str_starts_with($route?->getActionName() ?? '', 'App\\Http\\Controllers\\Admin\\')
+            || array_intersect(['admin', 'admin.dashboard'], $route?->gatherMiddleware() ?? []);
+        if (app(AdminMfa::class)->enabled() && $admin) {
+            // Blade Studio needs no Admin bearer API. No client claim or browser
+            // proof is promoted into a bearer credential by this candidate.
+            return $request->user('sanctum')
+                ? response()->json(['message' => 'Admin API unavailable under the MFA access policy.'], 403)
+                : response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
+        }
+        return $next($request);
+    }
+}

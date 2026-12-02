@@ -1,0 +1,43 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lembar uji profil · PharmVR R&amp;D</title>
+<style>*{box-sizing:border-box}body{margin:auto;max-width:66rem;padding:clamp(1rem,4vw,3.5rem);color:#183e41;background:#f7f9f6;font:1rem/1.55 system-ui}h1{font-size:clamp(2rem,5vw,3.7rem);line-height:1.06;max-width:17ch}h2{font-size:1.25rem}form,section{background:white;padding:1.2rem;border:1px solid #d2dfda;border-radius:.6rem;margin:1rem 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.8rem 1.2rem}input,select,button{display:block;width:100%;font:inherit;padding:.55rem;border:1px solid #97aeaa;border-radius:.3rem}button{width:auto;color:#fff;background:#115956;cursor:pointer;margin-top:.7rem}input:focus,select:focus,button:focus{outline:3px solid #efbd6e}output{display:block}dt{font-weight:650}dd{margin:0 0 .5rem}a{color:#075c61}</style>
+<main><p>PharmVR · Tinjauan Owner dan pengampu</p><h1>Uji neraca satu trial R&amp;D</h1><p>Gunakan densitas curah untuk formula yang ditinjau. Bandingkan perhitungan dengan konfigurasi vessel dan bowl sebelum menentukan profil latihan. Lembar ini bekerja di perangkat Anda dan tidak mengirim hasil ke PharmVR.</p>
+<details><summary>Ukuran model 3D yang dipertahankan pada revisi ini</summary><p>Rongga putar HSG sampai bibir vessel dalam model mempunyai tinggi 0,229 m dan diameter dalam maksimum 0,514 m. Integrasi penampang memberi sekitar 37,6 L sebelum dikurangi impeler dan poros. Bentuk ini belum mengidentifikasi bowl nominal 5, 10, atau 15 L. Pada FBD, diameter luar bowl mencapai 0,500 m dan tinggi selubung bawah 0,482 m. Volume bentuk luarnya sekitar 66,5 L, termasuk bagian di bawah distributor. Massa muatan tidak dapat diturunkan dari ukuran luar tersebut.</p><p>Usulan koreksi setelah pemilihan profil: patok diameter dalam serta elevasi dasar, bibir, distributor, ruang bebas dan titik keluaran pada gambar bowl yang dipilih. Hitung ulang volume internal setelah dikurangi komponen terendam, cocokkan posisi impeler dan sampling, kemudian uji pemasangan ke kabinet serta troli di denah 399 m². Profil R&amp;D, muatan latihan lama dan profil Production perlu mempunyai identitas tersendiri.</p><p><a href="GEOMETRI-BOWL-VR.json">Lihat perhitungan geometri dari kandidat VR</a></p></details>
+<form id="trial"><label>Pasangan peralatan yang diusulkan<select name="profile"><option value="A">A · VG.Lab 5 L / MP‑1 Lab Bowl</option><option value="B">B · VG.Lab 10 L / MP‑1 Development Bowl</option><option value="C">C · VG.Lab 15 L / MP‑1 Development Bowl</option></select></label>
+<h2>Data percobaan</h2><div class="grid">
+<label>Massa premiks (kg)<input name="mix" type="number" step="any" min="0" required></label>
+<label>Densitas curah premiks (kg/L)<input name="density" type="number" step="any" min="0" required></label>
+<label>Air awal premiks (% massa basah)<input name="water" type="number" step="any" min="0" max="100" required></label>
+<label>Massa larutan pengikat (kg)<input name="binder" type="number" step="any" min="0" required></label>
+<label>Padatan nonvolatil dalam pengikat (% massa larutan)<input name="solute" type="number" step="any" min="0" max="100" required></label>
+<label>Kadar air akhir untuk perhitungan (% massa basah)<input name="end" type="number" step="any" min="0" max="100" required></label>
+</div><button id="example" type="button">Muat contoh aritmetika dari matriks</button></form>
+<section aria-labelledby="results"><h2 id="results">Hasil perhitungan</h2><output id="answer" aria-live="polite">Isi data percobaan atau muat contoh aritmetika.</output></section>
+<p>Asumsi neraca: air adalah satu-satunya bahan volatil, seluruh padatan dipertahankan, dan belum ada pengambilan alikuot, tumpahan, atau sisa di alat. Untuk eksperimen nyata, timbang alikuot dan residu serta catat komposisinya. Volume premiks perlu diperiksa kembali sesudah pembasahan dengan data volume atau densitas granul basah. Endpoint memerlukan hasil pengukuran dengan metode yang disetujui.</p><p><a href="BUKA-AUDIT-KAPASITAS.html">Buka matriks, syarat kapasitas OEM, dan usulan keputusan</a></p></main>
+<script>
+const profiles={A:{v:[1.5,4],m:[0.2,3]},B:{v:[3,8],m:[0.4,6]},C:{v:[4.5,12],m:[0.4,6]}};
+const form=document.getElementById('trial'),answer=document.getElementById('answer');
+const keys=['mix','density','water','binder','solute','end'];
+const numeric=new Intl.NumberFormat('id-ID',{maximumFractionDigits:4});
+const format=value=>numeric.format(value);
+function calculate(){
+  const values=keys.map(key=>form.elements[key].valueAsNumber);
+  if(values.some(x=>!Number.isFinite(x))){answer.textContent='Lengkapi enam isian untuk menghitung.';return;}
+  const [mix,density,water,binder,solute,end]=values;
+  if(mix<=0||density<=0||binder<0||water<0||water>=100||solute<0||solute>100||end<0||end>=100){
+    answer.textContent='Periksa massa, densitas, dan persentase. Premiks serta densitas harus positif. Kadar air awal dan akhir harus kurang dari 100%.';return;
+  }
+  const wet=mix+binder, solids=mix*(1-water/100)+binder*solute/100, final=solids/(1-end/100), evaporation=wet-final;
+  if(evaporation < -1e-10){answer.textContent='HOLD. Kadar air yang dimasukkan memerlukan penambahan air terhadap muatan ini. Periksa basis dan satuan.';return;}
+  const v=mix/density,{v:[vmin,vmax],m:[mmin,mmax]}=profiles[form.elements.profile.value];
+  const inside=(x,min,max)=>x>=min-1e-10&&x<=max+1e-10;
+  const nominal={A:5,B:10,C:15}[form.elements.profile.value];
+  const rows=[['Konfigurasi HSG yang harus diwujudkan',nominal+' L nominal. Konfirmasi batas volume nominal pada gambar OEM dan integrasikan geometri dalam bowl. Ukuran 3D saat ini memerlukan kalibrasi.'],['Volume curah premiks',format(v)+' L'],['Volume kerja vessel',format(vmin)+'–'+format(vmax)+' L · '+(inside(v,vmin,vmax)?'premiks berada dalam rentang awal':'HOLD · di luar rentang awal')],
+    ['Padatan nonvolatil',format(solids)+' kg'],['Massa granul basah teoritis sebelum transfer',format(wet)+' kg'],['Rentang pengeringan bowl pada kondisi OEM',format(mmin)+'–'+format(mmax)+' kg'],
+    ['Pemeriksaan awal jika kapasitas dinilai pada basis muatan basah',inside(wet,mmin,mmax)?'Dalam rentang aritmetika. Konfirmasi basis beban OEM, volume granul basah dan kemampuan fluidisasi produk.':'HOLD · di luar rentang massa pada asumsi basis tersebut.'],
+    ['Massa akhir teoritis pada kadar air masukan',format(final)+' kg'],['Air yang diuapkan secara teoritis',format(Math.max(0,evaporation))+' kg']];
+  const dl=document.createElement('dl');for(const [name,value] of rows){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=name;dd.textContent=value;dl.append(dt,dd);}
+  answer.replaceChildren(dl);
+}
+form.addEventListener('submit',e=>e.preventDefault());form.addEventListener('input',calculate);
+document.getElementById('example').addEventListener('click',()=>{const data=[1,.5,2,.11,10,4];keys.forEach((k,i)=>form.elements[k].value=data[i]);form.elements.profile.value='A';calculate();});
+</script></html>

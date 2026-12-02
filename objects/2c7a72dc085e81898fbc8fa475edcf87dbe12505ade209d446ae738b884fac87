@@ -1,0 +1,48 @@
+function Invoke-Stg01BoundedLocalProcess {
+ param([string]$Executable,[string]$Arguments,[string]$Program,[string]$ReceiptDirectory,[int]$DeadlineSeconds=180,[int]$OutputCap=262144)
+ $phase='START_PREPARED';$nativePid=$null;$nativeExit=$null;$stop='';$exceptionType='';$writeState='NOT_STARTED';$readState='NOT_STARTED';$child=$null;$exitRecorded=$false;$closeRequested=$false;$stdout=[Text.StringBuilder]::new();$timer=[Diagnostics.Stopwatch]::StartNew();$lease=$null
+ $utf8=[Text.UTF8Encoding]::new($false);$statusFile=[IO.Path]::Combine($ReceiptDirectory,'STATUS.json');$journalFile=[IO.Path]::Combine($ReceiptDirectory,'JOURNAL.jsonl')
+ function Publish-State([string]$stage){
+  $json='{"phase":"'+$stage+'","native_pid":'+$(if($null -eq $nativePid){'null'}else{[string]$nativePid})+',"native_exit":'+$(if($null -eq $nativeExit){'null'}else{[string]$nativeExit})+',"stop_code":"'+$stop+'","exception_type":"'+$exceptionType+'","stdin_state":"'+$writeState+'","stdout_state":"'+$readState+'","stdout_chars":'+$stdout.Length+',"elapsed_ms":'+$timer.ElapsedMilliseconds+',"local_client_close_requested":'+$closeRequested.ToString().ToLowerInvariant()+',"remote_execution":"UNPROVEN_UNTIL_VALIDATED_RECEIPT","password_captured":false}'
+  $tmp=[IO.Path]::Combine($ReceiptDirectory,'status-'+[Guid]::NewGuid().ToString('N')+'.tmp');[IO.File]::WriteAllText($tmp,$json,$utf8)
+  if([IO.File]::Exists($statusFile)){[IO.File]::Replace($tmp,$statusFile,[System.Management.Automation.Language.NullString]::Value)}else{[IO.File]::Move($tmp,$statusFile)}
+  [IO.File]::AppendAllText($journalFile,$json+"`n",$utf8)
+ }
+ try {
+  $lease=[IO.File]::Open([IO.Path]::Combine($ReceiptDirectory,'ATTEMPT.lock'),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+  Publish-State $phase
+  $psi=[Diagnostics.ProcessStartInfo]::new();$psi.FileName=$Executable;$psi.Arguments=$Arguments;$psi.UseShellExecute=$false;$psi.CreateNoWindow=$false;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$false
+  $phase='START_CALL';Publish-State $phase
+  $child=[Diagnostics.Process]::Start($psi);$nativePid=$child.Id;$phase='NATIVE_STARTED';Publish-State $phase
+  $buffer=[char[]]::new(4096);$readTask=$child.StandardOutput.ReadAsync($buffer,0,$buffer.Length);$writeTask=$child.StandardInput.WriteAsync($Program);$flushTask=$null;$writeState='WRITE_PENDING';$readState='READ_PENDING';$eof=$false;$stdinClosed=$false
+  while($true){
+   if($timer.Elapsed.TotalSeconds -ge $DeadlineSeconds){$stop='NATIVE_AUTH_OR_EXECUTION_TIMEOUT';break}
+   if($writeState -eq 'WRITE_PENDING' -and $writeTask.IsCompleted){
+    try{[void]$writeTask.GetAwaiter().GetResult();$writeState='FLUSH_PENDING';$flushTask=$child.StandardInput.FlushAsync()}catch{$writeState='WRITE_FAILED';$exceptionType=$_.Exception.GetType().FullName;$stop='STDIN_WRITE_FAILED'}
+   }
+   if($writeState -eq 'FLUSH_PENDING' -and $flushTask.IsCompleted){
+    try{[void]$flushTask.GetAwaiter().GetResult();$child.StandardInput.Close();$writeState='CLOSED';$stdinClosed=$true}catch{$writeState='FLUSH_OR_CLOSE_FAILED';$exceptionType=$_.Exception.GetType().FullName;$stop='STDIN_FLUSH_FAILED'}
+   }
+   if(-not $eof -and $readTask.IsCompleted){
+    try{$count=$readTask.GetAwaiter().GetResult();if($count -eq 0){$eof=$true;$readState='EOF'}else{if(($stdout.Length+$count) -gt $OutputCap){$readState='BOUND_EXCEEDED';$stop='STDOUT_BOUND_EXCEEDED'}else{[void]$stdout.Append($buffer,0,$count);$readTask=$child.StandardOutput.ReadAsync($buffer,0,$buffer.Length)}}}catch{$readState='READ_FAILED';$exceptionType=$_.Exception.GetType().FullName;$stop='STDOUT_READ_FAILED'}
+   }
+   if($child.HasExited -and -not $exitRecorded){$nativeExit=$child.ExitCode;$exitRecorded=$true;$phase='NATIVE_EXIT_OBSERVED';Publish-State $phase}
+   if($stop){break}
+   if($exitRecorded -and $eof){break}
+   [Threading.Thread]::Sleep(25)
+  }
+  if($stop -and -not $child.HasExited){$closeRequested=$true;$phase='LOCAL_CLIENT_CLOSE_REQUESTED';Publish-State $phase;try{$child.Kill();[void]$child.WaitForExit(3000)}catch{}}
+  if($child.HasExited){$nativeExit=$child.ExitCode;$exitRecorded=$true}
+  if(-not $stop -and $nativeExit -ne 0){$stop='NATIVE_NONZERO_EXIT'}
+  if(-not $stop -and (-not $eof -or -not $stdinClosed)){$stop='INCOMPLETE_IO'}
+  if(-not $stop -and $stdout.Length -eq 0){$stop='EMPTY_STDOUT'}
+  $phase=if($stop){'TRANSPORT_STOP'}else{'TRANSPORT_RETURNED_RECEIPT_PENDING_VALIDATION'};Publish-State $phase
+ }catch{
+  $exceptionType=$_.Exception.GetType().FullName;$stop=if($phase -eq 'START_CALL'){'NATIVE_START_FAILED'}elseif($phase -eq 'START_PREPARED'){'LOCAL_ATTEMPT_LEASE_OR_STATUS_FAILURE'}else{'LOCAL_RUNTIME_EXCEPTION'};$phase='LOCAL_STOP'
+  if($child){try{if($child.HasExited){$nativeExit=$child.ExitCode}elseif($stop){$closeRequested=$true;$child.Kill();[void]$child.WaitForExit(3000);if($child.HasExited){$nativeExit=$child.ExitCode}}}catch{}}
+  if($lease){Publish-State $phase}
+ }finally{
+  if($child){$child.Dispose()};if($lease){$lease.Dispose()};$timer.Stop()
+ }
+ return @{phase=$phase;native_pid=$nativePid;native_exit=$nativeExit;stop_code=$stop;exception_type=$exceptionType;stdin_state=$writeState;stdout_state=$readState;stdout=$stdout.ToString();elapsed_ms=$timer.ElapsedMilliseconds;local_client_close_requested=$closeRequested}
+}

@@ -1,0 +1,128 @@
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const base=path.resolve(__dirname,'..'),oldRoot=path.resolve(base,'../PharmVR-P1-Wave14-R03-B06-Visual-R02-20261201/release/owner');
+const {zones,hardware}=JSON.parse(fs.readFileSync(path.join(__dirname,'B07-ROUTES.json'),'utf8'));
+const output=path.join(base,'review','zona'),evidence=path.join(__dirname,'B07-ZONES-BROWSER.json');
+const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.json':'application/json','.woff':'font/woff','.woff2':'font/woff2','.png':'image/png','.jpg':'image/jpeg','.glb':'model/gltf-binary'};
+function legacyHost(){
+  return http.createServer((req,res)=>{
+    const leaf=new URL(req.url,'http://localhost').pathname,filename=path.resolve(oldRoot,'.'+(leaf==='/'?'/index.html':leaf));
+    if(!['GET','HEAD'].includes(req.method)||!filename.startsWith(oldRoot+path.sep)||!fs.existsSync(filename)||!fs.statSync(filename).isFile())return res.writeHead(404).end();
+    res.writeHead(200,{'Content-Type':types[path.extname(filename)]||'application/octet-stream','Cache-Control':'no-cache'});if(req.method==='HEAD')return res.end();fs.createReadStream(filename).pipe(res);
+  });
+}
+// Observe the running world camera. For the frozen B06 comparison only, align its existing camera to the B07 viewpoints.
+async function observe(p){
+  await p.addInitScript(()=>{
+    let serial=0;const hook=window.__REACT_DEVTOOLS_GLOBAL_HOOK__||{supportsFiber:true,renderers:new Map(),inject(renderer){this.renderers.set(++serial,renderer);return serial;},onCommitFiberUnmount(){},checkDCE(){}};
+    const previous=hook.onCommitFiberRoot;
+    hook.onCommitFiberRoot=function(id,root,...rest){
+      previous?.call(this,id,root,...rest);
+      if(window.zoneWorld)return;
+      const pending=[root.current];
+      while(pending.length){
+        const n=pending.pop(),s=n.memoizedProps?.value;
+        if(s?.getState){const v=s.getState();if(v?.gl&&v.camera&&v.scene?.isScene&&!v.previousRoot){window.zoneWorld=()=>s.getState();return;}}
+        if(n.child)pending.push(n.child);if(n.sibling)pending.push(n.sibling);
+      }
+    };
+    window.__REACT_DEVTOOLS_GLOBAL_HOOK__=hook;
+  });
+}
+async function settle(page,frames=10){await page.evaluate(count=>new Promise(done=>{function frame(){if(--count<=0)done();else requestAnimationFrame(frame);}requestAnimationFrame(frame);}),frames);}
+async function readPose(page){
+  return page.evaluate(()=>{
+    const {camera,gl}=window.zoneWorld(),ctx=gl.getContext(),ext=ctx.getExtension('WEBGL_debug_renderer_info');
+    return {xyz:camera.position.toArray(),angle:camera.quaternion.toArray(),yaw:camera.rotation.y,pitch:camera.rotation.x,fov:camera.fov,canvas:document.querySelectorAll('canvas').length,
+      renderer:ext?ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL):null,drawCalls:gl.info.render.calls,triangles:gl.info.render.triangles};
+  });
+}
+async function projectMachines(page,zone){
+  return page.evaluate(machines=>{
+    const {camera}=window.zoneWorld();
+    return machines.map(({id,extent:[x0,x1,z0,z1],height})=>{
+      const p=camera.position.clone().set((x0+x1)/2,height*.55,(z0+z1)/2).project(camera);
+      return {id,inFrame:p.z>=-1&&p.z<=1&&Math.abs(p.x)<=1&&Math.abs(p.y)<=1};
+    });
+  },hardware.filter(m=>m.zone===zone&&m.id!=='press'));
+}
+function samePose(a,b){
+  const eps=.012;
+  assert.ok(a.xyz.every((x,i)=>Math.abs(x-b.xyz[i])<eps),'camera position mismatch '+JSON.stringify([a.xyz,b.xyz]));
+  const dot=a.angle.reduce((s,x,i)=>s+x*b.angle[i],0);assert.ok(Math.abs(Math.abs(dot)-1)<.0002,'camera rotation mismatch');
+  assert.ok(Math.abs(a.fov-b.fov)<.03,'camera FOV mismatch');assert.equal(a.canvas,1);assert.equal(b.canvas,1);
+}
+async function tryBenchTerminal(page,zone){
+  const point=await page.evaluate(zone=>{
+    const {camera,scene,gl}=window.zoneWorld(),node=scene.getObjectByName('B07.ELN.'+zone);
+    if(!node)return null;
+    const pos=node.getWorldPosition(camera.position.clone()).project(camera);
+    const r=gl.domElement.getBoundingClientRect();
+    const x=r.left+(pos.x+1)*r.width/2,y=r.top+(1-pos.y)*r.height/2;
+    return {x,y,front:pos.z>-1&&pos.z<1,element:document.elementFromPoint(x,y)?.tagName??null};
+  },zone);
+  if(!point||!point.front||point.element!=='CANVAS')return {status:'NOT DEMONSTRATED',point};
+  await page.mouse.click(point.x,point.y);
+  const dlg=page.getByRole('dialog',{name:'Proyek Pilot Plant'});
+  const opened=await dlg.getByRole('heading',{name:'Catatan formulator'}).waitFor({timeout:3500}).then(()=>true,()=>false);
+  if(await dlg.isVisible())await dlg.getByRole('button',{name:'Tutup proyek'}).click();
+  return {status:opened?'PASS':'NOT DEMONSTRATED',point};
+}
+async function openDesk(page){
+  const target=page.getByRole('button',{name:'Proyek dan zona',exact:true});
+  await target.waitFor({state:'visible'});
+  await target.click({trial:true,timeout:6000}).catch(()=>{});
+  const hit=await target.evaluate(el=>{
+    const r=el.getBoundingClientRect(),top=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+    return {reachable:!!top&&el.contains(top),top:top?.textContent?.trim().slice(0,70),className:top?.className};
+  });
+  assert.ok(hit.reachable,'Project control centre is covered: '+JSON.stringify(hit));
+  await target.click();
+}
+let server,browser;
+async function work(){
+ fs.mkdirSync(output,{recursive:true});
+ const records=[],errors=[];server=legacyHost();await new Promise((yes,no)=>{server.once('error',no);server.listen(0,'127.0.0.1',yes);});
+ browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--enable-unsafe-swiftshader','--disable-renderer-backgrounding']});
+ try{
+   const modes=process.argv.includes('--before')?['before']:process.argv.includes('--after')?['after']:['before','after'];
+   if(modes[0]==='after')records.push(...JSON.parse(fs.readFileSync(evidence,'utf8')).records.filter(r=>r.version==='before'));
+   for(const version of modes){
+     const ctx=await browser.newContext({viewport:{width:1366,height:800},deviceScaleFactor:1,serviceWorkers:'block'});
+     const page=await ctx.newPage();page.setDefaultTimeout(45000);await observe(page);
+     page.on('pageerror',err=>errors.push(version+' '+err.message));
+     try{
+       await page.goto(version==='before'?'http://127.0.0.1:'+server.address().port:'http://127.0.0.1:9007/');
+       await page.waitForFunction(()=>!!window.zoneWorld?.().camera);await settle(page);
+       if(version==='before')await page.getByRole('button',{name:'Rekayasa partikel',exact:true}).waitFor();
+       for(const z of zones){
+         if(version==='before'){
+           await page.evaluate(ref=>{const {camera}=window.zoneWorld();camera.position.set(...ref.position);camera.rotation.set(ref.pitch,ref.yaw,0,'YXZ');camera.updateMatrixWorld(true);},z);
+         }else{
+           await openDesk(page);
+           const dlg=page.getByRole('dialog',{name:'Proyek Pilot Plant'});await dlg.getByRole('button',{name:'Semua zona',exact:true}).click();
+           await dlg.getByRole('button',{name:z.name,exact:true}).click();
+           await dlg.waitFor({state:'hidden'});
+           await page.waitForFunction(x=>window.zoneWorld().scene.getObjectByName('B07.ProcessDevelopmentFacility')&&Math.abs(window.zoneWorld().camera.position.x-x)<.015,z.position[0]);
+         }
+         await settle(page);const pose=await readPose(page);
+         assert.ok(pose.xyz.every((v,i)=>Math.abs(v-z.position[i])<.012),'camera drift '+z.id+' '+pose.xyz);
+         if(version==='after')samePose(records.find(r=>r.version==='before'&&r.zone===z.id).pose,pose);
+         const machinesInView=await projectMachines(page,z.id);
+         const image=version+'-'+z.id+'.jpg';await page.screenshot({path:path.join(output,image),quality:88,timeout:30000});
+         const terminal=version==='after'&&['prep','sampling'].includes(z.id)?await tryBenchTerminal(page,z.id):undefined;
+         records.push({version,zone:z.id,pose,image,terminal,projectedMachineCentres:machinesInView});console.log(version,z.id,pose.xyz.join(','),terminal?.status??'');
+       }
+     }finally{await ctx.close();}
+   }
+   assert.deepEqual(errors,[]);
+   const paired=records.filter(r=>r.version==='after').length===8&&records.filter(r=>r.version==='before').length===8;
+   fs.writeFileSync(evidence,JSON.stringify({status:paired?'PASS':'BASELINE_ONLY',scope:'Captured B06 via aligned existing render camera; B07 navigated using the project and zone UI. Eight camera pairs share position, quaternion, FOV, viewport and device scale.',viewport:[1366,800],records,errors},null,2)+'\n');
+   if(paired){
+     const cards=zones.map(z=>'<section><h2>'+z.name.replaceAll('&','&amp;')+'</h2><div>'+['before','after'].map(v=>'<figure><a href="'+v+'-'+z.id+'.jpg"><img src="'+v+'-'+z.id+'.jpg" alt="'+z.name+' '+(v==='before'?'sebelum':'sesudah')+'"></a><figcaption>'+(v==='before'?'Sebelum · B06 Visual R02':'Sesudah · B07')+'</figcaption></figure>').join('')+'</div></section>').join('');
+     fs.writeFileSync(path.join(output,'PERBANDINGAN-ZONA.html'),'<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perbandingan delapan zona Pilot Plant</title><style>body{margin:auto;max-width:1260px;padding:24px;background:#f2f4ed;color:#193c3c;font:16px/1.5 Segoe UI,Arial,sans-serif}section{margin:32px 0}section div{display:grid;grid-template-columns:1fr 1fr;gap:12px}figure{margin:0}img{width:100%;display:block}figcaption{padding-top:5px}@media(max-width:680px){section div{grid-template-columns:1fr}}</style><h1>Delapan zona Pilot Plant</h1><p>Setiap pasangan diambil pada posisi, sudut, bidang pandang dan ukuran layar yang sama. Pilih gambar untuk melihat detail.</p>'+cards+'</html>');
+   }
+ }catch(error){fs.writeFileSync(path.join(__dirname,'B07-ZONES-STOP.json'),JSON.stringify({status:'STOP',message:String(error),records,errors},null,2));throw error;}
+}
+module.exports={observe,settle,chromium};
+if(require.main===module)work().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await browser?.close();if(server)server.close();});

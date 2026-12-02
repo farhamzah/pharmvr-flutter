@@ -1,0 +1,27 @@
+# Validasi materi dan rubrik R&D PharmVR
+
+Paket ini mempertahankan 14 modul produk, 18 kasus, 19 hubungan modul–kasus, 72 kriteria dan 80 definisi bukti. Empat modul penelitian tetap S05, S06, S07 dan S10. Bobot S06 adalah 8% pada master produk dan 7,5% pada RPS. Bobot produk berjumlah 100%.
+
+| Berkas | Pemakaian |
+|---|---|
+| `station-training.v1.json` | Demonstrasi Vira, pilihan aksi dan penjelasan tiap aktivitas. |
+| `station-practice.v1.json` | Aksi mahasiswa, petunjuk Vira atas permintaan, dan pertanyaan refleksi. |
+| `station-assessment.v1.json` | Instruksi netral, objek penilaian dan referensi bukti. Pilihan menggunakan ID opak dan urutan netral. |
+| `private-scientific-validation.v1.json` | Paket pengampu berisi materi, konteks metode, parameter serta satuan kandidat, rumus dan asumsi, dataset sintetis, dialog serta kunci fixture. |
+| `private-rubric-review.v1.json` | Paket pengampu berisi 34 spesifikasi deterministik, 32 hibrida dan 6 tinjauan dosen. |
+| `CONTENT-QA-RECEIPT.v1.json` | Hasil uji konsistensi dan SHA-256 berkas masukan dan keluaran. |
+
+## Integrasi aktivitas
+
+Pilih satu proyeksi sesuai mode sesi. Langkah dengan `variant=both` berlaku pada kedua varian. Langkah `variant=deviation` muncul setelah kondisi pemicu yang dilaporkan host atau fixture. S05 dan S06 berbagi satu ID percobaan pada kasus basah. Interaksi pilihan dan teks berfungsi sebagai latihan lokal. Bukti sumber server tetap perlu direkam dari state, kejadian, atau derivasi host yang berwenang.
+
+Sajikan isi Assessment dari jalur mode yang tepat. Paket pelatihan, bahan pembahasan, aturan, jawaban, dan berkas pembangkit tetap tersedia bagi pihak sesuai kebutuhannya melalui jalur terpisah. Hindari memuat proyeksi mode lainnya sebagai bagian dari halaman Assessment. Uji lalu lintas browser untuk membuktikan batas tersebut.
+
+## Telaah pengampu
+
+1. Pilih revisi kasus, bentuk sediaan atau bahan model, fasilitas dan model alat. Konfirmasi bagian dokumen, metode dan kondisi yang relevan. Rujukan lokal mengacu pada direktori `output/PharmVR-P0-RnD-20261128/input`. Rujukan OEM memberi konteks mekanisme; kesesuaian setelan pada alat simulasi tetap perlu diuji.
+2. Tetapkan metode, unit, masukan mentah, asumsi rumus, aturan pembulatan, data hilang, kondisi penyimpangan, contoh normal, dan contoh disqualifikasi. Catat penerbit, versi dan lokator untuk setiap keputusan.
+3. Uji satu kriteria melalui ID bukti, atribusi sumber, kewenangan penilai, deskriptor 0–4 dan riwayat koreksi. Untuk skor hibrida, verifikasi komponen otomatis dan tinjauan manusia terhadap bukti yang sama. Tetapkan porsi, normalisasi, toleransi, dan pembulatan per kriteria hanya setelah telaah. Simpan persetujuan dengan cakupan, versi dan penanggung jawab.
+4. Uji cabang tanpa bukti, bukti teknis hilang, ulangan, ketidaksesuaian identitas, HOLD, dan pembetulan. Hasil belum dinilai tetap kosong. Nol memerlukan keputusan sah pada penilaian yang telah ditutup. Kebijakan cap S09 tetap kandidat dan belum diterapkan.
+
+Rumus simbolis dan data latihan merupakan bahan telaah. Tidak ada rentang produksi yang disahkan. Untuk membangun kembali dari baseline lokal terikat gunakan `python -B build_wave3.py`. Status PASS pada receipt hanya berlaku pada konsistensi paket dan proyeksi konten. Penilaian akademik, interaksi runtime, perangkat fisik dan staging memerlukan bukti terpisah.

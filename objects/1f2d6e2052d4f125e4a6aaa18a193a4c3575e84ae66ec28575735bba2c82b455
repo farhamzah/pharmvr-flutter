@@ -1,0 +1,101 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('cms_entries', function (Blueprint $t) {
+            $t->id();
+            $t->uuid('public_id')->unique();
+            $t->string('key', 120)->unique();
+            $t->enum('kind', ['page', 'navigation', 'footer', 'guide', 'faq', 'announcement', 'module_reference', 'settings', 'android_release_metadata']);
+            foreach (['training_module_id' => 'training_modules', 'education_content_id' => 'education_contents', 'news_id' => 'news', 'vr_scene_content_id' => 'vr_scene_contents'] as $column => $table) {
+                $t->foreignId($column)->nullable()->constrained($table)->restrictOnDelete();
+            }
+            $t->foreignId('created_by')->constrained('users')->restrictOnDelete();
+            $t->unsignedInteger('lock_version')->default(0);
+            $t->timestamp('archived_at')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('cms_revisions', function (Blueprint $t) {
+            $t->id();
+            $t->uuid('public_id')->unique();
+            $t->foreignId('entry_id')->constrained('cms_entries')->restrictOnDelete();
+            $t->enum('locale', ['id', 'en']);
+            $t->unsignedInteger('revision_no');
+            $t->unsignedBigInteger('parent_revision_id')->nullable();
+            $t->string('schema_version', 8);
+            $t->json('payload');
+            $t->char('payload_sha256', 64);
+            $t->foreignId('created_by')->constrained('users')->restrictOnDelete();
+            $t->enum('reason_code', ['create', 'edit']);
+            $t->timestamp('created_at');
+            $t->unique(['entry_id', 'locale', 'revision_no'], 'cms_revision_number_unique');
+            $t->unique(['id', 'entry_id', 'locale'], 'cms_revision_context_unique');
+            $t->unique(['id', 'entry_id'], 'cms_revision_entry_unique');
+            $t->foreign(['parent_revision_id', 'entry_id', 'locale'], 'cms_revision_parent_context_fk')
+                ->references(['id', 'entry_id', 'locale'])->on('cms_revisions')->restrictOnDelete();
+        });
+        // Audit follows revisions; state follows audit, avoiding circular FK creation.
+        Schema::create('cms_audit_events', function (Blueprint $t) {
+            $t->id();
+            $t->foreignId('entry_id')->constrained('cms_entries')->restrictOnDelete();
+            $t->foreignId('revision_id')->constrained('cms_revisions')->restrictOnDelete();
+            $t->foreignId('actor_id')->constrained('users')->restrictOnDelete();
+            $t->enum('action', ['revision_created', 'submitted', 'approved', 'rejected']);
+            $t->char('revision_sha256', 64);
+            $t->timestamp('created_at');
+            $t->unique(['id', 'revision_id'], 'cms_audit_revision_unique');
+            $t->foreign(['revision_id', 'entry_id'], 'cms_audit_entry_context_fk')
+                ->references(['id', 'entry_id'])->on('cms_revisions')->restrictOnDelete();
+        });
+        Schema::create('cms_revision_states', function (Blueprint $t) {
+            $t->foreignId('revision_id')->primary()->constrained('cms_revisions')->restrictOnDelete();
+            $t->enum('state', ['DRAFT', 'IN_REVIEW', 'APPROVED', 'REJECTED']);
+            $t->unsignedInteger('lock_version')->default(0);
+            $t->foreignId('last_audit_event_id')->constrained('cms_audit_events')->restrictOnDelete();
+            $t->foreign(['last_audit_event_id', 'revision_id'], 'cms_state_audit_context_fk')
+                ->references(['id', 'revision_id'])->on('cms_audit_events')->restrictOnDelete();
+        });
+        Schema::create('cms_reviews', function (Blueprint $t) {
+            $t->id();
+            $t->foreignId('revision_id')->constrained('cms_revisions')->restrictOnDelete();
+            $t->foreignId('reviewer_id')->constrained('users')->restrictOnDelete();
+            // Future event capacity only; runtime operations remain editorial approve/reject.
+            $t->enum('review_type', ['editorial', 'scientific', 'rights', 'security']);
+            $t->enum('decision', ['approve', 'reject', 'revoke']);
+            $t->unsignedInteger('sequence_no')->default(1);
+            $t->unsignedBigInteger('supersedes_review_id')->nullable();
+            $t->char('reviewed_payload_sha256', 64);
+            $t->timestamp('created_at');
+            $t->unique(['revision_id', 'review_type', 'sequence_no'], 'cms_review_sequence_unique');
+            $t->unique(['id', 'revision_id', 'review_type'], 'cms_review_context_unique');
+            $t->unique('supersedes_review_id', 'cms_review_successor_unique');
+            $t->foreign(['supersedes_review_id', 'revision_id', 'review_type'], 'cms_review_predecessor_context_fk')
+                ->references(['id', 'revision_id', 'review_type'])->on('cms_reviews')->restrictOnDelete();
+        });
+        Schema::create('cms_capability_assignments', function (Blueprint $t) {
+            $t->id();
+            $t->foreignId('user_id')->constrained('users')->restrictOnDelete();
+            $t->foreignId('permission_id')->constrained('permissions')->restrictOnDelete();
+            $t->foreignId('entry_id')->constrained('cms_entries')->restrictOnDelete();
+            $t->enum('locale', ['id', 'en']);
+            $t->foreignId('granted_by')->constrained('users')->restrictOnDelete();
+            $t->timestamp('expires_at');
+            $t->timestamp('revoked_at')->nullable();
+            $t->timestamp('created_at');
+            $t->index(['user_id', 'entry_id', 'locale'], 'cms_capability_scope_index');
+        });
+    }
+
+    public function down(): void
+    {
+        foreach (['cms_capability_assignments', 'cms_reviews', 'cms_revision_states', 'cms_audit_events', 'cms_revisions', 'cms_entries'] as $table) {
+            Schema::dropIfExists($table);
+        }
+    }
+};

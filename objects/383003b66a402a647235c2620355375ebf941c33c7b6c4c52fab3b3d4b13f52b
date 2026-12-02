@@ -1,0 +1,285 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+/** Deterministic operating response for the simulated S05 console. */
+final class HsgWorkflow
+{
+    public const CONTRACT = 'PHVR_HSG_ASSESSMENT_2';
+    public const VERSION_KEY = 'hsg_workflow_version';
+    public const VALIDATION = 'SYNTHETIC_UNVALIDATED';
+
+    private const ACTIVE_PHASES = ['blending', 'dosing', 'wet_massing'];
+    private const EMPTY_ACTUAL = [
+        'batch_load_kg' => null,
+        'impeller_rpm' => null,
+        'chopper_rpm' => null,
+        'binder_flow_ml_min' => null,
+        'binder_added_ml' => null,
+        'wet_mass_time_s' => null,
+        'drive_load_nm' => null,
+    ];
+
+    public static function captured(array $trial): bool
+    {
+        return ($trial[self::VERSION_KEY] ?? null) === self::CONTRACT;
+    }
+
+    private function process(array $trial, array $console): array
+    {
+        $state = $trial[HsgAssessment::SESSION_KEY]['process'] ?? [
+            'phase' => 'idle',
+            'alarm' => null,
+            'alarm_event_id' => null,
+            'simulated_elapsed_s' => 0,
+            'dose_s' => 0.0,
+            'wet_s' => 0.0,
+            'binder_ml' => 0.0,
+            'observations' => [],
+            'decision' => null,
+            'run_has_observation' => false,
+            'dose_event_id' => null,
+            'ready_observation_id' => null,
+            'end_decision_id' => null,
+            'completed_run_refs' => [],
+        ];
+        $state['actual'] = $this->actual($state, $console['operator_setpoints']);
+
+        return $state;
+    }
+
+    public function projection(array $trial, array $console): array
+    {
+        $state = $this->process($trial, $console);
+        return [
+            'validation' => self::VALIDATION,
+            'phase' => $state['phase'],
+            'alarm' => $state['alarm'],
+            'simulated_elapsed_s' => $state['simulated_elapsed_s'],
+            'actual' => $state['actual'],
+            'observations' => $state['observations'],
+            'decision' => $state['decision'],
+            'lot_id' => $trial['lot_id'],
+            'sample_id' => $trial['sample_id'],
+        ];
+    }
+
+    public function allowedActions(array $trial, array $console): array
+    {
+        if ($trial['stage'] !== 'granulation' || $console['revision'] >= 128) {
+            return [];
+        }
+
+        $state = $this->process($trial, $console);
+        if ($console['revision'] === 127) {
+            if ($state['decision'] === 'end_batch') {
+                return ['discharge'];
+            }
+
+            // Reserve the last slot so a running machine can always stop.
+            return in_array($state['phase'], [...self::ACTIVE_PHASES, 'ready'], true) ? ['stop'] : [];
+        }
+        if ($state['alarm'] !== null) {
+            return ['acknowledge_alarm', 'stop'];
+        }
+        if ($state['decision'] === 'end_batch') {
+            return ['discharge'];
+        }
+        if ($state['phase'] === 'ready') {
+            return ['observe', 'record_decision', 'stop'];
+        }
+        if (in_array($state['phase'], self::ACTIVE_PHASES, true)) {
+            return $state['phase'] === 'blending'
+                ? ['set_parameters', 'dose_binder', 'observe', 'record_decision', 'stop']
+                : ['observe', 'record_decision', 'stop'];
+        }
+
+        return in_array($state['phase'], ['idle', 'held'], true)
+            ? ['set_parameters', 'set_guard', 'start']
+            : [];
+    }
+
+    /** Returns the sanitized record that will be appended to the main trial ledger. */
+    public function apply(array &$trial, array &$console, array $operation): array
+    {
+        $state = $this->process($trial, $console);
+        $action = $operation['action'];
+        $input = $operation['input'];
+        $eventId = $operation['event_id'];
+        $contextual = AnalyticDraftPolicy::contextual($trial);
+        $alarmBefore = $state['alarm_event_id'];
+        $originBefore = $state['alarm_origin'] ?? null;
+        $clearedAlarm = null;
+        abort_unless(in_array($action, $this->allowedActions($trial, $console), true), 409, 'Tindakan konsol belum tersedia.');
+        $acknowledged = null;
+
+        switch ($action) {
+            case 'set_parameters':
+                if ($state['phase'] === 'blending') {
+                    abort_unless(array_keys($input['values']) === ['binder_flow_ml_min'], 409,
+                        'Pengaturan konsol terkunci saat mesin berjalan.');
+                }
+                $console['operator_setpoints'] = array_replace($console['operator_setpoints'], $input['values']);
+                break;
+            case 'set_guard':
+                $console['guard_closed'] = $input['closed'];
+                break;
+            case 'start':
+                abort_unless($console['guard_closed'], 409, 'Pelindung terbuka. Interlock aktif.');
+                abort_if(in_array(null, $console['operator_setpoints'], true), 409, 'Pengaturan konsol belum lengkap.');
+                $settings = $console['operator_setpoints'];
+                abort_if($settings['batch_load_kg'] <= 0 || $settings['impeller_rpm'] <= 0 || $settings['wet_mass_time_s'] <= 0,
+                    409, 'Kondisi pengoperasian belum siap.');
+                $state = array_replace($state, [
+                    'phase' => 'blending', 'decision' => null, 'dose_s' => 0.0, 'wet_s' => 0.0, 'binder_ml' => 0.0,
+                    'run_has_observation' => false, 'dose_event_id' => null, 'ready_observation_id' => null,
+                    'end_decision_id' => null,
+                ]);
+                $console['run_state'] = 'running';
+                break;
+            case 'dose_binder':
+                if ($console['operator_setpoints']['binder_flow_ml_min'] <= 0) {
+                    $state['alarm'] = 'no_binder_flow';
+                    $state['alarm_event_id'] = $eventId;
+                    if ($contextual) {
+                        $state['alarm_origin'] = 'operator_setting';
+                    }
+                    break;
+                }
+                if ($contextual && ($trial['fixture_snapshot']['simulated_flow_deviation'] ?? false)
+                    && !($state['flow_deviation_raised'] ?? false)) {
+                    // A captured scenario fault trips the interlock before dosing.
+                    $state['flow_deviation_raised'] = true;
+                    $state['alarm'] = 'no_binder_flow';
+                    $state['alarm_event_id'] = $eventId;
+                    $state['alarm_origin'] = 'scenario';
+                    $state['phase'] = 'held';
+                    $console['run_state'] = 'stopped';
+                    break;
+                }
+                $state['phase'] = 'dosing';
+                $state['dose_event_id'] = $eventId;
+                break;
+            case 'observe':
+                $this->observe($state, $console, $input['seconds'], $eventId);
+                break;
+            case 'acknowledge_alarm':
+                $acknowledged = $state['alarm_event_id'];
+                $clearedAlarm = $acknowledged;
+                $state['alarm'] = null;
+                $state['alarm_event_id'] = null;
+                break;
+            case 'record_decision':
+                $this->recordDecision($state, $console, $input['decision'], $eventId);
+                break;
+            case 'stop':
+                $clearedAlarm = $state['alarm_event_id'];
+                $state['phase'] = 'held';
+                $state['alarm'] = null;
+                $state['alarm_event_id'] = null;
+                $console['run_state'] = 'stopped';
+                break;
+            case 'discharge':
+                abort_unless($console['guard_closed'] && $state['dose_event_id'] && $state['ready_observation_id']
+                    && $state['end_decision_id'], 409, 'Pengeluaran belum tersedia.');
+                $state['phase'] = 'discharged';
+                $state['completed_run_refs'] = [
+                    $state['dose_event_id'], $state['ready_observation_id'], $state['end_decision_id'], $eventId,
+                ];
+                break;
+        }
+
+        if ($contextual && $state['alarm'] === null) {
+            $state['alarm_origin'] = null;
+        }
+        $state['actual'] = $this->actual($state, $console['operator_setpoints']);
+        $console['process'] = $state;
+
+        return [
+            'validation' => self::VALIDATION,
+            'alarm' => $state['alarm'],
+            'acknowledged_alarm_event_id' => $acknowledged,
+            'observed_phase' => $state['phase'],
+            'simulated_elapsed_s' => $state['simulated_elapsed_s'],
+            'actual' => $state['actual'],
+            'decision' => $state['decision'],
+        ] + ($contextual ? [
+            'prior_alarm_event_id' => $alarmBefore,
+            'prior_alarm_origin' => $originBefore,
+            'alarm_origin' => $state['alarm_origin'] ?? null,
+            'cleared_alarm_event_id' => $clearedAlarm,
+        ] : []);
+    }
+
+    private function observe(array &$state, array &$console, int $seconds, string $eventId): void
+    {
+        $remaining = (float) $seconds;
+        $settings = $console['operator_setpoints'];
+        if ($state['phase'] === 'dosing') {
+            $dose = min($remaining, 8.0 - $state['dose_s']);
+            $state['dose_s'] += $dose;
+            $state['binder_ml'] += $settings['binder_flow_ml_min'] * $dose / 60;
+            $remaining -= $dose;
+            if ($state['dose_s'] >= 8.0) {
+                $state['phase'] = 'wet_massing';
+            }
+        }
+        if ($state['phase'] === 'wet_massing') {
+            $state['wet_s'] = min($state['wet_s'] + $remaining, $settings['wet_mass_time_s']);
+            if ($state['wet_s'] >= $settings['wet_mass_time_s']) {
+                $state['phase'] = 'ready';
+            }
+        }
+        $state['simulated_elapsed_s'] += $seconds;
+        $state['run_has_observation'] = true;
+        if ($state['phase'] === 'ready') {
+            $state['ready_observation_id'] = $eventId;
+            $console['run_state'] = 'stopped';
+        }
+        $state['observations'][] = [
+            'event_id' => $eventId, 'elapsed_s' => $state['simulated_elapsed_s'],
+            'phase' => $state['phase'], 'actual' => $this->actual($state, $settings),
+        ];
+    }
+
+    private function recordDecision(array &$state, array &$console, string $decision, string $eventId): void
+    {
+        abort_unless($state['run_has_observation'], 409, 'Pengamatan proses belum tercatat.');
+        if ($decision === 'end_batch') {
+            abort_unless($state['phase'] === 'ready' && $state['ready_observation_id'], 409, 'Status siklus belum sesuai.');
+            $state['end_decision_id'] = $eventId;
+            $console['run_state'] = 'stopped';
+        } elseif ($decision === 'hold') {
+            $state['phase'] = 'held';
+            $console['run_state'] = 'stopped';
+        } else {
+            abort_unless(in_array($state['phase'], self::ACTIVE_PHASES, true), 409, 'Siklus pengolahan sudah berakhir.');
+        }
+        $state['decision'] = $decision;
+    }
+
+    private function actual(array $state, array $settings): array
+    {
+        if (in_array(null, $settings, true)) {
+            return self::EMPTY_ACTUAL;
+        }
+        $active = in_array($state['phase'], self::ACTIVE_PHASES, true);
+        $dosing = $state['phase'] === 'dosing' && $state['alarm'] === null;
+        $loading = $settings['batch_load_kg'] / 10;
+        $impeller = $settings['impeller_rpm'] / 500;
+        $binderIndex = min(1, $state['binder_ml'] / max(1.0, $settings['batch_load_kg'] * 7));
+        $driveLoad = (.15 + .55 * $loading + .3 * $binderIndex) * (.5 + $impeller) * 12;
+
+        return [
+            'batch_load_kg' => $state['phase'] === 'discharged' ? 0 : $settings['batch_load_kg'],
+            'impeller_rpm' => $active ? $settings['impeller_rpm'] : 0,
+            'chopper_rpm' => $active ? $settings['chopper_rpm'] : 0,
+            'binder_flow_ml_min' => $dosing ? $settings['binder_flow_ml_min'] : 0,
+            'binder_added_ml' => round($state['binder_ml'], 1),
+            'wet_mass_time_s' => round($state['wet_s'], 1),
+            'drive_load_nm' => $active ? round($driveLoad, 1) : 0,
+        ];
+    }
+}

@@ -1,0 +1,91 @@
+"""Seal the local source delta and evidence with the accepted Wave 9 source as the parent."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+
+
+ROOT = Path(__file__).resolve().parents[1]
+QA = ROOT / "qa"
+W9 = ROOT.parent.parent / "PharmVR-P1-Wave9-20261130" / "backend-main"
+FILE_ROOT = "app/app/Services/RndPilot/"
+EXPECTED = {FILE_ROOT + name + ".php" for name in [
+    "ObjectAssessment", "ObjectDraftEvidence", "OperatorCapture", "OperatorRecordCatalog", "OperatorRecordEvidence",
+    "RndPilotAdmission", "RndPilotLearning", "Wave10Evidence", "Wave10Models", "Wave10OperatorForms",
+]} | {"app/config/rnd_pilot.php"}
+
+
+def sha(file):
+    return sha256(file.read_bytes()).hexdigest()
+
+
+def content(file):
+    return json.loads(file.read_text(encoding="utf-8"))
+
+
+def files(root):
+    return {
+        rel: sha(file)
+        for file in (root / "app").rglob("*") if file.is_file()
+        for rel in [file.relative_to(root).as_posix()]
+        if not rel.startswith(("app/storage/", "app/bootstrap/cache/"))
+    }
+
+
+def main():
+    prior = files(W9)
+    active = files(ROOT)
+    delta = {key for key in prior.keys() | active.keys() if prior.get(key) != active.get(key)}
+    assert delta == EXPECTED and prior.keys() <= active.keys(), sorted(delta ^ EXPECTED)
+    assert active["app/resources/obe/rnd-draft-criteria.v1.json"] == prior["app/resources/obe/rnd-draft-criteria.v1.json"]
+    assert active["app/resources/obe/rnd-object-actions.v1.json"] == prior["app/resources/obe/rnd-object-actions.v1.json"]
+    matrix_path = QA / "W10-criterion-case-matrix.json"
+    matrix = content(matrix_path)
+    native_path = QA / "W10-native-result.json"
+    native = content(native_path)
+    admission_path = QA / "W10-private-staging-admission-result.json"
+    admission = content(admission_path)
+    deviation_path = QA / "W10-deviation-result.json"
+    deviation = content(deviation_path)
+    assert native["status"] == "PASS_W10_LARAVEL_MARIADB" and native["combined_pairs"] == matrix["verified_pairs"] == 100
+    assert matrix["verified_criteria"] == native["combined_criteria"] == 72
+    inherited = [row for row in matrix["pairs"] if row["basis"] != "W10_NATIVE_MARIADB"]
+    assert len(inherited) == 51 and all(row.get("wave10_observed_before", "valid") == "valid" for row in inherited)
+    assert admission["status"] == "PASS_LOCAL_STAGING_CONFIGURATION"
+    assert deviation["status"] == "PASS_W10_LARAVEL_MARIADB_DEVIATIONS"
+    for case, evidence in native["cases"].items():
+        assert evidence["raw_own_sha256"] == sha(QA / ("W10-own-" + case + ".json"))
+    checks = []
+    for relative in sorted(delta | {"qa/bootstrap.php", "qa/prepare.php"}):
+        result = subprocess.run(["php", "-l", str(ROOT / relative)], check=True, capture_output=True)
+        assert b"No syntax errors detected" in result.stdout
+        checks.append(relative)
+    php = subprocess.check_output(["php", "-r", "echo PHP_VERSION;"], text=True)
+    source = json.dumps(dict(sorted(active.items())), separators=(",", ":")).encode("utf-8")
+    evidence_files = [
+        native_path, matrix_path, admission_path, deviation_path, QA / "W10-ASSESSMENT-EVIDENCE.md",
+        QA / "W10-native.py", QA / "W10-staging-admission.py", QA / "W10-seal.py",
+        QA / "bootstrap.php", QA / "prepare.php", QA / "W9-operator-evidence-native.py",
+        *sorted(QA.glob("W10-own-*.json")),
+    ]
+    manifest = ROOT / "W10-BACKEND-MANIFEST.json"
+    manifest.write_text(json.dumps({
+        "status": "PASS_LOCAL_TECHNICAL_CANDIDATE", "php_version": php,
+        "php_lint_count": len(checks), "php_lint_pass": checks,
+        "parent_manifest_sha256": sha(W9 / "W9-BACKEND-MANIFEST.json"),
+        "source_count_parent": len(prior), "source_count_candidate": len(active), "retained_count": len(active) - len(delta),
+        "source_fingerprint_sha256": sha256(source).hexdigest(),
+        "application_delta": [
+            {"path": key, "preimage_sha256": prior.get(key), "sha256": active[key]} for key in sorted(delta)
+        ],
+        "qa": [{"path": path.relative_to(ROOT).as_posix(), "sha256": sha(path)} for path in evidence_files],
+        "frozen_catalog_sha256": active["app/resources/obe/rnd-draft-criteria.v1.json"],
+        "frozen_object_plan_sha256": active["app/resources/obe/rnd-object-actions.v1.json"],
+        "private_staging_default": False, "staging_or_production_changed": False, "official_grade_available": False,
+    }, indent=2) + "\n", encoding="utf-8")
+    print(sha(manifest))
+
+
+if __name__ == "__main__":
+    main()

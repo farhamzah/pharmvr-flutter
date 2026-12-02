@@ -1,0 +1,65 @@
+import type { GalleryRun } from '../learning-gallery-r01/galleryEquipment';
+import { granulationProfiles } from '../learning-gallery-r01/granulationPractice';
+import type { XYZ } from './catalogue';
+
+export const fluidBedModelOrigin: XYZ = [0, .04, -.25];
+export const fluidBedFilterPart = 3;
+const trolleyDisplacement: XYZ = [-.35, 0, 1.05];
+export const fluidBedPartPoints: readonly XYZ[] = [
+  [-1.58, .48, .14], // inlet flange
+  [0, 1.58, .86],    // top of the bowl and distributor
+  [.10, 2.35, .99],  // viewport of the fluidization chamber
+  [0, 3.46, .36],    // exposed filter elements
+  [.12, 1.18, 1.01], // product bowl assembly
+  [0, 4.26, -.85],   // exhaust duct
+];
+
+// Coordinates belong to this teaching model, with y measured from the machine floor.
+export const fluidBedAirRoute: [XYZ[], XYZ[]] = [
+  [
+    [-1.69, .48, 0], [-.94, .48, 0], [-.20, .48, 0], [0, .67, 0],
+    [0, 1.56, 0], [0, 2.56, .12], [0, 3.50, .30],
+  ],
+  [
+    [0, 3.50, .30], [0, 3.92, .26], [0, 4.26, .04], [0, 4.26, -1.21],
+  ],
+];
+
+export function fluidBedMovingPart(point: XYZ, index: number): XYZ {
+  if (index !== 1 && index !== 4) return point;
+  return point.map((coordinate, axis) =>
+    coordinate + trolleyDisplacement[axis] * granulationProfiles.fbd.scale) as XYZ;
+}
+
+export function fluidBedAirStatus(run: GalleryRun, paused: boolean) {
+  const flowing = run.powered && run.running && !run.filterShaking && run.granulation?.phase === 'drying';
+  return {
+    flowing,
+    advancing: flowing && !paused,
+    label: paused ? 'Dijeda' : run.filterShaking ? 'Berhenti · filter dibersihkan' : flowing ? 'Mengalir melalui bed' : 'Berhenti',
+  };
+}
+
+export function fluidBedNextCheck(run: GalleryRun) {
+  if (!run.powered) return 'Periksa kesiapan alat lalu nyalakan daya.';
+  if (run.filterShaking) return 'Pembersihan filter sedang berlangsung. Tunggu sebelum menjalankan blower atau mengambil produk.';
+  if (run.running) return 'Lihat granul terangkat, lalu ikuti penurunan kadar air. Hentikan bila bed gagal terangkat dan periksa distribusi aliran serta muatan.';
+  switch (run.granulation?.phase) {
+    case 'finished':
+      return run.guardClosed
+        ? 'Target kadar air simulasi tercapai. Tarik troli setelah pengeringan selesai sebelum mengambil granul kering.'
+        : 'Troli sudah keluar. Ambil granul kering dan catat hasilnya.';
+    case 'collected':
+      return 'Granul kering sudah diambil. Catat hasil dan bandingkan dengan muatan awal.';
+    case 'loaded':
+      return run.guardClosed
+        ? 'Wadah terkunci. Periksa distributor dan filter sebelum menjalankan blower.'
+        : 'Granul basah sudah dimuat. Pasang dan kunci kembali wadah sebelum menjalankan blower.';
+    case 'drying':
+      return 'Pengeringan dihentikan. Wadah tetap terkunci. Periksa bed yang mengendap dan kondisi filter sebelum melanjutkan.';
+    default:
+      return run.guardClosed
+        ? 'Tarik troli untuk membuka akses pengisian granul.'
+        : 'Cocokkan jumlah granul basah, lalu muat wadah pada troli.';
+  }
+}

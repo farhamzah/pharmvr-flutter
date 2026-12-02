@@ -1,0 +1,50 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+final class AuthEntitlement
+{
+    public function staff(User $user): bool
+    {
+        return $user->isActive() && in_array($user->role, [User::ROLE_ADMIN, User::ROLE_SUPER_ADMIN, User::ROLE_INSTRUCTOR], true);
+    }
+
+    public function official(User $user): bool
+    {
+        $user = $user->fresh();
+        if (! $user || ! $user->isActive()) {
+            return false;
+        }
+        // Preserve existing explicit staff authority, not legacy learner bypass flags.
+        if ($this->staff($user)) {
+            return true;
+        }
+        if (! $user->email_verified_at || ! in_array($user->role, ['student', 'user'], true)) {
+            return false;
+        }
+        $query = DB::table('cohort_user')->join('cohorts', 'cohorts.id', '=', 'cohort_user.cohort_id')
+            ->where('cohort_user.user_id', $user->id)->where('cohort_user.role_in_cohort', 'student')
+            ->where('cohorts.status', 'active');
+
+        return DB::transactionLevel() > 0 ? $query->lockForUpdate()->first() !== null : $query->exists();
+    }
+
+    public function identity(User $user): array
+    {
+        $user = $user->fresh();
+        $verified = (bool) $user?->email_verified_at;
+        $official = $user && $this->official($user);
+
+        return [
+            'account_status' => $user?->status,
+            'email_verified' => $verified,
+            'access_tier' => $user && $this->staff($user) ? 'staff' : (! $verified ? 'unverified' : ($official ? 'official' : 'explorer')),
+            'official_learning_allowed' => (bool) $official,
+            'demo_access' => false,
+            ...app(TechnicalLearningAccess::class)->identity($user ?? new User),
+        ];
+    }
+}

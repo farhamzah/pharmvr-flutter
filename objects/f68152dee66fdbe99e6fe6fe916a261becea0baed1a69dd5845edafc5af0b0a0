@@ -1,0 +1,587 @@
+const assert=require('node:assert/strict');
+const {spawnSync}=require('node:child_process');
+const fs=require('node:fs');
+const path=require('node:path');
+const https=require('node:https');
+const {createHash}=require('node:crypto');
+const {startReleaseHost,root,origins,names,distributions}=require('./release-host.cjs');
+const {chromium}=require(process.env.PHVR_W6_PLAYWRIGHT||
+  'C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const flags=new Set(process.argv.slice(2));
+const wave8Objects=flags.has('wave8-objects');
+const archiveTag=wave8Objects?'W8':'W7';
+const phases=[],errors=[];
+const button=(region,label)=>region.getByRole('button',{name:label,exact:true});
+const shot=(page,label)=>page.screenshot({path:path.join(__dirname,archiveTag+'-'+label+'.png'),timeout:20000});
+const write=(name,value)=>fs.writeFileSync(path.join(__dirname,name+'.json'),JSON.stringify(value,null,2)+'\n');
+const trialBase='/api/v1/rnd-pilot/trials';
+const studentHome=origins.student+'/#/';
+const pagePaths={learning:'/scene/rnd-machine-explorer',assessment:'/scene/rnd-assessment-review'};
+const labels={learning:'Buka Machine Explorer R&D',assessment:'Buka Assessment R&D'};
+function localRouteStatus(leaf,grant){
+  return new Promise((resolve,reject)=>{
+    const headers={host:names.xr,...(grant?{cookie:grant.name+'='+grant.value}:{})};
+    const connection=https.get({hostname:'127.0.0.1',port:8816,servername:names.xr,
+      path:leaf,headers,rejectUnauthorized:false,timeout:6000},response=>{
+      response.resume();resolve(response.statusCode);
+    });
+    connection.once('error',reject);
+    connection.once('timeout',()=>connection.destroy(Error('Local route probe timed out.')));
+  });
+}
+const hash=input=>createHash('sha256').update(input).digest('hex');
+function fingerprints(){
+  const result={};
+  for(const [name,dir] of Object.entries(distributions)){
+    if(!fs.existsSync(dir))continue;
+    const scan=(where,prefix='')=>fs.readdirSync(where,{withFileTypes:true}).flatMap(item=>{
+      const target=path.join(where,item.name),relative=prefix+item.name;
+      return item.isDirectory()?scan(target,relative+'/'):[relative];
+    });
+    result[name]=hash(scan(dir).sort().map(relative=>hash(fs.readFileSync(path.join(dir,relative)))+'  '+relative+'\n').join(''));
+  }
+  return result;
+}
+
+async function semantics(page){
+  await page.locator('flt-glass-pane').waitFor({state:'attached'});
+  const placeholder=page.locator('flt-semantics-placeholder');
+  if(await placeholder.count())await placeholder.first().dispatchEvent('click');
+}
+async function action(page,label,fallback){
+  const control=button(page,label).or(page.getByRole('link',{name:label,exact:true})).or(page.getByText(label,{exact:true})).first();
+  try{await control.click({timeout:fallback?3600:16000});}
+  catch(error){if(!fallback)throw error;await page.mouse.click(...fallback);}
+}
+function responseOn(page,route,method='POST'){
+  return page.waitForResponse(response=>response.url()===origins.api+route&&response.request().method()===method,{timeout:25000});
+}
+function fixturePost(route,body,token){
+  const backend=new URL(process.env.PHARMVR_RND_API);
+  assert.equal(backend.hostname,'127.0.0.1');
+  return fetch(backend.origin+route,{method:'POST',redirect:'error',
+    headers:{Accept:'application/json','Content-Type':'application/json',...(token&&{Authorization:'Bearer '+token})},
+    body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
+}
+async function studentLogin(page,fixture){
+  await page.goto(studentHome+'login');
+  await semantics(page);
+  await page.getByRole('textbox',{name:/alamat email/i}).first().click();
+  await page.keyboard.insertText(fixture.email);
+  await page.getByRole('textbox',{name:/kata sandi/i}).first().click();
+  await page.keyboard.insertText(fixture.password);
+  const watched=responseOn(page,'/api/v1/auth/login');
+  await action(page,'Masuk');
+  const response=await watched;
+  assert.equal(response.status(),200);
+  const session=(await response.json()).data;
+  await page.waitForURL(/#\/dashboard$/,{timeout:25000});
+  await action(page,'Simulasi',[95,282]);
+  await page.waitForURL(/#\/simulation$/);
+  return {id:session.user.id,token:session.token};
+}
+async function enterXr(page,mode,principal,throughStudent=false){
+  const exchange=responseOn(page,'/api/v1/auth/webxr/exchange');
+  if(!throughStudent){
+    const ticket=await fixturePost('/api/v1/auth/webxr/handoff',{target_path:pagePaths[mode]},principal.token);
+    assert.equal(ticket.status,200);
+    await page.goto((await ticket.json()).data.webxr_url);
+  }else{
+    const handoff=responseOn(page,'/api/v1/auth/webxr/handoff');
+    await action(page,labels[mode]);
+    assert.equal((await handoff).status(),200);
+  }
+  const exchanged=await exchange;
+  assert.equal(exchanged.status(),200);
+  assert.equal((await exchanged.json()).data.user.id,principal.id);
+  await page.waitForURL(url=>url.origin===origins.xr&&url.pathname===pagePaths[mode]&&!url.search);
+}
+async function roomAction(page,id){
+  await page.locator('button[data-scene-action="menu"]').click();
+  await page.locator('button[data-scene-action="room:'+id+'"]').click();
+}
+async function verifyLearning(page){
+  await page.locator('[data-rd-area="pilot"]').waitFor({state:'attached'});
+  await roomAction(page,'machine-explorer');
+  const panel=page.getByTestId('hsg-explorer');
+  await panel.getByText('Peran mesin dan batas proses',{exact:true}).waitFor();
+  await button(panel,'Training').click();
+  await panel.getByRole('heading',{name:'Peragaan 1 dari 7'}).waitFor();
+  await button(panel,'Langkah berikutnya').click();
+  await panel.getByRole('heading',{name:'Peragaan 2 dari 7'}).waitFor();
+  await shot(page,'HSG-TRAINING');
+  await button(panel,'Practice').click();
+  const exercise=panel.getByLabel('Kasus Practice');
+  await exercise.selectOption('deviation');await exercise.selectOption('normal');
+  const impeller=panel.getByLabel('Setpoint Impeler'),changed=String(Number(await impeller.inputValue())+10);
+  await impeller.fill(changed);await impeller.press('Tab');
+  await button(panel,'START').click();
+  await panel.getByText('Aktual '+changed+' rpm',{exact:true}).waitFor();
+  const timings=await page.evaluate(()=>new Promise(resolve=>{
+    const samples=[];
+    let last=performance.now();
+    const finish=()=>resolve(samples);
+    const timeout=setTimeout(finish,4200);
+    function sample(now){
+      samples.push(now-last);last=now;
+      if(samples.length<75)requestAnimationFrame(sample);
+      else{clearTimeout(timeout);finish();}
+    }
+    requestAnimationFrame(sample);
+  }));
+  const sorted=timings.slice(1).sort((a,b)=>a-b);
+  if(sorted.length>=20)write('W7-FRAME-SAMPLE',{frames:sorted.length,median_ms:sorted[Math.floor(sorted.length/2)],
+    p95_ms:sorted[Math.floor(sorted.length*.95)],viewport:[1365,950],scope:'Local headless Chrome, HSG Practice, no physical-phone or Quest claim'});
+  await button(panel,'Jeda').click();
+  await panel.getByText('Dijeda',{exact:true}).waitFor();
+  await button(panel,'Tutup Machine Explorer').click();
+  await roomAction(page,'wave5-roller_compactor');
+  const roller=page.locator('[data-machine="roller_compactor"]');
+  await roller.getByLabel('Bagian mesin').selectOption('roll_pair');
+  await shot(page,'ROLLER');
+  await button(roller,'Tutup').click();
+  await roomAction(page,'wave3-machine-S11-FBC');
+  const coater=page.locator('[data-wave3-machine="S11-FBC"]');
+  await button(coater,'Explorer bagian mesin').click();
+  await coater.getByText('Inspeksi bagian',{exact:true}).waitFor();
+  await shot(page,'FLUID-BED-COATER');
+  await button(coater,'Tutup').click();
+  await roomAction(page,'wave7-fbd');
+  const dryer=page.locator('[data-rd-w7-panel="fbd"]');
+  await dryer.and(page.locator('[data-w7-model="ready"]')).waitFor();
+  await button(dryer,'Kantong filter').click();
+  await dryer.locator('[data-w7-part]').getByText(/Filter bag/).waitFor();
+  await shot(page,'FBD-PART');
+  await button(dryer,'Seluruh alat').click();
+  await button(dryer,'Practice').click();
+  await dryer.getByText('Parameter simulasi',{exact:true}).click();
+  const before=await dryer.getByText('Isi granul basah',{exact:true}).locator('..').locator('dd').innerText();
+  await dryer.locator('[data-w7-command="gran-load-more"]').click();
+  const nextWeight=String(parseInt(before,10)+10)+' kg';
+  const weight=dryer.getByText(nextWeight,{exact:true});
+  await weight.waitFor();
+  const after=await weight.innerText();
+  assert.notEqual(before,after);
+  for(const name of ['power','load','start'])await dryer.locator('[data-w7-command="'+name+'"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-rd-w7-panel="fbd"]')?.getAttribute('data-stage')==='drying');
+  await button(dryer,'Jeda').click();
+  const moisture=dryer.getByText('Kadar air',{exact:true}).locator('..').locator('dd');
+  const frozen=await moisture.innerText();
+  await page.waitForTimeout(800);
+  assert.equal(await moisture.innerText(),frozen);
+  await button(page.getByRole('dialog',{name:'Simulasi dijeda'}),'Lanjutkan').click();
+  await dryer.locator('[data-w7-command="stop"]').click();
+  await button(dryer,'Kembali').click();
+  await roomAction(page,'wave6-S07-PRESS');
+  const activity=page.getByTestId('wave6-activity-panel');
+  await button(activity,'Mulai praktik').click();
+  const canvas=await page.locator('canvas').boundingBox();
+  assert.ok(canvas);
+  const first={x:canvas.x+.143*canvas.width,y:canvas.y+.395*canvas.height};
+  const front=await page.evaluate(point=>document.elementFromPoint(point.x,point.y)?.tagName,first);
+  assert.equal(front,'CANVAS');
+  await page.mouse.move(first.x,first.y);
+  await page.mouse.click(first.x,first.y);
+  await page.getByText(/Diambil Wadah final mix/).waitFor();
+  await page.mouse.click(canvas.x+.341*canvas.width,canvas.y+.395*canvas.height);
+  await activity.getByText(/1 dari 6 operasi/).waitFor();
+  await shot(page,'S07-PRACTICE');
+  assert.equal(await page.locator('canvas').count(),1);
+  await button(activity,'Tutup').click();
+  await walkToTesting(page);
+  await roomAction(page,'wave7-hplc');
+  const hplc=page.locator('[data-rd-w7-panel="hplc"]');
+  await hplc.and(page.locator('[data-w7-model="ready"]')).waitFor();
+  await button(hplc,'Kromatogram').click();
+  await hplc.locator('[data-w7-part]').getByText(/Chromatogram monitor/).waitFor();
+  await button(hplc,'Seluruh alat').click();
+  await button(hplc,'Training').click();
+  assert.ok(await hplc.locator('[data-w7-command="start"]').isDisabled());
+  for(const name of ['power','prepare','guard','load','guard','start']){
+    await hplc.locator('[data-w7-command="'+name+'"]').click();
+  }
+  await hplc.getByText('Mesin berjalan',{exact:true}).waitFor();
+  await shot(page,'HPLC-OPERASI');
+  await hplc.locator('[data-w7-command="stop"]').click();
+  await button(hplc,'Kembali').click();
+}
+async function verifyHsg(page){
+  const started=responseOn(page,trialBase);
+  await button(page,'Mulai Assessment HSG').click();
+  const response=await started;
+  assert.equal(response.status(),201);
+  const trial=(await response.json()).data;
+  const panel=page.getByTestId('hsg-explorer');
+  await panel.getByLabel('Rute',{exact:true}).selectOption('wet');
+  await button(panel,'Catat rute').click();
+  await panel.getByLabel('Identitas bahan diperiksa').check();
+  await panel.getByLabel('Kebersihan dan kesiapan alat diperiksa').check();
+  await button(panel,'Kunci pemeriksaan').click();
+  await panel.getByText(/granulation/).first().waitFor();
+  assert.equal(await panel.getByRole('button',{name:/Vira|Peragakan/}).count(),0);
+  assert.equal(await panel.getByRole('combobox',{name:'Tampilan mesin'}).count(),0);
+  assert.equal(await page.evaluate(async()=> (await fetch('/rnd-learning/hsg/training.json')).status),403);
+  assert.equal(await page.evaluate(async()=> (await fetch('/review-wave5.html')).status),404);
+  const fields=panel.locator('fieldset.ph4-hmi input[inputmode="decimal"]');
+  assert.equal(await fields.count(),5);
+  for(const [index,value] of ['4','160','1200','0','5'].entries())await fields.nth(index).fill(value);
+  await button(panel,'Kirim setpoint').click();
+  await panel.getByText('Operator 4 kg',{exact:true}).waitFor();
+  await button(panel,'Tutup pelindung').click();
+  await panel.getByText(/Guard tertutup/).first().waitFor();
+  await button(panel,'START').click();
+  await panel.getByText(/Guard tertutup · running/).waitFor();
+  await button(panel,'Dosis pengikat').click();
+  await panel.getByText('Laju cairan pengikat nol.',{exact:true}).waitFor();
+  await button(panel,'Akui alarm').click();
+  await panel.getByText('Laju cairan pengikat nol.',{exact:true}).waitFor({state:'hidden'});
+  await fields.nth(3).fill('120');
+  await button(panel,'Kirim setpoint').click();
+  await panel.getByText('Operator 120 mL/min',{exact:true}).waitFor();
+  await button(panel,'Dosis pengikat').click();
+  await panel.getByText(/granulation · dosing/).waitFor();
+  await panel.getByLabel(/Interval observasi/).fill('8');
+  await button(panel,'Rekam observasi').click();
+  await panel.getByText(/granulation · wet_massing/).waitFor();
+  await panel.getByLabel(/Interval observasi/).fill('5');
+  await button(panel,'Rekam observasi').click();
+  await panel.getByText(/granulation · ready/).waitFor();
+  await panel.getByLabel('Keputusan proses',{exact:true}).selectOption('end_batch');
+  await button(panel,'Catat keputusan').click();
+  await button(panel,'Keluarkan granul').click();
+  await button(panel,'Kumpulkan alikuot').click();
+  const lot=await panel.getByText(/^Lot SIM-LOT-/).innerText(),sample=await panel.getByText(/^Sampel SIM-ALIQUOT-/).innerText();
+  await shot(page,'HSG-ASSESSMENT');
+  return {id:trial.id,lot:lot.replace('Lot ',''),sample:sample.replace('Sampel ','')};
+}
+async function hold(page,key,time){
+  await page.keyboard.down(key);
+  try{await page.waitForTimeout(time);}finally{await page.keyboard.up(key);}
+}
+const readPose=async page=>(await page.locator('[data-rd-host="R01"]').getAttribute('data-rd-pose')).split(',').map(Number);
+async function walkAxis(page,key,index,target){
+  const initial=await readPose(page);
+  const direction=Math.sign(target-initial[index]);
+  if(!direction)return;
+  for(let i=0;i<28;i++){
+    const pose=await readPose(page);
+    if(direction*(pose[index]-target)>=-.035)return;
+    const distance=Math.abs(target-pose[index]);
+    await hold(page,key,Math.max(35,Math.min(575,distance/2.65*990)));
+    await page.waitForTimeout(155);
+  }
+  throw Error('Jalur ruangan berhenti sebelum koordinat sasaran '+index+' / '+target+'.');
+}
+async function faceEast(page){
+  for(let i=0;i<12;i++){
+    const difference=-Math.PI/2-(await readPose(page))[2];
+    if(Math.abs(difference)<.055)return;
+    await hold(page,difference<0?'ArrowRight':'ArrowLeft',Math.max(33,Math.min(450,Math.abs(difference)/1.65*980)));
+    await page.waitForTimeout(175);
+  }
+  throw Error('Arah kamera belum sejajar dengan koridor.');
+}
+async function walkToTesting(page){
+  await walkAxis(page,'d',0,-2.48);
+  await walkAxis(page,'s',1,-17.24);
+  await faceEast(page);
+  await page.getByRole('button',{name:/Buka pintu Pilot Plant/}).waitFor();
+  await page.keyboard.press('e');await page.waitForTimeout(1100);
+  await walkAxis(page,'w',0,.09);
+  await page.locator('[data-rd-area="corridor"]').waitFor({state:'attached'});
+  await walkAxis(page,'d',1,-7.25);
+  await page.getByRole('button',{name:/Buka pintu Prototype Testing/}).waitFor();
+  await page.keyboard.press('e');await page.waitForTimeout(1100);
+  await walkAxis(page,'w',0,5.6);
+  await page.locator('[data-rd-area="testing"]').waitFor({state:'attached',timeout:3500});
+}
+async function testSample(page,record){
+  await button(page.getByTestId('hsg-explorer'),'Tutup Machine Explorer').click();
+  await roomAction(page,'rnd-review-evidence');
+  const desk=page.getByTestId('rnd-review-desk');
+  const label=await desk.locator('dd').last().innerText();
+  await button(desk,'Kirim alikuot ke ruang pengujian').click();
+  await desk.waitFor({state:'hidden'});
+  await walkToTesting(page);
+  await roomAction(page,'rnd-review-evidence');
+  await desk.getByRole('textbox',{name:'Label hasil pindai'}).fill('SIM-LABEL-TIDAK-COCOK');
+  await button(desk,'Catat penerimaan').click();
+  await desk.getByText(/HOLD/).waitFor();
+  await desk.getByRole('textbox',{name:'Label hasil pindai'}).fill(label);
+  await button(desk,'Konfirmasi ulang label').click();
+  await button(desk,'Ukur alikuot granul').click();
+  await button(desk,'Ukur serbuk pembanding').click();
+  await desk.getByRole('textbox',{name:'Interpretasi berdasarkan hasil'}).fill(
+    'Saya membandingkan dua pembacaan pada batch sintetis ini. Identitas alikuot diperiksa ulang setelah HOLD.');
+  if(await desk.getByText('Usulan keputusan batch latihan',{exact:true}).count()){
+    await desk.getByText('Usulan keputusan batch latihan',{exact:true}).click();
+    await desk.getByRole('combobox',{name:'Usulan keputusan',exact:true}).selectOption('RECHECK');
+    await desk.getByLabel('Alasan berdasarkan bukti batch',{exact:true}).fill('Periksa ulang identitas batch dan pembacaan. Tinjauan keputusan tetap draf.');
+  }
+  const finished=responseOn(page,trialBase+'/'+record.id+'/events');
+  await button(desk,'Simpan interpretasi').click();
+  const final=await finished;
+  assert.equal(final.status(),200);
+  const data=(await final.json()).data;
+  assert.equal(data.stage,'complete');
+  assert.equal(data.sample_id,record.sample);
+  assert.equal(data.lot_id,record.lot);
+  assert.equal(data.official_grade_available,false);
+  await shot(page,'S06-EVIDENCE');
+  return data;
+}
+async function ownResult(page,record,arrive){
+  if(arrive){
+    await page.goto(studentHome+'progress?rndTrial='+record.id);
+    await page.waitForURL(/#\/progress\?rndTrial=/);
+    await semantics(page);
+  }
+  const read=responseOn(page,'/api/v1/me/learning-results/rnd-pilot/'+record.id,'GET');
+  await action(page,'Tampilkan hasil');
+  const response=await read;
+  assert.equal(response.status(),200);
+  const data=(await response.json()).data;
+  assert.equal(data.lot_id,record.lot);
+  assert.equal(data.sample_id,record.sample);
+  assert.equal(data.official_grade_available,false);
+  // Flutter paints result text to CanvasKit. The exact wire and captured rendered
+  // view are checked together, without relying on text nodes below the viewport.
+  await page.waitForTimeout(550);
+  if(arrive)await shot(page,'STUDENT-RESULT');
+  return data;
+}
+async function facultyReview(page,login,actor,record){
+  await page.goto(origins.api+'/teaching/login');
+  await page.locator('#teaching-email').fill(login.email);
+  await page.locator('#teaching-password').fill(login.password);
+  await button(page,'Masuk').click();
+  await page.waitForURL(url=>!url.pathname.endsWith('/login'));
+  await page.goto(origins.api+'/teaching/cohorts/1/technical-trials/'+actor);
+  await page.getByText(record.sample,{exact:false}).first().waitFor();
+  await page.locator('#rnd-review-level').selectOption('0');
+  await page.locator('#rnd-review-note').fill('Tinjauan draf fixture setelah identitas dan pembacaan ditelusuri.');
+  await button(page,'Simpan tinjauan draf').click();
+  await page.getByText('Riwayat tinjauan draf (1)',{exact:true}).waitFor();
+  await shot(page,'TEACHING-REVIEW');
+}
+async function verifyObjectTrial(page,id,coverage,checkpoint){
+  const watched=responseOn(page,trialBase);
+  await page.getByRole('combobox',{name:'Skenario Assessment',exact:true}).selectOption(id);
+  await button(page,'Mulai Assessment objek').click();
+  const created=await watched;
+  assert.equal(created.status(),201);
+  let trial=(await created.json()).data;
+  assert.equal(trial.scenario_id,id);
+  assert.equal(trial.object_assessment.progress,0);
+  const workbench=page.getByTestId('wave8-assessment-workbench');
+  await workbench.waitFor({state:'visible',timeout:25000});
+  assert.equal(await workbench.getByText('Arahan Vira',{exact:true}).count(),0);
+  const tools=workbench.getByText('Kontrol objek dengan keyboard',{exact:true});
+  const openTools=async()=>{
+    const node=workbench.locator('details').filter({hasText:'Kontrol objek dengan keyboard'}).first();
+    if(await node.getAttribute('open')===null)await tools.click();
+  };
+  const response=()=>responseOn(page,trialBase+'/'+trial.id+'/events');
+  async function gesture(source,destination){
+    await openTools();
+    if(source)await button(workbench,source).press('Enter');
+    const recorded=response();
+    await button(workbench,destination).press('Enter');
+    const result=await recorded;
+    if(result.status()!==200) throw Error('Object event rejected: '+result.status());
+    return (await result.json()).data;
+  }
+  if(id==='S07-PRESS'){
+    const blocked=await gesture('Guard','Catatan batch');
+    assert.equal(blocked.object_assessment.progress,0);
+    assert.equal(blocked.events[blocked.events.length-1].outcome,'blocked');
+    await workbench.getByText('Tindakan tercatat. Operasi belum maju.').waitFor();
+    checkpoint('known_wrong_tool_recorded_without_advancing');
+  }
+  const preset={guard:'closed',compress:'4',storage:'challenge',hold:'2',read:'hplc',interpret:'study'};
+  for(const [index,op] of coverage.operations.entries()){
+    if(op.parameter==='choice')await workbench.locator('select').selectOption(preset[op.id]);
+    if(op.parameter==='quantity')await workbench.locator('input[type="number"]').fill(preset[op.id]);
+    trial=await gesture(op.pick,op.destination);
+    assert.equal(trial.object_assessment.progress,index+1);
+    assert.equal(trial.events[trial.events.length-1].input.context.input_method,'keyboard');
+    await workbench.getByText((index+1)+' dari '+coverage.operations.length+' operasi',{exact:true}).waitFor();
+    if(id==='S07-PRESS'&&index===0){
+      const read=responseOn(page,trialBase+'/'+trial.id,'GET');
+      await page.reload();
+      const confirmed=await read;
+      assert.equal(confirmed.status(),200);
+      await workbench.getByText('1 dari 6 operasi',{exact:true}).waitFor({timeout:20000});
+      checkpoint('resumed_same_object_trial_at_server_checkpoint');
+    }
+  }
+  assert.equal(trial.object_assessment.phase,'complete');
+  assert.equal(trial.official_grade_available,false);
+  await workbench.getByText('Percobaan selesai',{exact:true}).waitFor();
+  await shot(page,id+'-OBJECT-ASSESSMENT');
+  return trial;
+}
+async function browserContext(browser){
+  const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1365,height:950},serviceWorkers:'block'});
+  const allowed=new Set(Object.values(origins));
+  await context.route('**/*',route=>allowed.has(new URL(route.request().url()).origin)?route.continue():route.abort());
+  return context;
+}
+async function recordVideo(context,page){
+  const cdp=await context.newCDPSession(page),frames=[];
+  cdp.on('Page.screencastFrame',({sessionId,data,metadata})=>{
+    void cdp.send('Page.screencastFrameAck',{sessionId}).catch(()=>{});
+    const time=metadata.timestamp??Date.now()/1000;
+    if(!frames.length||time-frames[frames.length-1].time>.24)frames.push({time,data:Buffer.from(data,'base64')});
+  });
+  await cdp.send('Page.startScreencast',{format:'jpeg',quality:66,maxWidth:960,maxHeight:640});
+  return async()=>{
+    await cdp.send('Page.stopScreencast');await cdp.detach();
+    if(frames.length<10)return;
+    const encoder=process.env.PHVR_W6_FFMPEG||'C:/Users/farha/AppData/Local/ms-playwright/ffmpeg-1011/ffmpeg-win64.exe';
+    const output=path.join(__dirname,archiveTag+'-DEMONSTRASI.webm');
+    const result=spawnSync(encoder,['-loglevel','error','-f','image2pipe','-c:v','mjpeg','-framerate','5','-i','pipe:0',
+      '-an','-pix_fmt','yuv420p','-c:v','libvpx','-deadline','realtime','-cpu-used','7','-b:v','650k','-y',output],
+      {input:Buffer.concat(frames.map(frame=>frame.data)),timeout:90000,windowsHide:true});
+    if(result.status===0)write(archiveTag+'-VIDEO',{frames:frames.length,scope:'Browser QA, sampled frames, without audio.'});
+  };
+}
+async function main(){
+  const fixture=JSON.parse(fs.readFileSync(path.join(path.dirname(process.env.PHARMVR_RND_FIXTURE_AUTH),'fixture-login.json'),'utf8'));
+  const host=await startReleaseHost();
+  const mapping=[...Object.values(names).map(name=>'MAP '+name+' 127.0.0.1:8816'),'MAP * ~NOTFOUND'].join(',');
+  let browser,page,finishVideo;
+  const xhrOnly=flags.has('xr-only');
+  const receipt=flags.has('learning-only')?'W8-COMPILED-LEARNING'
+    :wave8Objects?'W8-COMPILED-OBJECT-ASSESSMENT':xhrOnly?'W7-RELEASE-XR':'W7-RELEASE-BROWSER';
+  const inputs=fingerprints();
+  const checkpoint=name=>{phases.push(name);console.log('Verified '+name);};
+  try{
+    browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',
+      headless:!flags.has('review'),args:['--no-proxy-server','--use-angle=d3d11','--enable-gpu','--host-resolver-rules='+mapping]});
+    const context=await browserContext(browser);
+    const reviewOnly=flags.has('review')&&flags.has('assessment');
+    await context.addCookies([host.cookie(reviewOnly?'assessment':'learning')]);
+    page=await context.newPage();
+    page.on('pageerror',error=>errors.push(error.message.split('\n')[0]));
+    let principal;
+    if(xhrOnly){
+      const response=await fixturePost('/api/v1/auth/login',fixture.student);
+      assert.equal(response.status,200);
+      const data=(await response.json()).data;
+      principal={id:data.user.id,token:data.token};checkpoint('live_student_API_login');
+    }else{
+      principal=await studentLogin(page,fixture.student);
+      assert.equal(await button(page,labels.assessment).count(),0);
+      checkpoint('live_compiled_student_login_and_assessment_entry_hidden');
+    }
+    if(flags.has('review')){
+      const mode=flags.has('assessment')?'assessment':'learning';
+      await enterXr(page,mode,principal,mode==='learning'&&!xhrOnly);
+      console.log('Preview Wave 7 terbuka. Tutup browser review untuk menghentikannya.');
+      await page.waitForEvent('close',{timeout:0});
+      return;
+    }
+    if(flags.has('record'))finishVideo=await recordVideo(context,page);
+    if(!flags.has('assessment-only')){
+      await enterXr(page,'learning',principal,!xhrOnly);
+      checkpoint('compiled_student_handoff_to_explorer');
+      await verifyLearning(page);
+      checkpoint('live_handoff_compiled_explorer_training_practice_s07');
+    }
+    assert.equal(await localRouteStatus(pagePaths.assessment,host.cookie('learning')),403);
+    if(flags.has('learning-only')){
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(fingerprints(),inputs);
+      assert.equal(host.calls.some(item=>item.method==='POST'&&item.path.startsWith(trialBase)),false);
+      write(receipt,{status:'PASS',phases,inputs,evidence:'Compiled browser + real local Laravel login and handoff. No Assessment requests.',
+        physicalDevices:'NOT_RUN'});
+      return;
+    }
+    await context.clearCookies({name:host.cookie('learning').name});
+    await context.addCookies([host.cookie('assessment')]);
+    await enterXr(page,'assessment',principal);
+    checkpoint('compiled_student_handoff_to_assessment');
+    if(wave8Objects){
+      const cases=JSON.parse(fs.readFileSync(path.join(root,'content/activity-physical-coverage.json'),'utf8')).cases;
+      const rows=[];
+      let first;
+      for(const id of ['S07-PRESS','S02-COMPAT']){
+        if(first)await enterXr(page,'assessment',principal);
+        const trial=await verifyObjectTrial(page,id,cases.find(item=>item.case===id),checkpoint);
+        if(!first)first=trial;
+        rows.push({case:id,toolsConfirmed:trial.object_assessment.progress,
+          validCriteria:Object.entries(trial.criteria).filter(([,value])=>value.evidence_status==='valid').map(([key])=>key)});
+        checkpoint('compiled_object_case_completed_'+id);
+      }
+      if(!xhrOnly){
+        const own=await ownResult(page,{id:first.id,lot:first.lot_id,sample:first.sample_id},true);
+        assert.equal(own.scenario_id,'S07-PRESS');
+        assert.equal(own.viewer_role,'student');
+        assert.equal(own.criteria['S07-R04'].points,null);
+        checkpoint('student_reads_own_object_attempt');
+      }
+      assert.deepEqual(errors,[]);
+      assert.deepEqual(fingerprints(),inputs);
+      write(receipt,{status:'PASS',rows,phases,inputs,officialScore:null,physicalDevices:'NOT_RUN',
+        evidence:'Compiled browser + real local MariaDB, synthetic identities, keyboard accessibility controls'});
+      return;
+    }
+    const record=await verifyHsg(page);
+    assert.deepEqual(await Promise.all([
+      localRouteStatus(pagePaths.learning,host.cookie('learning')),
+      localRouteStatus(pagePaths.assessment,host.cookie('learning')),
+      localRouteStatus(pagePaths.assessment,host.cookie('assessment')),
+    ]),[200,403,200]);
+    checkpoint('learning_and_reviewer_served_concurrently_to_separate_audiences');
+    checkpoint('live_hsg_workflow_lot_sample_and_isolated_assessment_build');
+    const final=await testSample(page,record);
+    assert.equal(final.criteria['S05-R04'].points,18.75);
+    assert.equal(final.criteria['S06-R05'].points,null);
+    if(final.assessment_engine_version==='P1-EVIDENCE-DRAFT-3'){
+      assert.equal(final.criteria['S05-R05'].points,null);
+      assert.equal(final.criteria['S05-R05'].draft_evaluation_path,'faculty_and_validated_combination_required');
+    }
+    checkpoint('two_doors_receive_hold_correct_measure_interpret_analytic_draft');
+    if(!xhrOnly){
+      const before=await ownResult(page,record,true);
+      assert.equal(before.criteria['S05-R04'].points,18.75);
+      checkpoint('live_compiled_student_own_readback');
+    }
+    if(finishVideo){await finishVideo();finishVideo=null;}
+    const teacher=await browserContext(browser);
+    try{await facultyReview(await teacher.newPage(),fixture.teacher,principal.id,record);}finally{await teacher.close();}
+    checkpoint('live_faculty_login_csrf_review_same_sample');
+    if(!xhrOnly){
+      const updated=await ownResult(page,record,false);
+      assert.equal(updated.criteria['S06-R05'].points,0);
+      await page.mouse.move(1100,855);await page.mouse.wheel(0,1040);await page.waitForTimeout(350);
+      await shot(page,'STUDENT-REVIEW-UPDATE');
+      checkpoint('compiled_student_reads_faculty_draft_update');
+    }
+    const live=spawnSync('php',['qa/db_readback.php',record.id],{cwd:path.join(root,'backend-main'),encoding:'utf8',timeout:30000});
+    assert.equal(live.status,0);
+    const persisted=JSON.parse(live.stdout);
+    assert.equal(persisted.total_score,null);assert.equal(persisted.draft_reviews,1);assert.equal(persisted.platform,'rnd_technical_draft');
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(fingerprints(),inputs);
+    write(receipt,{status:'PASS',phases,inputs,actor:principal.id,record,sessionId:persisted.session_id,maria:persisted.engine,
+      officialScore:null,privateRoutes:host.routeCalls.filter(item=>item.path.startsWith('/scene/')),
+      requests:host.calls.filter(item=>item.path.includes('/rnd-pilot')||item.path.includes('/auth/webxr')),
+      physicalDevices:'NOT_RUN'});
+  }catch(error){
+    if(page)await shot(page,'INTEGRATION-STOP').catch(()=>{});
+    const problem=String(error.message).replace(/(handoff_token=)[a-zA-Z0-9]+/g,'$1[redacted]').split('\n')[0];
+    write(receipt,{status:'STOP',phases,inputs,problem,errors,
+      requests:host.calls.filter(item=>item.path.includes('/rnd-pilot')||item.path.includes('/auth/'))});
+    throw error;
+  }finally{
+    if(finishVideo)await finishVideo().catch(()=>{});
+    if(browser)await browser.close();
+    host.server.close();
+  }
+}
+main().catch(error=>{
+  console.error(String(error.stack).replace(/(handoff_token=)[A-Za-z0-9._%-]+/g,'$1[redacted]'));
+  process.exitCode=1;
+});

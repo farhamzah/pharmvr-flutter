@@ -1,0 +1,28 @@
+from pathlib import Path
+import json,hashlib,csv
+here=Path(__file__).resolve().parents[1];catalog=here.parent/'PharmVR-P1-Wave14-R03-B02-20261201'
+c=catalog/'backend-main/app/resources/obe/rnd-draft-criteria.v1.json';a=catalog/'content/activity-physical-coverage.json'
+reg=json.loads(c.read_text(encoding='utf-8'));cases=json.loads(a.read_text(encoding='utf-8'));rows=reg['criteria'].values()
+counts=[len({x['module_id'] for x in rows}),len(rows),sum(len(x['operations']) for x in cases['cases']),sum(len(x['linked_case_revisions']) for x in rows)]
+assert counts==[14,72,108,100]
+evidence=['Uraian perbedaan pembasahan, distribusi, pengeringan dan pemolesan; perlu penilaian penjelasan mahasiswa.','Pemilihan drum atau pan, jalur formula, identitas fase dan catatan tujuan.','Muatan, densitas, lot, konsentrasi, penimbangan, setelan dan temperatur bed simulasi.','Urutan lot induk → pemuatan → persiapan → aplikasi → distribusi → pengeringan → bongkar → sampel.','Riwayat cacat, parameter per lapisan, investigasi, keseragaman dan segregasi reject.']
+criteria=[]
+for r in rows:
+ if r['module_id']=='S10':
+  keys=['criterion_id','indicator_id','label','maximum_points_locked','linked_case_revisions','method','evidence_keys']
+  criteria.append({k:r[k] for k in keys}|{'local_evidence':evidence[len(criteria)]})
+trace={'catalog':reg['rubric_version'],'counts':dict(zip(['modules','criteria','activities','links'],counts)),'registrySha256':hashlib.sha256(c.read_bytes()).hexdigest(),'activitySha256':hashlib.sha256(a.read_bytes()).hexdigest(),'S10':criteria,'related':{'S07':'hasil inti baik dari pencetakan B03','S09':'alokasi fisik dan waktu hancur','S12':'alokasi destruktif disolusi','S14':'perbandingan data model dan investigasi dalam review pengembangan'},'learningShare':{'film':70,'sugar':30},'official':False}
+(here/'qa/S10-TRACE.json').write_text(json.dumps(trace,ensure_ascii=False,indent=2),encoding='utf-8')
+B='https://www.lbbohle.com/pharma-machines-processes/pharma-tablet-coating-systems/laboratory-coater-bfc-5'
+S='https://www.shaktipharmatech.com/r-d-coating-conventional-system-with-pan/'
+C='https://www.caleva.com/mini-coater-classic'
+with (here/'Matriks-kapasitas.csv').open('w',encoding='utf-8-sig',newline='') as f:
+ w=csv.writer(f,delimiter=';');w.writerow(['Mesin','Konfigurasi','Batas bawah','Batas atas','Satuan','Kualifikasi','Sumber'])
+ for part,low,high,n in [('Drum 1',2,6,4),('Drum 1 + sekat','0,5',3,2),('Drum 2',5,13,4)]:
+  w.writerow(['Bohle BFC 5',part,low,high,'L',str(n)+' nozzle menurut tabel OEM; volume inti = massa / densitas curah.',B])
+ w.writerow(['Bohle BFC 5','Mini drum opsional',200,'Belum dikonfirmasi','g','Disebut OEM pada FAQ; belum diaktifkan dalam kandidat.',B])
+ for k,minimum,maximum,brim in [(8,100,200,'0,3'),(10,200,400,'0,9'),(12,350,1000,'1,7'),(15,500,2000,'4'),(18,3000,5000,'9')]:
+  w.writerow(['Shakti SLC',str(k)+' inci',minimum,maximum,'g','Kapasitas kerja; brim '+brim+' L. Hanya pan 8 inci pada kandidat.',S])
+ w.writerow(['Caleva MCC','Top spray',1,150,'tablet','Hingga sekitar 50 g pada contoh 150 tablet 10 × 4 mm OEM; acuan studi kecil.',C])
+print(counts)
+

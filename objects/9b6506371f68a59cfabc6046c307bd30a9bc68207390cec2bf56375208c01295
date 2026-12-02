@@ -1,0 +1,158 @@
+<?php
+namespace App\Http\Controllers\Admin;
+use App\Http\Controllers\Controller;
+use App\Services\Obe\ObeBuilder;
+use App\Services\Obe\ObeDocument;
+use App\Services\AdminMfa;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+final class ObeBuilderController extends Controller {
+ public function __construct(private ObeBuilder $builder,private ObeDocument $documents){}
+ private function actor(Request $r):int {abort_unless(config('obe_builder.enabled'),404);abort_unless(config('obe_builder.schema_ready'),503,'Skema builder belum siap.');$u=$r->user()?->fresh();abort_unless($u&&$u->isActive()&&$u->isAdmin()&&app(AdminMfa::class)->verified($r),403);return (int)$u->id;}
+ private function versioningActor(Request $r):int {$actor=$this->actor($r);abort_unless(config('obe_builder.versioning_enabled'),503,'Versioning belum diaktifkan.');return $actor;}
+ private function rev(Request $r,string $key='revision'):int {$v=$r->input($key);if(!$r->isJson()&&is_string($v)&&preg_match('/\A(?:0|[1-9][0-9]{0,8})\z/D',$v))$v=(int)$v;abort_unless(is_int($v)&&$v>=0&&$v<=999999999,422,'Revisi tidak valid.');return $v;}
+ private function document(Request $r):array {try{$v=$r->input('document');if(is_string($v))$v=json_decode($v,true,64,JSON_THROW_ON_ERROR);if(!is_array($v))throw new \InvalidArgumentException('Dokumen harus objek.');$this->documents->assertDraft($v);$this->assertActivityBindings($v);return $v;}catch(\JsonException|\InvalidArgumentException $e){throw ValidationException::withMessages(['document'=>$e->getMessage()]);}}
+ private function assertActivityBindings(array $doc):void {
+  if(!config('obe_builder.activity_assessment_enabled',false))return;
+  $catalog=app(\App\Services\LearningActivityAssessmentService::class)->catalog();
+  foreach($doc['nodes']['assessment_binding']??[]as$n){
+   if(($n['archived']??false)||!is_array($n['activity_policy']??null))continue;$p=$n['activity_policy'];$keys=['module_id','scene_id','scene_step_id','step_slug'];$chosen=array_filter(array_intersect_key($p,array_flip($keys)),fn($v)=>$v!==null);
+   if($chosen===[])continue;$matches=array_filter($catalog,function($row)use($chosen){foreach($chosen as$k=>$v)if(($row[$k]??null)!==$v)return false;return true;});
+   if(!$matches)throw ValidationException::withMessages(['document'=>'Kegiatan tidak cocok dengan sumber modul/ruang/langkah terdaftar.']);
+  }
+ }
+ public function index(Request $r){$this->actor($r);$courses=DB::table('obe_courses')->orderBy('id')->paginate(20);return view('admin.obe.index',compact('courses'));}
+ public function course(Request $r){$actor=$this->actor($r);$d=$r->validate(['id'=>'nullable|integer|min:1','code'=>'required|string|max:100','title'=>'required|string|max:191'],['title.max'=>app()->getLocale()==='en'?'Course name must not exceed 191 characters.':'Nama mata kuliah maksimal 191 karakter.']);$id=$this->builder->course(isset($d['id'])?(int)$d['id']:null,$this->rev($r),['code'=>$d['code'],'title'=>$d['title']],$actor);return redirect()->route('admin.obe.show',$id);}
+ public function show(Request $r,int $course){$this->actor($r);$course=DB::table('obe_courses')->find($course);abort_unless($course,404);$versions=DB::table('obe_course_versions')->where('course_id',$course->id)->orderByDesc('number')->get();return view('admin.obe.course',compact('course','versions'));}
+ public function draft(Request $r,int $course){
+  $actor=$this->versioningActor($r);$template=$r->input('template_id');
+  if($template==='working_pdf')$v=$this->builder->workingTemplate();
+  elseif($template==='owner_2025'||$r->boolean('owner_template'))$v=['document'=>$this->builder->template(),'provenance'=>['kind'=>'owner_2025_editable_draft','source_sha256'=>hash_file('sha256',resource_path('obe/default-course-2025.json'))]];
+  elseif($r->filled('import_raw')){abort_if(!is_string($r->input('import_raw')),422);$v=$this->builder->importDocument($r->input('import_raw'));}
+  else $v=['document'=>$this->document($r),'provenance'=>['kind'=>'admin_manual_draft']];
+  $id=$this->builder->draft($course,$this->rev($r),$v['document'],$actor,$v['provenance']);return redirect()->route('admin.obe.version',$id);
+ }
+ public function version(Request $r,int $version){
+  $actor=$this->actor($r);$r->validate(['format'=>'sometimes|in:html,preview,json,pdf']);
+  $version=DB::table('obe_course_versions')->find($version);abort_unless($version,404);
+  try{$document=json_decode($version->document,true,64,JSON_THROW_ON_ERROR);$this->documents->assertDraft($document);}catch(\JsonException|\InvalidArgumentException|\TypeError $e){abort(409,'Dokumen tersimpan belum dapat dibaca dengan aman.');}
+  $issues=$this->documents->issues($document,true,config('obe_builder.expected_weight_total'));$hash=$this->documents->hash($document);
+  $identityValid=true;
+  $savedSource=$version->provenance?json_decode($version->provenance,true):null;$hasWorkingSeal=is_array($savedSource)&&isset($savedSource['operational_publication']);
+  if($version->status==='working'||($version->status==='archived'&&$hasWorkingSeal))$identityValid=$this->builder->workingHash($version)!==null;
+  elseif(in_array($version->status,['approved','active'],true)||!empty($version->approved_hash))$identityValid=is_string($version->approved_hash)&&hash_equals($version->approved_hash,$hash);
+  elseif($version->status==='in_review')$identityValid=is_string($version->review_hash)&&hash_equals($version->review_hash,$hash);
+  $headers=['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','X-RPS-Document-SHA256'=>$hash];
+  $format=$r->query('format','html');
+  if($format==='html'){$activityCatalog=app(\App\Services\LearningActivityAssessmentService::class)->catalog();return response()->view('admin.obe.version',compact('version','document','issues','activityCatalog'),200,$headers);}
+  abort_unless($identityValid,409,'Identitas versi berubah. Preview dan unduhan ditahan sampai ditinjau.');
+  $provenance=$version->provenance?json_decode($version->provenance,true):[];$provenance=is_array($provenance)?$provenance:[];
+  // Fixed public allowlist: never serialize raw uploaded provenance, server paths or actor data.
+  $publicHashes=[];foreach([$provenance,$provenance['source']??[],$provenance['source']['provenance']??[]]as$source){if(!is_array($source))continue;foreach(['source_pdf_sha256','source_sha256','envelope_sha256','source_binding_json_sha256','source_binding_csv_sha256']as$key){$value=$source[$key]??null;if(is_string($value)&&preg_match('/\A[a-f0-9]{64}\z/D',$value))$publicHashes[$key]=$value;}}
+  $kind=$provenance['kind']??null;$kind=in_array($kind,['bundled_working_draft','owner_2025_editable_draft','admin_uploaded_unverified_source','admin_manual_draft'],true)?$kind:'unverified_source';
+  $weightReview=$this->documents->weightReview($document,config('obe_builder.expected_weight_total'),$provenance);
+  $metadata=['format'=>'PHVR_RPS_SAVED_EXPORT_1','version_id'=>(int)$version->id,'version_number'=>(int)$version->number,'revision'=>(int)$version->revision,'status'=>$version->status,'document_sha256'=>$hash,'purpose'=>'curriculum_document_not_student_attainment','academic_authority'=>'NOT_CERTIFIED_BY_EXPORT','source_kind'=>$kind,'source_hashes'=>$publicHashes,'weight_review'=>array_intersect_key($weightReview,array_flip(['code','requires_review','known_sum','known_count','policy_total','source_printed_total','source_visible_sum','difference_from_source','missing_count','invalid_count']))];
+  if($format==='json'){
+   $envelope=['export_metadata'=>$metadata,'builder_document'=>$document]+$publicHashes;
+   $fact=['id'=>'WEIGHTS_CONFLICT'];foreach(['printed_total'=>'source_printed_total','visible_sum'=>'source_visible_sum']as$key=>$sourceKey){$n=$weightReview[$sourceKey]??null;if((is_int($n)||is_float($n))&&is_finite((float)$n)&&$n>=0)$fact[$key]=$n;}if(count($fact)>1)$envelope['unresolved_validation']=[$fact];
+   $json=json_encode($envelope,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_PRETTY_PRINT);
+   abort_if(strlen($json)>524288,422,'Ekspor melebihi batas impor 512 KiB. Ringkas dokumen sebelum mengunduh JSON roundtrip.');
+   DB::table('audit_logs')->insert(['user_id'=>$actor,'action'=>'OBE document exported','model_type'=>'obe_course_version','model_id'=>$version->id,'old_values'=>null,'new_values'=>json_encode(['version_id'=>$version->id,'version_hash'=>$hash,'status'=>$version->status,'purpose'=>'curriculum_document_not_student_attainment'],JSON_THROW_ON_ERROR),'ip_address'=>null,'user_agent'=>'OBE Builder','created_at'=>now(),'updated_at'=>now()]);
+   return response($json,200,$headers+['Content-Type'=>'application/json; charset=UTF-8','Content-Disposition'=>'attachment; filename="rps-versi-'.(int)$version->number.'-revisi-'.(int)$version->revision.'.json"']);
+  }
+  if($format==='pdf'){
+   abort_unless(class_exists(\Dompdf\Dompdf::class),503,'Unduh PDF belum tersedia. Gunakan Preview lalu Cetak / Simpan PDF melalui browser.');
+   // Render escaped saved-version content only; never carry Admin shell/user data into PDF.
+   $sections=view('admin.obe.preview',compact('version','document','issues','metadata','weightReview'))->renderSections();
+   $dom=new \DOMDocument;$oldErrors=libxml_use_internal_errors(true);try{$dom->loadHTML('<?xml encoding="UTF-8">'.($sections['content']??''),LIBXML_NONET|LIBXML_NOWARNING|LIBXML_NOERROR);}finally{libxml_clear_errors();libxml_use_internal_errors($oldErrors);}
+   $xpath=new \DOMXPath($dom);$content=$xpath->query('//div[contains(concat(" ",normalize-space(@class)," ")," rps ")]')->item(0);abort_unless($content,503,'Preview PDF belum dapat dirender.');
+   foreach(iterator_to_array($xpath->query('.//script|.//style|.//*[contains(concat(" ",normalize-space(@class)," ")," rps-toolbar ") or contains(concat(" ",normalize-space(@class)," ")," rps-no-print ") or contains(concat(" ",normalize-space(@class)," ")," rps-breadcrumb ")]',$content))as$node)if($node->parentNode)$node->parentNode->removeChild($node);
+   $css='@page{margin:18mm 14mm}body{font-family:DejaVu Sans,sans-serif;font-size:9pt;line-height:1.45;color:#162d24}h2{font-size:17pt}h3{font-size:12pt;page-break-after:avoid}h4,summary{font-weight:bold;page-break-after:avoid}p,dd,li{word-wrap:break-word}header,section,article,div,dl,details,summary{display:block;float:none;width:auto;max-width:100%}.rps-card{border-top:1px solid #aabbb2;margin-top:14pt;padding-top:9pt}.rps-preview-node{border-top:1px solid #d5ddd8;padding:8pt 0}.rps-meta div{margin:6pt 0}dt{font-weight:bold}dd{margin:2pt 0 8pt}.rps-watermark{border:2px solid #665332;padding:9pt;font-weight:bold}.rps-hash{font-size:7pt;word-wrap:break-word}.rps-badge{font-size:8pt}.rps-print-note{font-size:8pt}.rps-empty{color:#53665b}a{color:#162d24;text-decoration:none}button{display:none}';
+   $options=new \Dompdf\Options;$options->setIsRemoteEnabled(false);$options->setIsPhpEnabled(false);$options->setIsJavascriptEnabled(false);$options->setDefaultFont('DejaVu Sans');$options->setTempDir(storage_path('framework/cache'));$options->setFontCache(storage_path('framework/cache'));
+   $fontRoot=dirname((new \ReflectionClass(\Dompdf\Dompdf::class))->getFileName(),2).'/lib/fonts';$options->setChroot([$fontRoot]);$options->setAllowedRemoteHosts([]);
+   $pdf=new \Dompdf\Dompdf($options);$pdf->loadHtml('<!doctype html><html><head><meta charset="utf-8"><style>'.$css.'</style></head><body>'.$dom->saveHTML($content).'</body></html>','UTF-8');$pdf->setPaper('A4');$pdf->render();$bytes=$pdf->output();
+   DB::table('audit_logs')->insert(['user_id'=>$actor,'action'=>'OBE PDF exported','model_type'=>'obe_course_version','model_id'=>$version->id,'old_values'=>null,'new_values'=>json_encode(['version_id'=>$version->id,'version_hash'=>$hash,'status'=>$version->status,'purpose'=>'curriculum_document_not_student_attainment'],JSON_THROW_ON_ERROR),'ip_address'=>null,'user_agent'=>'OBE Builder','created_at'=>now(),'updated_at'=>now()]);
+   return response($bytes,200,$headers+['Content-Type'=>'application/pdf','Content-Disposition'=>'attachment; filename="rps-versi-'.(int)$version->number.'-revisi-'.(int)$version->revision.'.pdf"']);
+  }
+  return response()->view('admin.obe.preview',compact('version','document','issues','metadata','weightReview'),200,$headers);
+ }
+ public function action(Request $r,int $version){
+  $actor=$this->versioningActor($r);$a=$r->validate(['action'=>'required|in:save,submit,return,approve,review,publish,activate,archive,publish_working'])['action'];
+  if(in_array($a,['publish_working','approve'],true)&&config('obe_builder.activity_assessment_enabled',false)){
+   $saved=DB::table('obe_course_versions')->find($version);abort_unless($saved,404);$this->assertActivityBindings(json_decode($saved->document,true,64,JSON_THROW_ON_ERROR));
+  }
+  if($a==='publish_working'){
+   $v=$r->validate(['expected_document_hash'=>'required|string|regex:/\A[a-f0-9]{64}\z/D','reason'=>'required|string|max:2000']);
+   try{$this->builder->publishWorking($version,$this->rev($r),$v['expected_document_hash'],$v['reason'],$actor,(bool)config('obe_builder.working_publication_enabled',false));}catch(\InvalidArgumentException $e){throw ValidationException::withMessages(['document'=>$e->getMessage()]);}
+  }else{
+   $doc=$a==='save'?$this->document($r):null;try{$this->builder->mutate($version,$this->rev($r),$a,$doc,$actor,config('obe_builder.expected_weight_total'),(bool)config('obe_builder.publish_enabled'));}catch(\InvalidArgumentException $e){throw ValidationException::withMessages(['document'=>$e->getMessage()]);}
+  }
+  return redirect()->route('admin.obe.version',$version);
+ }
+ public function clone(Request $r,int $version){$actor=$this->versioningActor($r);$id=$this->builder->cloneVersion($version,$this->rev($r),$this->rev($r,'course_revision'),$actor);return redirect()->route('admin.obe.version',$id);}
+ public function archive(Request $r,int $course){$actor=$this->versioningActor($r);$this->builder->archiveCourse($course,$this->rev($r),$actor);return redirect()->route('admin.obe.index');}
+ public function importPreview(Request $r,int $course){
+  $this->versioningActor($r);$c=DB::table('obe_courses')->find($course);abort_unless($c&&!$c->archived_at,404);$r->validate(['import_file'=>'required|file|max:512']);
+  $raw=file_get_contents($r->file('import_file')->getRealPath());try{$import=$this->builder->importDocument($raw);}catch(\InvalidArgumentException $e){throw ValidationException::withMessages(['import_file'=>$e->getMessage()]);}
+  $before=['course'=>[],'nodes'=>[]];$after=$import['document'];$diff=$this->builder->diff($before,$after);return view('admin.obe.diff',['diff'=>$diff,'course'=>$c,'importRaw'=>$raw,'left'=>null,'right'=>null]);
+ }
+ public function diff(Request $r,int $version){
+  $this->versioningActor($r);$left=DB::table('obe_course_versions')->find($version);abort_unless($left,404);$r->validate(['compare'=>'required|integer|min:1']);$right=DB::table('obe_course_versions')->where('id',$r->integer('compare'))->where('course_id',$left->course_id)->first();abort_unless($right,404);
+  $diff=$this->builder->diff(json_decode($left->document,true,64,JSON_THROW_ON_ERROR),json_decode($right->document,true,64,JSON_THROW_ON_ERROR));return view('admin.obe.diff',['diff'=>$diff,'course'=>null,'importRaw'=>null,'left'=>$left,'right'=>$right]);
+ }
+ public function assignments(Request $r,int $course){
+  $this->versioningActor($r);$c=DB::table('obe_courses')->find($course);abort_unless($c,404);$assignments=DB::table('obe_course_assignments')->where('course_id',$course)->get();$cohorts=DB::table('cohorts')->orderBy('id')->limit(100)->get(['id','name','status']);$versions=DB::table('obe_course_versions')->where('course_id',$course)->whereIn('status',config('obe_builder.working_publication_enabled',false)?['approved','active','working']:['approved','active'])->get(['id','number','status','approved_hash']);return view('admin.obe.assignments',['course'=>$c,'assignments'=>$assignments,'cohorts'=>$cohorts,'versions'=>$versions]);
+ }
+ public function assign(Request $r,int $course){
+  $actor=$this->versioningActor($r);$v=$r->validate(['cohort_id'=>'required|integer|min:1','version_id'=>'required|integer|min:1','transition_decision'=>'required|in:preserve_existing_attempt_contexts','reason'=>'required|string|max:2000','assignment_action'=>'required|in:assign,unassign','assignment_mode'=>'sometimes|required|in:approved,working']);
+  $this->builder->assign($course,(int)$v['cohort_id'],(int)$v['version_id'],$this->rev($r),$actor,$v['transition_decision'],$v['reason'],(bool)config('obe_builder.activation_enabled'),$v['assignment_action'],$v['assignment_mode']??'approved',(bool)config('obe_builder.working_publication_enabled',false));return redirect()->route('admin.obe.assignments',$course);
+ }
+
+ public function matrix(Request $r,int $version){
+  $actor=$this->versioningActor($r);$r->validate(['format'=>'sometimes|in:html,csv']);
+  $version=DB::table('obe_course_versions')->find($version);abort_unless($version,404);
+  try{$document=json_decode($version->document,true,64,JSON_THROW_ON_ERROR);$this->documents->assertDraft($document);}
+  catch(\JsonException|\InvalidArgumentException|\TypeError $e){abort(409,'Dokumen tersimpan belum dapat dipetakan dengan aman.');}
+  $hash=$this->documents->hash($document);$savedSource=$version->provenance?json_decode($version->provenance,true):null;$workingHistory=$version->status==='working'||($version->status==='archived'&&is_array($savedSource)&&isset($savedSource['operational_publication']));
+  $identityValid=$workingHistory?$this->builder->workingHash($version)!==null:(!in_array($version->status,['approved','active'],true)||hash_equals((string)$version->approved_hash,$hash));
+  $matrix=$this->matrixData($document);
+  if($r->query('format')==='csv'){
+   abort_unless($identityValid,409,'Identitas versi berubah; tinjau sebelum ekspor.');
+   DB::table('audit_logs')->insert(['user_id'=>$actor,'action'=>'OBE mapping exported','model_type'=>'obe_course_version','model_id'=>$version->id,
+    'old_values'=>null,'new_values'=>json_encode(['version_id'=>$version->id,'version_hash'=>$hash,'status'=>$version->status,'purpose'=>'curriculum_mapping_not_student_attainment'],JSON_THROW_ON_ERROR),
+    'ip_address'=>null,'user_agent'=>'OBE Builder','created_at'=>now(),'updated_at'=>now()]);
+   return response()->streamDownload(function()use($matrix,$document,$version,$hash){
+    $out=fopen('php://output','w');fwrite($out,"\xEF\xBB\xBF");
+    $cell=fn($value)=>preg_match('/\A(?:[\s\p{Z}]*[=+\-@]|[\t\r\n])/u',(string)$value)?"'".(string)$value:(string)$value;
+    $write=function(array $row)use($out,$cell){fputcsv($out,array_map($cell,$row),',','"','');};
+    $write(['PEMETAAN KURIKULUM — BUKAN CAPAIAN MAHASISWA']);$write(['Status versi tersimpan',$version->status,'Ekspor bukan sertifikasi akademik / Export does not certify academic authority']);$write(['Mata kuliah',$document['course']['name'],'Versi',$version->number,'Status',$version->status,'SHA256 dokumen',$hash]);
+    $write(['Indikator','Sub-CPMK','CPMK','CPL','Rencana asesmen / bobot','Rubrik','Aturan bukti','Kelengkapan rantai']);
+    foreach($matrix['rows']as$row)$write([$row['indicator'],implode('; ',$row['sub']),implode('; ',$row['cpmk']),implode('; ',$row['cpl']),implode('; ',$row['assessment']),implode('; ',$row['rubric']),implode('; ',$row['evidence']),$row['complete']?'Rantai terisi; tetap perlu review':'Belum lengkap']);
+    fclose($out);
+   },'pemetaan-versi-'.$version->number.'.csv',['Content-Type'=>'text/csv; charset=UTF-8','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+  }
+  return view('admin.obe.matrix',compact('version','document','matrix','identityValid'));
+ }
+ private function matrixData(array $document):array {
+  $nodes=[];$counts=[];$duplicates=[];$labels=['cpl'=>'CPL','cpmk'=>'CPMK','sub_cpmk'=>'Sub-CPMK','indicator'=>'Indikator','assessment_binding'=>'Rencana asesmen','rubric'=>'Rubrik','evidence_rule'=>'Aturan bukti'];
+  foreach(ObeDocument::KINDS as$kind){$nodes[$kind]=[];$codes=[];foreach($document['nodes'][$kind]??[]as$n){if($n['archived']??false)continue;$nodes[$kind][$n['id']]=$n;if(is_string($n['code']??null)&&trim($n['code'])!=='')$codes[$n['code']]=($codes[$n['code']]??0)+1;}$counts[$labels[$kind]]=count($nodes[$kind]);foreach($codes as$code=>$count)if($count>1)$duplicates[]=['kind'=>$labels[$kind],'code'=>(string)$code,'count'=>$count];}
+  $name=fn($n)=>(!empty($n['code'])?$n['code'].' · ':'').($n['statement']??'Belum diberi nama');
+  $parents=function(array $children,string $kind)use($nodes){$ids=[];foreach($children as$n)foreach($n['refs']??[]as$id)if(isset($nodes[$kind][$id]))$ids[$id]=$nodes[$kind][$id];return$ids;};
+  $children=function(array $parents,string $kind)use($nodes){$result=[];foreach($nodes[$kind]as$id=>$n)if(array_intersect($n['refs']??[],array_keys($parents)))$result[$id]=$n;return$result;};
+  $rows=[];$complete=0;
+  foreach($nodes['indicator']as$id=>$indicator){$sub=$parents([$indicator],'sub_cpmk');$cpmk=$parents($sub,'cpmk');$cpl=$parents($cpmk,'cpl');$assessments=$children([$id=>$indicator],'assessment_binding');$rubric=$children($assessments,'rubric');$evidence=$children($assessments,'evidence_rule');
+   $covered=$sub&&$cpmk&&$cpl&&$assessments;
+   foreach($sub as$branch)if(!$parents([$branch],'cpmk'))$covered=false;
+   foreach($cpmk as$branch)if(!$parents([$branch],'cpl'))$covered=false;
+   foreach($assessments as$a){if(!$children([$a['id']=>$a],'rubric')||!$children([$a['id']=>$a],'evidence_rule'))$covered=false;}
+   $row=['indicator'=>$name($indicator),'sub'=>array_values(array_map($name,$sub)),'cpmk'=>array_values(array_map($name,$cpmk)),'cpl'=>array_values(array_map($name,$cpl)),
+    'assessment'=>array_values(array_map(fn($n)=>$name($n).' — '.(isset($n['weight'])?(string)$n['weight'].'%':'bobot belum ditetapkan'),$assessments)),
+    'rubric'=>array_values(array_map($name,$rubric)),'evidence'=>array_values(array_map($name,$evidence)),'complete'=>(bool)$covered];$rows[]=$row;if($covered)$complete++;
+  }
+  $unlinked=[];$parentKinds=['cpmk'=>'cpl','sub_cpmk'=>'cpmk','indicator'=>'sub_cpmk','assessment_binding'=>'indicator','rubric'=>'assessment_binding','evidence_rule'=>'assessment_binding'];
+  foreach($parentKinds as$kind=>$parent)foreach($nodes[$kind]as$n)if(!$parents([$n],$parent))$unlinked[]=['kind'=>$labels[$kind],'name'=>$name($n)];
+  return ['rows'=>$rows,'counts'=>$counts,'duplicates'=>$duplicates,'unlinked'=>$unlinked,'complete_count'=>$complete];
+ }
+
+}

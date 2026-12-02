@@ -1,0 +1,233 @@
+/// Saved technical evidence only. These values never authorize a new activity.
+enum OwnLearningResultsAvailability { available, empty, unavailable }
+
+enum OwnLearningResultsFailureKind {
+  authentication,
+  denied,
+  unavailable,
+  network,
+  contract,
+  cancelled,
+}
+
+class OwnLearningResultsFailure implements Exception {
+  const OwnLearningResultsFailure(this.kind);
+  final OwnLearningResultsFailureKind kind;
+
+  @override
+  String toString() => 'Own learning results: ${kind.name}';
+}
+
+class OwnResultModule {
+  const OwnResultModule._(this.id, this.slug, this.title);
+  final int id;
+  final String slug;
+  final String title;
+}
+
+class OwnResultCourse {
+  const OwnResultCourse._(this.id, this.title);
+  final int id;
+  final String title;
+}
+
+class OwnResultRpsVersion {
+  const OwnResultRpsVersion._(
+    this.id,
+    this.number,
+    this.state,
+    this.documentHash,
+  );
+  final int id;
+  final int number;
+  final String state;
+  final String documentHash;
+}
+
+class OwnAssessmentResult {
+  const OwnAssessmentResult._(this.attemptId, this.score, this.passed);
+  final int attemptId;
+  final int score;
+  final bool passed;
+
+  static OwnAssessmentResult? _read(Object? raw) {
+    if (raw == null) return null;
+    final v = _Read.map(raw);
+    final score = _Read.integer(v['score'], zero: true);
+    if (score > 100) _Read.bad();
+    return OwnAssessmentResult._(
+      _Read.integer(v['attempt_id']),
+      score,
+      _Read.boolean(v['passed']),
+    );
+  }
+}
+
+class OwnVrResult {
+  const OwnVrResult._(
+    this.sessionId,
+    this.requiredCount,
+    this.completedRequiredCount,
+  );
+  final int sessionId;
+  final int requiredCount;
+  final int completedRequiredCount;
+  bool get completionVerified => true;
+
+  static OwnVrResult? _read(Object? raw) {
+    if (raw == null) return null;
+    final v = _Read.map(raw);
+    final required = _Read.integer(v['required_count']);
+    final completed = _Read.integer(v['completed_required_count'], zero: true);
+    if (v['completion_verified'] != true || completed != required) _Read.bad();
+    return OwnVrResult._(_Read.integer(v['session_id']), required, completed);
+  }
+}
+
+class OwnLearningResultRecord {
+  const OwnLearningResultRecord._(
+    this.module,
+    this.course,
+    this.rpsVersion,
+    this.pretest,
+    this.vr,
+    this.posttest,
+  );
+  final OwnResultModule module;
+  final OwnResultCourse course;
+  final OwnResultRpsVersion rpsVersion;
+  final OwnAssessmentResult? pretest;
+  final OwnVrResult? vr;
+  final OwnAssessmentResult? posttest;
+  String get purpose => 'technical_fixture';
+  bool get officialGradeAvailable => false;
+  String get attainmentState => 'not_assessed';
+  Null get attainmentValue => null;
+
+  factory OwnLearningResultRecord._read(Object? raw) {
+    final v = _Read.map(raw);
+    final attainment = _Read.map(v['attainment']);
+    if (v['purpose'] != 'technical_fixture' ||
+        v['official_grade_available'] != false ||
+        attainment['state'] != 'not_assessed' ||
+        !attainment.containsKey('value') ||
+        attainment['value'] != null ||
+        !v.containsKey('pretest') ||
+        !v.containsKey('vr') ||
+        !v.containsKey('posttest')) {
+      _Read.bad();
+    }
+    final module = _Read.map(v['module']);
+    final slug = _Read.text(module['slug']);
+    if (!RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$').hasMatch(slug)) {
+      _Read.bad();
+    }
+    final course = _Read.map(v['course']);
+    final rps = _Read.map(v['rps_version']);
+    final state = _Read.text(rps['state']);
+    final hash = _Read.text(rps['document_hash']);
+    if (!{'working', 'active'}.contains(state) ||
+        !RegExp(r'^[a-f0-9]{64}$').hasMatch(hash)) {
+      _Read.bad();
+    }
+    final pre = OwnAssessmentResult._read(v['pretest']);
+    final vr = OwnVrResult._read(v['vr']);
+    final post = OwnAssessmentResult._read(v['posttest']);
+    if (pre == null && vr == null && post == null) _Read.bad();
+    return OwnLearningResultRecord._(
+      OwnResultModule._(
+        _Read.integer(module['id']),
+        slug,
+        _Read.text(module['title']),
+      ),
+      OwnResultCourse._(
+        _Read.integer(course['id']),
+        _Read.text(course['title']),
+      ),
+      OwnResultRpsVersion._(
+        _Read.integer(rps['id']),
+        _Read.integer(rps['number']),
+        state,
+        hash,
+      ),
+      pre,
+      vr,
+      post,
+    );
+  }
+}
+
+class OwnLearningResults {
+  OwnLearningResults._(this.availability, List<OwnLearningResultRecord> records)
+    : records = List.unmodifiable(records);
+
+  /// Endpoint not yet deployed. This is not a successful empty history.
+  const OwnLearningResults.unavailable()
+    : availability = OwnLearningResultsAvailability.unavailable,
+      records = const [];
+
+  final OwnLearningResultsAvailability availability;
+  final List<OwnLearningResultRecord> records;
+
+  factory OwnLearningResults.fromJson(Object? raw) {
+    final envelope = _Read.map(raw);
+    final data = _Read.map(envelope['data']);
+    const version = 'PHVR_OWN_LEARNING_RESULTS_1';
+    if (envelope['success'] != true || data['contract_version'] != version) {
+      _Read.bad();
+    }
+    // Do not accept contradictory duplicate version metadata.
+    if (envelope.containsKey('contract_version') &&
+        envelope['contract_version'] != version) {
+      _Read.bad();
+    }
+    final meta = envelope['meta'];
+    if (meta != null) {
+      final m = _Read.map(meta);
+      if (m.containsKey('contract_version') &&
+          m['contract_version'] != version) {
+        _Read.bad();
+      }
+    }
+    final records = data['records'];
+    if (records is! List || records.length > 1) _Read.bad();
+    final availability = switch (data['availability']) {
+      'available' => OwnLearningResultsAvailability.available,
+      'empty' => OwnLearningResultsAvailability.empty,
+      _ => _Read.bad(),
+    };
+    if ((availability == OwnLearningResultsAvailability.available) !=
+        records.isNotEmpty) {
+      _Read.bad();
+    }
+    return OwnLearningResults._(
+      availability,
+      records.map(OwnLearningResultRecord._read).toList(),
+    );
+  }
+}
+
+class _Read {
+  static Never bad() => throw const OwnLearningResultsFailure(
+    OwnLearningResultsFailureKind.contract,
+  );
+  static Map<String, dynamic> map(Object? v) {
+    if (v is! Map<String, dynamic>) bad();
+    return v;
+  }
+
+  static int integer(Object? v, {bool zero = false}) {
+    if (v is! int || v < (zero ? 0 : 1)) bad();
+    return v;
+  }
+
+  static String text(Object? v) {
+    if (v is! String || v.trim().isEmpty) bad();
+    return v;
+  }
+
+  static bool boolean(Object? v) {
+    if (v is! bool) bad();
+    return v;
+  }
+}

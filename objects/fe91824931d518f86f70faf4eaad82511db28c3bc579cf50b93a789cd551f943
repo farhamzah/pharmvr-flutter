@@ -1,0 +1,156 @@
+"""Canonical identity and per-case projections for the local PharmVR registry."""
+
+SHARED_CASE = "S05-S06-WET-COMPARISON"
+SHARED_LINKS = ("S05", "S06")
+SHARED_REVISION = "P1-S05-S06-DRAFT-1"
+ORIGIN = "SYNTHETIC"
+MODE_POLICY = {
+    "training": {
+        "guidance": "MODELLING_AND_SCAFFOLDING", "hints": "GUIDED", "automaticPoints": False,
+        "prompt": "Amati peragaan dan coba langkah latihan. Jelaskan pengamatan Anda setelah memperoleh bukti.",
+    },
+    "practice": {
+        "guidance": "COACHING_ON_REQUEST", "hints": "OPTIONAL_REQUEST_LOGGED", "automaticPoints": False,
+        "prompt": "Kerjakan sendiri. Minta bantuan bila perlu dan telaah alasan serta hasil setelah mengambil keputusan.",
+    },
+    "assessment": {
+        "guidance": "NEUTRAL_INSTRUCTIONS_AND_SAFETY", "hints": "ANSWER_HINTS_DISABLED", "automaticPoints": False,
+        "prompt": "Selesaikan tugas memakai data yang tersedia. Simpan tindakan, bukti, dan alasan Anda.",
+    },
+}
+
+# A complete module may route additional criteria. The shared pilot projects only the
+# activity evidence its local proof can produce and leaves the remaining criteria pending.
+SHARED_PROJECTIONS = {
+    "S05": {
+        "facility": "04", "stageIds": ["route", "readiness", "granulation", "sample", "transfer"],
+        "liveCriteria": ["S05-R04"],
+    },
+    "S06": {
+        "facility": "05", "stageIds": ["receive", "testing", "interpretation", "complete"],
+        "liveCriteria": ["S06-R05"],
+    },
+}
+
+# Scientific answers and scoring oracles are deliberately absent. These are technical
+# operations and view keys that an XR adapter can use for fixture-backed starter activities.
+STARTER_OPERATIONS = {
+    "S11-FBC": {
+        "componentIds": ["process_bowl", "air_distributor", "spray_nozzle", "filter", "sampling_port"],
+        "operationIds": ["inspect", "configure", "verify_readiness", "run_fluidization", "observe", "hold", "recheck", "collect_sample"],
+        "observableIds": ["airflow_state", "bed_state", "spray_state", "sample_label"],
+        "simulationFlags": ["NORMAL", "UNSTABLE_BED"],
+    },
+    "S11-SD": {
+        "componentIds": ["feed_line", "atomizer", "drying_chamber", "separator", "collector"],
+        "operationIds": ["inspect", "configure", "verify_readiness", "run_atomization", "observe", "hold", "recheck", "collect_sample"],
+        "observableIds": ["feed_state", "atomization_state", "collector_state", "sample_label"],
+        "simulationFlags": ["NORMAL", "ATOMIZATION_ALERT"],
+    },
+    "S13-SUP": {
+        "componentIds": ["melt_vessel", "mixer", "suppository_mold", "mini_chiller", "release_bench"],
+        "operationIds": ["inspect", "configure", "melt", "mix", "fill_cavity", "cool", "release", "hold", "recheck", "evaluate_unit"],
+        "observableIds": ["phase_state", "cavity_status", "cooling_state", "unit_label"],
+        "simulationFlags": ["NORMAL", "INCOMPLETE_CAVITY"],
+    },
+    "S13-OVU": {
+        "componentIds": ["melt_vessel", "mixer", "ovule_mold", "mini_chiller", "release_bench"],
+        "operationIds": ["inspect", "configure", "melt", "mix", "fill_cavity", "cool", "release", "hold", "recheck", "evaluate_unit"],
+        "observableIds": ["phase_state", "cavity_status", "cooling_state", "unit_label"],
+        "simulationFlags": ["NORMAL", "LABEL_MISMATCH"],
+    },
+}
+
+
+def evidence_keys(module):
+    return {key for criterion in module["rubric"] for key in criterion["evidenceKeys"]}
+
+
+def build_registry(catalog, catalog_sha):
+    cases = {}
+    links = {}
+    criteria = {}
+    for module in catalog["modules"]:
+        module_id = module["id"]
+        links[module_id] = {}
+        for criterion in module["rubric"]:
+            criterion_id = criterion["id"]
+            if criterion_id in criteria:
+                raise ValueError(f"Criterion duplicated: {criterion_id}")
+            criteria[criterion_id] = {
+                "moduleId": module_id,
+                "label": criterion["label"],
+                "maxPoints": criterion["maxPoints"],
+                "legacyAuthority": criterion["authority"],
+                "indicatorId": criterion["indicatorId"],
+                "evidenceKeys": criterion["evidenceKeys"],
+                "status": criterion["status"],
+            }
+        for case in module["scenarios"]:
+            case_id = case["id"]
+            if case_id in links[module_id]:
+                raise ValueError(f"Duplicate module-case link: {module_id}/{case_id}")
+            shared = case_id == SHARED_CASE
+            if case_id in cases and (not shared or module_id not in SHARED_LINKS):
+                raise ValueError(f"Unexpected repeated case ID: {case_id}")
+            case_revision = SHARED_REVISION if shared else f"{case_id}-{case['revision']}"
+            canonical = cases.setdefault(case_id, {
+                "id": case_id,
+                "revision": case_revision,
+                "moduleIds": [],
+                "roomIds": case["roomIds"],
+                "scale": case["scale"],
+                "variants": ["normal", "deviation"],
+                "supportedModes": list(MODE_POLICY),
+                "sessionScope": "ONE_CASE_ATTEMPT_ACROSS_LINKED_MODULES",
+                "releasePolicy": "LOCAL_SYNTHETIC_ONLY",
+                "assessmentKey": None,
+            })
+            if (canonical["revision"], canonical["roomIds"], canonical["scale"]) != (
+                case_revision, case["roomIds"], case["scale"]
+            ):
+                raise ValueError(f"Canonical case attributes differ: {case_id}")
+            canonical["moduleIds"].append(module_id)
+            if case_id in STARTER_OPERATIONS:
+                canonical["starterOperations"] = STARTER_OPERATIONS[case_id]
+            link_criteria = [row["id"] for row in module["rubric"]]
+            live_criteria = SHARED_PROJECTIONS[module_id]["liveCriteria"] if shared else []
+            link = {
+                "moduleId": module_id,
+                "caseId": case_id,
+                "canonicalRevision": case_revision,
+                "contentRevision": case["revision"],
+                "title": case["title"],
+                "moduleMaxPoints": sum(row["maxPoints"] for row in module["rubric"]),
+                "productWeightPercent": module["productWeightPercent"],
+                "rpsWeightPercent": module["rpsWeightPercent"],
+                "dissertationResearchScope": module["dissertationResearchScope"],
+                "mappedCriterionIds": link_criteria,
+                "localProofCriterionIds": live_criteria,
+                "pendingCriterionIds": [item for item in link_criteria if item not in live_criteria],
+                "evidenceKeysByVariant": {variant: case[variant]["evidenceKeys"] for variant in canonical["variants"]},
+                "scientificValidation": "DRAFT_UNVALIDATED",
+            }
+            if shared:
+                link["localProofStageIds"] = SHARED_PROJECTIONS[module_id]["stageIds"]
+            links[module_id][case_id] = link
+    if cases[SHARED_CASE]["moduleIds"] != list(SHARED_LINKS):
+        raise ValueError("Shared case must link exactly S05 and S06 in curriculum order")
+    if sum(len(cases_for_module) for cases_for_module in links.values()) != 19 or len(cases) != 18:
+        raise ValueError("Unexpected 14-module case catalog cardinality")
+    if len(criteria) != 72 or len(links) != 14:
+        raise ValueError("Unexpected criterion or module count")
+    return {
+        "contractVersion": "pharmvr.rnd.canonical-registry.v1",
+        "locale": "id-ID",
+        "catalogSha256": catalog_sha,
+        "dataOrigin": ORIGIN,
+        "approvedScientificRules": [],
+        "academicMappingStatus": "DRAFT",
+        "officialGradeAvailable": False,
+        "modePolicies": MODE_POLICY,
+        "casesById": cases,
+        "moduleLinksById": links,
+        "criteriaById": criteria,
+        "sessionKeyFields": ["trustedActorId", "caseId", "canonicalRevision", "mode", "attemptId"],
+    }

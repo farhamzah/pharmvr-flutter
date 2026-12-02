@@ -1,0 +1,76 @@
+import {useRef,useState} from 'react';
+import {pilotRequest,releasedTrialPhase,type PilotAction,type PilotInput,type PilotState} from '../rd-p1-local/api';
+import {releasedReviewer} from './config';
+
+export default function ReviewEvidenceDesk({trial,paused,onTrial,close}:{
+  trial:PilotState;paused:boolean;onTrial:(trial:PilotState)=>void;close:()=>void;
+}) {
+  const [label,setLabel]=useState('');
+  const [reason,setReason]=useState('');
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  const running=useRef(false);
+  const pending=useRef<{event_id:string;sequence:number;action:PilotAction;input:PilotInput}>();
+  const phase=releasedTrialPhase(trial.stage);
+  async function send(action:PilotAction,input:PilotInput={}) {
+    if(paused||running.current)return;
+    const payload=pending.current??{event_id:crypto.randomUUID(),sequence:trial.sequence+1,action,input};
+    pending.current=payload;
+    running.current=true;
+    setBusy(true);setError('');
+    try{
+      const next=await pilotRequest(releasedReviewer,'/'+trial.id+'/events',payload);
+      pending.current=undefined;
+      onTrial(next);
+      if(action==='transfer_sample')close();
+    }catch(problem){
+      setError(problem instanceof Error?problem.message:'Tindakan tidak dapat dikonfirmasi.');
+    }finally{
+      running.current=false;setBusy(false);
+    }
+  }
+  async function refresh() {
+    if(paused||running.current)return;
+    running.current=true;setBusy(true);setError('');
+    try{
+      const next=await pilotRequest(releasedReviewer,'/'+trial.id);
+      if(pending.current && next.sequence>=pending.current.sequence)pending.current=undefined;
+      onTrial(next);
+    }catch{setError('Status belum dapat dibaca. Coba lagi.');}
+    finally{running.current=false;setBusy(false);}
+  }
+  return <section className="rd-wave6-evidence" role="dialog" aria-label="Serah terima dan pengujian alikuot" data-testid="rnd-review-desk">
+    <header><h2>{phase==='pilot'?'Serah terima alikuot':'Pengujian alikuot'}</h2><button onClick={close} disabled={busy}>Tutup</button></header>
+    <p>Assessment reviewer · keluaran sintetis · nilai resmi nonaktif</p>
+    <dl>
+      <dt>Lot</dt><dd>{trial.lot_id}</dd>
+      <dt>Alikuot</dt><dd>{trial.sample_id}</dd>
+      <dt>Label serah terima</dt><dd>{trial.label}</dd>
+    </dl>
+    {trial.hold&&<p role="status">HOLD · identitas alikuot perlu diperiksa.</p>}
+    {pending.current ? <div>
+      <button disabled={busy||paused} onClick={()=>{void refresh();}}>Periksa status</button>
+      <button disabled={busy||paused} onClick={()=>{if(pending.current)void send(pending.current.action);}}>Kirim ulang tindakan</button>
+    </div> : <fieldset disabled={busy||paused}>
+      {trial.stage==='transfer'&&<button onClick={()=>{void send('transfer_sample');}}>Kirim alikuot ke ruang pengujian</button>}
+      {trial.stage==='receive'&&<>
+        <label>Label hasil pindai<input value={label} onChange={event=>setLabel(event.target.value)} maxLength={120}/></label>
+        <button disabled={!label.trim()} onClick={()=>{void send(trial.hold?'correct_label':'receive_sample',{label:label.trim()});}}>
+          {trial.hold?'Konfirmasi ulang label':'Catat penerimaan'}
+        </button>
+      </>}
+      {trial.stage==='testing'&&<>
+        <button disabled={Boolean(trial.measurements.granule)} onClick={()=>{void send('run_test',{sample:'granule'});}}>Ukur alikuot granul</button>
+        <button disabled={Boolean(trial.measurements.comparison)} onClick={()=>{void send('run_test',{sample:'comparison'});}}>Ukur serbuk pembanding</button>
+      </>}
+      {trial.stage==='interpretation'&&<>
+        <label>Interpretasi berdasarkan hasil<textarea value={reason} onChange={event=>setReason(event.target.value)} maxLength={1000}/></label>
+        <button disabled={!reason.trim()} onClick={()=>{void send('submit_interpretation',{reason:reason.trim()});}}>Simpan interpretasi</button>
+      </>}
+      {trial.stage==='complete'&&<p role="status">Percobaan tersimpan. Hasil tersedia di Student Web.</p>}
+    </fieldset>}
+    {Object.values(trial.measurements).length>0&&<ul>{Object.values(trial.measurements).map(row=>
+      <li key={row.sample_id}>{row.sample_id} · {row.valid?row.value+' '+row.unit:'data tidak sah'}</li>)}</ul>}
+    {error&&<p role="alert">{error}</p>}
+  </section>;
+}

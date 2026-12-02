@@ -1,0 +1,7 @@
+$final='E:\Flutter\pharmvrpro\output\PharmVR-P1-Wave12-20261130\release\d\parent-mocks-r02\child_gone\FINAL.json';$timer=[Diagnostics.Stopwatch]::StartNew();$child=[pscustomobject]@{}
+$child | Add-Member ScriptMethod WaitForExit {param($ms) $true}
+while($true){
+ if([IO.File]::Exists($final)){[Console]::WriteLine([IO.File]::ReadAllText($final));break}
+ if($child.WaitForExit(250)){[Console]::WriteLine('{"parent_status":"NATIVE_WINDOW_GONE_WITHOUT_FINAL","native_SSH_exit":null,"remote_execution":"UNKNOWN_NO_FINAL_RECEIPT","automatic_retry":false}');break}
+ if($timer.Elapsed.TotalSeconds -ge 230){[Console]::WriteLine('{"parent_status":"LOCAL_WAITER_DEADLINE_NO_FINAL","native_window_closed":false,"native_SSH_exit":null,"remote_execution":"UNKNOWN_NO_FINAL_RECEIPT","automatic_retry":false}');break}
+}

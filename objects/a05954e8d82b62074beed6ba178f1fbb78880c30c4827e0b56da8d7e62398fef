@@ -1,0 +1,118 @@
+@php
+    $objectDraft = isset($pilot['object_assessment']);
+    $heading = $objectDraft ? 'tw-rnd-objects' : 'tw-rnd-pilot';
+    $evidenceStatuses = [
+        'pending' => 'Menunggu bukti',
+        'invalid' => 'Bukti tidak sah',
+        'unavailable_technical' => 'Bukti tidak tersedia karena kendala teknis',
+        'valid' => 'Bukti sah',
+    ];
+@endphp
+<section class="tw-panel" aria-labelledby="{{ $heading }}">
+    <div class="tw-section-heading">
+        <div>
+            <h2 id="{{ $heading }}">{{ $objectDraft ? 'Bukti draf objek R&D' : 'Bukti draf R&D S05–S06' }}</h2>
+            <p class="tw-muted">Data simulasi teknis · {{ $pilot['scenario_id'] }} · {{ $pilot['rubric_version'] }}</p>
+        </div>
+    </div>
+    <dl>
+        <dt>Lot latihan</dt><dd>{{ $pilot['lot_id'] ?? 'Belum tersedia' }}</dd>
+        <dt>Alikuot</dt><dd>{{ $pilot['sample_id'] ?? 'Belum tersedia' }}</dd>
+        <dt>Status sampel</dt><dd>{{ $pilot['hold'] ? 'HOLD · identitas perlu dikoreksi' : 'Tidak ditahan' }}</dd>
+    </dl>
+    @if($objectDraft)
+        <p>{{ $pilot['object_assessment']['progress'] }} dari {{ $pilot['object_assessment']['total_operations'] }} tindakan tersimpan.</p>
+    @endif
+    @isset($pilot['faculty_review'])
+        @php($guide = $pilot['faculty_review'])
+        <h3>Ringkasan tinjauan S06-R05</h3>
+        <p>{{ $guide['observations'] }} hasil pengujian · {{ $guide['corrections'] }} koreksi identitas</p>
+        <p>{{ match ($guide['recommendation']['status']) {
+            'faculty_judgment_required' => 'Telaah bukti dan alasan mahasiswa. Skor interpretasi menunggu keputusan dosen.',
+            'reviewed_draft' => 'Tinjauan draf tersimpan. Koreksi akan membuat revisi baru.',
+            default => 'Tinjauan menunggu bukti yang sah.',
+        } }}</p>
+        @if(($guide['existing_automatic_draft']['points'] ?? null) !== null)
+            <p>Nilai otomatis S05-R04 untuk konteks
+                {{ $guide['existing_automatic_draft']['points'] }} / {{ $guide['existing_automatic_draft']['max_points'] }} · draf</p>
+        @endif
+        @if($guide['interpretation'])
+            <details>
+                <summary>Interpretasi yang dikirim mahasiswa</summary>
+                <p>{{ $guide['interpretation']['reason'] }}</p>
+                <small>Bukti {{ $guide['interpretation']['event_id'] }}</small>
+            </details>
+        @endif
+        @if($guide['operation_review'] ?? null)
+            <details>
+                <summary>Evaluasi draf operasi S05-R05</summary>
+                <p>Keputusan mahasiswa: {{ match ($guide['operation_review']['decision']) {
+                    'HOLD' => 'Tahan', 'RECHECK' => 'Periksa ulang', 'CONTINUE' => 'Lanjutkan',
+                    'REJECT' => 'Tolak', 'REPEAT' => 'Ulangi', 'INSUFFICIENT_DATA' => 'Data belum cukup',
+                    'REVIEW' => 'Telaah', default => 'Belum tercatat',
+                } }}</p>
+                <p>{{ $guide['operation_review']['reason'] }}</p>
+                <p>Penilaian menunggu metode yang disahkan dan tinjauan dosen.</p>
+            </details>
+        @endif
+    @endisset
+    <table class="tw-table">
+        <caption>Kriteria dan status bukti</caption>
+        <thead><tr><th scope="col">Kriteria</th><th scope="col">Bukti</th><th scope="col">Nilai</th></tr></thead>
+        <tbody>
+            @foreach($pilot['criteria'] as $id => $criterion)
+                <tr>
+                    <th scope="row">{{ $id }} · {{ $criterion['label'] }}</th>
+                    <td>
+                        {{ $evidenceStatuses[$criterion['evidence_status']] ?? 'Status tidak tersedia' }}
+                        @if($objectDraft && $criterion['evidence_event_ids'])
+                            <small>{{ count($criterion['evidence_event_ids']) }} peristiwa tertaut</small>
+                        @endif
+                    </td>
+                    <td>{{ $criterion['points'] === null ? 'Belum dinilai' : $criterion['points'].' / '.$criterion['max_points'].' · draf' }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+    @if(count((array) $pilot['measurements']) > 0)
+        <ul>
+            @foreach($pilot['measurements'] as $measurement)
+                <li>{{ $measurement['material_role'] === 'granule' ? 'Granul' : 'Serbuk pembanding' }} · {{ $measurement['value'] }} {{ $measurement['unit'] }}</li>
+            @endforeach
+        </ul>
+    @endif
+    @if($pilot['can_review'])
+        <form action="{{ route('teaching.rnd-review', ['cohort' => $cohort, 'student' => $student, 'id' => $pilot['id']]) }}" method="post">
+            @csrf
+            <input type="hidden" name="review_id" value="{{ \Illuminate\Support\Str::uuid() }}">
+            <input type="hidden" name="expected_revision" value="{{ $pilot['review_revision'] }}">
+            <fieldset>
+                <legend>Tinjauan draf S06-R05 · Interpretasi</legend>
+                <p>Periksa kesesuaian alasan dengan dua sampel dan jejak koreksi. Gunakan deskriptor yang telah divalidasi pada tahap akademik.</p>
+                <label for="rnd-review-level">Tingkat</label>
+                <select id="rnd-review-level" name="level" required>
+                    <option value="">Pilih tingkat</option>
+                    @foreach(range(0, 4) as $level)
+                        <option value="{{ $level }}">{{ $level }}</option>
+                    @endforeach
+                </select>
+                <label for="rnd-review-note">Alasan tinjauan</label>
+                <textarea id="rnd-review-note" name="note" required maxlength="1000"></textarea>
+                <button class="tw-button" type="submit">Simpan tinjauan draf</button>
+            </fieldset>
+        </form>
+    @endif
+    @if($pilot['reviews'] !== [])
+        <details>
+            <summary>Riwayat tinjauan draf ({{ count($pilot['reviews']) }})</summary>
+            <ol>
+                @foreach($pilot['reviews'] as $review)
+                    <li>Revisi {{ $review['revision'] }} · {{ $review['points'] }} poin draf
+                        <p>{{ $review['note'] }}</p>
+                        <small>{{ $review['received_at'] }}</small>
+                    </li>
+                @endforeach
+            </ol>
+        </details>
+    @endif
+</section>

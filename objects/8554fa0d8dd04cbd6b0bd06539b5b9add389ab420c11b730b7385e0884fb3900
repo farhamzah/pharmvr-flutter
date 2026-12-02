@@ -1,0 +1,333 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+/** Objective checks evaluate only the approved fixture vocabulary and accepted server readbacks. */
+final class DraftRubricChecks
+{
+    public function evaluate(array $check, array $facts, array $context): bool
+    {
+        ['key' => $key, 'field' => $field, 'test' => $test, 'expected' => $expected] = $check;
+        if (is_array($expected) && array_key_exists('by_case', $expected)) {
+            $expected = $expected['by_case'][$context['case']] ?? null;
+        }
+        $rows = $key === '@events' ? $context['events'] : array_column($facts[$key] ?? [], 'value');
+        $path = $field === '' ? [] : explode('.', $field);
+        $values = $this->values($rows, $path);
+        if ($values === []) {
+            return false;
+        }
+        $unique = static fn (array $values): array => array_values(array_unique($values, SORT_REGULAR));
+        $related = fn (array $pair): array => $this->values(
+            array_column($facts[$pair[0]] ?? [], 'value'), explode('.', $pair[1]),
+        );
+
+        return match ($test) {
+            'distinct' => count($unique($values)) === $expected,
+            'distinct_at_least' => count($unique($values)) >= $expected,
+            'one_present' => array_intersect($values, $expected) !== [],
+            'set' => $this->sameSet($values, $expected),
+            'related' => array_intersect($values, $related($expected)) !== [],
+            default => count(array_filter($values, fn (mixed $value): bool =>
+                $this->matches($test, $value, $expected, $facts, $context))) === count($values),
+        };
+    }
+
+    private function values(array $rows, array $path): array
+    {
+        if ($path === []) {
+            return $rows;
+        }
+        $key = array_shift($path);
+        $found = [];
+        foreach ($rows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            if ($key === '*') {
+                $found = [...$found, ...array_values($row)];
+            } elseif (array_key_exists($key, $row)) {
+                $found[] = $row[$key];
+            }
+        }
+
+        return $this->values($found, $path);
+    }
+
+    private function matches(string $test, mixed $value, mixed $expected, array $facts, array $context): bool
+    {
+        return match ($test) {
+            'eq' => $value === $expected,
+            'one_of' => is_array($expected) && in_array($value, $expected, true),
+            'min' => is_numeric($value) && $value >= $expected,
+            'count' => is_array($value) && count($value) === $expected,
+            'min_count' => is_array($value) && count($value) >= $expected,
+            'ref_prefix' => is_string($value) && str_starts_with($value, $expected),
+            'regex' => is_string($value) && preg_match($expected, $value) === 1,
+            'linked' => is_string($value) && isset($context['references'][$value]),
+            'lot' => is_string($context['lot']) && $value === $context['lot'],
+            'lot_prefix' => is_string($context['lot']) && is_string($value) && str_starts_with($value, $context['lot'] . '-'),
+            'case_revision' => $value === $context['revision'],
+            'case_setting_revision' => isset($context['accepted_inputs'][$expected])
+                && $value === $context['revision'] . '-' . $context['accepted_inputs'][$expected],
+            'sample' => is_string($value) && isset($context['samples'][$value]),
+            'tuple' => in_array(array_map(static fn (string $key): mixed => $value[$key] ?? null, $expected['fields']),
+                $expected['allowed'], true),
+            'selected' => $value === ($context['accepted_inputs'][$expected] ?? null),
+            'same_fields' => $value[$expected[0]] === $value[$expected[1]],
+            'different_fields' => $value[$expected[0]] !== $value[$expected[1]],
+            'ordered' => $this->ordered(array_column($value, 'operationId'), $expected),
+            'sequence' => $this->validSequence($value, $context['references']),
+            'design_order' => $this->ordered($value['proposedSteps'], $expected[$value['routeId']] ?? []),
+            'profile_redistributed' => $this->redistributed($value),
+            'receipt_valid_or_corrected' => $this->receipt($value, $facts, $context),
+            'qc_compatible' => $this->qcCompatible($value),
+            'qc_reconcile' => $this->qcReconcile($value, $context['readbacks']),
+            'qc_repeat_report' => $this->qcRepeat($value, $context['readbacks']),
+            'protective_decision' => $context['protective_hold'] || in_array($value['decision'], $expected, true)
+                || (($value['defectId'] ?? $value['symptomId'] ?? null) === 'none' && $value['decision'] === 'CONTINUE'),
+            'readback_methods' => $this->readbackMethod($value, $context['readbacks']),
+            'timing_reconcile' => $this->timing($value, $context['readbacks']),
+            'profile_recompute' => $this->profile($value, $context['readbacks'], $expected),
+            'mold_calibration' => $this->mold($value, $context['readbacks'], $expected),
+            'cavity_lineage' => $this->cavity($value, $context),
+            'doe_reconcile' => $this->doe($value, $context['readbacks']),
+            'confirmation_readback' => $this->confirmation($value, $context['readbacks'], $expected),
+            default => throw new \LogicException('Unknown objective draft check ' . $test),
+        };
+    }
+
+    private function ordered(array $observed, ?array $expected): bool
+    {
+        if ($expected === null || $expected === []) {
+            return false;
+        }
+        $position = 0;
+        foreach ($observed as $item) {
+            if ($item === $expected[$position] && ++$position === count($expected)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function validSequence(array $operations, array $references): bool
+    {
+        $sequence = -1;
+        $time = -1;
+        $ids = [];
+        foreach ($operations as $operation) {
+            $ref = $operation['eventRef'];
+            if ($operation['sequence'] <= $sequence || $operation['elapsedMs'] < $time || isset($ids[$ref])
+                || !isset($references[$ref])) {
+                return false;
+            }
+            $sequence = $operation['sequence'];
+            $time = $operation['elapsedMs'];
+            $ids[$ref] = true;
+        }
+
+        return $operations !== [];
+    }
+
+    private function sameSet(array $observed, array $expected): bool
+    {
+        $observed = array_values(array_unique($observed, SORT_REGULAR));
+
+        return count($observed) === count($expected) && count(array_filter($expected, static fn (mixed $value): bool =>
+            in_array($value, $observed, true))) === count($expected);
+    }
+
+    private function redistributed(array $value): bool
+    {
+        $profiles = [$value['before'], $value['after']];
+        foreach ($profiles as $profile) {
+            $numbers = array_column($profile, 'value');
+            if (count($numbers) !== count($profile) || abs(array_sum($numbers) - 100.0) > 0.01) {
+                return false;
+            }
+        }
+
+        return $value['before'] !== $value['after'];
+    }
+
+    private function receipt(array $value, array $facts, array $context): bool
+    {
+        if ($value['labelMatched'] === true) {
+            return $value['submittedLabel'] === $value['sampleId'];
+        }
+        $repeat = $facts['repeat_trace'][0]['value'] ?? null;
+
+        return is_array($repeat) && $repeat['originalEventRef'] === $value['eventRef']
+            && $repeat['sampleId'] === $value['sampleId'] && $repeat['accepted'] === true
+            && $repeat['originalEventRef'] !== $repeat['repeatEventRef'] && isset($context['references'][$repeat['repeatEventRef']]);
+    }
+
+    private function qcCompatible(array $value): bool
+    {
+        $methods = match ($value['formId']) {
+            'tablet' => array_keys(Wave10OperatorForms::QC_METHODS),
+            'capsule' => ['visual', 'mass', 'disintegration'],
+            default => [],
+        };
+
+        return array_diff($value['methodIds'] ?? [$value['methodId']], $methods) === [];
+    }
+
+    private function qcReconcile(array $value, array $readbacks): bool
+    {
+        $tests = array_intersect_key($readbacks, array_fill_keys($value['testRefs'], true));
+        if (count($tests) !== count($value['testRefs'])
+            || count(array_filter($tests, static fn (array $test): bool => isset($test['methodId']) && $test['valid'] === true)) !== count($tests)) {
+            return false;
+        }
+
+        return count(array_unique(array_column($tests, 'methodId'))) === $value['distinctCount']
+            && $this->sameSet(array_column($tests, 'formId'), $value['formIds']);
+    }
+
+    private function qcRepeat(array $value, array $readbacks): bool
+    {
+        foreach ($value['repeatRefs'] as $id) {
+            $repeat = $readbacks[$id] ?? [];
+            $original = $readbacks[$repeat['originalRef'] ?? ''] ?? [];
+            if ($original === [] || empty($repeat['methodId']) || ($original['methodId'] ?? null) !== $repeat['methodId']
+                || $original['sampleId'] !== $repeat['sampleId'] || !$this->sameSet(
+                    array_intersect([$id, $repeat['originalRef']], $value['resultRefs']), [$id, $repeat['originalRef']],
+                )) {
+                return false;
+            }
+        }
+
+        return $value['repeatRefs'] !== [];
+    }
+
+    private function readbackMethod(array $value, array $readbacks): bool
+    {
+        return array_filter($readbacks, static fn (array $row): bool => $row['methodRevision'] === $value['methodReference']
+            && $row['valid'] && ($row['formId'] ?? null) === $value['formId']
+            && ($row['raw']['apparatus'] ?? null) === $value['methodId']) !== [];
+    }
+
+    private function timing(array $value, array $readbacks): bool
+    {
+        foreach ($readbacks as $row) {
+            if (!$row['valid'] || $row['methodRevision'] !== $value['methodRevision'] || $row['sampleId'] !== $value['sampleId']) {
+                continue;
+            }
+            $points = $row['results']['points'] ?? [];
+            if (count($points) === 2 && $points[0]['scheduledTime']['value'] < $points[1]['scheduledTime']['value']
+                && $points[0]['elapsedMs'] <= $points[1]['elapsedMs']
+                && array_column($points, 'resultRef') === array_column($value['observations'], 'observationRef')
+                && array_column($points, 'elapsedMs') === array_column($value['observations'], 'elapsedMs')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function profile(array $value, array $readbacks, float $tolerance): bool
+    {
+        foreach ($readbacks as $row) {
+            $points = $row['results']['points'] ?? [];
+            if (!$row['valid'] || $row['methodRevision'] !== $value['methodRevision']
+                || array_column($points, 'resultRef') !== $value['observationRefs']
+                || count($points) !== count($value['profileValues'])) {
+                continue;
+            }
+            $blank = $row['raw']['blankSignal'];
+            $reference = $row['raw']['referenceSignal'];
+            if ($blank['unit'] !== 'AU' || $reference['unit'] !== 'AU' || $reference['value'] <= $blank['value']) {
+                return false;
+            }
+            foreach ($points as $index => $point) {
+                $calculated = 100 * ($point['signal']['value'] - $blank['value']) / ($reference['value'] - $blank['value']);
+                if ($point['signal']['unit'] !== 'AU' || abs($calculated - $value['profileValues'][$index]['value']) > $tolerance) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private function mold(array $value, array $readbacks, float $tolerance): bool
+    {
+        $row = $readbacks[$value['calculationRef']] ?? [];
+        if (($row['methodRevision'] ?? null) !== 'S13-SIM-MOLD-CALIBRATION-1' || !$row['valid']) {
+            return false;
+        }
+        $raw = $row['raw'];
+        $results = $row['results'];
+
+        return $raw['count']['value'] === 10 && $raw['blankMassPerCavity']['unit'] === 'g'
+            && $results['blankMoldCapacity']['unit'] === 'g'
+            && abs($raw['blankMassPerCavity']['value'] * $raw['count']['value'] - $results['blankMoldCapacity']['value']) <= $tolerance;
+    }
+
+    private function cavity(array $value, array $context): bool
+    {
+        $slot = (int) substr($value['cavityId'], strrpos($value['cavityId'], '-') + 1);
+        $form = $context['case'] === 'S13-SUP' ? 'SUP' : 'OVU';
+        if ($slot < 1 || $slot > 10 || $value['cavityId'] !== "MOLD-{$form}-{$slot}"
+            || $value['unitId'] !== $context['lot'] . '-UNIT-' . $slot) {
+            return false;
+        }
+
+        return !isset($value['fillStatusId']) || ($value['fillStatusId'] === 'SIM_FILLED'
+            && isset($context['references'][$value['eventRef']]));
+    }
+
+    private function doe(array $value, array $readbacks): bool
+    {
+        $refs = [...$value['factorialRunRefs'], ...$value['centerRunRefs'], $value['confirmationRef']];
+        if (count($refs) !== 8 || count(array_unique($refs)) !== 8) {
+            return false;
+        }
+        $corners = [];
+        foreach ($refs as $index => $ref) {
+            $run = $readbacks[$ref] ?? [];
+            if (($run['methodRevision'] ?? null) !== Wave10Models::DOE_REVISION || !$run['valid']
+                || $run['raw']['factorIds'] !== $value['factorIds']) {
+                return false;
+            }
+            $x = $run['raw']['codedA'];
+            $y = $run['raw']['codedB'];
+            if ($index < 4) {
+                $corners[] = $x . '/' . $y;
+            } elseif ($index < 7 && ((float) $x !== 0.0 || (float) $y !== 0.0)) {
+                return false;
+            } elseif ($index === 7 && ($run['raw']['slot'] !== 'confirm_1' || abs($x) === 1.0 || abs($y) === 1.0)) {
+                return false;
+            }
+        }
+
+        return $this->sameSet($corners, ['-1/-1', '-1/1', '1/-1', '1/1']);
+    }
+
+    private function confirmation(array $value, array $readbacks, float $tolerance): bool
+    {
+        $run = $readbacks[$value['confirmationRef']] ?? [];
+        if (($run['raw']['slot'] ?? null) !== 'confirm_1' || !$run['valid']) {
+            return false;
+        }
+        foreach ($readbacks as $row) {
+            $results = $row['results'];
+            if ($row['source'] === 'SERVER_DERIVATION' && $row['methodRevision'] === Wave10Models::DOE_REVISION
+                && in_array($value['confirmationRef'], $row['raw']['runRefs'], true)
+                && isset($results['confirmationPrediction'], $results['confirmationResidual'])) {
+                $calculated = $run['results']['response']['value'] - $results['confirmationPrediction']['value'];
+
+                return abs($calculated - $results['confirmationResidual']['value']) <= $tolerance;
+            }
+        }
+
+        return false;
+    }
+}

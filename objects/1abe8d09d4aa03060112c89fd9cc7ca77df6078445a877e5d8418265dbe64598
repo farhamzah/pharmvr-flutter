@@ -1,0 +1,153 @@
+<?php
+namespace App\Services\Obe;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+final class ObeBuilder {
+ public function __construct(private ObeDocument $documents){}
+ private function audit(int $actor,string $action,string $type,int $id,array $facts):void {DB::table('audit_logs')->insert(['user_id'=>$actor,'action'=>'OBE '.$action,'model_type'=>$type,'model_id'=>$id,'old_values'=>null,'new_values'=>json_encode($facts,JSON_THROW_ON_ERROR),'ip_address'=>null,'user_agent'=>'OBE Builder','created_at'=>now(),'updated_at'=>now()]);}
+ public function course(?int $id,int $revision,array $data,int $actor):int {
+  return DB::transaction(function()use($id,$revision,$data,$actor){
+   if($id){$r=DB::table('obe_courses')->where('id',$id)->lockForUpdate()->first();abort_unless($r,404);abort_if((int)$r->revision!==$revision,409,'Versi berubah; muat ulang.');abort_if($r->archived_at,409,'Mata kuliah diarsipkan.');DB::table('obe_courses')->where('id',$id)->update($data+['revision'=>$revision+1,'updated_at'=>now()]);}
+   else {abort_unless($revision===0,409);$id=DB::table('obe_courses')->insertGetId($data+['revision'=>1,'created_at'=>now(),'updated_at'=>now()]);}
+   $this->audit($actor,'course saved','obe_course',$id,['revision'=>$revision+1]);return $id;
+  });
+ }
+ public function draft(int $courseId,int $courseRevision,array $doc,int $actor,?array $provenance=null):int {
+  $this->documents->assertDraft($doc);
+  return DB::transaction(function()use($courseId,$courseRevision,$doc,$actor,$provenance){
+   $c=DB::table('obe_courses')->where('id',$courseId)->lockForUpdate()->first();abort_unless($c,404);abort_if($c->archived_at||(int)$c->revision!==$courseRevision,409);
+   $number=1+(int)DB::table('obe_course_versions')->where('course_id',$courseId)->max('number');
+   $id=DB::table('obe_course_versions')->insertGetId(['course_id'=>$courseId,'number'=>$number,'status'=>'draft','revision'=>1,'document'=>json_encode($doc,JSON_THROW_ON_ERROR),'provenance'=>$provenance===null?null:json_encode($provenance,JSON_THROW_ON_ERROR),'editor_id'=>$actor,'created_at'=>now(),'updated_at'=>now()]);
+   DB::table('obe_courses')->where('id',$courseId)->update(['revision'=>$courseRevision+1,'updated_at'=>now()]);
+   $this->audit($actor,'draft created','obe_course_version',$id,['number'=>$number,'hash'=>$this->documents->hash($doc)]);return $id;
+  });
+ }
+ public function mutate(int $id,int $revision,string $action,?array $doc,int $actor,?float $weightTotal=null,bool $publishEnabled=false):void {
+  DB::transaction(function()use($id,$revision,$action,$doc,$actor,$weightTotal,$publishEnabled){
+   $hint=DB::table('obe_course_versions')->find($id);abort_unless($hint,404);$parent=DB::table('obe_courses')->where('id',$hint->course_id)->lockForUpdate()->first();abort_unless($parent&&!$parent->archived_at,409,'Mata kuliah diarsipkan.');$r=DB::table('obe_course_versions')->where('id',$id)->lockForUpdate()->first();abort_unless($r,404);abort_if((int)(int)$r->revision!==$revision,409,'Versi berubah; muat ulang.');
+   $saved=json_decode($r->document,true,64,JSON_THROW_ON_ERROR);$updates=['revision'=>$revision+1,'updated_at'=>now()];
+   if($action==='save'){abort_unless($r->status==='draft',409,'Klon versi untuk menyunting.');$this->documents->assertDraft($doc??[]);$updates+=['document'=>json_encode($doc,JSON_THROW_ON_ERROR),'editor_id'=>$actor,'review_hash'=>null,'reviewer_id'=>null,'reviewed_at'=>null];$saved=$doc;}
+   elseif($action==='submit'){abort_unless($r->status==='draft',409);$updates+=['status'=>'in_review','review_hash'=>$this->documents->hash($saved),'reviewer_id'=>null,'reviewed_at'=>null];}
+   elseif($action==='return'){abort_unless($r->status==='in_review',409);$updates+=['status'=>'draft','review_hash'=>null,'reviewer_id'=>null,'reviewed_at'=>null,'approved_hash'=>null,'approved_by'=>null,'approved_at'=>null];}
+   elseif($action==='approve'){abort_unless($r->status==='in_review'&&hash_equals((string)$r->review_hash,$this->documents->hash($saved)),409);$source=$r->provenance?json_decode($r->provenance,true):null;abort_if($this->documents->weightReview($saved,$weightTotal,is_array($source)?$source:null)['requires_review'],422,'WEIGHT_REVIEW_REQUIRED: Tinjau bobot dan konflik total sumber sebelum persetujuan.');$issues=$this->documents->issues($saved,true,$weightTotal);abort_if($issues!==[],422,implode(' ',$issues));$this->assertBindings($saved);$updates+=['status'=>'approved','reviewer_id'=>$actor,'reviewed_at'=>now(),'approved_by'=>$actor,'approved_at'=>now(),'approved_hash'=>$this->documents->hash($saved)];}
+   elseif(in_array($action,['review','publish','activate'],true)){abort(409,'Use explicit submit, approve and class assignment transition. No global/default activation.');}
+   elseif($action==='archive'){abort_if(DB::table('obe_course_assignments')->where('version_id',$id)->where('status','active')->lockForUpdate()->exists(),409,'Version is still assigned to a class.');$updates+=['status'=>'archived'];}
+   else abort(422);
+   DB::table('obe_course_versions')->where('id',$id)->update($updates);$this->audit($actor,$action,'obe_course_version',$id,['revision'=>$revision+1,'hash'=>$this->documents->hash($saved)]);
+  });
+ }
+ public function cloneVersion(int $id,int $revision,int $courseRevision,int $actor):int {return DB::transaction(function()use($id,$revision,$courseRevision,$actor){$hint=DB::table('obe_course_versions')->find($id);abort_unless($hint,404);DB::table('obe_courses')->where('id',$hint->course_id)->lockForUpdate()->first();$r=DB::table('obe_course_versions')->where('id',$id)->lockForUpdate()->first();abort_if((int)$r->revision!==$revision,409);$provenance=$r->provenance?json_decode($r->provenance,true,64,JSON_THROW_ON_ERROR):null;if(is_array($provenance))unset($provenance['operational_publication']);return $this->draft($r->course_id,$courseRevision,json_decode($r->document,true,64,JSON_THROW_ON_ERROR),$actor,$provenance);});}
+ public function archiveCourse(int $id,int $revision,int $actor):void {DB::transaction(function()use($id,$revision,$actor){$r=DB::table('obe_courses')->where('id',$id)->lockForUpdate()->first();abort_unless($r,404);abort_if((int)(int)$r->revision!==$revision,409);abort_if(DB::table('obe_course_assignments')->where('course_id',$id)->where('status','active')->lockForUpdate()->exists(),409,'Course still assigned.');DB::table('obe_courses')->where('id',$id)->update(['archived_at'=>now(),'revision'=>$revision+1,'updated_at'=>now()]);$this->audit($actor,'course archived','obe_course',$id,['revision'=>$revision+1]);});}
+ public function template():array {
+  $t=json_decode(file_get_contents(resource_path('obe/default-course-2025.json')),true,64,JSON_THROW_ON_ERROR);$nodes=array_fill_keys(ObeDocument::KINDS,[]);
+  foreach(['cpls'=>'cpl','cpmks'=>'cpmk']as$key=>$kind)foreach($t[$key]as$n)$nodes[$kind][]=['id'=>(string)Str::uuid(),'code'=>$n['code']??$n['official_code']??null,'ordinal'=>$n['ordinal']??null,'statement'=>$n['statement'],'refs'=>[]];
+  return ['schema_version'=>1,'course'=>$t['course'],'nodes'=>$nodes];
+ }
+ public function workingTemplate():array {
+  $raw=file_get_contents(resource_path('obe/rps-solid-working-01.json'));$source=json_decode($raw,true,64,JSON_THROW_ON_ERROR);
+  $doc=$source['builder_document'];$this->documents->assertDraft($doc);
+  unset($source['builder_document']);return ['document'=>$doc,'provenance'=>['kind'=>'bundled_working_draft','envelope_sha256'=>hash('sha256',$raw),'source'=>$source]];
+ }
+ public function importDocument(string $raw):array {
+  abort_if(strlen($raw)>524288,422,'Import exceeds512KiB.');try{$v=json_decode($raw,true,64,JSON_THROW_ON_ERROR);}catch(\JsonException $e){abort(422,'Invalid JSON.');}abort_unless(is_array($v),422);
+  $doc=$v['builder_document']??$v;$this->documents->assertDraft($doc);$sidecar=$v;unset($sidecar['builder_document']);
+  return ['document'=>$doc,'provenance'=>['kind'=>'admin_uploaded_unverified_source','envelope_sha256'=>hash('sha256',$raw),'source'=>$sidecar]];
+ }
+ public function diff(array $old,array $new):array {
+  $result=['course'=>['old'=>$old['course']??null,'new'=>$new['course']??null],'nodes'=>[]];
+  foreach(ObeDocument::KINDS as$kind){$a=array_column($old['nodes'][$kind]??[],null,'id');$b=array_column($new['nodes'][$kind]??[],null,'id');foreach(array_unique(array_merge(array_keys($a),array_keys($b)))as$id)if(($a[$id]??null)!==($b[$id]??null))$result['nodes'][]=['kind'=>$kind,'id'=>$id,'old'=>$a[$id]??null,'new'=>$b[$id]??null];}return $result;
+ }
+ private function assertBindings(array $doc):void {
+  $nodes=[];foreach($doc['nodes']as$list)foreach($list as$n)$nodes[$n['id']]=$n;
+  foreach($nodes as$n){if($n['archived']??false)continue;$b=$n['binding']??[];if(!is_array($b)||!isset($b['target_kind']))continue;
+   if($b['target_kind']==='rubric'){$ref=$b['target_node_id']??null;abort_unless(is_string($ref)&&isset($nodes[$ref])&&in_array($ref,array_column($doc['nodes']['rubric']??[],'id'),true)&&!($nodes[$ref]['archived']??false)&&hash_equals((string)$b['target_version'],$this->documents->hash(['rubric'=>$nodes[$ref]])),422,'Unknown rubric reference/version.');continue;}
+   $table=['module'=>'training_modules','scene'=>'scenes','question'=>'question_bank_items'][$b['target_kind']]??null;
+   abort_unless($table&&isset($b['target_id'])&&DB::table($table)->where('id',$b['target_id'])->exists(),422,'Unknown target ID.');
+   // Current accepted entities provide no approved academic release identity.
+   // Never treat updated_at, ACTIVE or a caller-supplied version as that proof.
+   abort(422,'Target academic version authority is not available; binding remains unresolved.');
+  }
+ }
+ public function publishWorking(int $id,int $revision,string $expectedHash,string $reason,int $actor,bool $enabled):void {
+  abort_unless($enabled,503,'Working publication disabled.');
+  abort_unless(preg_match('/\A[a-f0-9]{64}\z/D',$expectedHash)&&trim($reason)!==''&&strlen($reason)<=2000,422,'Exact document hash and reason required.');
+  DB::transaction(function()use($id,$revision,$expectedHash,$reason,$actor){
+   $hint=DB::table('obe_course_versions')->find($id);abort_unless($hint,404);
+   $course=DB::table('obe_courses')->where('id',$hint->course_id)->lockForUpdate()->first();abort_unless($course&&!$course->archived_at,409);
+   $v=DB::table('obe_course_versions')->where('id',$id)->lockForUpdate()->first();
+   abort_unless($v&&$v->status==='draft'&&(int)$v->revision===$revision,409,'Clone a frozen version to edit.');
+   abort_unless($v->approved_by===null&&$v->approved_at===null&&$v->approved_hash===null,409,'Academic approval fields must remain unset.');
+   $doc=json_decode($v->document,true,64,JSON_THROW_ON_ERROR);$this->documents->assertDraft($doc);$this->assertWorkingBindings($doc);
+   $hash=$this->documents->hash($doc);abort_unless(hash_equals($hash,$expectedHash),409,'Document changed.');
+   $provenance=$v->provenance?json_decode($v->provenance,true,64,JSON_THROW_ON_ERROR):[];abort_unless(is_array($provenance),422);
+   $weight=$this->documents->weightReview($doc,null,$provenance);
+   $provenance['operational_publication']=['schema_version'=>1,'mode'=>'working','version_id'=>$id,'course_id'=>(int)$v->course_id,'version_number'=>(int)$v->number,'version_revision'=>$revision+1,'document_sha256'=>$hash,'published_by'=>$actor,'published_at'=>now()->toIso8601String(),'reason'=>$reason,'academic_approval'=>false,'weight_review_code'=>$weight['code']];
+   DB::table('obe_course_versions')->where('id',$id)->update(['status'=>'working','revision'=>$revision+1,'provenance'=>json_encode($provenance,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
+   $this->audit($actor,'working published','obe_course_version',$id,['revision'=>$revision+1,'hash'=>$hash,'reason'=>$reason,'academic_approval'=>false,'official_grade_available'=>false,'weight_review_code'=>$weight['code']]);
+  });
+ }
+ public function workingHash(object $v):?string {
+  try {
+   if(!in_array($v->status,['working','archived'],true)||$v->approved_by!==null||$v->approved_at!==null||$v->approved_hash!==null)return null;
+   $doc=json_decode($v->document,true,64,JSON_THROW_ON_ERROR);$this->documents->assertDraft($doc);
+   $p=json_decode($v->provenance??'null',true,64,JSON_THROW_ON_ERROR)['operational_publication']??null;
+   if(!is_array($p)||($p['schema_version']??null)!==1||($p['mode']??null)!=='working'||($p['academic_approval']??null)!==false
+    ||($p['version_id']??null)!==(int)$v->id||($p['course_id']??null)!==(int)$v->course_id||($p['version_number']??null)!==(int)$v->number
+    ||!is_int($p['version_revision']??null)||$p['version_revision']<1||$p['version_revision']>(int)$v->revision
+    ||!is_int($p['published_by']??null)||$p['published_by']<1||!is_string($p['published_at']??null)||$p['published_at']===''
+    ||!is_string($p['document_sha256']??null)||!preg_match('/\A[a-f0-9]{64}\z/D',$p['document_sha256']))return null;
+   return hash_equals($p['document_sha256'],$this->documents->hash($doc))?$p['document_sha256']:null;
+  }catch(\Throwable $e){return null;}
+ }
+ private function assertWorkingBindings(array $doc):void {
+  $rubrics=[];foreach($doc['nodes']['rubric']??[]as$n)if(!($n['archived']??false))$rubrics[$n['id']]=$n;
+  foreach($doc['nodes']as$list)foreach($list as$n){
+   if($n['archived']??false)continue;$b=$n['binding']??[];if(!is_array($b))continue;
+   $has=false;foreach(['target_kind','target_id','target_node_id','target_version']as$key)if(isset($b[$key]))$has=true;if(!$has)continue;
+   if(($b['target_kind']??null)==='rubric'){
+    $ref=$b['target_node_id']??null;abort_unless(is_string($ref)&&isset($rubrics[$ref]),422,'Unknown working rubric reference.');
+    if(isset($b['target_version']))abort_unless(hash_equals($this->documents->hash(['rubric'=>$rubrics[$ref]]),(string)$b['target_version']),422,'Unknown rubric version.');
+   }else{
+    $table=['module'=>'training_modules','scene'=>'scenes','question'=>'question_bank_items'][$b['target_kind']??'']??null;
+    abort_unless($table&&is_int($b['target_id']??null)&&$b['target_id']>0&&!isset($b['target_node_id'])&&DB::table($table)->where('id',$b['target_id'])->exists(),422,'Unknown working target reference.');
+    abort_if(isset($b['target_version']),422,'External academic release authority remains unavailable.');
+   }
+  }
+ }
+
+ public function assign(int $courseId,int $cohortId,int $versionId,int $expectedRevision,int $actor,string $decision,string $reason,bool $activationEnabled,string $action='assign',string $mode='approved',bool $workingEnabled=false):int {
+  abort_unless(in_array($mode,['approved','working'],true),422);abort_unless($mode==='working'?$workingEnabled:$activationEnabled,503,'Class assignment mode disabled.');abort_unless($decision==='preserve_existing_attempt_contexts'&&trim($reason)!==''&&strlen($reason)<=2000,422,'Explicit transition decision/reason required.');abort_unless(in_array($action,['assign','unassign'],true),422);
+  return DB::transaction(function()use($courseId,$cohortId,$versionId,$expectedRevision,$actor,$decision,$reason,$action,$mode){
+   $course=DB::table('obe_courses')->where('id',$courseId)->lockForUpdate()->first();abort_unless($course&&!$course->archived_at,409);
+   $cohort=DB::table('cohorts')->where('id',$cohortId)->lockForUpdate()->first();abort_unless($cohort,404);if($action==='assign')abort_unless($cohort->status==='active',409,'Inactive class.');
+   $current=DB::table('obe_course_assignments')->where('course_id',$courseId)->where('cohort_id',$cohortId)->first();
+   $versionIds=array_unique(array_filter([$versionId,$current?->version_id]));sort($versionIds);$locked=DB::table('obe_course_versions')->whereIn('id',$versionIds)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+   $current=DB::table('obe_course_assignments')->where('course_id',$courseId)->where('cohort_id',$cohortId)->lockForUpdate()->first();
+   abort_if(($current?(int)$current->revision:0)!==$expectedRevision,409,'Assignment changed.');
+   $target=$locked->get($versionId);abort_unless($target&&(int)$target->course_id===$courseId,409,'Foreign course version.');
+   $old=$current?$locked->get($current->version_id):null;$oldHash=$old?$this->documents->hash(json_decode($old->document,true,64,JSON_THROW_ON_ERROR)):null;$priorHash=$old?($old->approved_hash?($old->status==='working'?null:$old->approved_hash):$this->workingHash($old)):null;if($current)abort_unless(is_string($priorHash)&&hash_equals($priorHash,(string)$oldHash),409,'Prior assigned version identity is unknown or changed.');
+   $doc=json_decode($target->document,true,64,JSON_THROW_ON_ERROR);$hash=$this->documents->hash($doc);
+   abort_unless(($target->status==='working'?'working':'approved')===$mode,409,'Assignment mode mismatch.');
+   if($action==='assign'){if($mode==='working'){abort_unless($target->status==='working'&&$this->workingHash($target)!==null,409,'Unsealed working version.');$this->documents->assertDraft($doc);$this->assertWorkingBindings($doc);}else{abort_unless(in_array($target->status,['approved','active'],true)&&$target->approved_at&&$target->approved_by&&hash_equals((string)$target->approved_hash,$hash),409,'Unapproved or changed version.');abort_if($this->documents->issues($doc,true)!==[],422,'Version incomplete.');$this->assertBindings($doc);}}
+   else abort_unless($current&&(int)$current->version_id===$versionId&&$current->status==='active',409);
+   $values=['version_id'=>$versionId,'revision'=>$expectedRevision+1,'status'=>$action==='assign'?'active':'inactive','assigned_by'=>$actor,'assigned_at'=>now()];
+   if($current){$id=$current->id;DB::table('obe_course_assignments')->where('id',$id)->update($values);}else{$id=DB::table('obe_course_assignments')->insertGetId($values+['course_id'=>$courseId,'cohort_id'=>$cohortId]);}
+   if($action==='assign'&&$mode==='approved')DB::table('obe_course_versions')->where('id',$versionId)->update(['status'=>'active','activated_by'=>$actor,'activated_at'=>now(),'updated_at'=>now(),'revision'=>(int)$target->revision+1]);
+   $oldStatusBefore=$old?->status;$oldStatusAfter=$oldStatusBefore;
+   if($old&&$old->status==='active'&&!DB::table('obe_course_assignments')->where('version_id',$old->id)->where('status','active')->exists()){
+    DB::table('obe_course_versions')->where('id',$old->id)->update(['status'=>'approved','revision'=>(int)$old->revision+1,'updated_at'=>now()]);$oldStatusAfter='approved';
+   }
+   $this->audit($actor,'class transition','obe_course_assignment',$id,['course_id'=>$courseId,'cohort_id'=>$cohortId,'old_version_id'=>$old?->id,'old_hash'=>$oldHash,'new_version_id'=>$action==='assign'?$versionId:null,'new_hash'=>$action==='assign'?$hash:null,'old_assignment_revision'=>$expectedRevision,'new_assignment_revision'=>$expectedRevision+1,'transition_decision'=>$decision,'reason'=>$reason,'assignment_mode'=>$mode,'old_version_status_before'=>$oldStatusBefore,'old_version_status_after'=>$oldStatusAfter,'runtime_impact'=>'unbound_not_zero','open_attempt_count'=>null,'closed_attempt_count'=>null]);return (int)$id;
+  });
+ }
+ public function classVersion(int $courseId,int $cohortId):?object {
+  if(!DB::table('obe_courses')->where('id',$courseId)->whereNull('archived_at')->exists())return null;
+  $a=DB::table('obe_course_assignments')->where('course_id',$courseId)->where('cohort_id',$cohortId)->where('status','active')->first();if(!$a)return null;
+  if(!DB::table('cohorts')->where('id',$cohortId)->where('status','active')->exists())return null;
+  $v=DB::table('obe_course_versions')->where('id',$a->version_id)->where('course_id',$courseId)->whereIn('status',config('obe_builder.working_publication_enabled',false)?['active','working']:['active'])->first();
+  if($v&&$v->status==='working'){if(!$this->workingHash($v))return null;return(object)['assignment_id'=>$a->id,'assignment_revision'=>$a->revision,'version_id'=>$v->id,'version_hash'=>$this->workingHash($v),'mode'=>'working','official_grade_available'=>false,'runtime_context_ready'=>false];}
+  if(!$v||!$v->approved_at||!$v->approved_by||!$v->approved_hash||!hash_equals($v->approved_hash,$this->documents->hash(json_decode($v->document,true,64,JSON_THROW_ON_ERROR))))return null;
+  return (object)['assignment_id'=>$a->id,'assignment_revision'=>$a->revision,'version_id'=>$v->id,'version_hash'=>$v->approved_hash,'runtime_context_ready'=>false];
+ }
+
+}

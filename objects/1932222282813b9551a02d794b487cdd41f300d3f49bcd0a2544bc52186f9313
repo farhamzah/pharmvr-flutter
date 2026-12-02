@@ -1,0 +1,34 @@
+"""Final local packaging, definition/parse and one pin-only native-mock check. NO network."""
+import hashlib,json,shutil,subprocess,sys,zipfile
+from pathlib import Path
+H=Path(__file__).resolve().parent;PS='C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+source=(H/'OWNER-DIAGNOSTIC.ps1').read_text();line=next(x for x in source.splitlines()if x.startswith(' $nativeExecutable='));arg=next(x for x in source.splitlines()if x.startswith(' $nativeArguments='))
+old=(H/'wrapper-mocks-r01/good_w12/OWNER-DIAGNOSTIC.ps1').read_text()
+old=old.replace(next(x for x in old.splitlines()if x.startswith(' $nativeExecutable=')),line).replace(next(x for x in old.splitlines()if x.startswith(' $nativeArguments=')),arg)
+assert hashlib.sha256(old.encode()).hexdigest()=='c0b99dbf91f4bebd934c5523e4b5815a853a2bd78aa33bbc702345c360a67a4d'
+assert old.replace('b828280bfa78f1e54daf68d227da6d693a1c026d03fbaae0d44642a408b63aae',sha(H/'W12-COLLECTOR.py'))==source
+prior=H.parents[2]/'PharmVR-P1-Wave11-20261130/release/d';priorbytes=(prior/'STG01-FOLLOWUP-COLLECTOR.py').read_bytes()
+prefix=priorbytes[:priorbytes.rindex(b"if __name__=='__main__':")]
+assert (H/'W12-COLLECTOR.py').read_bytes()==prefix+b'\n\n'+(H/'diagnose_w12.py').read_bytes()
+# Final wrapper with identical pins; only executable/arguments changed to local mock.
+d=H/'wrapper-final-pin-r01';d.mkdir(exist_ok=False)
+for n in ['transport_core.ps1','W12-COLLECTOR.py','validate_receipt.py']:shutil.copyfile(H/n,d/n)
+s=source.replace(line," $nativeExecutable='"+sys.executable.replace("'","''")+"'").replace(arg," $nativeArguments='-IB \""+str(H/'mock_native.py').replace("'","''")+"\" good_w12'")
+assert 'OpenSSH'not in s and 'root@'not in s
+p=d/'OWNER-DIAGNOSTIC.ps1';p.write_bytes(s.encode())
+out=subprocess.run([PS,'-NoProfile','-ExecutionPolicy','Bypass','-File',str(p),'-ApprovedScope','W12_STG01_CONFIG_AND_SIX_ANON_GET_ONCE'],capture_output=True,timeout=20)
+final=json.loads((d/'attempt-w12-r01/FINAL.json').read_bytes());assert out.returncode==0 and final['safe_receipt_saved']and final['native_exit']==0
+parse_paths=[H/n for n in ['transport_core.ps1','OWNER-DIAGNOSTIC.ps1','START-APPROVED-ONCE.ps1']]
+cmd="foreach($p in @("+','.join("'"+str(p).replace("'","''")+"'"for p in parse_paths)+")){$tokens=$null;$parseErrors=$null;[void][System.Management.Automation.Language.Parser]::ParseFile($p,[ref]$tokens,[ref]$parseErrors);if($parseErrors.Count){throw 'PARSE_FAILED'}};[Console]::WriteLine('THREE_CURRENT_PS_FILES_PARSE_ONLY_PASS')"
+parsed=subprocess.run([PS,'-NoProfile','-ExecutionPolicy','Bypass','-Command',cmd],capture_output=True,timeout=10);assert parsed.returncode==0
+proof={'status':'FINAL_OFFLINE_PACKAGE_CHECK_PASS','final_wrapper_sha256':sha(H/'OWNER-DIAGNOSTIC.ps1'),'wrapper_delta_from_seven_case_test':'EXACT_COLLECTOR_SHA_LITERAL_ONLY; logic unchanged','one_final_pin_mock_process_exit':out.returncode,'one_final_pin_mock_receipt':final,'current_PS_files_parsed_only':3,'W11_parser_reader_prefix_byte_identical':True,'W11_parser_reused_cases':len(json.loads((prior/'PARSER-TEST-RESULT.json').read_bytes())['cases']),'W11_collector_sha256':sha(prior/'STG01-FOLLOWUP-COLLECTOR.py'),'real_SSH_HTTP_VPS_upload_mutation_calls':0,'new_specific_consent':'NOT_YET_RECEIVED','automatic_execution_review':'NOT_YET_SUBMITTED','STG01_activation':'HOLD','STG02':'HOLD','STG03':'HOLD','production':'HOLD','official_score':'OFF'}
+(H/'OFFLINE-CHECKS.json').write_bytes((json.dumps(proof,indent=2)+'\n').encode())
+names=['STG01-W12-APPROVAL.md','LOCAL-ROOT-CAUSE-AND-LIMITS.md','SOP-AND-SAFE-RECEIPT.md','EXECUTION-PINS.json','W12-COLLECTOR.py','transport_core.ps1','validate_receipt.py','OWNER-DIAGNOSTIC.ps1','START-APPROVED-ONCE.ps1','W11-LOCAL-REPRODUCTION.json','TRANSPORT-TEST-RESULT.json','WRAPPER-TEST-RESULT.json','RECEIPT-TEST-RESULT.json','OFFLINE-CHECKS.json','W12-MOCK-RECEIPT.json','diagnose_w12.py','build_collector.py','build_package.py','owner_diagnostic.ps1.in','parent.ps1.in','check_wrapper.py','check_receipt.py','check_transport.py','test_transport.ps1','mock_native.py','reproduce_w11.py','finalize_offline.py']
+material={'schema':'PHVR_W12_STG01_OFFLINE_REVIEW_1','status':'PREPARED_NOT_EXECUTED; SPECIFIC_OWNER_CONSENT_AND_FRESH_AUTO_REVIEW_REQUIRED','files':{n:{'sha256':sha(H/n),'bytes':(H/n).stat().st_size}for n in names}}
+(H/'MATERIAL.json').write_bytes((json.dumps(material,indent=2)+'\n').encode())
+z=H/'STG01-W12-OFFLINE-REVIEW.zip'
+with zipfile.ZipFile(z,'w',zipfile.ZIP_DEFLATED)as archive:
+ for name in names+['MATERIAL.json']:archive.writestr(name,(H/name).read_bytes())
+receipt={'status':'OFFLINE_PACKAGE_READY_FOR_ROOT_REVIEW_AND_OWNER_CONSENT','material_sha256':sha(H/'MATERIAL.json'),'ZIP':{'name':z.name,'sha256':sha(z),'bytes':z.stat().st_size},'execution_pins':json.loads((H/'EXECUTION-PINS.json').read_bytes())['files'],'real_remote_attempts':0}
+(H/'PACKAGE-RECEIPT.json').write_bytes((json.dumps(receipt,indent=2)+'\n').encode());print(json.dumps(receipt))

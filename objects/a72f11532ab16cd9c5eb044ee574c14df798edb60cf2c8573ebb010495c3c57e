@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Services\Cms;
+
+use App\Models\Cms\CapabilityAssignment;
+use App\Policies\Cms\CmsCapabilityPolicy;
+
+final class AdminAdmission
+{
+    public function __construct(private readonly CmsCapabilityPolicy $policy) {}
+
+    /**
+     * Admission to an empty internal shell, never an editorial/publish action.
+     * Null scope selects an existing authorized assignment; it is not a wildcard grant.
+     * No cached User relations or global Admin gates are used.
+     *
+     * @return array{entry_id: int, locale: string, permission: string}|null
+     */
+    public function context(int $actorId, ?int $entryId = null, ?string $locale = null): ?array
+    {
+        if (($entryId === null) !== ($locale === null)
+            || ($entryId !== null && ($entryId < 1 || !in_array($locale, ['id', 'en'], true)))) {
+            return null;
+        }
+
+        $grants = CapabilityAssignment::query()
+            ->join('permissions', 'permissions.id', '=', 'cms_capability_assignments.permission_id')
+            ->where('cms_capability_assignments.user_id', $actorId)
+            ->whereIn('permissions.name', ['site.edit', 'site.review', 'site.publish'])
+            ->whereNull('cms_capability_assignments.revoked_at')
+            ->where('cms_capability_assignments.expires_at', '>', now())
+            ->when($entryId !== null, fn ($q) => $q->where('entry_id', $entryId)->where('locale', $locale))
+            ->select('cms_capability_assignments.entry_id', 'cms_capability_assignments.locale', 'permissions.name')
+            ->orderBy('cms_capability_assignments.id')->cursor();
+
+        foreach ($grants as $grant) {
+            // Re-evaluate persisted ACTIVE/recognized role, RBAC, exact scope,
+            // non-archived entry, expiry and revocation through the frozen R1 policy.
+            // site.publish additionally requires Superadmin; publish() remains disabled.
+            if ($this->policy->allows($actorId, $grant->name, (int) $grant->entry_id, $grant->locale)) {
+                return ['entry_id' => (int) $grant->entry_id, 'locale' => $grant->locale, 'permission' => $grant->name];
+            }
+        }
+
+        return null;
+    }
+}

@@ -1,0 +1,19 @@
+<article class="usu-list" style="padding:20px;margin:16px 0" aria-labelledby="{{ $kind }}-{{ $row->id }}">
+<h4 id="{{ $kind }}-{{ $row->id }}">{{ $row->student?->name ?? __('onboarding.unknown') }}</h4>
+<p>{{ $row->student?->email }} · ID {{ $row->user_id }} · {{ __('onboarding.status.'.$row->status) }}</p>
+@if($kind==='class')<p>{{ $row->cohort?->name ?? __('onboarding.unknown') }} · {{ $row->cohort?->code }}</p>
+@else<p>{{ __('onboarding.notification') }}: {{ __('onboarding.notification_status.'.$row->notification_status) }}</p>@endif
+@if($row->status==='pending' || ($kind==='class' && $row->status==='approved'))
+<form method="POST" action="{{ $kind==='account' ? route('admin.student-onboarding.account-decision',$row->id) : route('admin.student-onboarding.class-decision',$row->id) }}">
+@csrf <input type="hidden" name="expected_version" value="{{ $row->version }}">
+<label for="reason-{{ $kind }}-{{ $row->id }}">{{ __('onboarding.reason') }}</label>
+<input id="reason-{{ $kind }}-{{ $row->id }}" name="reason" maxlength="500" autocomplete="off">
+<div class="usu-action-wrap">
+@if($row->status==='pending')<button class="usu-button primary" name="decision" value="approve">{{ __('onboarding.approve_'.$kind) }}</button><button class="usu-button" name="decision" value="reject">{{ __('onboarding.reject') }}</button>
+@else<button class="usu-button" name="decision" value="revoke">{{ __('onboarding.revoke_class') }}</button>@endif
+</div></form>
+@endif
+@if($kind === 'account' && $row->status === 'approved' && $row->student?->isActive() && config('onboarding.class_requests_enabled'))
+<a class="usu-button" href="{{ route('admin.student-onboarding.placement', $row->id) }}">{{ __('onboarding.placement') }}</a>
+@endif
+</article>

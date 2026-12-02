@@ -1,0 +1,240 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!--
+    PharmVR Magnehelic-style Differential Pressure Gauge
+    Scale: 0–30 Pa, 240° sweep (from 7 o'clock to 5 o'clock)
+    Needle at +15 Pa (12 o'clock / straight up)
+    Green target zone: 10–25 Pa
+    Coordinate system: angle θ measured CW from 12 o'clock
+      gauge_angle(Pa) = -120 + (Pa/30)*240 degrees
+      x = 256 + r·sin(θ°), y = 256 - r·cos(θ°)
+  -->
+  <defs>
+    <radialGradient id="bezelGrad" cx="50%" cy="42%" r="52%">
+      <stop offset="0%" stop-color="#4a4a4a"/>
+      <stop offset="60%" stop-color="#222"/>
+      <stop offset="100%" stop-color="#0a0a0a"/>
+    </radialGradient>
+    <radialGradient id="innerBezel" cx="50%" cy="38%" r="50%">
+      <stop offset="0%" stop-color="#444"/>
+      <stop offset="60%" stop-color="#1e1e1e"/>
+      <stop offset="100%" stop-color="#0e0e0e"/>
+    </radialGradient>
+    <radialGradient id="dialFace" cx="50%" cy="44%" r="50%">
+      <stop offset="0%" stop-color="#f7f5f0"/>
+      <stop offset="70%" stop-color="#edeadf"/>
+      <stop offset="100%" stop-color="#e0ddd2"/>
+    </radialGradient>
+    <radialGradient id="hubGrad" cx="42%" cy="38%" r="55%">
+      <stop offset="0%" stop-color="#666"/>
+      <stop offset="40%" stop-color="#333"/>
+      <stop offset="100%" stop-color="#111"/>
+    </radialGradient>
+    <radialGradient id="glassShine" cx="38%" cy="28%" r="50%">
+      <stop offset="0%" stop-color="rgba(255,255,255,0.22)"/>
+      <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+    <linearGradient id="needleGrad" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#990000"/>
+      <stop offset="40%" stop-color="#dd1111"/>
+      <stop offset="100%" stop-color="#cc0000"/>
+    </linearGradient>
+    <filter id="needleShadow" x="-20%" y="-10%" width="140%" height="130%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2.5"/>
+      <feOffset dx="2" dy="3"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.35"/></feComponentTransfer>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="bezelBevel">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="2" result="blur"/>
+      <feSpecularLighting in="blur" surfaceScale="5" specularConstant="0.5" specularExponent="20" result="spec">
+        <fePointLight x="180" y="100" z="250"/>
+      </feSpecularLighting>
+      <feComposite in="spec" in2="SourceAlpha" operator="in" result="specClip"/>
+      <feMerge>
+        <feMergeNode in="SourceGraphic"/>
+        <feMergeNode in="specClip"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- ===== OUTER BEZEL ===== -->
+  <circle cx="256" cy="256" r="250" fill="#050505"/>
+  <circle cx="256" cy="256" r="247" fill="url(#bezelGrad)" filter="url(#bezelBevel)"/>
+  <circle cx="256" cy="256" r="237" fill="url(#innerBezel)"/>
+  <circle cx="256" cy="256" r="230" fill="none" stroke="#3a3a3a" stroke-width="0.6"/>
+
+  <!-- ===== DIAL FACE ===== -->
+  <circle cx="256" cy="256" r="222" fill="url(#dialFace)" stroke="#aaa" stroke-width="0.8"/>
+  <circle cx="256" cy="256" r="217" fill="none" stroke="#c5c0b5" stroke-width="0.4"/>
+
+  <!-- ===== GREEN TARGET BAND (10–25 Pa) ===== -->
+  <!--
+    10 Pa → θ = -120+80 = -40°
+      x = 256 + 205·sin(-40°) = 256 - 131.8 = 124.2
+      y = 256 - 205·cos(-40°) = 256 - 157.0 = 99.0
+    25 Pa → θ = -120+200 = 80°
+      x = 256 + 205·sin(80°)  = 256 + 201.9 = 457.9
+      y = 256 - 205·cos(80°)  = 256 - 35.6  = 220.4
+    Arc sweeps 120° (< 180°), so large-arc-flag = 0
+  -->
+  <path d="M 124.2 99.0 A 205 205 0 0 1 457.9 220.4"
+        fill="none" stroke="#2eaa50" stroke-width="16" stroke-linecap="butt" opacity="0.20"/>
+  <!-- Thin green border lines for band edges -->
+  <path d="M 124.2 99.0 A 205 205 0 0 1 457.9 220.4"
+        fill="none" stroke="#27934a" stroke-width="0.6" opacity="0.35"/>
+
+  <!-- ===== TICK MARKS ===== -->
+  <!--
+    Using transform="rotate(θ, 256, 256)" on vertical lines for each tick.
+    Major ticks: r_outer=210 → r_inner=182 (length 28)
+    Medium ticks (every 5 Pa): r_outer=208 → r_inner=188 (length 20)
+    Minor ticks (every 1 Pa): r_outer=206 → r_inner=192 (length 14)
+    θ for N Pa = -120 + N·8 degrees
+  -->
+
+  <!-- Minor ticks (1 Pa intervals, skip 0,5,10,15,20,25,30) -->
+  <g stroke="#555" stroke-width="0.9" stroke-linecap="round">
+    <!-- 1 Pa: θ=-112° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-112,256,256)"/>
+    <!-- 2 Pa: θ=-104° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-104,256,256)"/>
+    <!-- 3 Pa: θ=-96° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-96,256,256)"/>
+    <!-- 4 Pa: θ=-88° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-88,256,256)"/>
+    <!-- 6 Pa: θ=-72° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-72,256,256)"/>
+    <!-- 7 Pa: θ=-64° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-64,256,256)"/>
+    <!-- 8 Pa: θ=-56° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-56,256,256)"/>
+    <!-- 9 Pa: θ=-48° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-48,256,256)"/>
+    <!-- 11 Pa: θ=-32° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-32,256,256)"/>
+    <!-- 12 Pa: θ=-24° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-24,256,256)"/>
+    <!-- 13 Pa: θ=-16° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-16,256,256)"/>
+    <!-- 14 Pa: θ=-8° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(-8,256,256)"/>
+    <!-- 16 Pa: θ=8° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(8,256,256)"/>
+    <!-- 17 Pa: θ=16° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(16,256,256)"/>
+    <!-- 18 Pa: θ=24° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(24,256,256)"/>
+    <!-- 19 Pa: θ=32° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(32,256,256)"/>
+    <!-- 21 Pa: θ=48° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(48,256,256)"/>
+    <!-- 22 Pa: θ=56° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(56,256,256)"/>
+    <!-- 23 Pa: θ=64° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(64,256,256)"/>
+    <!-- 24 Pa: θ=72° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(72,256,256)"/>
+    <!-- 26 Pa: θ=88° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(88,256,256)"/>
+    <!-- 27 Pa: θ=96° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(96,256,256)"/>
+    <!-- 28 Pa: θ=104° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(104,256,256)"/>
+    <!-- 29 Pa: θ=112° -->
+    <line x1="256" y1="50" x2="256" y2="64" transform="rotate(112,256,256)"/>
+  </g>
+
+  <!-- Medium ticks (every 5 Pa: 5, 15, 25) -->
+  <g stroke="#3a3a3a" stroke-width="1.5" stroke-linecap="round">
+    <!-- 5 Pa: θ=-80° -->
+    <line x1="256" y1="48" x2="256" y2="68" transform="rotate(-80,256,256)"/>
+    <!-- 15 Pa: θ=0° (straight up) -->
+    <line x1="256" y1="48" x2="256" y2="68" transform="rotate(0,256,256)"/>
+    <!-- 25 Pa: θ=80° -->
+    <line x1="256" y1="48" x2="256" y2="68" transform="rotate(80,256,256)"/>
+  </g>
+
+  <!-- Major ticks (0, 10, 20, 30 Pa) -->
+  <g stroke="#1a1a1a" stroke-width="2.8" stroke-linecap="round">
+    <!-- 0 Pa: θ=-120° -->
+    <line x1="256" y1="44" x2="256" y2="74" transform="rotate(-120,256,256)"/>
+    <!-- 10 Pa: θ=-40° -->
+    <line x1="256" y1="44" x2="256" y2="74" transform="rotate(-40,256,256)"/>
+    <!-- 20 Pa: θ=40° -->
+    <line x1="256" y1="44" x2="256" y2="74" transform="rotate(40,256,256)"/>
+    <!-- 30 Pa: θ=120° -->
+    <line x1="256" y1="44" x2="256" y2="74" transform="rotate(120,256,256)"/>
+  </g>
+
+  <!-- ===== NUMBERS (0, 10, 20, 30) ===== -->
+  <!--
+    Placed at r=155 from center.
+    0: θ=-120° → x=256+155·sin(-120°)=256-134.2=121.8, y=256-155·cos(-120°)=256+77.5=333.5
+    10: θ=-40° → x=256+155·sin(-40°)=256-99.6=156.4, y=256-155·cos(-40°)=256-118.7=137.3
+    20: θ=40° → x=256+155·sin(40°)=355.6, y=137.3
+    30: θ=120° → x=390.2, y=333.5
+  -->
+  <g font-family="Arial, Helvetica, sans-serif" font-size="26" font-weight="700" fill="#1a1a1a" text-anchor="middle" dominant-baseline="central">
+    <text x="122" y="334">0</text>
+    <text x="156" y="137">10</text>
+    <text x="356" y="137">20</text>
+    <text x="390" y="334">30</text>
+  </g>
+
+  <!-- ===== DIAL TEXT LABELS ===== -->
+  <text x="256" y="185" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="600"
+        fill="#555" text-anchor="middle" letter-spacing="3">Pa</text>
+
+  <text x="256" y="310" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700"
+        fill="#2a2a2a" text-anchor="middle" letter-spacing="2">DP GAUGE</text>
+
+  <text x="256" y="330" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="600"
+        fill="#666" text-anchor="middle" letter-spacing="1.2">PROCESS ROOM</text>
+
+  <!-- Reading display -->
+  <rect x="214" y="354" width="84" height="26" rx="3" fill="none" stroke="#bbb" stroke-width="0.6"/>
+  <text x="256" y="368" font-family="Arial, Helvetica, sans-serif" font-size="17" font-weight="700"
+        fill="#cc0000" text-anchor="middle" dominant-baseline="central">+15 Pa</text>
+
+  <!-- ===== NEEDLE (pointing to +15 Pa = 0° = straight up) ===== -->
+  <g filter="url(#needleShadow)">
+    <!-- Counterweight / tail -->
+    <polygon points="253,264 256,300 259,264" fill="#333"/>
+    <!-- Main needle body -->
+    <polygon points="254.2,252 256,72 257.8,252" fill="url(#needleGrad)" stroke="#8b0000" stroke-width="0.3"/>
+    <!-- Needle tip highlight -->
+    <polygon points="255.2,130 256,72 256.8,130" fill="#ee2222" opacity="0.7"/>
+  </g>
+
+  <!-- ===== CENTER HUB ===== -->
+  <circle cx="256" cy="256" r="20" fill="url(#hubGrad)" stroke="#2a2a2a" stroke-width="1.2"/>
+  <circle cx="253" cy="252" r="6" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2.5"/>
+  <circle cx="256" cy="256" r="4" fill="#0e0e0e"/>
+
+  <!-- ===== GLASS OVERLAY ===== -->
+  <circle cx="256" cy="256" r="221" fill="url(#glassShine)" opacity="0.55"/>
+  <ellipse cx="215" cy="175" rx="110" ry="50" fill="rgba(255,255,255,0.04)" transform="rotate(-18,215,175)"/>
+
+  <!-- ===== MOUNTING SCREWS (4 corners at 45°, 135°, 225°, 315°) ===== -->
+  <!--
+    Placed at r=239 on the bezel.
+    45°: x=256+239·sin(45°)=425, y=256-239·cos(45°)=87
+  -->
+  <g>
+    <!-- Screw at 45° (top-right) -->
+    <circle cx="425" cy="87" r="8" fill="#1a1a1a" stroke="#333" stroke-width="0.6"/>
+    <line x1="421.5" y1="83.5" x2="428.5" y2="90.5" stroke="#444" stroke-width="1.4" stroke-linecap="round"/>
+    <!-- Screw at 135° (bottom-right) -->
+    <circle cx="425" cy="425" r="8" fill="#1a1a1a" stroke="#333" stroke-width="0.6"/>
+    <line x1="421.5" y1="421.5" x2="428.5" y2="428.5" stroke="#444" stroke-width="1.4" stroke-linecap="round"/>
+    <!-- Screw at 225° (bottom-left) -->
+    <circle cx="87" cy="425" r="8" fill="#1a1a1a" stroke="#333" stroke-width="0.6"/>
+    <line x1="83.5" y1="421.5" x2="90.5" y2="428.5" stroke="#444" stroke-width="1.4" stroke-linecap="round"/>
+    <!-- Screw at 315° (top-left) -->
+    <circle cx="87" cy="87" r="8" fill="#1a1a1a" stroke="#333" stroke-width="0.6"/>
+    <line x1="83.5" y1="83.5" x2="90.5" y2="90.5" stroke="#444" stroke-width="1.4" stroke-linecap="round"/>
+  </g>
+</svg>

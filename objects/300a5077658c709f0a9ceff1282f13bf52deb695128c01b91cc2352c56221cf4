@@ -1,0 +1,43 @@
+(() => {
+  'use strict';
+  if (document.getElementById('pharmvr-display-mode')) return;
+  const button = document.createElement('button');
+  button.id = 'pharmvr-display-mode';
+  button.type = 'button';
+  button.dataset.lobbyUi = 'true';
+  button.dataset.presentationMenu = 'true';
+  button.style.cssText = 'position:fixed;right:max(12px,env(safe-area-inset-right));top:50%;transform:translateY(-50%);z-index:1000021;width:44px;height:44px;border:1px solid #91c4d2;border-radius:12px;background:#143e53ed;color:#f5fcff;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;box-shadow:0 3px 12px #09233733;font:24px/1 system-ui;padding:0';
+  const root = document.documentElement;
+  const current = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const supported = () => Boolean((root.requestFullscreen && document.exitFullscreen && document.fullscreenEnabled !== false) || (root.webkitRequestFullscreen && document.webkitExitFullscreen && document.webkitFullscreenEnabled !== false));
+  let pending = false, lastError = '';
+  const sync = () => {
+    const active = Boolean(current());
+    const label = active ? 'Keluar layar penuh' : 'Layar penuh';
+    button.textContent = active ? '↙' : '⛶';
+    button.setAttribute('aria-label', label);
+    button.setAttribute('aria-pressed', String(active));
+    button.title = !supported() ? 'Browser ini belum mendukung layar penuh' : lastError || label;
+    button.disabled = pending || !supported();
+    button.style.opacity = supported() ? '1' : '.55';
+  };
+  button.addEventListener('click', async event => {
+    event.stopPropagation();
+    if (pending || !supported()) return;
+    pending = true; lastError = ''; sync();
+    try {
+      if (current()) await (document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen());
+      else await (root.requestFullscreen ? root.requestFullscreen() : root.webkitRequestFullscreen());
+    } catch {
+      lastError = 'Layar penuh belum dapat diubah. Coba kembali melalui tombol ini.';
+    } finally {
+      pending = false; sync();
+    }
+  });
+  // Escape and browser controls can also leave fullscreen; the actual browser state is authoritative.
+  const changed = () => { lastError = ''; sync(); };
+  document.addEventListener('fullscreenchange', changed);
+  document.addEventListener('webkitfullscreenchange', changed);
+  window.addEventListener('pageshow', sync);
+  document.body.appendChild(button); sync();
+})();

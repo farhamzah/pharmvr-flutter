@@ -1,0 +1,655 @@
+part of 'student_web_pages.dart';
+
+class StudentDashboardPage extends ConsumerWidget {
+  const StudentDashboardPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final journey = ref.watch(productionJourneyProvider);
+    final home = ref.watch(dashboardProvider);
+    return StudentPageLayout(
+      children: [
+        const StudentEyebrow('RUANG BELAJAR PHARMVR'),
+        const SizedBox(height: 8),
+        const StudentSectionHeading(
+          'Langkah belajar Anda',
+          subtitle:
+              'Lanjutkan aktivitas, buka materi, atau lihat hasil belajar.',
+        ),
+        journey.when(
+          loading: () => const StudentAsyncState(
+            message: 'Memeriksa aktivitas belajar Anda…',
+            loading: true,
+          ),
+          error: (_, _) => StudentAsyncState(
+            message: 'Status belajar belum dapat dimuat.',
+            onRetry: () => ref.invalidate(productionJourneyProvider),
+          ),
+          data: (scenes) {
+            final active = _currentScene(scenes);
+            if (scenes.isEmpty) {
+              return StudentAsyncState(
+                message:
+                    'Status ruang belum tersedia. Periksa kembali perjalanan belajar Anda.',
+                onRetry: () => ref.invalidate(productionJourneyProvider),
+              );
+            }
+            // Navigation to the existing validation workspace grants no session.
+            final reviewSession =
+                active?.nextAction == 'continue_vr' &&
+                active?.unlocked != false &&
+                active?.contractError == false;
+            final knownAction =
+                active?.unlocked == true &&
+                !active!.contractError &&
+                const [
+                  'take_pretest',
+                  'take_posttest',
+                  'retake_posttest',
+                  'launch_vr',
+                ].contains(active.nextAction);
+            final unavailable =
+                active != null &&
+                (active.unlocked == null || active.contractError);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _LearningOverviewPanel(
+                  scene: active,
+                  summary: reviewSession
+                      ? 'Sesi VR Anda masih berlangsung. Buka detail sesi untuk melanjutkan.'
+                      : active == null
+                      ? 'Buka kembali materi dan hasil yang sudah tersimpan.'
+                      : sceneProgressLabel(active),
+                  action: FilledButton.icon(
+                    key: const ValueKey('student-primary-activity'),
+                    onPressed: () {
+                      if (unavailable && !reviewSession) {
+                        ref.invalidate(productionJourneyProvider);
+                      } else if (reviewSession || knownAction) {
+                        _openAction(context, active!);
+                      } else {
+                        context.go(
+                          active == null
+                              ? '/progress'
+                              : '/module/${active.slug}',
+                        );
+                      }
+                    },
+                    icon: Icon(
+                      unavailable && !reviewSession
+                          ? Icons.refresh
+                          : Icons.arrow_forward,
+                    ),
+                    label: Text(
+                      reviewSession
+                          ? 'Tinjau sesi VR aktif'
+                          : unavailable
+                          ? 'Periksa status'
+                          : knownAction
+                          ? nextActivityLabel(active)
+                          : active == null
+                          ? 'Lihat progres'
+                          : 'Buka ruang belajar',
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _StudyShortcuts(scene: active),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 26),
+        StudentColumns(
+          primary: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Perjalanan & catatan belajar',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              const _WorkspaceLink(
+                title: 'Perjalanan produksi',
+                description: 'Jelajahi 13 ruang pembelajaran.',
+                route: '/journey',
+                icon: Icons.route_outlined,
+              ),
+              const _WorkspaceLink(
+                title: 'Asesmen & hasil',
+                description: 'Lihat hasil tersimpan dan pilihan mengulang tes.',
+                route: '/assessments',
+                icon: Icons.fact_check_outlined,
+              ),
+              const _WorkspaceLink(
+                title: 'Progres belajar',
+                description: 'Tinjau catatan aktivitas yang sudah tersedia.',
+                route: '/progress',
+                icon: Icons.insights_outlined,
+              ),
+            ],
+          ),
+          secondary: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Materi & simulasi',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 12),
+              const _WorkspaceLink(
+                title: 'Pengetahuan farmasi',
+                description: 'Buka bahan belajar dan referensi yang tersedia.',
+                route: '/knowledge',
+                icon: Icons.library_books_outlined,
+              ),
+              home.when(
+                loading: () => const StudentAsyncState(
+                  message: 'Memeriksa sesi…',
+                  loading: true,
+                ),
+                error: (_, _) => StudentAsyncState(
+                  message: 'Informasi sesi belum tersedia.',
+                  onRetry: () => ref.invalidate(dashboardProvider),
+                ),
+                data: (data) => _WorkspaceLink(
+                  title: 'Ruang simulasi',
+                  description: data.vrStatusHeader.activeSession == null
+                      ? 'Pilih ruang dan periksa kesiapan perangkat.'
+                      : 'Buka detail sesi VR yang masih berlangsung.',
+                  route: '/simulation',
+                  icon: Icons.view_in_ar_outlined,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        const _TrainingModuleEntry(),
+        const StudentObserveReadback(),
+      ],
+    );
+  }
+}
+
+class _WorkspaceLink extends StatelessWidget {
+  const _WorkspaceLink({
+    required this.title,
+    required this.description,
+    required this.route,
+    required this.icon,
+  });
+  final String title;
+  final String description;
+  final String route;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Card(
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 12,
+        ),
+        leading: Icon(icon, color: StudentWebTheme.teal),
+        title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        subtitle: Text(
+          description,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        trailing: const Icon(Icons.arrow_forward, size: 18),
+        onTap: () => context.go(route),
+      ),
+    ),
+  );
+}
+
+int _sceneNumber(LearnerScene scene) =>
+    productionScenes.indexWhere((s) => s.slug == scene.slug) + 1;
+
+class _AssessmentIntroPanel extends StatelessWidget {
+  const _AssessmentIntroPanel({
+    required this.assessment,
+    required this.slug,
+    required this.type,
+    required this.busy,
+    required this.onStart,
+    this.contextReady = true,
+  });
+  final Assessment assessment;
+  final String slug;
+  final String type;
+  final bool busy;
+  final VoidCallback onStart;
+  final bool contextReady;
+
+  @override
+  Widget build(BuildContext context) {
+    final testName = type == 'pre' ? 'pretest' : 'posttest';
+    final hasResult = assessment.attemptInfo.latestCompletedResult != null;
+    final previous = assessment.attemptInfo.hasPreviousAttempt;
+    final inProgress = assessment.attemptInfo.status == 'in_progress';
+    final retake =
+        previous &&
+        const {
+          'completed',
+          'failed',
+          'passed',
+        }.contains(assessment.attemptInfo.status);
+    final canStart =
+        !studentQaPresentation &&
+        assessment.canStart &&
+        assessment.isEligible &&
+        contextReady &&
+        !busy;
+    final startLabel = studentQaPresentation
+        ? 'Pengerjaan dinonaktifkan dalam pratinjau QA'
+        : busy
+        ? 'Menyiapkan…'
+        : !contextReady
+        ? 'Konteks kelas belum siap'
+        : inProgress
+        ? 'Buka pengerjaan'
+        : retake
+        ? 'Ulangi $testName'
+        : 'Mulai asesmen';
+    final start = hasResult
+        ? OutlinedButton.icon(
+            key: const ValueKey('assessment-start'),
+            onPressed: canStart ? onStart : null,
+            icon: Icon(inProgress ? Icons.play_arrow_outlined : Icons.replay),
+            label: Text(startLabel),
+          )
+        : FilledButton(
+            key: const ValueKey('assessment-start'),
+            onPressed: canStart ? onStart : null,
+            child: Text(startLabel),
+          );
+    return StudentColumns(
+      secondaryFirstOnCompact: true,
+      primary: StudentPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const StudentEyebrow('TENTANG ASESMEN'),
+            const SizedBox(height: 12),
+            if (assessment.description.isNotEmpty) Text(assessment.description),
+            const SizedBox(height: 20),
+            StudentFact(
+              label: 'Jumlah soal tersedia',
+              value: '${assessment.totalQuestions} soal',
+              icon: Icons.format_list_numbered,
+            ),
+            const Divider(height: 1),
+            StudentFact(
+              label: 'Perkiraan durasi',
+              value: assessment.durationMinutes == null
+                  ? 'Tanpa batas waktu'
+                  : '${assessment.durationMinutes} menit',
+              icon: Icons.schedule,
+            ),
+            const Divider(height: 1),
+            StudentFact(
+              label: 'Pengerjaan terakhir',
+              value: attemptStatusLabel(assessment.attemptInfo.status),
+              icon: Icons.history,
+            ),
+            if (assessment.attemptInfo.hasPassed)
+              Text('Riwayat $testName lulus: tercatat'),
+            if (previous)
+              StudentFact(
+                label: 'Skor terakhir dari server',
+                value:
+                    assessment.attemptInfo.latestScore?.toString() ??
+                    'Belum tersedia',
+              ),
+          ],
+        ),
+      ),
+      secondary: StudentPanel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            StudentStatusPill(
+              hasResult
+                  ? 'Hasil tersimpan tersedia'
+                  : assessment.canStart && assessment.isEligible
+                  ? 'Asesmen tersedia'
+                  : 'Belum dapat dimulai',
+              icon: hasResult ? Icons.task_alt : Icons.info_outline,
+            ),
+            const SizedBox(height: 20),
+            Text(
+              hasResult ? 'Hasil & langkah berikutnya' : 'Pengerjaan asesmen',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 10),
+            if (hasResult) ...[
+              const Text(
+                'Hasil Anda sudah tersimpan. Tidak perlu mengulang hanya untuk melihat hasil atau kembali ke ruang belajar.',
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () =>
+                    context.go('/assessments/$slug/$type?saved=true'),
+                icon: const Icon(Icons.history),
+                label: const Text('Lihat Hasil'),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => context.go(studentLearningReturnRoute(slug)),
+                icon: const Icon(Icons.arrow_forward),
+                label: const Text('Kembali ke ruang belajar'),
+              ),
+              const Divider(height: 32),
+            ] else ...[
+              const Text('Belum ada hasil tersimpan yang tersedia.'),
+              const SizedBox(height: 16),
+            ],
+            if (assessment.eligibilityMessage?.isNotEmpty == true)
+              Text(assessment.eligibilityMessage!)
+            else if (assessment.canStart && assessment.isEligible)
+              Text(
+                previous
+                    ? 'Ingin mengerjakan kembali? Pengulangan bersifat pilihan.'
+                    : 'Asesmen ini tersedia untuk dikerjakan di Student Web.',
+              )
+            else
+              const Text(
+                'Pengerjaan baru belum tersedia. Periksa persyaratan melalui ruang belajar.',
+              ),
+            const SizedBox(height: 16),
+            start,
+            if (!hasResult) ...[
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: () => context.go(studentLearningReturnRoute(slug)),
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Kembali ke ruang belajar'),
+              ),
+            ],
+            const Divider(height: 28),
+            const Text(
+              'Hasil pretest, penyelesaian sesi VR, dan kelulusan posttest dicatat secara terpisah.',
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.6,
+                color: StudentWebTheme.muted,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class StudentJourneyPage extends ConsumerStatefulWidget {
+  const StudentJourneyPage({super.key});
+  @override
+  ConsumerState<StudentJourneyPage> createState() => _StudentJourneyPageState();
+}
+
+class _StudentJourneyPageState extends ConsumerState<StudentJourneyPage> {
+  String query = '';
+  static const groups = [
+    (title: 'Persiapan & orientasi', range: (1, 4), icon: Icons.person_outline),
+    (title: 'Bahan & penimbangan', range: (5, 6), icon: Icons.layers_outlined),
+    (title: 'Proses produksi', range: (7, 10), icon: Icons.settings_outlined),
+    (
+      title: 'Pengemasan & produk jadi',
+      range: (11, 13),
+      icon: Icons.inventory_2_outlined,
+    ),
+  ];
+  @override
+  Widget build(BuildContext context) => StudentPageLayout(
+    children: [
+      const StudentEyebrow('PETA BELAJAR / 13 RUANG'),
+      const SizedBox(height: 8),
+      const StudentSectionHeading(
+        'Perjalanan belajar',
+        subtitle: 'Kenali alur produksi farmasi, satu ruang pada satu waktu.',
+      ),
+      const StudentPanel(
+        child: Text(
+          'Urutan ruang membantu orientasi belajar. Ketersediaan setiap aktivitas diperiksa secara terpisah dari catatan Anda.',
+        ),
+      ),
+      const SizedBox(height: 20),
+      TextField(
+        onChanged: (value) =>
+            setState(() => query = value.trim().toLowerCase()),
+        decoration: const InputDecoration(
+          labelText: 'Cari ruang belajar',
+          prefixIcon: Icon(Icons.search),
+        ),
+      ),
+      const SizedBox(height: 24),
+      ref
+          .watch(productionJourneyProvider)
+          .when(
+            loading: () => const StudentAsyncState(
+              message: 'Memeriksa status setiap ruangâ€¦',
+              loading: true,
+            ),
+            error: (_, _) => StudentAsyncState(
+              message: 'Status ruang belum dapat dimuat.',
+              onRetry: () => ref.invalidate(productionJourneyProvider),
+            ),
+            data: (scenes) {
+              final visible = scenes
+                  .where((s) => s.title.toLowerCase().contains(query))
+                  .toList();
+              if (visible.isEmpty) {
+                return const StudentAsyncState(
+                  message:
+                      'Tidak ada ruang yang sesuai. Coba kata pencarian lain.',
+                );
+              }
+              return Column(
+                children: [
+                  for (final (i, group) in groups.indexed)
+                    if (visible.any(
+                      (s) =>
+                          _sceneNumber(s) >= group.range.$1 &&
+                          _sceneNumber(s) <= group.range.$2,
+                    ))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 20),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              border: Border.all(color: StudentWebTheme.line),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Column(
+                              children: [
+                                Container(
+                                  color: StudentWebTheme.groups[i],
+                                  padding: const EdgeInsets.all(20),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(
+                                        group.icon,
+                                        color: StudentWebTheme.ink,
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'BAGIAN 0${i + 1}',
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.bodySmall,
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              group.title,
+                                              style: Theme.of(
+                                                context,
+                                              ).textTheme.titleLarge,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                for (final scene in visible.where(
+                                  (s) =>
+                                      _sceneNumber(s) >= group.range.$1 &&
+                                      _sceneNumber(s) <= group.range.$2,
+                                ))
+                                  _JourneyRow(scene: scene),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              );
+            },
+          ),
+    ],
+  );
+}
+
+class _JourneyRow extends StatelessWidget {
+  const _JourneyRow({required this.scene});
+  final LearnerScene scene;
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: const BoxDecoration(
+      border: Border(top: BorderSide(color: StudentWebTheme.line)),
+    ),
+    padding: const EdgeInsets.all(20),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final narrow =
+            box.maxWidth < 560 ||
+            MediaQuery.textScalerOf(context).scale(1) >= 1.6;
+        final status = StudentStatusPill(
+          sceneProgressLabel(scene),
+          icon: scene.unlocked == null
+              ? Icons.help_outline
+              : scene.unlocked == false
+              ? Icons.lock_outline
+              : Icons.circle_outlined,
+          complete: scene.moduleCompleted == true,
+        );
+        final detail = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: StudentWebTheme.canvas,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                _sceneNumber(scene).toString().padLeft(2, '0'),
+                style: const TextStyle(
+                  color: StudentWebTheme.teal,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    scene.title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    sceneAssessmentLabel(scene),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+        final button = scene.unlocked == true
+            ? OutlinedButton.icon(
+                onPressed: () => context.go('/module/${scene.slug}'),
+                icon: const Icon(Icons.arrow_forward, size: 18),
+                label: const Text('Buka'),
+              )
+            : null;
+        if (narrow) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              detail,
+              const SizedBox(height: 14),
+              status,
+              if (button != null) ...[const SizedBox(height: 12), button],
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: detail),
+            const SizedBox(width: 20),
+            Flexible(child: status),
+            if (button != null) ...[const SizedBox(width: 20), button],
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// Separate approved module; never a fourteenth canonical journey scene.
+class _TrainingModuleEntry extends StatelessWidget {
+  const _TrainingModuleEntry();
+  @override
+  Widget build(BuildContext context) => StudentPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Pengenalan CPOB', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        const Text('Produksi tablet nonsteril - Training Room'),
+        const SizedBox(height: 8),
+        const Text(
+          'Periksa pretest dan kesiapan simulasi. Ketersediaan aktivitas mengikuti status akun dan modul Anda.',
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            OutlinedButton.icon(
+              onPressed: () => context.go(trainingModuleContext.pretestRoute),
+              icon: const Icon(Icons.quiz_outlined),
+              label: const Text('Periksa pretest'),
+            ),
+            FilledButton.icon(
+              onPressed: () =>
+                  context.go(trainingModuleContext.simulationRoute),
+              icon: const Icon(Icons.view_in_ar_outlined),
+              label: const Text('Periksa Training Room'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}

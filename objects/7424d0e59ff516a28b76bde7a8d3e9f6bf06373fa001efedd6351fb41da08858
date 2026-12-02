@@ -1,0 +1,153 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { basename, resolve, sep } from 'node:path';
+import type { Plugin } from 'vite';
+
+const prefix = '/__phvr/wave5';
+const origin = 'http://127.0.0.1:8800';
+const upstream = 'http://127.0.0.1:8801';
+const cookie = 'phvr_wave5_review';
+const scope = /^\/trials\/([a-f\d-]{36})(\/(?:events|hsg-assessment(?:\/events)?))?$/i;
+const blockedTeaching = /(?:hsg-machine-|station-|s11-s13-machine-|candidate-machine-)(?:explorer|training|practice)\.v1\.json/i;
+const oneClickDuration = 15 * 60_000;
+type Session = { until: number; trial: string | null; opening: boolean };
+
+function send(res: ServerResponse, status: number, body: object) {
+  res.writeHead(status, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store', 'X-Content-Type-Options':'nosniff' });
+  res.end(JSON.stringify(body));
+}
+
+async function jsonBody(req: IncomingMessage) {
+  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] ?? '')) throw new Error('content');
+  let body = '';
+  for await (const piece of req) {
+    body += String(piece);
+    if (body.length > 16384) throw new Error('body');
+  }
+  const value: unknown = JSON.parse(body || '{}');
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('object');
+  return value as Record<string, unknown>;
+}
+
+export function wave5ReviewGateway(projectRoot: string): Plugin {
+  const sessions = new Map<string, Session>();
+  const started = Date.now();
+  let ticket = process.env.PHVR_W5_REVIEW_TICKET ?? '';
+  const authPath = process.env.PHARMVR_RND_FIXTURE_AUTH ?? '';
+  const rootRuntime = resolve(projectRoot, '..', 'backend-main', 'runtime') + sep;
+  const content = resolve(projectRoot, '..', 'content');
+
+  async function authorizedToken() {
+    if (!authPath) throw new Error('missing fixture');
+    const absolute = resolve(authPath);
+    if (!absolute.toLowerCase().startsWith(rootRuntime.toLowerCase()) || basename(absolute) !== 'fixture-auth.json') throw new Error('fixture path');
+    const fixture = JSON.parse(await readFile(absolute,'utf8'));
+    if (typeof fixture.student !== 'string' || !fixture.student) throw new Error('fixture');
+    return fixture.student as string;
+  }
+
+  async function api(path: string, method: string, body?: object) {
+    const token = await authorizedToken();
+    const response = await fetch(upstream + '/api/v1/rnd-pilot' + path, {
+      method, headers: { Accept:'application/json', Authorization:'Bearer '+token, ...(body && {'Content-Type':'application/json'}) },
+      body: body ? JSON.stringify(body) : undefined, redirect:'error', signal:AbortSignal.timeout(15000),
+    });
+    const payload = await response.json();
+    return { status: response.status, payload };
+  }
+
+  return {
+    name: 'pharmvr-wave5-loopback-review',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req,res,next) => {
+        let path: string;
+        try { path=decodeURIComponent(new URL(req.url ?? '/',origin).pathname).replace(/\\/g,'/'); }
+        catch { send(res,400,{error:'Rute tidak valid.'}); return; }
+        const id = req.headers.cookie?.split(';').map(value=>value.trim()).find(value=>value.startsWith(cookie+'='))?.slice(cookie.length+1);
+        const session = id ? sessions.get(id) : undefined;
+        const usable = session && session.until>Date.now() ? session : undefined;
+        if (usable?.trial && blockedTeaching.test(path)) {
+          send(res,423,{error:'Materi dikunci selama Assessment.'});return;
+        }
+        if (!path.startsWith(prefix+'/')) return next();
+        if (req.headers.host!=='127.0.0.1:8800' || !['127.0.0.1','::ffff:127.0.0.1','::1'].includes(req.socket.remoteAddress??'') ||
+          (req.method==='POST' && req.headers.origin!==origin) || (req.headers.origin && req.headers.origin!==origin)) {
+          send(res,403,{error:'Akses review memerlukan origin lokal.'});return;
+        }
+        const leaf = path.slice(prefix.length);
+        void (async()=>{
+          if (leaf==='/session' && req.method==='GET') {
+            send(res,200,{authorized:Boolean(usable),mode:usable?.trial?'assessment':'learning',trialId:usable?.trial??null});return;
+          }
+          if (leaf==='/redeem' && req.method==='POST') {
+            const input = await jsonBody(req);
+            const supplied = typeof input.ticket==='string' ? input.ticket : '';
+            if (!ticket || Date.now()-started>oneClickDuration || supplied.length!==ticket.length ||
+              !timingSafeEqual(Buffer.from(supplied),Buffer.from(ticket))) {
+              send(res,403,{error:'Tiket review lokal sudah dipakai atau kedaluwarsa.'});return;
+            }
+            ticket = '';
+            await authorizedToken();
+            const random = randomBytes(32).toString('hex');
+            sessions.set(random,{until:Date.now()+3*60*60_000,trial:null,opening:false});
+            res.setHeader('Set-Cookie',cookie+'='+random+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=10800');
+            send(res,200,{authorized:true,mode:'learning',trialId:null});return;
+          }
+          const module = /^\/teaching\/(hsg|candidates)\/(explorer|training|practice)$/.exec(leaf);
+          if (module && req.method==='GET') {
+            if (usable?.trial || usable?.opening) {send(res,423,{error:'Materi dikunci selama Assessment.'});return;}
+            const prefix = module[1]==='hsg' ? 'hsg-machine-' : 'candidate-machine-';
+            const name = prefix+module[2]+'.v1.json';
+            const data = JSON.parse(await readFile(resolve(content,name),'utf8'));
+            send(res,200,data);return;
+          }
+          if (!usable) {send(res,401,{error:'Buka sesi review dari launcher.'});return;}
+          if (leaf==='/assessment' && req.method==='POST') {
+            await jsonBody(req);
+            if (usable.opening) {send(res,409,{error:'Sesi sedang disiapkan.'});return;}
+            if (!usable.trial) {
+              usable.opening=true;
+              try {
+                const result=await api('/trials','POST',{mode:'assessment'});
+                const trial = result.payload?.data?.id;
+                if (result.status!==201 || typeof trial!=='string' || !/^[a-f\d-]{36}$/i.test(trial)) {
+                  send(res,502,{error:'Laravel belum dapat membuka percobaan.'});return;
+                }
+                usable.trial=trial;
+              } finally {
+                usable.opening=false;
+              }
+            }
+            send(res,200,{authorized:true,mode:'assessment',trialId:usable.trial});return;
+          }
+          if (leaf==='/finish' && req.method==='POST') {
+            await jsonBody(req);
+            if (!usable.trial||usable.opening){send(res,409,{error:'Sesi aktif diperlukan.'});return;}
+            const state=await api('/trials/'+usable.trial,'GET');
+            if(state.status!==200||!state.payload?.data){send(res,409,{error:'Status sesi belum tersedia.'});return;}
+            if(state.payload.data.stage==='granulation'){
+              const hmi = await api('/trials/'+usable.trial+'/hsg-assessment','GET');
+              if(hmi.status!==200||hmi.payload?.data?.hmi?.run_state==='running'){
+                send(res,409,{error:'Hentikan mesin sebelum menutup sesi.'});return;
+              }
+            }
+            usable.trial=null;
+            send(res,200,{authorized:true,mode:'learning',trialId:null});return;
+          }
+          const match = scope.exec(leaf);
+          const suffix = match?.[2] ?? '';
+          if (!match||match[1]!==usable.trial||
+             (req.method!=='GET'||(suffix!==''&&suffix!=='/hsg-assessment'))&&
+             (req.method!=='POST'||(suffix!=='/events'&&suffix!=='/hsg-assessment/events'))) {
+            send(res,404,{error:'Rute sesi tidak tersedia.'});return;
+          }
+          const body = req.method==='POST' ? await jsonBody(req) : undefined;
+          const result=await api(leaf,req.method ?? 'GET',body);
+          send(res,result.status,result.payload);
+        })().catch(()=>{if (!res.headersSent) send(res,400,{error:'Permintaan review belum dapat diproses.'});});
+      });
+    },
+  };
+}

@@ -1,0 +1,58 @@
+
+const finalProof=JSON.parse(await fs.readFile(leaf('../release/RELEASE-MANIFEST.json'),'utf8'));
+const academicCsv=await fs.readFile(leaf('../academic/PHVR-W14-ASSESSMENT-RECONCILIATION-R01.csv'),'utf8');
+const readCases=text=>{let v='',row=[],rows=[],quoted=false;for(let i=0;i<text.length;i++){
+ const c=text[i];
+ if(c==='"'){if(quoted&&text[i+1]==='"'){v+='"';i++;} else quoted=!quoted;}
+ else if(c===','&&!quoted){row.push(v);v='';}
+ else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(v);rows.push(row);row=[];v='';}
+ else v+=c;
+}if(row.length||v)rows.push([...row,v]);return rows;};
+const extra=readCases(academicCsv.replace(/^\uFEFF/,''));
+if(extra.length!==14)throw Error('13 kriteria tambahan tidak lengkap');
+['Wave 14','Tugas Assessment 13','Simulasi Modul','Riwayat Wave'].forEach(n=>sheets[n]=workbook.worksheets.add(n));
+table('Wave 14','PharmVR Wave 14 | Kandidat dan batas penerimaan',
+ 'Master menggabungkan 23 sheet Wave 12 dan 11 sheet Wave 13. Bukti baru dipisahkan menurut lingkup.',
+ ['Bagian','Status','Bukti atau tindak lanjut'],[
+  ['Kandidat lokal',finalProof.candidate,finalProof.browser_summary],
+  ['Galeri granulasi',finalProof.gallery_summary,'Siklus FBD, interlock dan regresi HSG.'],
+  ['Machine Explorer',finalProof.machine_summary,'Periksa aliran dan subkomponen pada bukti yang dipatok kandidat.'],
+  ['Batch tablet',finalProof.batch_summary,'Uji controller sintetis dan perpindahan berotoritas dicatat sesuai tahap yang benar-benar dijalankan.'],
+  ['Assessment','72 kriteria dipetakan','59 melalui Practice dan 13 melalui Catatan Operator serta tugas terkait.'],
+  ['Penerimaan ahli dan perangkat fisik','Menunggu','Keputusan register 210 butir tetap menunggu bukti dan penilai.'],
+  ['Penelitian','Menunggu','Proposal 19 November 2026 acuan kerja. Modul final serta persetujuan akademik dan etik belum ditetapkan.'],
+  ['Staging privat dan Production','HOLD','Aktivasi memerlukan izin terpisah. Skor resmi OFF.'],
+ ],[31,48,83],44);
+table('Tugas Assessment 13','Rekonsiliasi tugas Assessment',
+ 'Kriteria non-Practice mempunyai tugas relevan. Bobot dan cara penilaian existing dipertahankan.',
+ extra[0],extra.slice(1),[13,13,28,26,61,29,31,12,14,14,50,52,51,56,40,34],104);
+const simulation=table('Simulasi Modul','Simulasi rubrik produk per modul',
+ 'Isi level di kolom O tab Rubrik 72. Nilai tertimbang baru diisi setelah seluruh kriteria modul memiliki level.',
+ ['Modul','Bobot produk (%)','Total kriteria','Level terisi','Skor simulasi (%)','Kontribusi tertimbang'],
+ data.modules.map((row,i)=>[row[0],row[4],null,null,null,null]),[18,23,21,21,25,29],31);
+for(let i=5;i<=18;i++){
+ simulation.getRange('C'+i+':F'+i).formulas=[[
+  "=COUNTIF('Rubrik 72'!$B$5:$B$76,A"+i+")",
+  "=COUNTIFS('Rubrik 72'!$B$5:$B$76,A"+i+",'Rubrik 72'!$O$5:$O$76,\"<>\")",
+  "=IF(D"+i+"=C"+i+",100*SUMIF('Rubrik 72'!$B$5:$B$76,A"+i+",'Rubrik 72'!$P$5:$P$76)/SUMIF('Rubrik 72'!$B$5:$B$76,A"+i+",'Rubrik 72'!$E$5:$E$76),\"\")",
+  '=IF(E'+i+'="","",E'+i+'*B'+i+'/100)',
+ ]];
+}
+simulation.getRange('A20').values=[['Total simulasi lengkap']];
+simulation.getRange('F20').formulas=[['=IF(COUNT(F5:F18)=14,SUM(F5:F18),"")']];
+const history=[
+ ['P0','Audit dan acuan pengembangan','PharmVR-P0-RnD-20261128'],
+ ['Wave 1–2','Artefak awal P1. Identifikasi nomor per folder tidak ditegaskan ulang.','PharmVR-P1-RnD-20261129 / PharmVR-P1-Local-20261129 / PharmVR-P1-Next-20261129'],
+ ...Array.from({length:10},(_,i)=>{const w=i+3;return ['Wave '+w,'Riwayat lokal terarsip', 'PharmVR-P1-Wave'+w+'-'+(w<=7?'20261129':'20261130')];}),
+ ['Wave 13','Kandidat teknis lokal. Master akademik, 108 aktivitas dan 210 butir validasi.','PharmVR-P1-Wave13-20261130'],
+ ['Wave 14','Koreksi kandidat dan bukti penerimaan bertahap.',finalProof.candidate],
+];
+table('Riwayat Wave','Riwayat P0 dan Wave 1–14','Nama folder sebagai rujukan arsip. Lingkup PASS tercatat pada bukti masing-masing.',
+ ['Gelombang','Konteks','Rujukan'],history,[18,57,86],36);
+workbook.recalculate();
+if(simulation.getRange('F20').values[0][0]!=='')throw Error('Simulasi kosong harus tetap kosong.');
+const destination=leaf('../PharmVR-Master-Wave14-2026-11-30.xlsx');
+await (await SpreadsheetFile.exportXlsx(workbook)).save(destination);
+const checkRender=await workbook.render({sheetName:'Wave 14',range:'A1:C12',scale:.8,format:'png'});
+await fs.writeFile(leaf('W14-MASTER-PREVIEW.png'),new Uint8Array(await checkRender.arrayBuffer()));
+console.log(JSON.stringify({workbook:destination,sheets:workbook.worksheets.items.length,master,rps,s06}));

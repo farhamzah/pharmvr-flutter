@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Onboarding;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Onboarding\{StartSignupRequest, ConsumeEmailActionRequest, CompleteSignupRequest};
+use App\Services\Onboarding\{IdentityWriter, SignupService, EmailActionService};
+
+class SignupController extends Controller
+{
+    public function start(StartSignupRequest $request, SignupService $signup)
+    {
+        return IdentityWriter::respond($signup->start($request->validated()), __('onboarding.check_email'), 202);
+    }
+    public function consume(ConsumeEmailActionRequest $request, EmailActionService $actions)
+    {
+        $input = $request->validated();
+        return IdentityWriter::respond($actions->consume($input['selector'], $input['verifier']), __('onboarding.confirm_password'));
+    }
+    public function complete(CompleteSignupRequest $request, SignupService $signup)
+    {
+        return IdentityWriter::respond($signup->complete($request->validated()), __('onboarding.account_pending'), 201);
+    }
+}

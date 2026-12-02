@@ -1,0 +1,36 @@
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const target=path.resolve(__dirname,'../review'),baseline=path.resolve(__dirname,'../../PharmVR-P1-Wave14-R03-B06-20261201/release/verified');
+const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.json':'application/json','.woff':'font/woff','.woff2':'font/woff2'};
+const old=http.createServer((req,res)=>{const file=path.resolve(baseline,'.'+((new URL(req.url,'http://localhost').pathname).replace(/^\/$/,'/index.html')));
+ if(!file.startsWith(baseline+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404).end();return;}
+ res.writeHead(200,{'Content-Type':types[path.extname(file)]||'application/octet-stream'});fs.createReadStream(file).pipe(res);});
+let browser;const data=[];
+async function run(){await new Promise((resolve,reject)=>{old.on('error',reject);old.listen(0,'127.0.0.1',resolve);});
+ browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--enable-unsafe-swiftshader','--disable-renderer-backgrounding']});
+ for(const [version,port] of [['sebelum',old.address().port],['sesudah',9006]]){
+ if(version==='sebelum'&&process.argv.includes('--reuse-before')){const first=JSON.parse(fs.readFileSync(path.join(__dirname,'VISUAL.json'))).find(r=>r.version==='sebelum');if(!first)throw Error('Baseline missing');data.push(first);continue;}
+ const ctx=await browser.newContext({viewport:{width:1440,height:900}}),page=await ctx.newPage();page.setDefaultTimeout(35000);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto('http://127.0.0.1:'+port);
+ const open=page.getByRole('button',{name:'Rekayasa partikel',exact:true});await open.waitFor();
+ const settle=()=>page.evaluate(()=>new Promise(ok=>{let n=0;function f(){if(++n<14)requestAnimationFrame(f);else ok();}requestAnimationFrame(f);}));
+ const shot=async name=>{await settle();await page.screenshot({path:path.join(target,version+'-'+name+'.jpg'),quality:92});};
+ await shot('masuk');await open.click();const d=page.getByRole('dialog',{name:'Rekayasa partikel'});
+ for(const name of ['wurster','spray']){await d.locator('label').filter({hasText:/^\s*Alat/}).locator('select').selectOption(name);await d.getByRole('button',{name:'Seluruh alat'}).click();await shot(name);
+ await d.getByRole('button',{name:'Cutaway',exact:true}).click();await d.locator('label').filter({hasText:/^\s*Fokus komponen/}).locator('select').selectOption('inside');await shot(name+'-dalam');await d.getByRole('button',{name:'Tampilan utuh',exact:true}).click();}
+ await d.getByRole('button',{name:'Lihat zona'}).click();await shot('zona');
+ if(version==='sesudah'){
+  await page.getByRole('button',{name:'Meja trial partikel',exact:true}).click();
+  const mill=page.getByRole('dialog',{name:'Meja trial partikel'});
+  await mill.getByRole('button',{name:'Buka lot percobaan'}).click();
+  await mill.locator('label').filter({hasText:/^Stasiun/}).locator('select').selectOption('hw');
+  await mill.getByRole('button',{name:'Jalankan',exact:true}).click();
+  await mill.getByText('Tutup pelindung dan pasang penerima.',{exact:true}).waitFor();
+  await shot('mill-terbuka');
+  await mill.getByRole('button',{name:'Tutup pelindung',exact:true}).click();await mill.getByRole('button',{name:'Lihat bagian dalam'}).waitFor();await shot('mill-tertutup');
+  await mill.getByRole('button',{name:'Lihat bagian dalam'}).click();await mill.getByRole('button',{name:'Tutup pelindung'}).waitFor();
+ }
+assert.equal(await page.locator('canvas').count(),1);assert.deepEqual(errors,[]);
+ data.push({version,viewport:'1440x900',canvas:1,millInterlock:version==='sesudah'?'Open blocks run; close and reopen in UI':undefined,camera:'Default; Seluruh alat; Fokus komponen/inside; Lihat zona',errors});await ctx.close();
+ }fs.writeFileSync(path.join(__dirname,'VISUAL.json'),JSON.stringify(data,null,2));}
+run().catch(e=>{console.error(e);process.exitCode=1;}).finally(async()=>{await browser?.close();old.close();});

@@ -1,0 +1,563 @@
+const {chromium, devices} = require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const {spawn,spawnSync} = require('node:child_process');
+const {writeFile,readFile,copyFile} = require('node:fs/promises');
+const {randomUUID} = require('node:crypto');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+
+const root = path.dirname(__dirname);
+const suite = process.argv[2] ?? 'fixture';
+const mariaDbMain=suite==='main-mariadb';
+const verifiesWave3=suite==='wave3-stations';
+const wave3Phase=process.env.P1_WAVE3_CYCLE_PHASE??'both';
+const nativeGpu=verifiesWave3&&wave3Phase==='performance'&&process.env.P1_WAVE3_GPU_NATIVE==='1';
+const qaSuite=verifiesWave3&&wave3Phase==='performance'?(nativeGpu?'wave3-performance-native-run':'wave3-performance-run'):suite;
+const usesApi=mariaDbMain||suite==='real'||suite==='main-smoke';
+const port = process.env.P1_XR_PORT ?? (usesApi ? '8765' : '8768');
+const targetPort=mariaDbMain?'8776':process.env.P1_QA_BACKEND_PORT??'8766';
+assert.ok(['8766','8776'].includes(targetPort),'XR QA backend must be an approved loopback port');
+const origin = 'http://127.0.0.1:' + port;
+const target = 'http://127.0.0.1:' + targetPort;
+const executablePath = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const caseFile=mariaDbMain||verifiesWave3?process.env.PHARMVR_RND_FIXTURE_AUTH:
+  process.env.P1_QA_AUTH_FILE??path.join(root,'backend-fixture','runtime','fixture-auth.json');
+if(mariaDbMain||verifiesWave3){
+  assert.ok(caseFile,'Use the MariaDB test launcher to provide scoped Student credentials');
+  assert.notEqual(process.env.P1_BACKEND_OWN,'1','The QA process cannot launch an alternate backend for this suite');
+}
+const server = process.env.P1_XR_REUSE === '1' ? null : spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',port,'--strictPort'],{
+  cwd:path.join(root,'xr'),
+  env:{...process.env,VITE_DEPLOYMENT_PROFILE:'LOCAL_DEVELOPMENT',VITE_API_BASE_URL:target+'/api/v1',VITE_MAIN_APP_BASE_URL:origin,VITE_RND_P1_LOCAL:'true',RND_P1_LOCAL_API_PORT:targetPort},
+  stdio:['ignore','pipe','pipe'],windowsHide:true,
+});
+server?.stdout.on('data',b=>process.stdout.write(b));
+server?.stderr.on('data',b=>process.stderr.write(b));
+const backendCwd=path.join(root,'backend-fixture');
+const backendEnv={...process.env,APP_ENV:'local',APP_DEBUG:'false',PHARMVR_P1_LOCAL:'1'};
+const ownBackend=process.env.P1_BACKEND_OWN==='1';
+const mainCwd=path.join(root,'backend-main');
+const mainQa=path.join(mainCwd,'qa');
+const prep=ownBackend&&suite==='real'?spawnSync('php',['tools/prepare.php'],{cwd:backendCwd,env:backendEnv,stdio:['ignore','ignore','inherit'],windowsHide:true}):null;
+const backend=ownBackend&&suite==='main-smoke'?spawn('php',['-S','127.0.0.1:8776','-t',mainQa,path.join(mainQa,'server.php')],{
+  cwd:mainCwd,env:backendEnv,stdio:['ignore','ignore','pipe'],windowsHide:true,
+}):prep?.status===0?spawn('php',['-S','127.0.0.1:8766','-t','public','public/index.php'],{
+  cwd:backendCwd,env:backendEnv,stdio:['ignore','ignore','pipe'],windowsHide:true,
+}):null;
+backend?.stderr.on('data',b=>process.stderr.write(b));
+
+async function checkReady() {
+  for(let i=0;i<40;i++){
+    try {if((await fetch(origin+'/p1-local.html',{signal:AbortSignal.timeout(2000)})).ok)return;} catch{}
+    if(server && server.exitCode!==null) throw Error('Vite exited');
+    await new Promise(resolve=>setTimeout(resolve,350));
+  }
+  throw Error('Vite did not respond on loopback');
+}
+
+async function measure(page){
+  return page.evaluate(()=>{
+    const probe=JSON.parse(document.body.dataset.rdProbe||'{}');
+    const runtime=window.rdRuntime;
+    if(!runtime||!probe.area)return probe;
+    const position=runtime.camera.getWorldPosition(new runtime.THREE.Vector3());
+    const rotor=runtime.scene.getObjectByName('RD-Pilot-Process-Rotor');
+    const machine=runtime.scene.getObjectByName('RD-Pilot-Process-Schematic');
+    return {...probe,pose:{x:position.x,z:position.z},yaw:runtime.camera.rotation.y,rotor:rotor?.rotation.y??null,machine:machine?.userData.processMachine??null};
+  });
+}
+
+async function drive(page,key,test,arg){
+  const end=Date.now()+70000;
+  let previous=await measure(page),noMotion=0;
+  while(Date.now()<end){
+    await page.keyboard.down(key);
+    try{
+      await page.waitForFunction(test,arg,{timeout:850,polling:'raf'});
+      await page.keyboard.up(key);
+      await page.waitForTimeout(85);
+      return;
+    }catch(error){
+      await page.keyboard.up(key);
+      if(error.name!=='TimeoutError')throw error;
+      const latest=await measure(page);
+      if(latest.pose&&previous.pose&&Math.hypot(latest.pose.x-previous.pose.x,latest.pose.z-previous.pose.z,latest.yaw-previous.yaw)>.005)noMotion=0;
+      else if(++noMotion>=8)throw Error('Keyboard movement: '+key+' did not move across eight checks');
+      previous=latest;
+    }
+  }
+  throw Error('Keyboard movement: '+key+' did not reach its target');
+}
+
+const observations=[];
+const step=(page,key,axis,value,sign)=>drive(page,key,({axis,value,sign})=>{
+  const runtime=window.rdRuntime;
+  if(!runtime)return false;
+  const head=runtime.camera.getWorldPosition(new runtime.THREE.Vector3());
+  return sign*(head[axis]-value)>=0;
+},{axis,value,sign});
+
+async function rotateEast(page){
+  await drive(page,'ArrowRight',()=>window.rdRuntime?.camera.rotation.y<=-Math.PI/2+.02);
+  const state=await measure(page);
+  assert.ok(Math.abs(state.yaw+Math.PI/2)<.17,JSON.stringify(state));
+}
+
+async function checkpoint(page,name){
+  const state=await measure(page);
+  observations.push({name,state});
+  console.log(name,state.area,state.pose.x.toFixed(2),state.pose.z.toFixed(2));
+  await page.screenshot({path:path.join(__dirname,'xr-'+suite+'-'+name+'.png'),timeout:35000});
+  return state;
+}
+
+async function pauseAndResume(page,label,activeMachine){
+  await page.locator('button[data-scene-action="pause"]').click();
+  const panel=page.getByRole('dialog',{name:'Simulasi dijeda'});
+  await panel.waitFor();
+  const before=await measure(page);
+  await page.keyboard.down('w');
+  await page.waitForTimeout(500);
+  await page.keyboard.up('w');
+  const after=await measure(page);
+  assert.ok(Math.hypot(before.pose.x-after.pose.x,before.pose.z-after.pose.z)<.002);
+  assert.equal(after.rotor,before.rotor);
+  assert.equal(after.machine,before.machine);
+  await checkpoint(page,label+'-paused');
+  await panel.locator('button[data-scene-action="resume"]').click();
+  await panel.waitFor({state:'hidden'});
+  const resumed=await measure(page);
+  assert.ok(Math.hypot(before.pose.x-resumed.pose.x,before.pose.z-resumed.pose.z)<.002);
+  if(activeMachine){
+    assert.ok(Number.isFinite(after.rotor));
+    await page.waitForFunction(angle=>{
+      const rotor=window.rdRuntime?.scene.getObjectByName('RD-Pilot-Process-Rotor');
+      return rotor&&rotor.rotation.y>angle+.01;
+    },after.rotor,{timeout:14000});
+  }
+  observations.push({name:label+'-resumed',before,after,resumed,motionExpected:activeMachine});
+}
+
+async function recordActualFrames(context,page){
+  const cdp=await context.newCDPSession(page);
+  const frames=[];
+  cdp.on('Page.screencastFrame',({data,metadata,sessionId})=>{
+    void cdp.send('Page.screencastFrameAck',{sessionId}).catch(()=>{});
+    const timestamp=metadata.timestamp??Date.now()/1000;
+    if(frames.length===0||timestamp-frames.at(-1).timestamp>.14)
+      frames.push({timestamp,bytes:Buffer.from(data,'base64')});
+  });
+  await cdp.send('Page.startScreencast',{format:'jpeg',quality:65,maxWidth:800,maxHeight:540,everyNthFrame:1});
+  return async ()=>{
+    await cdp.send('Page.stopScreencast');
+    await cdp.detach();
+    assert.ok(frames.length>25,'Insufficient actual Chrome frames');
+    const duration=Math.min(120,frames.at(-1).timestamp-frames[0].timestamp);
+    const video=[];
+    let index=0;
+    for(let elapsed=0;elapsed<=duration;elapsed+=1/6){
+      while(frames[index+1]&&frames[index+1].timestamp-frames[0].timestamp<=elapsed)index++;
+      video.push(frames[index].bytes);
+    }
+    const ffmpeg='C:/Users/farha/AppData/Local/ms-playwright/ffmpeg-1011/ffmpeg-win64.exe';
+    const captureName=mariaDbMain?'XR-MAIN-MARIADB-DOORS':'XR-DOORS-DEMO';
+    const output=path.join(__dirname,captureName+'.webm');
+    const encoded=spawnSync(ffmpeg,['-loglevel','error','-f','image2pipe','-c:v','mjpeg','-framerate','6','-i','pipe:0',
+      '-an','-c:v','libvpx','-deadline','realtime','-cpu-used','7','-pix_fmt','yuv420p','-b:v','650k','-y',output],{input:Buffer.concat(video),stdio:['pipe','ignore','pipe'],windowsHide:true});
+    if(encoded.status!==0){
+      await writeFile(path.join(__dirname,captureName+'-recovery.mjpeg'),Buffer.concat(video));
+      throw Error(encoded.stderr?.toString()||'Local FFmpeg failed');
+    }
+    await writeFile(path.join(__dirname,captureName+'.json'),JSON.stringify({
+      file:path.basename(output),capture:'Actual Playwright Chromium frames via CDP',durationSeconds:duration,
+      capturedFrames:frames.length,encodedFrames:video.length,
+      scope:mariaDbMain?'Navigation and corridor pause in the same main Laravel acceptance trial':'Separate navigation demonstration in the existing 3D scene',
+    },null,2)+'\n');
+  };
+}
+
+async function main(){
+  if(ownBackend&&!backend)throw Error('Laravel fixture preparation did not complete');
+  await checkReady();
+  if(usesApi){
+    for(let i=0;i<20;i++){
+      try{
+        const reply=await fetch(target+'/api/v1/rnd-pilot/trials/00000000-0000-4000-8000-000000000000',{signal:AbortSignal.timeout(2500),headers:{Accept:'application/json'}});
+        if(reply.status===401)break;
+      }catch{}
+      if(i===19)throw Error('Laravel did not answer on loopback');
+      await new Promise(resolve=>setTimeout(resolve,400));
+    }
+  }
+  const tokens=usesApi||verifiesWave3?JSON.parse(await readFile(caseFile,'utf8')):null;
+  let schemaProof=null;
+  if(mariaDbMain){
+    assert.ok(typeof tokens.student==='string'&&tokens.student.length>0);
+    assert.ok(process.env.PHARMVR_RND_SCHEMA_PROOF,'Main migration proof missing');
+    schemaProof=JSON.parse(await readFile(process.env.PHARMVR_RND_SCHEMA_PROOF,'utf8'));
+    assert.match(schemaProof.database_engine,/MariaDB/);
+    assert.equal(schemaProof.database_identity,'isolated loopback');
+    assert.ok(schemaProof.main_migrations.length>=20);
+  }
+  const token=tokens?.student ?? 'fixture-only';
+  const browser=await chromium.launch({executablePath,args:nativeGpu
+    ? ['--enable-gpu','--use-angle=d3d11','--disable-software-rasterizer']
+    : ['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const results=[];
+  const openContexts=new Set();
+  const useVideo=suite==='real'&&process.env.P1_XR_VIDEO==='1';
+  try{
+    for(const [device,profile] of [['desktop',{viewport:{width:960,height:640}}],['android-emulated',devices['Pixel 7']]]){
+      if((mariaDbMain||verifiesWave3||process.env.P1_XR_DESKTOP_ONLY==='1')&&device!=='desktop')continue;
+      const context=await browser.newContext({...profile,serviceWorkers:'block',...(useVideo&&device==='desktop'?{
+        recordVideo:{dir:path.join(__dirname,'recordings'),size:{width:960,height:640}},
+      }:{})});
+      openContexts.add(context);
+      const page=await context.newPage();
+      const blockedApi=[];
+      await page.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        if(!usesApi&&url.pathname.startsWith('/api/')){
+          blockedApi.push(url.pathname);
+          return route.abort();
+        }
+        if(url.origin===origin || usesApi&&url.origin===target)return route.continue();
+        return route.abort();
+      });
+      const errors=[], apiResponses=[];
+      page.on('pageerror',error=>errors.push(String(error)));
+      page.on('response',response=>{
+        const pathname=new URL(response.url()).pathname;
+        if(!pathname.startsWith('/api/'))return;
+        const entry={method:response.request().method(),status:response.status(),path:pathname};
+        apiResponses.push(entry);
+        console.log('XR',entry.method,entry.status,entry.path);
+      });
+      await page.goto(origin+'/p1-local.html'+(verifiesWave3?'?learning=wave3':''),{timeout:55000,waitUntil:'domcontentloaded'});
+      await page.getByTestId('pilot-token').fill(token);
+      const existingMainTrial=suite==='main-smoke'?process.env.P1_QA_MAIN_EXISTING_TRIAL:undefined;
+      if(existingMainTrial)await page.getByTestId('pilot-resume-trial').fill(existingMainTrial);
+      await page.getByTestId('pilot-connect').click();
+      const workspace=page.getByTestId('pilot-workspace');
+      await workspace.waitFor({timeout:55000});
+      await page.waitForFunction(()=>JSON.parse(document.body.dataset.rdProbe||'{}').area==='pilot',null,{timeout:40000});
+      const pilot=await measure(page);
+      assert.equal(pilot.canvas,1);
+      const originalCanvas=await page.locator('canvas').first().elementHandle();
+      let trialId=null;
+      let sameTrialVideo=null;
+      await page.screenshot({path:path.join(__dirname,'xr-'+suite+'-'+device+'-pilot.png')});
+      const checks=['Browser opens local entry','One Canvas','Existing R&D Pilot 04 station displayed'];
+      if(verifiesWave3){
+        try{
+          await verifyRoomEquipment(page,originalCanvas,checks);
+          assert.deepEqual(apiResponses,[]);
+          assert.deepEqual(blockedApi,[]);
+        }catch(error){
+          const failure={
+            error:String(error),checks,apiResponses,blockedApi,
+            view:await measure(page).catch(()=>null),
+            panel:await page.getByTestId('wave3-room-panel').innerText({timeout:3000}).catch(()=>null),
+          };
+          await writeFile(path.join(__dirname,'xr-'+qaSuite+'-failure.json'),JSON.stringify(failure,null,2)+'\n');
+          await page.screenshot({path:path.join(__dirname,'xr-'+qaSuite+'-failure.png'),timeout:15000}).catch(()=>{});
+          throw error;
+        }
+      }
+      if(suite==='fixture'&&device==='desktop'&&process.env.P1_WALK_FIXTURE==='1'){
+        const saveVideo=process.env.P1_XR_CDP_VIDEO==='1'?await recordActualFrames(context,page):null;
+        await page.getByTestId('pilot-close').click();
+        await walkToTesting(page,Boolean(saveVideo));
+        const testing=await measure(page);
+        assert.equal(testing.area,'testing');
+        assert.equal(testing.canvas,1);
+        await page.screenshot({path:path.join(__dirname,'xr-fixture-desktop-testing-walk.png')});
+        checks.push('WASD and keyboard heading from 04 past both physical doors to the 05 station');
+        if(saveVideo)await saveVideo();
+      }
+      if(usesApi){
+        if(!existingMainTrial){
+          await page.getByTestId('pilot-assessment').click();
+          await page.getByTestId('pilot-start').click();
+          try {await page.getByTestId('pilot-route-wet').waitFor({timeout:48000});}
+          catch(error){throw Error(error.message+'\nVisible state: '+(await workspace.innerText()).slice(-900));}
+          await page.getByTestId('pilot-route-wet').click();
+          await page.getByTestId('pilot-check-material').click();
+          await page.getByTestId('pilot-check-machine').click();
+          await page.getByTestId('pilot-verify_readiness').click();
+        }
+        await page.getByTestId('pilot-inspect-machine').waitFor();
+        trialId=await workspace.getAttribute('data-trial');
+        assert.ok(trialId);
+        if(existingMainTrial)assert.equal(trialId,existingMainTrial);
+        checks.push(existingMainTrial?'Reopened exact Assessment progressed by real Chrome to validated readiness in the preceding run':'Laravel starts Assessment and accepts wet route and equipment readiness');
+        if(suite==='main-smoke'){
+          const response=await fetch(target+'/api/v1/rnd-pilot/trials/'+trialId,{
+            headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:AbortSignal.timeout(30000),
+          });
+          assert.equal(response.status,200);
+          const archived=(await response.json()).data;
+          assert.equal(archived.id,trialId);
+          assert.equal(archived.stage,'granulation');
+          assert.equal(archived.official_grade_available,false);
+          assert.equal(archived.contract_version,'PHVR_RND_PILOT_DRAFT_1');
+          await page.getByTestId('pilot-close').click();
+          await workspace.waitFor({state:'hidden'});
+          await page.locator('button[data-scene-action="menu"]').click();
+          await page.locator('button[data-scene-action="room:journal"]').click();
+          const [readback] = await Promise.all([
+            page.waitForResponse(reply=>reply.request().method()==='GET'&&new URL(reply.url()).pathname.endsWith('/trials/'+trialId)),
+            page.getByRole('button',{name:'Baca ulang hasil server'}).click(),
+          ]);
+          assert.equal(readback.status(),200);
+          const own=await page.evaluate(async({token,trialId})=>{
+            const reply=await fetch('/api/v1/me/learning-results/rnd-pilot/'+trialId,{
+              headers:{Authorization:'Bearer '+token,Accept:'application/json'},
+            });
+            return {status:reply.status,data:(await reply.json()).data};
+          },{token,trialId});
+          assert.equal(own.status,200);
+          checks.push('Sanctum main backend readback confirms the same session at granulation, grades unavailable');
+          await checkpoint(page,'main-granulation-readback');
+        }else if(device==='desktop'){
+          for(const [index,equipment] of ['HSG','Pengayak basah','FBD','Pengayak kering'].entries()){
+            assert.match(await page.getByTestId('pilot-mechanism').innerText(),new RegExp(equipment,'i'));
+            await page.getByTestId('pilot-inspect-machine').click();
+            await page.getByTestId('pilot-start-machine').click();
+            await workspace.waitFor({state:'hidden'});
+            await page.waitForTimeout(250);
+            if(index===0)await pauseAndResume(page,'hsg',true);
+            await page.keyboard.press('e');
+            await page.getByTestId('pilot-observe-machine').click();
+            await page.locator('[data-testid="pilot-mechanism"][data-observed="'+(index+1)+'"]').waitFor({timeout:17000});
+          }
+          await page.getByTestId('pilot-operate_wet').click();
+          await page.getByTestId('pilot-collect_sample').click();
+          await page.getByTestId('pilot-transfer_sample').waitFor({timeout:45000});
+          const lot=await page.getByTestId('pilot-lot').innerText();
+          const sample=await page.getByTestId('pilot-sample').innerText();
+          const label=await page.getByTestId('pilot-expected-label').innerText();
+          await page.getByTestId('pilot-transfer_sample').click();
+          await workspace.waitFor({state:'hidden'});
+          checks.push('Four machines operated and observed','Server-minted lot and sample transferred');
+          await page.screenshot({path:path.join(__dirname,'xr-'+suite+'-'+device+'-transfer.png')});
+          if(mariaDbMain&&process.env.P1_XR_CDP_VIDEO==='1')sameTrialVideo=await recordActualFrames(context,page);
+          await walkToTesting(page,true);
+          assert.equal(await originalCanvas.evaluate(node=>node===document.querySelector('canvas')),true);
+          assert.equal(await workspace.getAttribute('data-trial'),trialId);
+          checks.push('04 to 05 through the two actual doors and one exact Canvas object','HSG and corridor pauses preserve pose and running process');
+          await finishTesting(page,trialId,lot,sample,label,device,checks,token);
+          if(mariaDbMain){
+            await assertMainReadback(page,tokens,trialId,lot,sample,checks);
+            const trialPath='/api/v1/rnd-pilot/trials';
+            assert.deepEqual(apiResponses.filter(r=>r.method==='POST'&&r.path===trialPath),
+              [{method:'POST',status:201,path:trialPath}]);
+            assert.equal(apiResponses.filter(r=>r.method==='POST'&&r.path===trialPath+'/'+trialId+'/events').length,10);
+            assert.ok(apiResponses.every(r=>r.status>=200&&r.status<300),JSON.stringify(apiResponses));
+            assert.ok(apiResponses.every(r=>[
+              trialPath,trialPath+'/'+trialId,trialPath+'/'+trialId+'/events','/api/v1/me/learning-results/rnd-pilot/'+trialId,
+            ].includes(r.path)),JSON.stringify(apiResponses));
+            checks.push('One Main Laravel session created and all ten browser event writes bound to it with no other API calls');
+            await recordMariaDb(trialId,schemaProof,checks);
+          }
+        }
+        }
+      assert.deepEqual(errors,[]);
+      const proof={device,checks,pose:pilot.pose,canvas:pilot.canvas,errors,trialId,apiResponses,observations:structuredClone(observations)};
+      results.push(proof);
+      console.log(JSON.stringify(proof));
+      if(sameTrialVideo)await sameTrialVideo();
+      const recording=page.video();
+      await context.close();
+      openContexts.delete(context);
+      if(recording)await copyFile(await recording.path(),path.join(__dirname,'XR-CONTINUOUS-DEMO.webm'));
+    }
+  }finally{
+    const walkSuffix=process.env.P1_WALK_FIXTURE==='1'?'-walk':'';
+    await writeFile(path.join(__dirname,'xr-'+qaSuite+walkSuffix+'-result.json'),JSON.stringify(results,null,2)+'\n');
+    for(const context of openContexts)await context.close();
+    await browser.close();
+  }
+}
+async function openDoor(page,id,title){
+  await page.waitForFunction(title=>JSON.parse(document.body.dataset.rdProbe||'{}').cue==='Buka pintu '+title,title,{timeout:12000});
+  await page.keyboard.press('e');
+  await page.waitForFunction(id=>JSON.parse(document.body.dataset.rdProbe).doors[id].progress>=.9,id,{timeout:16000});
+}
+async function exitPilot(page){
+  await page.getByTestId('pilot-workspace').waitFor({state:'hidden'});
+  await page.locator('button[data-scene-action="context"]').waitFor();
+  await page.waitForTimeout(230);
+  const start=await measure(page);
+  assert.equal(start.area,'pilot');
+  await step(page,'d','x',-2.47,1);
+  await page.keyboard.down('d');
+  await page.waitForTimeout(450);
+  await page.keyboard.up('d');
+  const blocked=await measure(page);
+  assert.equal(blocked.area,'pilot');
+  assert.ok(blocked.pose.x<-2.26,JSON.stringify(blocked));
+  observations.push({name:'closed-04-wall-stops-player',state:blocked});
+  await step(page,'s','z',-17.25,1);
+  await rotateEast(page);
+  await openDoor(page,'pilot','Pilot Plant & Scale-Up');
+  await checkpoint(page,'door-04-open');
+  await step(page,'w','x',0.09,1);
+  const corridor=await checkpoint(page,'corridor-after-04');
+  assert.equal(corridor.area,'corridor');
+}
+async function walkToTesting(page,includePause=false){
+  try{
+    await exitPilot(page);
+    if(includePause)await pauseAndResume(page,'corridor',false);
+    // The Testing portal has a larger world Z than Pilot's. While facing east,
+    // strafe right down the corridor without firing a pointer action.
+    await step(page,'d','z',-7.23,1);
+    const approach=await measure(page);
+    assert.equal(approach.area,'corridor');
+    assert.ok(Math.abs(approach.pose.z+7.2)<.5,JSON.stringify(approach));
+    await openDoor(page,'testing','Prototype Testing & Dissolution');
+    await checkpoint(page,'door-05-open');
+    await step(page,'w','x',5.65,1);
+    assert.equal((await checkpoint(page,'entered-05')).area,'testing');
+    await drive(page,'a',()=>JSON.parse(document.body.dataset.rdProbe??'{}').cue==='Gunakan workstation Prototype Testing & Dissolution');
+    await page.keyboard.press('e');
+    await page.getByTestId('pilot-workspace').waitFor();
+  }catch(error){
+    throw Error(error.message+'\nNavigation diagnostic: '+JSON.stringify(await measure(page)));
+  }
+}
+async function verifyRoomEquipment(page,originalCanvas,checks){
+  const cycles=process.env.P1_WAVE3_EXTRA_QA==='1'?require('./xr-wave3-cycles.cjs'):null;
+  await page.getByTestId('pilot-close').click();
+  const panel=page.getByTestId('wave3-room-panel');
+  const launchStation=async(id,label,filename)=>{
+    await page.locator('button[data-scene-action="menu"]').click();
+    const launcher=page.locator('button[data-scene-action="room:wave3-machine-'+id+'"]');
+    assert.match(await launcher.innerText({timeout:25000}),label);
+    await launcher.click();
+    await panel.waitFor();
+    assert.match(await panel.innerText(),label);
+    assert.equal(await originalCanvas.evaluate(node=>node===document.querySelector('canvas')),true);
+    await page.screenshot({path:path.join(__dirname,filename),timeout:35000});
+    await page.keyboard.press('Escape');
+    await panel.waitFor({state:'hidden'});
+  };
+  if(wave3Phase!=='formulation'){
+    await launchStation('S11-FBC',/fluid.bed/i,'xr-wave3-pilot-s11-fluid-bed.png');
+    await launchStation('S11-SD',/spray dryer/i,'xr-wave3-pilot-s11-spray-dryer.png');
+    checks.push('Both S11 equipment stations open from inside the existing Pilot 04 with the original Canvas');
+  }
+  if(wave3Phase==='performance'){
+    await cycles?.runPerformance({page,checks});
+    return;
+  }
+  if(wave3Phase==='both')await cycles?.runPilot({page,checks});
+  await exitPilot(page);
+  await step(page,'d','z',-7.29,1);
+  await drive(page,'ArrowLeft',()=>window.rdRuntime?.camera.rotation.y>=Math.PI/2-.025);
+  // Stand in the real door sensor before taking a browser screenshot.
+  // A slow capture outside the sensor can exceed the door's four-second timeout.
+  await step(page,'w','x',-1.36,-1);
+  await openDoor(page,'formulation','Formulation Laboratory');
+  await checkpoint(page,'door-03-open');
+  await step(page,'w','x',-4.2,-1);
+  assert.equal((await checkpoint(page,'entered-03')).area,'formulation');
+  await launchStation('S13-OVU',/ovula/i,'xr-wave3-formulation-s13-ovul.png');
+  await launchStation('S13-SUP',/suppositoria/i,'xr-wave3-formulation-s13-supositoria.png');
+  checks.push('From 04 the browser walks through both real doors into 03 and opens both S13 stations without changing Canvas');
+  await cycles?.run({page,checks});
+}
+async function finishTesting(page,trialId,lot,sample,label,device,checks,token){
+  assert.equal(await page.getByTestId('pilot-workspace').getAttribute('data-area'),'testing');
+  assert.equal(await page.getByTestId('pilot-lot').innerText(),lot);
+  assert.equal(await page.getByTestId('pilot-sample').innerText(),sample);
+  await page.getByTestId('pilot-label').fill('SIM-LABEL-X');
+  await page.getByTestId('pilot-receive_sample').click();
+  await page.getByTestId('pilot-hold').waitFor({timeout:45000});
+  await page.screenshot({path:path.join(__dirname,'xr-'+suite+'-'+device+'-hold.png')});
+  await page.getByTestId('pilot-label').fill(label);
+  await page.getByTestId('pilot-correct_label').click();
+  await page.getByTestId('pilot-run-granule').click({timeout:45000});
+  await page.getByTestId('pilot-run-comparison').click({timeout:45000});
+  await page.getByTestId('pilot-reason').fill('Saya membaca hasil simulasi kedua sampel dan mencatat keterbatasan metode demonstrasi.',{timeout:45000});
+  await page.getByTestId('pilot-submit_interpretation').click();
+  await page.getByTestId('pilot-criterion-S06-R05').waitFor({timeout:45000});
+  assert.match(await page.getByTestId('pilot-criterion-S06-R05').innerText(),/Menunggu penilaian/);
+  await page.screenshot({path:path.join(__dirname,'xr-'+suite+'-'+device+'-readback.png')});
+  const archived=await fetch(target+'/api/v1/rnd-pilot/trials/'+trialId,{
+    headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:AbortSignal.timeout(30000),
+  }).then(reply=>reply.json()).then(reply=>reply.data);
+  assert.equal(archived.id,trialId);
+  assert.equal(archived.stage,'complete');
+  assert.equal(archived.lot_id,lot);
+  assert.equal(archived.sample_id,sample);
+  assert.equal(archived.official_grade_available,false);
+  assert.equal(Object.keys(archived.measurements).length,2);
+  const hold=archived.events.find(event=>event.action==='receive_sample'&&event.outcome==='hold');
+  const correction=archived.events.find(event=>event.action==='correct_label'&&event.outcome==='accepted');
+  assert.ok(hold&&correction);
+  assert.equal(correction.correction_ref,hold.event_id);
+  assert.equal(archived.measurements.granule.sample_id,sample);
+  assert.equal(archived.measurements.comparison.sample_id,archived.comparison_sample_id);
+  assert.equal(archived.criteria['S06-R05'].points,null);
+  await writeFile(path.join(__dirname,'xr-'+suite+'-completed-trial.json'),JSON.stringify({trialId,lot,sample,role:'student',route:'wet',navigation:'continuous real doors 04 and 05; same DOM canvas and no resume entry',readback:'assessment draft, S06-R05 pending',runtime:mariaDbMain?'Main Laravel via local MariaDB launcher':'real Laravel isolated fixture',events:archived.events.length,hold:{event:hold.event_id,correction:correction.event_id}},null,2)+'\n');
+  checks.push('Same lot/sample','Wrong-label HOLD then correction','Both measurements saved','Draft vs pending readback');
+}
+async function assertMainReadback(page,tokens,trialId,lot,sample,checks){
+  const ownPath='/api/v1/me/learning-results/rnd-pilot/'+trialId;
+  const readOwn=()=>page.evaluate(async({ownPath,token})=>{
+    const reply=await fetch(ownPath,{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
+    return {status:reply.status,data:(await reply.json()).data};
+  },{ownPath,token:tokens.student});
+  const own=await readOwn();
+  assert.equal(own.status,200);
+  assert.equal(own.data.id,trialId);
+  assert.equal(own.data.lot_id,lot);
+  assert.equal(own.data.sample_id,sample);
+  assert.equal(own.data.stage,'complete');
+  assert.equal(own.data.contract_version,'PHVR_RND_PILOT_DRAFT_1');
+  assert.equal(own.data.official_grade_available,false);
+  assert.equal(own.data.criteria['S06-R05'].points,null);
+  assert.equal(typeof own.data.criteria['S05-R04'].points,'number');
+  checks.push('Main Student own-result returns the exact completed session, numeric draft, pending null, and official grade unavailable');
+  if(process.env.P1_QA_DRAFT_ZERO!=='1')return;
+  const teacherReply=await fetch(target+'/api/v1/rnd-pilot/trials/'+trialId+'/reviews',{
+    method:'POST',
+    headers:{Authorization:'Bearer '+tokens.teacher,Accept:'application/json','Content-Type':'application/json'},
+    body:JSON.stringify({review_id:randomUUID(),expected_revision:own.data.review_revision,level:0,note:'Uji teknis draf sintetis: skor nol harus berbeda dari nilai belum tersedia.'}),
+    signal:AbortSignal.timeout(30000),
+  });
+  assert.equal(teacherReply.status,200);
+  const reviewed=await readOwn();
+  assert.equal(reviewed.data.criteria['S06-R05'].points,0);
+  assert.equal(reviewed.data.criteria['S06-R05'].status,'draft_reviewed');
+  assert.equal(reviewed.data.criteria['S06-R01'].points,null);
+  assert.equal(reviewed.data.official_grade_available,false);
+  await page.getByTestId('pilot-close').click();
+  await page.locator('button[data-scene-action="menu"]').click();
+  await page.locator('button[data-scene-action="room:journal"]').click();
+  await page.getByRole('button',{name:'Baca ulang hasil server'}).click();
+  await page.getByTestId('pilot-criterion-S06-R05').filter({hasText:/^0 \/ 15$/}).waitFor();
+  await page.getByTestId('pilot-criterion-S06-R01').filter({hasText:/Menunggu penilaian/}).waitFor();
+  await page.screenshot({path:path.join(__dirname,'xr-'+suite+'-desktop-zero-vs-pending.png')});
+  checks.push('Authorized level-zero draft review on the same fixture remains 0 alongside a distinct pending criterion in XR');
+}
+async function recordMariaDb(trialId,schema,checks){
+  const result=spawnSync('php',['qa/db_readback.php',trialId],{
+    cwd:mainCwd,encoding:'utf8',timeout:30000,windowsHide:true,
+  });
+  assert.equal(result.status,0,'Main MariaDB row readback failed');
+  const row=JSON.parse(result.stdout);
+  assert.equal(row.engine,schema.database_engine);
+  assert.equal(row.evidence_events,10);
+  assert.equal(row.draft_reviews,process.env.P1_QA_DRAFT_ZERO==='1'?1:0);
+  assert.equal(row.total_score,null);
+  assert.equal(row.completion_verified_at,null);
+  assert.equal(row.completed_at,null);
+  assert.equal(row.unexpected_pilot_tables,0);
+  await writeFile(path.join(__dirname,'xr-main-mariadb-row.json'),JSON.stringify({
+    trialId,row,mainMigrationCount:schema.main_migrations.length,databaseIdentity:schema.database_identity,
+  },null,2)+'\n');
+  checks.push('Same UUID maps to one MariaDB vr_sessions draft row, ten events, and null official result fields');
+}
+main().catch(error=>{console.error(error.stack);process.exitCode=1;}).finally(()=>{server?.kill();backend?.kill();});

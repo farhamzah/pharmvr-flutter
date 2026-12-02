@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Jobs\Onboarding;
+
+use App\Mail\Onboarding\AccountApprovedEmail;
+use App\Models\Onboarding\AccountReview;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\{ShouldBeEncrypted, ShouldQueue};
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Mail;
+
+final class SendAccountApproved implements ShouldQueue, ShouldBeEncrypted
+{
+    use Queueable;
+
+    public int $tries = 1;
+
+    public function __construct(
+        private readonly int $reviewId,
+        private readonly int $version,
+        private readonly string $locale,
+    ) {}
+
+    public function handle(): void
+    {
+        $review = $this->pending()->with('student:id,email,status,role,email_verified_at')->first();
+        if (!$review) {
+            return;
+        }
+        $student = $review->student;
+        if (!config('onboarding.mail_enabled') || !$student?->isStudent() || !$student->isActive() || !$student->email_verified_at) {
+            $this->failed();
+            return;
+        }
+
+        // Claim before transport so a duplicate job cannot send the same decision twice.
+        if ($this->pending()->whereNull('notification_attempted_at')->update(['notification_attempted_at' => now()]) !== 1) {
+            return;
+        }
+        try {
+            Mail::mailer('onboarding')->to($student->email)->send((new AccountApprovedEmail)->locale($this->locale));
+        } catch (\Throwable) {
+            $this->failed();
+            return;
+        }
+
+        // SMTP acceptance does not establish inbox delivery.
+        $this->pending()->update(['notification_status' => 'attempted']);
+    }
+
+    public function failed(): void
+    {
+        $this->pending()->update(['notification_status' => 'failed']);
+    }
+
+    private function pending(): Builder
+    {
+        return AccountReview::whereKey($this->reviewId)
+            ->where('status', 'approved')->where('version', $this->version)
+            ->where('notification_status', 'pending');
+    }
+}

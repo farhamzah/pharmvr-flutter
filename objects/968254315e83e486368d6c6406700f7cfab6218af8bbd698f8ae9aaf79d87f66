@@ -1,0 +1,7 @@
+const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
+const base=path.join(__dirname,'release','owner');
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.json':'application/json','.woff':'font/woff','.woff2':'font/woff2','.png':'image/png','.jpeg':'image/jpeg','.jpg':'image/jpeg','.glb':'model/gltf-binary','.svg':'image/svg+xml'};
+http.createServer((req,res)=>{let f;try{const name=decodeURIComponent(new URL(req.url,'http://127.0.0.1').pathname);f=path.resolve(base,'.'+(name==='/'?'/index.html':name));}catch{res.writeHead(400).end();return;}
+ if(!['GET','HEAD'].includes(req.method)||!f.startsWith(base+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){res.writeHead(404).end();return;}
+ res.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream','Cache-Control':'no-cache'});if(req.method==='HEAD')res.end();else fs.createReadStream(f).pipe(res);
+}).listen(Number(process.env.PHARMVR_PREVIEW_PORT||9006),'127.0.0.1');

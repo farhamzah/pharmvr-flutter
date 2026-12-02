@@ -1,0 +1,153 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../features/assessment/domain/models/assessment_learning_context.dart';
+import 'student_web_shell.dart';
+
+/// Presentation prerequisite only. The server still authorizes every START.
+bool studentAssessmentContextReady(
+  AsyncValue<OwnAssessmentContexts> value,
+  AssessmentContextSelector? selected,
+) {
+  if (value.isLoading || value.hasError) return false;
+  final own = value.asData?.value;
+  return own != null &&
+      (!own.featureAvailable ||
+          own.contexts.isEmpty ||
+          own.find(selected)?.selectableForAssessment == true);
+}
+
+class StudentOwnAssessmentContextPanel extends StatelessWidget {
+  const StudentOwnAssessmentContextPanel({
+    required this.value,
+    required this.selected,
+    required this.onChanged,
+    required this.onRetry,
+    this.busy = false,
+    super.key,
+  });
+  final AsyncValue<OwnAssessmentContexts> value;
+  final AssessmentContextSelector? selected;
+  final ValueChanged<AssessmentContextSelector> onChanged;
+  final VoidCallback onRetry;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) => StudentPanel(
+    child: value.when(
+      skipLoadingOnReload: false,
+      skipLoadingOnRefresh: false,
+      loading: () => const StudentAsyncState(
+        message: 'Memuat konteks kelas dan RPS…',
+        loading: true,
+      ),
+      error: (_, _) => StudentAsyncState(
+        message: 'Konteks kelas dan RPS belum dapat dimuat.',
+        onRetry: onRetry,
+      ),
+      data: (own) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Kelas dan RPS untuk pengerjaan baru',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          if (!own.featureAvailable)
+            const Text(
+              'Konteks kelas dan RPS belum tersedia. Akses asesmen tetap diperiksa oleh server.',
+            )
+          else if (own.contexts.isEmpty)
+            const Text(
+              'Belum ada kelas dan RPS yang terhubung dengan pengerjaan ini.',
+            )
+          else ...[
+            const Text('Pilih kelas untuk pengerjaan ini.'),
+            RadioGroup<AssessmentContextChoice>(
+              groupValue: own.find(selected),
+              onChanged: (choice) {
+                if (!busy && choice?.selectableForAssessment == true) {
+                  onChanged(choice!.select());
+                }
+              },
+              child: Column(
+                children: [
+                  for (final choice in own.contexts)
+                    RadioListTile<AssessmentContextChoice>(
+                      value: choice,
+                      enabled: !busy && choice.selectableForAssessment,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(choice.cohort.name),
+                      subtitle: Text(
+                        '${choice.course.code} · ${choice.course.title}\nRPS versi ${choice.version.number}${choice.workingMode ? ' · WORKING' : ''}',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (own.find(selected)?.workingMode == true)
+              const Text(
+                'RPS WORKING belum disahkan untuk penilaian akademik.',
+              ),
+          ],
+          if (own.dataPurpose == AssessmentDataPurpose.technicalFixture) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'Data uji teknis sintetis; bukan capaian akademik mahasiswa.',
+            ),
+          ],
+          const SizedBox(height: 10),
+          const Text(
+            'Capaian akademik: Belum dinilai. Pemilihan kelas tidak memberikan izin asesmen.',
+          ),
+          TextButton.icon(
+            onPressed: busy ? null : onRetry,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Perbarui konteks kelas'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Displays only the original result snapshot; never discovers today's classes.
+class StudentSavedAcademicContext extends StatelessWidget {
+  const StudentSavedAcademicContext({required this.value, super.key});
+  final AssessmentAcademicContext? value;
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = value?.learningContext;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 20),
+        Text(
+          'Konteks hasil tersimpan',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
+        const SizedBox(height: 10),
+        if (saved?.cohort case final cohort?) Text('Kelas: ${cohort.name}'),
+        if (saved?.course case final course?)
+          Text('Mata kuliah: ${course.code} · ${course.title}'),
+        if (saved?.rpsVersion case final version?)
+          Text('RPS versi ${version.number}'),
+        if (saved?.cohort == null)
+          const Text('Kelas dan RPS tidak tercatat pada hasil ini.'),
+        if (saved?.workingMode == true)
+          const Text('RPS WORKING belum disahkan untuk penilaian akademik.'),
+        if (saved?.dataPurpose == AssessmentDataPurpose.technicalFixture)
+          const Text(
+            'Data uji teknis sintetis; bukan capaian akademik mahasiswa.',
+          ),
+        if (saved?.rubricRefs.isNotEmpty == true)
+          Text('Referensi rubrik tersimpan: ${saved!.rubricRefs.length}'),
+        const SizedBox(height: 8),
+        Text('Capaian akademik: ${value?.attainmentLabel ?? 'Belum dinilai'}'),
+        const Text(
+          'Nilai akademik resmi belum tersedia. Skor asesmen ditampilkan terpisah.',
+        ),
+      ],
+    );
+  }
+}

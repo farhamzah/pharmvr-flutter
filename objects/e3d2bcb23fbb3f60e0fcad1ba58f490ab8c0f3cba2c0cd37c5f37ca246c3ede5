@@ -1,0 +1,84 @@
+<?php
+
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use App\Http\Middleware\EnsureUserIsAdmin;
+use App\Http\Middleware\EnsureUserCanAccessAdminDashboard;
+use App\Http\Middleware\PermissionMiddleware;
+use Illuminate\Http\Request;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        // After EncryptCookies/StartSession, before Admin route authorization.
+        $middleware->web(append: [\App\Http\Middleware\SetAdminLocale::class]);
+        $middleware->api(prepend: [\App\Http\Middleware\DenyAdminApiWithoutMfaContract::class]);
+        $middleware->alias([
+            'admin' => EnsureUserIsAdmin::class,
+            'admin.dashboard' => EnsureUserCanAccessAdminDashboard::class,
+            'permission' => PermissionMiddleware::class,
+        ]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['code', 'recovery_code', 'selector', 'verifier', 'setup_selector', 'setup_verifier', 'password_digest']);
+        $exceptions->render(function (Throwable $e, Request $request) {
+            // HTML requests retain Laravel's authentication, validation and HTTP
+            // exception responses. Unexpected errors still use errors.500.
+            if ($request->is('api/*') || $request->wantsJson()) {
+                if ($e instanceof AuthenticationException) {
+                    return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
+                }
+                if ($e instanceof ValidationException) {
+                    return response()->json(['success' => false, 'message' => $e->getMessage(), 'errors' => $e->errors()], 422);
+                }
+                if ($e instanceof NotFoundHttpException || $e instanceof ModelNotFoundException) {
+                    return response()->json(['success' => false, 'message' => 'Resource not found.'], 404);
+                }
+                if ($e instanceof HttpException) {
+                    $headers = [];
+                    if ($e->getStatusCode() === 429) {
+                        // Only the framework's validated retry delay is needed by API clients.
+                        // Do not forward arbitrary exception headers or synthesize a delay.
+                        $retryHeaders = array_filter($e->getHeaders(),
+                            fn ($name) => strcasecmp((string) $name, 'Retry-After') === 0,
+                            ARRAY_FILTER_USE_KEY);
+                        if (count($retryHeaders) === 1) {
+                            $value = reset($retryHeaders);
+                            if (is_string($value) || is_int($value)) {
+                                $value = (string) $value;
+                                $valid = preg_match('/\A(?:0|[1-9][0-9]{0,9})\z/', $value) === 1;
+                                if (!$valid && preg_match('/\A[A-Z][a-z]{2}, [0-9]{2} [A-Z][a-z]{2} [0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2} GMT\z/', $value) === 1) {
+                                    $format = 'D, d M Y H:i:s \\G\\M\\T';
+                                    $date = \DateTimeImmutable::createFromFormat('!'.$format, $value, new \DateTimeZone('UTC'));
+                                    $valid = $date !== false && $date->format($format) === $value;
+                                }
+                                if ($valid) {
+                                    $headers['Retry-After'] = $value;
+                                }
+                            }
+                        }
+                    }
+                    return response()->json(['success' => false, 'message' => $e->getMessage()], $e->getStatusCode(), $headers);
+                }
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Internal Server Error.',
+                    'data'    => null,
+                    'meta'    => null,
+                    'errors'  => config('app.debug') ? $e->getMessage() : null,
+                ], 500);
+            }
+        });
+    })->create();

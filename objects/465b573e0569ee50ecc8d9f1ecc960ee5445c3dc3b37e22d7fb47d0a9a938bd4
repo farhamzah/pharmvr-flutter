@@ -1,0 +1,15 @@
+import {useMemo,useRef} from 'react';
+import {useFrame,useThree} from '@react-three/fiber';
+import * as THREE from 'three';
+import {FactoryEntryContext} from '../../components/lobby/factory/FactoryWorld';
+import {portalPoint} from '../../components/lobby/factory/factoryLayout';
+import {rdEntryZ,rdInnerV,rdPortal} from './rdConnection';
+import {rdWorldActive} from './store';
+
+/** Existing Factory structure, transformed rigidly to the far side of this door. No mover/UI. */
+export default function RdFactoryContinuation(){
+ const root=useRef<THREE.Group>(null),point=useRef({x:rdPortal.x,z:rdPortal.z}),head=useRef(new THREE.Vector3()),{camera}=useThree();
+ const at=useMemo(()=>{const p=portalPoint(rdPortal,0,rdInnerV),v=new THREE.Vector3(p.x,0,p.z).applyAxisAngle(new THREE.Vector3(0,1,0),-rdPortal.yaw);return[-v.x,0,rdEntryZ-v.z] as [number,number,number];},[]);
+ useFrame(()=>{if(!root.current)return;camera.getWorldPosition(head.current);root.current.worldToLocal(head.current);point.current={x:head.current.x,z:head.current.z};});
+ return <group ref={root} name="RD-Factory-Actual-3D-Continuation" position={at} rotation={[0,-rdPortal.yaw,0]}><FactoryEntryContext point={point} canTick={rdWorldActive}/></group>;
+}

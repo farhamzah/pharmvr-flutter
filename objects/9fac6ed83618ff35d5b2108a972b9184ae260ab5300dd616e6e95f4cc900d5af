@@ -1,0 +1,40 @@
+import 'dart:io';
+
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'certificate_open_result.dart';
+import 'production_path_certificate_utils.dart';
+
+Future<CertificateOpenResult> saveAndOpenCertificateFileImpl(
+  List<int> bytes, {
+  required String filename,
+  required String mimeType,
+  // Test seam for the native handoff; ordinary callers use the same plugin.
+  Future<OpenResult> Function(String, {String? type}) openFile = OpenFilex.open,
+}) async {
+  final tempDir = await getTemporaryDirectory();
+  final safeFilename = sanitizeCertificateFilename(filename);
+  final file = File('${tempDir.path}${Platform.pathSeparator}$safeFilename');
+  final resolvedMimeType = mimeType.trim().isEmpty
+      ? 'application/pdf'
+      : mimeType;
+
+  try {
+    await file.writeAsBytes(bytes, flush: true);
+  } on FileSystemException {
+    throw Exception('Unable to save certificate file. Please try again.');
+  }
+
+  final result = await openFile(file.path, type: resolvedMimeType);
+
+  return CertificateOpenResult(
+    filename: safeFilename,
+    savedPath: file.path,
+    bytesLength: bytes.length,
+    mimeType: resolvedMimeType,
+    opened: result.type == ResultType.done,
+    openResultType: result.type.name,
+    openResultMessage: result.message,
+  );
+}

@@ -1,0 +1,18 @@
+# Laravel P1 · S05→S06 lokal
+
+Bagian ini adalah aplikasi Laravel kandidat untuk data sintetis. Ia menggunakan model akun dan dependensi Composer proyek yang sama untuk autentikasi Sanctum, serta SQLite terisolasi untuk roster latihan, percobaan, peristiwa, dan revisi penilaian. Kunci dan basis data fixture dibuat di folder runtime lokal. [Asal byte dari backend](PARENT-PROOF.json) · [Kontrak wire](../P1_LOCAL_CONTRACT.md)
+
+## Menjalankan
+
+Dari folder ini, jalankan `powershell -NoProfile -File tools/serve.ps1`. Script menyiapkan fixture jika belum ada, lalu menjalankan server pada `http://127.0.0.1:8766`. Untuk QA gabungan, jalankan PHP, WebXR, browser serta dashboard loopback sebagai anak dari satu peluncur lokal. Gunakan `Authorization: Bearer` dari `runtime/fixture-auth.json`. Nilai token sintetis dibuat acak dan tidak disertakan pada laporan atau paket sumber. Nama fixture adalah `student`, `teacher`, `other_student`, `other_teacher` dan `inactive`. Parser UI menerima readback aktual dengan data `viewer_role` dan `can_review`. Izin tetap diperiksa server.
+
+`python tests/verify_http.py` menjalankan Laravel melalui server loopback sementara, memeriksa route normal melalui HTTP, lalu menghentikan proses per kasus. Test membuat baris sintetis dengan ID baru tanpa menghapus data QA sebelumnya. Konfigurasi CORS mengizinkan port 8765 dan 8767 pada alamat loopback yang disebut eksplisit. Endpoint hanya terdaftar pada environment `local` dengan flag `PHARMVR_P1_LOCAL=1`.
+
+## Bukti dan penilaian
+
+- Runtime menerbitkan satu lot per percobaan dan satu alikuot dengan identitas yang sama saat serah terima. Serbuk pembanding memiliki identitas sendiri. Percobaan, snapshot kasus/rubrik, event dan review disimpan pada SQLite. Database workspace dan staging berada di luar runtime ini.
+- Interlock skenario diverifikasi server setelah konfirmasi peserta. Rekaman membedakan konfirmasi peserta dari respons mesin sintetis yang diterbitkan server. Bukti pengujian memakai nilai indeks latihan. Salah label menahan state. Koreksi adalah rekaman terhubung ke bukti tidak cocok yang dipertahankan.
+- Mesin penilaian membaca definisi kriteria versi percobaan dan bukti yang dikonfirmasi. S05-R04 membutuhkan urutan kejadian sah, respons perangkat sintetis serta lot/alikuot yang konsisten. S06-R05 menunggu tinjauan dosen berizin dan mempertahankan jejak dua data uji dan interpretasi. Nol yang diberikan dosen berbeda dari kriteria pending. Mode Training dan Practice menyimpan bukti tanpa poin asesmen.
+- SQLite mengunci perubahan sebelum membaca state, lalu menyimpan state dan bukti dalam satu transaksi. Indeks unik menjaga kunci idempotensi dan urutan per jenis catatan. Pengiriman ulang identik mengembalikan state terkini. Konflik isi, urutan atau revisi menolak perubahan.
+
+Sepuluh kriteria S05/S06 terdaftar dan dua kriteria didemonstrasikan. Penerapan pada backend aplikasi penuh memerlukan pengikatan ke baseline source aktual, kebijakan kelas dan lifecycle sesi yang relevan. Izin perangkat fisik, validasi ilmiah, nilai resmi, staging serta Production berada di luar bukti lokal kandidat.

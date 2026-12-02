@@ -1,0 +1,15 @@
+param([switch]$Review)
+$ErrorActionPreference='Stop'
+$settings=@{
+  PHVR_R02_BATCH_FIXTURE='1'; PHARMVR_RND_QA_APP_ENV='local'; PHARMVR_RND_QA_RELEASE_ORIGINS='1';
+  PHARMVR_TABLET_BATCH_ENABLED='true'; PHARMVR_TABLET_BATCH_PACKING_USER='12'; PHARMVR_TABLET_BATCH_WAREHOUSE_USER='4';
+  PHARMVR_TABLET_BATCH_QC_USER='1'; PHARMVR_TABLET_BATCH_QA_USER='3';
+}
+foreach ($property in $settings.GetEnumerator()) { [Environment]::SetEnvironmentVariable($property.Key,$property.Value,'Process') }
+Push-Location -LiteralPath (Join-Path $PSScriptRoot '../backend-main')
+try {
+  $nodeArgs = @((Join-Path $PSScriptRoot 'R02-BATCH.cjs'))
+  if($Review){$nodeArgs += 'review'}
+  & python qa/run_mariadb.py --port 8824 -- node @nodeArgs
+  if($LASTEXITCODE -ne 0){throw 'Pemeriksaan batch R02 berhenti. Lihat bukti lokal.'}
+} finally { Pop-Location }

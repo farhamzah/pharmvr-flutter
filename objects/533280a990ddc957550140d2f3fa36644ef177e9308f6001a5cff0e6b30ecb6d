@@ -1,0 +1,38 @@
+@php
+ $trialAccess=app(\App\Services\TechnicalLearningAccess::class);
+ $trialUser=isset($user)?$user:null;
+ $showTrial=$trialUser&&$trialAccess->subject($trialUser);
+ $trialGrant=$showTrial?$trialAccess->raw($trialUser):null;
+ $trialOptions=$showTrial&&!$trialGrant?$trialAccess->options($trialUser):[];
+@endphp
+@if($showTrial)
+<section class="usu-card" style="margin-top:24px;padding:24px;border:1px solid #a2c9bf;border-radius:16px">
+ <h2>Izin belajar untuk uji teknis</h2>
+ <p>Akun uji: <strong>{{ $trialUser->name }}</strong>. Izin ini bukan verifikasi kepemilikan email dan bukan persetujuan nilai akademik. Data uji dikecualikan dari laporan resmi.</p>
+ @if($trialGrant)
+ <dl><dt>Ruang lingkup</dt><dd>Kelas #{{ $trialGrant->cohort_id }} · modul #{{ $trialGrant->module_id }} · RPS versi #{{ $trialGrant->rps_version_id }}</dd><dt>Berlaku sampai</dt><dd>{{ $trialGrant->expires_at }} UTC</dd><dt>Status</dt><dd>{{ $trialGrant->revoked_at?'Dicabut':(\Illuminate\Support\Carbon::parse($trialGrant->expires_at,'UTC')->lte(\Illuminate\Support\Carbon::now('UTC'))?'Berakhir':'Disetujui') }}</dd></dl>
+ <p>Izin tidak dapat diperbarui atau digunakan untuk mengulang satu rangkaian uji baru. Riwayat tetap disimpan.</p>
+ @if(!$trialGrant->revoked_at)
+ <form method="post" action="{{ route('admin.users.technical-revoke',$trialUser->id) }}">@csrf
+ <input type="hidden" name="revision" value="{{ $trialGrant->revision }}">
+ <label>Alasan pencabutan<textarea name="reason" required maxlength="2000"></textarea></label>
+ <button type="submit">Cabut izin uji</button></form>
+ @endif
+ @else
+ <p>Maksimum satu pretest, satu sesi VR, dan satu posttest. Persyaratan belajar dan empat langkah VR tetap berlaku. Persetujuan memerlukan MFA Admin yang masih aktif.</p>
+ <form method="post" action="{{ route('admin.users.technical-approve',$trialUser->id) }}">@csrf
+ <input type="hidden" name="revision" value="0">
+ <fieldset><legend>Pilih kelas dan RPS tersimpan</legend>
+ @forelse($trialOptions as $option)
+ <label style="display:block;margin:12px 0"><input type="radio" name="scope" required value="{{ $option['cohort']['id'].'/'.$option['version']['id'].'/'.$option['assignment_revision'].'/'.$option['version']['document_hash'] }}">
+ {{ $option['cohort']['name'] }} · {{ $option['course']['title'] }} · versi {{ $option['version']['number'] }} ({{ $option['working_mode']?'WORKING, belum disahkan':'disetujui' }})</label>
+ @empty<p>Belum ada kelas aktif dengan RPS yang dapat digunakan. Lengkapi keanggotaan dan penetapan RPS terlebih dahulu.</p>@endforelse
+ </fieldset>
+ <label>Berlaku selama<select name="hours">@foreach(range(1,24) as $hours)<option value="{{ $hours }}" @selected($hours===4)>{{ $hours }} jam</option>@endforeach</select></label>
+ <label>Alasan pemberian izin<textarea name="reason" required maxlength="2000"></textarea></label>
+ <label style="display:block;margin:16px 0"><input type="checkbox" name="purpose_confirm" value="1" required>Saya menyetujui akun ini sebagai identitas uji teknis. Email tidak ditandai terverifikasi dan hasil tidak menjadi capaian resmi.</label>
+ <button type="submit" @disabled(empty($trialOptions))>Setujui izin uji teknis</button>
+ </form>
+ @endif
+</section>
+@endif

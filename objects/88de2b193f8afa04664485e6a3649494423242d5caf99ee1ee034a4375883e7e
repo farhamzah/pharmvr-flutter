@@ -1,0 +1,45 @@
+# Continuation terbaru
+
+Lihat [STG01-CONTINUATION.md](STG01-CONTINUATION.md) untuk opsi private Basic Auth Learning-only, proof lokal97 assertions dan public HTTPS readback aktual. Deployment tetap HOLD. Dokumen ini mempertahankan desain awal fail-closed; opsi baru tidak membuka reviewer.
+
+# Wave7 private STG-01 — kandidat operator
+
+**HOLD deployment.** D belum mengakses VPS atau mengubah staging. STG-02/03, production, dan nilai resmi tetap OFF/HOLD. `INGRESS.locations.conf` adalah kandidat include, bukan konfigurasi aktif atau izin reload.
+
+## Arsitektur yang disepakati dengan Root
+
+Origin tetap `https://xr-staging.pharmvr.cloud`. Dua entry statis hadir bersamaan:
+
+| Request | Root immutable |
+| --- | --- |
+| GET/HEAD `/scene/rnd-machine-explorer` | learning/index.html |
+| GET/HEAD `/rnd-learning-assets/*` | learning/rnd-learning-assets/* |
+| GET/HEAD `/rnd-learning/*` | learning/rnd-learning/* |
+| GET/HEAD `/scene/rnd-assessment-review` | reviewer/index.html |
+| GET/HEAD `/rnd-assessment-assets/*` | reviewer/rnd-assessment-assets/* |
+
+Root telah menghasilkan dist Wave7 dengan namespace ini; Wave6 dist awal memiliki `/assets/*` dan tidak dapat langsung dipasang sebagai dua entry aman pada satu origin. Tidak ada rewrite JS atau switching root berdasarkan cookie, query, Referer, atau sesi. Root normal XR dan Gallery tetap baseline lama. Shared `/assets`, fonts, equipment hanya boleh berasal dari baseline tersebut atau allowlist file identik yang dibuktikan aman; jangan alias seluruh shared prefix ke reviewer root.
+
+Private grant gate wajib memproteksi **entry dan asetnya**, bukan hanya HTML. Kandidat fail-closed `/_w7_learning_grant` dan `/_w7_reviewer_grant` selalu 403 secara terpisah; sebelum rilis privat yang diotorisasi, operator harus mengikat gate Learning saja ke pemeriksa grant privat yang nyata; gate reviewer tetap 403 sampai persetujuan STG-02 tersendiri. Gate nyata, bukan header sintetis. Stub pada `verify_ingress.py` hanya untuk proof localhost dan tidak boleh ditransfer sebagai server. Query credential ditolak, metode selain GET/HEAD ditolak, tidak ada API proxy atau wildcard fallback ke reviewer. Tidak ada klaim bahwa edge auth, nginx syntax, atau E2E live telah PASS.
+
+## Baseline terlindungi dan lineage
+
+Receipt aktual lokal: `.artifacts/PHVR-OBE-INTEGRATION-R01/agent-0/gallery-packing-principles-stage-r01/FINAL-XR-BASELINE.json`, SHA-256 **e8179869e9546b0ba3a09bd79dc9fbbba57b017c4b26da03e32594cdcb9541f7** (dibaca dan hash cocok). Pointer tercatat `/srv/pharmvr-staging-008/integration/releases/008-gallery-packing-principles-ee2f7ff3c0d9`, 4285 file; build `80cac0bc7282cc15e5ac4556081ab4fe1fd40219cf9ba1ed765bc16399fb74fb`. Gallery `/learning-gallery?room=gallery&mode=free` dan semua file parent tidak diganti. `qa/W6-STAGE-PARENT-BINDING.json` mengikat 18 pre/post source lokal. Root kini membuktikan public HTTPS bytes cocok melalui qa/W7-LIVE-PUBLIC-READBACK.json; current pointer dan protected internal hash tetap harus diperiksa operator sebelum perubahan.
+
+Backend lokal terhubung melalui `PARENT-MAIN.json` (588 preimages cocok, receipt `1c70a40b64e2071fed3ecf0afc84607120f8e1b9ed7381926c8694a6554fe038`) → P1-Next → Wave3 → Wave4 → Wave5 → Wave6 → Wave7 (W7-ASSESSMENT-MANIFEST.json; parent Wave6 e9354826f1003c6a1f1a6e23e3ac614fcb32bea569491afc93855863d42c9d89 cocok). Hash manifest Wave3 `c8dfe8885ec92f82fca417f170da3cdd05837bf294f90b1b09952d74ddb40fc4`, Wave4 `cf91c5bda06a91fc2d1f7a3f77dc359bf75c3d35b64aba46a31981fe17894196`, Wave5 `95fc2035378f8a785e0cd1c7fa3c18d350372235eff0d1f62ddae092ddbdfcea` telah dibaca ulang dan cocok dengan parent berikutnya. Wave4 595→596, Wave5 596→597, Wave6 597→599 file. Bukan bukti backend aktif telah menerima delta tersebut; jangan overlay Wave6 langsung pada baseline 588. STG-01 tidak memerlukan aktivasi backend baru.
+
+## Operasi setelah persetujuan terpisah
+
+1. Root menyegel kedua namespace dist, allowlist shared, manifest SHA/count, bukti browser dan proof ingress. Jangan sertakan sourcemap, QA runtime, secrets, atau materi reviewer di root Learning. Rekam exact hash kandidat konfigurasi final dan receipt proof; proof model lokal D pada dist final PASS 97 assertions; lihat STG01-CONTINUATION.md untuk gate nginx/Basic Auth dan bukti aktual Root.
+2. Operator D membandingkan current pointer/config/hash Gallery dengan receipt di atas; berhenti bila berubah. Simpan snapshot include dependencies dan symlink konfigurasi yang akan disentuh. Jangan mengubah backend, database, production TLS/Nginx, Student, atau parent XR.
+3. Persiapkan release baru `/srv/pharmvr-staging-008/wave7/releases/<id>/{learning,reviewer}`; parent dan release root root-owned, service read-only, tanpa writable ancestor. Verifikasi hash sebelum/sesudah transfer. Jangan mempromosikan reviewer aktif; simpan gate403 untuk STG-02 sampai izinnya tersendiri.
+4. Uji include dalam konfigurasi nginx terisolasi memakai TLS/origin yang diotorisasi, include security headers parent secara eksplisit: child `add_header` dapat meniadakan inheritance. Buktikan GET/HEAD entry/aset, guest403, credential query400, write403, missing file404, cross-namespace404, Gallery hash tetap, tanpa fallback HTML untuk missing chunks. nginx -t dan live grant proof masih diperlukan; jangan menyamakan Python model dengan nginx execution.
+5. Setelah semua gate terkait STG-01 dan izin operasi PASS, lakukan hanya aktivasi Learning sesuai prosedur Owner. Uji visual Learning dan console/network aktual. Jangan memberi akses reviewer hanya untuk mengejar PASS. Tidak ada perintah live dijalankan dalam tugas ini.
+
+## Rollback
+
+Tutup private grant; kembalikan exact include konfigurasi sebelumnya dan verifikasi syntax sebelum reload yang diotorisasi. Release root normal XR tidak pernah dipindah, sehingga Gallery tetap pointer sama. Pertahankan release baru dan receipt; jangan menghapus ledger atau restore database. Verifikasi entry baru tertutup, Gallery index/asset hash cocok receipt, serta endpoint lama tetap sama. Jika snapshot konfigurasi atau grant nyata belum tersedia, operasi tetap HOLD.
+
+Proof lokal `verify_ingress.py --learning <dist-learning> --reviewer <dist-reviewer>` hanya membuka listener localhost sementara dan menutupnya setelah selesai. Output `LOCAL-INGRESS-PROOF.json` membuktikan dua route bersamaan, konten byte-identik, guest/credential/write/missing/foreign denial pada model. Root tetap pemilik browser E2E.
+
+

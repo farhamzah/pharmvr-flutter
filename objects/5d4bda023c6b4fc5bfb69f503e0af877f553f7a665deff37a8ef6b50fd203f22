@@ -1,0 +1,28 @@
+param([switch]$Assessment)
+
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$xr = Join-Path $root 'xr'
+$vite = Join-Path $xr 'node_modules/vite/bin/vite.js'
+$backend = Join-Path $root 'backend-main'
+$env:VITE_DEPLOYMENT_PROFILE = 'LOCAL_DEVELOPMENT'
+$env:VITE_API_BASE_URL = 'http://127.0.0.1:8791/api/v1'
+$env:VITE_MAIN_APP_BASE_URL = 'http://127.0.0.1:8790'
+$env:VITE_RND_P1_LOCAL = 'true'
+$env:RND_P1_LOCAL_API_PORT = '8791'
+
+Write-Host 'Explorer, Training dan Practice: http://127.0.0.1:8790/machine-explorer.html'
+if ($Assessment) {
+    Write-Host 'Assessment dengan sesi sintetis berizin: http://127.0.0.1:8790/p1-local.html?learning=wave4-assessment'
+    $env:PHARMVR_RND_QA_HSG_ASSESSMENT = '1'
+    Push-Location -LiteralPath $backend
+    try {
+        & python qa/run_mariadb.py --port 8791 -- node $vite $xr --host 127.0.0.1 --port 8790 --strictPort
+        if ($LASTEXITCODE -ne 0) { throw 'Preview Assessment berakhir dengan kesalahan.' }
+    } finally {
+        Pop-Location
+    }
+} else {
+    & node $vite $xr --host 127.0.0.1 --port 8790 --strictPort
+    if ($LASTEXITCODE -ne 0) { throw 'Preview Explorer berakhir dengan kesalahan.' }
+}

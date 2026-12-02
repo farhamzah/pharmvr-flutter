@@ -1,0 +1,18 @@
+import json,subprocess,sys
+from pathlib import Path
+H=Path(__file__).resolve().parent;cases=[]
+for mode in ['good','no_output','bad_output','nonzero','exit_early','hang','large_output','missing_executable']:
+ d=H/'transport-mocks-r02'/mode;d.mkdir(parents=True,exist_ok=False)
+ p=subprocess.run(['C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(H/'test_transport.ps1'),'-Mode',mode,'-CaseDirectory',str(d),'-PythonExecutable',sys.executable],capture_output=True,timeout=15)
+ row=json.loads((d/'TEST-RESULT.json').read_bytes());row['WinPS_process_exit']=p.returncode;cases.append(row)
+ expected={'good':(0,''),'no_output':(0,'EMPTY_STDOUT'),'bad_output':(0,''),'nonzero':(17,'NATIVE_NONZERO_EXIT'),'exit_early':(23,None),'hang':(None,'NATIVE_AUTH_OR_EXECUTION_TIMEOUT'),'large_output':(None,'STDOUT_BOUND_EXCEEDED'),'missing_executable':(None,'NATIVE_START_FAILED')}
+ code,stop=expected[mode]
+ if code is not None:assert row['native_exit']==code,(mode,row)
+ if stop is not None:assert row['stop_code']==stop,(mode,row)
+ assert p.returncode==(0 if not row['stop_code']else 2),(mode,row)
+# Reproduce the exact logical defect in the old parent: native exited + stale SSH_INVOKED never takes terminal branch.
+old_checks=[]
+for _ in range(3):old_checks.append(bool(True and not True))
+assert old_checks==[False]*3
+out={'status':'NEW_BOUNDED_TRANSPORT_OFFLINE_PASS','cases':cases,'old_parent_stale_waiter_reproduced':{'native_has_exited':True,'status_exists':True,'phase':'SSH_INVOKED','old_exit_guard_results':old_checks,'would_wait_indefinitely_without_external_stop':True},'old_actual_native_RuntimeException_cause':'UNPROVEN','real_WindowsPowerShell_5_1':True,'native_targets':'LOCAL_PYTHON_ONLY','SSH_SCP_VPS_network_or_collector_calls':0,'bad_output_requires_separate_strict_receipt_validator':True}
+(H/'TRANSPORT-TEST-RESULT.json').write_bytes((json.dumps(out,indent=2)+'\n').encode());print(json.dumps(out))

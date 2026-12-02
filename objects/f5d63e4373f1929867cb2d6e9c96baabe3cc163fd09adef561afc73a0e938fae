@@ -1,0 +1,424 @@
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const wave8 = path.resolve(__dirname, '..');
+const wave7 = path.resolve(wave8, '..', 'PharmVR-P1-Wave7-20261129');
+const read = (root, name) => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8').replace(/^\uFEFF/, ''));
+const hash = filepath => createHash('sha256').update(fs.readFileSync(filepath)).digest('hex');
+const reference = (root, name) => ({
+  wave: root === wave7 ? 7 : 8,
+  path: name,
+  sha256: hash(path.join(root, name)),
+});
+const write = (name, data) => {
+  const file = path.join(wave8, name);
+  fs.writeFileSync(file, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  return reference(wave8, name);
+};
+
+const actionSource = 'xr/src/features/rd-wave7-object-activities/scenePlans.ts';
+const activitySource = 'xr/src/features/rd-wave6-activities/catalog.ts';
+const inheritedAction = 'content/activity-physical-coverage.json';
+const inheritedTracker = 'content/W7-TRACKER-41-ALAT.json';
+const inheritedValidation = 'content/W7-VALIDASI-41-ALAT.json';
+const inheritedModuleTracker = 'content/W7-TRACKER-14-SUB-CPMK.json';
+const catalogPath = 'backend-main/app/resources/obe/rnd-draft-criteria.v1.json';
+const oldAssess = 'backend-main/W7-ASSESSMENT-MANIFEST.json';
+const localAssessment = 'backend-main/qa/W7-assessment-native-result.json';
+const newLocalAssessment = 'backend-main/qa/W8-object-assessment-native-result.json';
+const localPractice = 'qa/activity-object-browser-result.json';
+const localLearning = 'qa/W7-LEARNING-RECEIPT.json';
+const newLocalDevice = 'qa/W8-XR-DEVICE-RESULT.json';
+const sourceCards = 'content/W8-MACHINE-EDUCATION.json';
+const ownerGuide = 'qa/W8-OWNER-DEVICE-TEST.md';
+const academicGuide = 'content/W8-VALIDASI-ILMIAH-DAN-AKADEMIK.md';
+const browser = read(wave7, localPractice);
+const coverage = read(wave7, inheritedAction);
+const rubric = read(wave7, catalogPath);
+const studentCases = read(wave7, inheritedModuleTracker).moduleById;
+const machines = read(wave7, inheritedTracker);
+const validation = read(wave7, inheritedValidation);
+const oldProof = read(wave7, oldAssess).evidence_coverage;
+const optional = name => fs.existsSync(path.join(wave8, name)) ? read(wave8, name) : null;
+const newAssessmentObservation = optional(newLocalAssessment);
+const newAssessment = newAssessmentObservation?.status === 'PASS_W8_OBJECT_ASSESSMENT_NATIVE' ? newAssessmentObservation : null;
+const newDeviceObservation = optional(newLocalDevice);
+const newDevice = newDeviceObservation?.status === 'PASS_LOCAL_DEVICE_ADAPTERS' ? newDeviceObservation : null;
+const newAssessmentRef = newAssessment ? reference(wave8, newLocalAssessment) : null;
+const newDeviceRef = newDeviceObservation ? reference(wave8, newLocalDevice) : null;
+const confirmedMachineUse = {
+  hsg: 'Retensi alur HSG',
+  roller_compactor: 'Retensi alur pemadat rol',
+  fluid_bed_coater: 'Retensi alur penyalut unggun',
+  fluid_bed_dryer: 'Fokus bagian, muat, jeda dan lanjut dengan pembacaan dipertahankan',
+  tablet_press: 'Pemilihan objek di Canvas pada S07 Practice',
+  hplc: 'Aliran, pelindung, vial, pengoperasian dan STOP',
+};
+
+const ts = require(path.join(wave8, 'xr/node_modules/typescript'));
+const previousLoader = require.extensions['.ts'];
+require.extensions['.ts'] = (module, filename) => {
+  assert.ok(filename.startsWith(path.join(wave7, 'xr/src') + path.sep));
+  const result = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
+    fileName: filename, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  });
+  module._compile(result.outputText, filename);
+};
+const { scenePlans } = require(path.join(wave7, actionSource));
+const { caseIdentity, activityCatalog } = require(path.join(wave7, activitySource));
+if (previousLoader) require.extensions['.ts'] = previousLoader;
+else delete require.extensions['.ts'];
+
+const wet = 'S05-S06-WET-COMPARISON';
+const verifiedWet = new Map([
+  ...oldProof.live_draft_auto.map(id => [id, 'DRAFT_AUTO_LOCAL_WET_ONLY']),
+  ...oldProof.live_faculty_draft.map(id => [id, 'DRAFT_FACULTY_LOCAL_WET_ONLY']),
+  ...oldProof.live_hybrid_evidence_no_grade.map(id => [id, 'EVIDENCE_LOCAL_WET_POINTS_NULL']),
+]);
+const plannedWave8 = new Map([
+  ['S03-R03', ['S03-POWDER']], ['S04-R04', ['S04-PSD']], ['S07-R04', ['S07-PRESS']],
+  ['S10-R04', ['S10-FILM', 'S10-SUGAR']], ['S11-R03', ['S11-FBC', 'S11-SD']],
+  ['S13-R04', ['S13-SUP', 'S13-OVU']], ['S13-R05', ['S13-SUP', 'S13-OVU']],
+]);
+if (newAssessment) {
+  assert.equal(newAssessment.official_grade_available, false);
+  assert.equal(newAssessment.canonical_object_cases, 17);
+  assert.equal(newAssessment.base_operation_count, 102);
+  assert.deepEqual(newAssessment.canonical_legacy_cases, [wet]);
+  assert.deepEqual(newAssessment.new_typed_criteria, [...plannedWave8.keys()].sort());
+  for (const [criterion, caseIds] of plannedWave8) {
+    assert.deepEqual(Object.keys(newAssessment.typed_criteria_by_case)
+      .filter(id => newAssessment.typed_criteria_by_case[id].includes(criterion)).sort(), [...caseIds].sort());
+  }
+  assert.equal(newAssessment.candidate_unbound_criteria, 60);
+  assert.deepEqual(newAssessment.s06_r04, { legacy_v3_without_repetition: 3, method_aware_v4_without_repetition: 4 });
+}
+const deviceModes = {
+  desktop: {
+    fixture: 'Desktop Chrome/Edge, keyboard dan mouse',
+    scope: 'REQUIRES_BROWSER_RUN',
+    operations: ['WASD', 'pointer', 'keyboard', 'orbit/fokus', 'zoom', 'HMI'],
+  },
+  android_touch: {
+    fixture: 'HP Android fisik, Chrome, potret dan lanskap',
+    scope: 'REQUIRES_PHYSICAL_DEVICE',
+    operations: ['joystick virtual', 'tap/drag yang didukung', 'pilih objek lalu target', 'HMI tersentuh', 'rotasi layar'],
+  },
+  android_cardboard: {
+    fixture: 'HP Android fisik dengan perangkat Cardboard',
+    scope: 'REQUIRES_PHYSICAL_DEVICE',
+    operations: ['dua proyeksi mata', 'head tracking', 'reticle/dwell', 'pilih objek lalu target', 'HMI gaze', 'jalan/teleport yang tersedia', 'keluar ke touchscreen'],
+  },
+  webxr_immersive: {
+    fixture: 'Meta Quest 3 fisik, browser WebXR',
+    scope: 'REQUIRES_PHYSICAL_DEVICE',
+    operations: ['controller/ray', 'grab/release yang tersedia', 'teleport', 'panel spatial', 'HMI', 'jeda/lanjut', 'akhiri immersive'],
+  },
+};
+const ownerGroups = {
+  S01: 'dasar_studi_dan_pra_formulasi', S02: 'dasar_studi_dan_pra_formulasi',
+  S03: 'dasar_studi_dan_pra_formulasi', S04: 'dasar_studi_dan_pra_formulasi',
+  S05: 'granulasi_dan_sediaan_padat', S06: 'granulasi_dan_sediaan_padat',
+  S07: 'granulasi_dan_sediaan_padat', S08: 'granulasi_dan_sediaan_padat',
+  S09: 'qc_dan_penyalutan', S10: 'qc_dan_penyalutan', S11: 'qc_dan_penyalutan',
+  S12: 'disolusi_cetak_dan_qbd', S13: 'disolusi_cetak_dan_qbd', S14: 'disolusi_cetak_dan_qbd',
+};
+const policyByAuthority = {
+  ACTOR_RESPONSE: {
+    blocker: 'REQUIRE_TYPED_RESPONSE_AND_BOUND_REFERENCES',
+    work: 'E menyajikan isian yang diperlukan tanpa jawaban. F memvalidasi bentuk dan identitas. J/dosen meninjau makna jawaban dan metode.',
+  },
+  SERVER_EVENT: {
+    blocker: 'REQUIRE_AUTHENTICATED_ATTEMPT_AND_PROVENANCE',
+    work: 'F mencatat transisi yang sah pada sesi, versi, lot/sampel atau alat. E hanya mengirim intent yang mengikuti tindakan.',
+  },
+  SERVER_DERIVATION: {
+    blocker: 'REQUIRE_VERSIONED_DERIVATION_AND_VALID_INPUTS',
+    work: 'F menghitung dari rekaman sah dan versi yang dipatok. J/validator meninjau asumsi, unit, dan tata cara pengulangan.',
+  },
+};
+
+const cases = Object.fromEntries(coverage.cases.map(observed => {
+  const id = observed.case;
+  const rule = caseIdentity[id];
+  const plan = scenePlans[id];
+  const activity = activityCatalog[id];
+  assert.equal(rule.revision, observed.canonical_revision);
+  assert.deepEqual(rule.modules, observed.module_ids);
+  assert.deepEqual(rule.rooms, observed.rooms_baseline);
+  assert.deepEqual(activity.equipment, observed.equipment_baseline);
+  assert.equal(activity.operations.length, observed.operations.length);
+  assert.equal(activity.deviation.operation, observed.correction.operation);
+  const operations = observed.operations.map((row, index) => {
+    const intended = activity.operations[index];
+    const [sourceTool, destinationTool, motion, contacts = 0] = plan.operations[row.id];
+    assert.equal(intended.id, row.id);
+    assert.equal(intended.evidence, row.local_evidence);
+    assert.equal(intended.input?.kind ?? null, row.parameter);
+    assert.equal(motion, row.visible_response);
+    assert.equal(contacts, row.distinct_contacts);
+    return {
+      sequence: index + 1, id: row.id, label: intended.label, sourceTool, destinationTool,
+      localResponse: motion, distinctContactCount: contacts, inputKind: row.parameter,
+      localEvidenceKey: row.local_evidence,
+    };
+  });
+  const [sourceTool, destinationTool, motion, contacts = 0] = plan.correction;
+  return [id, {
+    caseId: id, revision: rule.revision, modules: rule.modules, title: observed.title,
+    mappedRooms: rule.rooms, workbenchRoom: observed.workbench_room,
+    equipment: observed.equipment_baseline, operationCount: operations.length,
+    toolIds: plan.tools.map(tool => tool[0]), operations,
+    holdPath: {
+      operation: activity.deviation.operation, sourceTool, destinationTool, localResponse: motion,
+      distinctContactCount: contacts, localEvidenceTargets: ['incident', 'decision', 'recheck'],
+      scope: 'Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah.',
+    },
+  }];
+}));
+
+let exactActionLinks = 0;
+let missingActionLinks = 0;
+let caseCriterionLinks = 0;
+const criteria = Object.fromEntries(Object.entries(rubric.criteria).map(([id, c]) => {
+  const mappedCases = {};
+  for (const [caseId, revision] of Object.entries(c.linked_case_revisions)) {
+    const candidate = cases[caseId];
+    assert.equal(candidate.revision, revision);
+    assert.ok(candidate.modules.includes(c.module_id));
+    caseCriterionLinks += 1;
+    const currentWet = caseId === wet && verifiedWet.has(id);
+    const wave8Proposed = plannedWave8.get(id)?.includes(caseId) ?? false;
+    const wave8Verified = newAssessment?.typed_criteria_by_case[caseId]?.includes(id) ?? false;
+    const evidence = c.evidence_projection.map(item => {
+      assert.equal(rubric.evidence_definitions[item.evidence_key].source, item.source);
+      const practice = candidate.operations.filter(op => op.localEvidenceKey === item.evidence_key).map(op => op.id);
+      exactActionLinks += Number(practice.length > 0);
+      missingActionLinks += Number(practice.length === 0);
+      return {
+        key: item.evidence_key, authority: item.source, requiredFields: item.required_fields,
+        validity: item.validity_condition, wave7PracticeActions: practice,
+        match: practice.length ? 'EXACT_LOCAL_LABEL_FOUND' : 'LOCAL_ACTION_KEY_ABSENT',
+        blocker: currentWet ? 'WET_PRODUCER_PRESENT_FOR_CRITERION_VERIFY_PER_EVENT' :
+          wave8Verified ? 'NUMERIC_SCORE_AND_ACADEMIC_ACCEPTANCE_OPEN' : policyByAuthority[item.source].blocker,
+      };
+    });
+    mappedCases[caseId] = {
+      revision, evidence,
+      wave7AssessmentStatus: currentWet ? verifiedWet.get(id) : 'PRODUCER_UNBOUND',
+      wave7AssessmentReceipt: currentWet ? reference(wave7, localAssessment) : null,
+      wave8AssessmentStatus: wave8Verified ? 'LOCAL_MARIADB_TYPED_EVIDENCE_POINTS_NULL' :
+        wave8Proposed ? 'PROPOSED_TYPED_PRODUCER_VERIFY_ON_ACTUAL_RUNTIME' : 'PENDING_OR_RETAINED_W7',
+      wave8AssessmentReceipt: wave8Verified ? newAssessmentRef : null,
+      bridgeOwner: 'E + F', contentAndReviewOwner: 'J + validator',
+    };
+  }
+  const approval = c.candidate_rule?.approval_dependency ?? c.review_only?.approval_dependency ??
+    'Sahkan rubrik, bobot komponen dan kaidah kombinasi. Poin tetap kosong sampai keputusan akademik.';
+  return [id, {
+    group: ownerGroups[c.module_id], module: c.module_id, indicator: c.indicator_id, label: c.label,
+    method: c.method, maxPointsLocked: c.maximum_points_locked, levels: c.descriptor_levels_draft,
+    criticalErrorPolicy: c.critical_error_policy, approvedRuleReference: c.approved_rule_ref,
+    scientificDecision: approval, officialScore: null,
+    wave7Status: verifiedWet.get(id) ?? 'PRODUCER_UNBOUND',
+    openCaseLinksAtWave7: Object.keys(mappedCases).filter(n => n !== wet || !verifiedWet.has(id)),
+    plannedWave8CaseLinks: plannedWave8.get(id) ?? [],
+    verifiedWave8CaseLinks: Object.keys(mappedCases).filter(n => mappedCases[n].wave8AssessmentReceipt !== null),
+    openCaseLinksAfterLocalProof: Object.keys(mappedCases).filter(n =>
+      (n !== wet || !verifiedWet.has(id)) && !mappedCases[n].wave8AssessmentReceipt),
+    implementationDependencies: [...new Set(c.evidence_projection.map(item => item.source))].map(type => policyByAuthority[type].work),
+    cases: mappedCases,
+  }];
+}));
+
+const countedMethods = Object.values(criteria).reduce((acc, entry) => (
+  { ...acc, [entry.method]: (acc[entry.method] ?? 0) + 1 }
+), {});
+const numbers = {
+  modules: Object.keys(studentCases).length, cases: Object.keys(cases).length,
+  moduleCaseLinks: Object.values(cases).reduce((sum, entry) => sum + entry.modules.length, 0),
+  operations: Object.values(cases).reduce((sum, entry) => sum + entry.operationCount, 0),
+  criteria: Object.keys(criteria).length, typedEvidence: Object.keys(rubric.evidence_definitions).length,
+  caseCriterionLinks, exactLocalEvidenceNameMatches: exactActionLinks, localEvidenceNameMissing: missingActionLinks,
+  wave7CriteriaWithProducer: verifiedWet.size, wave7CriteriaWithoutProducer: Object.keys(criteria).length - verifiedWet.size,
+};
+assert.deepEqual(Object.values(numbers), [14, 18, 19, 108, 72, 80, 100, 88, 27, 5, 67]);
+assert.equal(Object.keys(scenePlans).length, 18);
+assert.equal(Object.keys(machines.machinesById).length, 41);
+assert.deepEqual(Object.keys(machines.machinesById).sort(), Object.keys(validation).sort());
+assert.equal(Object.values(machines.machinesById).filter(x => x.wave7).length, 13);
+assert.deepEqual(countedMethods, rubric.methods);
+assert.equal(Object.values(studentCases).reduce((n, row) => n + row.product_weight_percent, 0), 100);
+assert.equal(studentCases.S06.product_weight_percent, 8);
+assert.equal(studentCases.S06.rps_weight_percent, 7.5);
+assert.deepEqual(rubric.research_scope, ['S05', 'S06', 'S07', 'S10']);
+assert.equal(rubric.official_grade_available, false);
+assert.equal(browser.domain.canonical_operations, numbers.operations);
+assert.equal(browser.domain.corrective_paths, numbers.cases);
+assert.equal(Object.values(cases).filter(x => x.operations.some(op => op.distinctContactCount > 0)).length, 5);
+assert.equal(Object.values(cases).flatMap(x => x.operations).filter(op => op.distinctContactCount > 0).length, 9);
+
+const bindings = write('content/W8-CASE-ACTION-BINDINGS.json', {
+  schema: 'PHVR_W8_CASE_ACTION_REVIEW_1', status: 'SOURCE_VERIFIED_REVIEW_ARTIFACT',
+  scope: 'Peta untuk pengembang dan validator. Pengikatan input runtime harus memeriksa prosedur, identitas, versi dan sesi. Label Practice tidak menyediakan bukti Assessment dengan sendirinya.',
+  officialScoreAvailable: false,
+  inputs: [reference(wave7, inheritedAction), reference(wave7, actionSource), reference(wave7, activitySource)],
+  counts: { cases: numbers.cases, operations: numbers.operations, holds: numbers.cases, multiContactOperations: 9 },
+  cases,
+});
+const rubricFile = write('content/W8-TRACKER-72-KRITERIA.json', {
+  schema: 'PHVR_W8_ASSESSMENT_BACKLOG_1',
+  status: newAssessment ? 'W7_BASELINE_AND_W8_LOCAL_MARIADB_RECONCILED' : 'W7_BASELINE_RECONCILED_W8_RUNTIME_DELTA_REQUIRES_RECEIPT',
+  academicScope: {
+    modules: Object.keys(studentCases), research: rubric.research_scope, methods: countedMethods,
+    productWeightPercent: 100, S06: { product: 8, originalRps: 7.5 }, officialScoreAvailable: false,
+  },
+  counts: { ...numbers,
+    wave8NewTypedCriteriaPointsNull: newAssessment?.new_typed_criteria.length ?? 0,
+    wave8VerifiedCriterionCaseLinks: newAssessment ? Object.values(newAssessment.typed_criteria_by_case).flat().length : 0,
+    criteriaWithoutAnyVerifiedProducer: newAssessment?.candidate_unbound_criteria ?? numbers.wave7CriteriaWithoutProducer,
+    criterionCaseLinksWithoutVerifiedProducer: Object.values(criteria).flatMap(row => row.openCaseLinksAfterLocalProof).length,
+  },
+  groups: Object.fromEntries([...new Set(Object.values(ownerGroups))].map(group => {
+    const rows = Object.entries(criteria).filter(([, c]) => c.group === group);
+    return [group, {
+      criteria: rows.map(([id]) => id),
+      unboundAtWave7: rows.filter(([, c]) => c.wave7Status === 'PRODUCER_UNBOUND').length,
+      unboundAfterLocalProof: rows.filter(([, c]) => c.wave7Status === 'PRODUCER_UNBOUND' && !c.verifiedWave8CaseLinks.length).length,
+      caseLinks: rows.reduce((total, [, c]) => total + Object.keys(c.cases).length, 0),
+      owners: 'E interaksi, F bukti dan otorisasi, J materi dan validator, B/C penyajian, D QA.',
+    }];
+  })),
+  S06_R04: {
+    status: newAssessment ? 'LOCAL_MARIADB_METHOD_SCOPED_DRAFT_LEVEL_VERIFIED' : 'REVIEW_REQUIRED_VALIDATE_BY_AUTHORIZED_CASE_POLICY',
+    acceptedReadingCondition: 'Cocokkan identitas, dua peran sampel, metode, unit dan hasil mentah dengan prosedur versi kasus. Verifikasi repeat bila syarat prosedur berlaku.',
+    constraint: 'Tidak menciptakan alasan pengulangan dari tidak adanya event repeat. Keputusan waiver harus eksplisit pada kebijakan kasus oleh pengembang/validator dan menjaga rekaman versi terdahulu.',
+    localProof: newAssessment ? { receipt: newAssessmentRef, outcomes: newAssessment.s06_r04,
+      methodScope: 'SIM-RND-PARTICLE-COMPARISON-1 pada kasus basah, versi P1-EVIDENCE-DRAFT-4', officialScoreAvailable: false } : null,
+  },
+  inputs: [reference(wave7, catalogPath), reference(wave7, oldAssess), bindings, ...[newAssessmentRef].filter(Boolean)],
+  criteria,
+});
+
+const cards = read(wave8, sourceCards);
+assert.equal(cards.status, 'SOURCE_REVIEWED_EDUCATION_DRAFT');
+assert.deepEqual(Object.keys(cards.machines).filter(id => !machines.machinesById[id]), []);
+assert.equal(Object.keys(cards.machines).length, 10);
+assert.deepEqual(Object.values(cards.groups).flat().sort(), Object.keys(cards.machines).sort());
+for (const [machine, card] of Object.entries(cards.machines)) {
+  assert.ok(card.training.vira && card.training.hmi.length && card.validatorChecks.length);
+  assert.ok(card.references.every(key => cards.references[key]?.url.startsWith('https://')));
+  assert.ok(card.cases.every(id => cases[id].equipment.includes(machine)));
+  assert.ok(card.reviewEvidence.every(key => rubric.evidence_definitions[key]));
+}
+const hplcPath = 'qa/W8-XR-DEVICE-RESULT-HPLC.json';
+const compiledPath = 'qa/W8-COMPILED-OBJECT-ASSESSMENT.json';
+const hplcProof = fs.existsSync(path.join(wave8, hplcPath)) ? read(wave8, hplcPath) : null;
+const compiledProof = fs.existsSync(path.join(wave8, compiledPath)) ? read(wave8, compiledPath) : null;
+const hplcRef = hplcProof?.status === 'PASS_LOCAL_DEVICE_ADAPTERS' ? reference(wave8, hplcPath) : null;
+const compiledRef = compiledProof?.status === 'PASS' ? reference(wave8, compiledPath) : null;
+const localRows = [
+  ...(newDevice?.evidence ?? []).map(row => ({...row,receipt:newDeviceRef})),
+  ...(hplcRef ? hplcProof.evidence.map(row => ({...row,receipt:hplcRef})) : []),
+  ...(compiledRef ? compiledProof.rows.map(row=>({
+    mode:'desktop',scenario:row.case,receipt:compiledRef,
+    checks:['Handoff Student, Assessment pada build lengkap, kemajuan yang divalidasi Laravel'],
+    observations:{operations:row.toolsConfirmed,typedCriteria:row.validCriteria},
+    emulation:'Chrome lokal pada build lengkap dengan MariaDB sintetis',
+  })) : []),
+];
+const matrixFor = (scope, baseline = {}, subject = {}) => Object.fromEntries(Object.entries(deviceModes).map(([mode, profile]) =>
+  [mode, {
+    status: 'NOT_RUN', scope: profile.scope, fixture: profile.fixture, targetEnvironmentTestedAtWave8: false,
+    wave7BaselineEvidence: baseline[mode] ?? [],
+    wave8LocalEvidence: localRows.filter(row =>
+      row.mode === mode && ((subject.caseId && row.scenario === subject.caseId) ||
+        (subject.machineId && row.machine && (row.machine === subject.machineId
+          || row.machine === machines.machinesById[subject.machineId]?.wave7?.equipment_station)))).map(row => ({
+      state: 'W8_LOCAL_DEVICE_ADAPTER_SCOPED_PASS',
+      receipt: row.receipt, executedChecks: row.checks, observations: row.observations ?? null,
+      environment: row.emulation ?? 'Fixture peramban lokal. Perangkat fisik belum diuji.',
+    })),
+    coverage: scope,
+  }]));
+const scenarioMatrix = Object.fromEntries(Object.values(cases).map(c => {
+  const inherited = {
+    desktop: [{
+      state: 'W7_CHROME_COMPONENT_FIXTURE_PASS', scope: c.operationCount + ' operasi dan satu jalur HOLD/koreksi Practice',
+      receipt: reference(wave7, localPractice),
+    }],
+  };
+  if (browser.mobile.case === c.caseId) inherited.android_touch = [{
+    state: 'W7_TOUCH_EMULATION_PASS', scope: 'Ovula dengan koreksi HOLD dan jeda di tengah pengisian',
+    receipt: reference(wave7, localPractice),
+  }];
+  return [c.caseId, {
+    revision: c.revision, modules: c.modules, equipment: c.equipment, operations: c.operations.map(op => op.id),
+    holdOperation: c.holdPath.operation,
+    highestContactOperation: c.operations.reduce((best, next) => best.distinctContactCount > next.distinctContactCount ? best : next),
+    modes: matrixFor('Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses.', inherited, { caseId: c.caseId }),
+  }];
+}));
+const machineMatrix = Object.fromEntries(Object.entries(machines.machinesById).map(([id, machine]) => {
+  const linkedCases = Object.values(cases).filter(c => c.equipment.includes(id)).map(c => c.caseId);
+  const inherited = confirmedMachineUse[id] ? { desktop: [{
+    state: 'W7_COMPILED_LEARNING_SCOPED_PASS', scope: confirmedMachineUse[id], receipt: reference(wave7, localLearning),
+  }] } : {};
+  return [id, {
+    label: machine.title, machineContext: machine.areas, modules: machine.module_ids, practiceCases: linkedCases,
+    modes: matrixFor('Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali.', inherited, { machineId: id }),
+  }];
+}));
+const machineFile = write('content/W8-TRACKER-41-ALAT.json', {
+  schema: 'PHVR_W8_MACHINE_QUALITY_TRACKER_1', standard: machines.standard,
+  status: 'BASELINE_AND_REVIEW_CARDS_RECONCILED',
+  counts: { machines: 41, gateDefinitions: 15, gateCells: 615, wave7AdditionalStations: 13,
+    wave8SupplementalEducationCards: Object.keys(cards.machines).length, completeScientificValidation: 0 },
+  inputs: [reference(wave7, inheritedTracker), reference(wave7, inheritedValidation), reference(wave8, sourceCards)],
+  gateDefinitions: machines.gate_definitions,
+  machineRecords: Object.fromEntries(Object.entries(machines.machinesById).map(([id, m]) => {
+    assert.equal(Object.keys(m.quality_gates).length, 15);
+    return [id, {
+      title: m.title, contexts: m.areas, moduleIds: m.module_ids, sourcePath: m.baseline_source_locator,
+      scopes: machineMatrix[id].practiceCases, wave7OriginalGateRecords: m.quality_gates,
+      gateStatusPolicy: 'Status bukti Wave 7 diwarisi. Kartu Wave 8 menambah materi sumber. Kualifikasi membutuhkan uji baru dan pengesahan.',
+      wave7Station: m.wave7 ?? null, educationCard: cards.machines[id] ? { file: sourceCards, key: id } : null,
+      wave8LocalDeviceEvidence: Object.fromEntries(Object.entries(machineMatrix[id].modes)
+        .filter(([, mode]) => mode.wave8LocalEvidence.length).map(([mode, row]) => [mode, row.wave8LocalEvidence])),
+      scientificValidation: 'PENDING', ownerVisualAcceptance: 'PENDING', physicalAcceptance: 'NOT_RUN',
+    }];
+  })),
+});
+
+assert.equal(Object.keys(scenarioMatrix).length * Object.keys(deviceModes).length, 72);
+assert.equal(Object.keys(machineMatrix).length * Object.keys(deviceModes).length, 164);
+const matrixFile = write('qa/W8-DEVICE-COMPATIBILITY.json', {
+  schema: 'PHVR_W8_DEVICE_COMPATIBILITY_1',
+  status: 'COVERAGE_MATRIX_BASELINE_RECONCILED',
+  counts: { deviceModes: 4, cases: 18, caseDeviceCells: 72, equipment: 41, equipmentDeviceCells: 164,
+    wave8LocalScopedCells: [...Object.values(scenarioMatrix), ...Object.values(machineMatrix)]
+      .flatMap(subject => Object.values(subject.modes)).filter(mode => mode.wave8LocalEvidence.length).length,
+    wave8PhysicalPassedCells: 0 },
+  statusPolicy: 'Hasil lokal, emulasi dan uji perangkat fisik memiliki catatan yang dapat dilacak. Rekam perangkat atau lingkungan sebenarnya, ruang lingkup, dan bukti sebelum menaikkan status.',
+  learningModes: ['Explorer', 'Training', 'Practice', 'Assessment'],
+  compatibilityModes: deviceModes,
+  resultFields: ['buildHash', 'caseRevision', 'deviceModel', 'OS', 'browserVersion', 'orientation', 'inputMode', 'renderer', 'userGesture', 'headTracking', 'eyeSeparationObserved', 'peakMemoryBytes', 'memoryMethod', 'interactiveReadyMs', 'p50FrameMs', 'p95FrameMs', 'sampleFrames', 'comfortUserReport', 'resumeCheck', 'receipt'],
+  latestWave8LocalDeviceFixture: newDeviceRef ? { status: newDeviceObservation.status, receipt: newDeviceRef } : null,
+  inputs: [bindings, machineFile, reference(wave7, localPractice), reference(wave7, localLearning),
+    ...[newDeviceRef,hplcRef,compiledRef].filter(Boolean)],
+  scenarios: scenarioMatrix, machines: machineMatrix,
+});
+
+write('content/W8-CONTENT-QA.json', {
+  schema: 'PHVR_W8_CONTENT_QA_1', status: 'PASS_STRUCTURAL_AND_BASELINE_RECONCILIATION',
+  scope: 'Pencocokan kasus, operasi, bentuk bukti, tracker, dan manifest. Uji runtime, perangkat fisik, dan pengesahan metode memiliki bukti tersendiri.',
+  counts: { ...numbers, devices: 4, caseDeviceCells: 72, machineDeviceCells: 164, machines: 41, machineQualityCells: 615 },
+  verifiedLocalAssessment: newAssessment ? { receipt: newAssessmentRef, newTypedCriteria: newAssessment.new_typed_criteria.length,
+    criterionCaseLinks: Object.values(newAssessment.typed_criteria_by_case).flat().length } : null,
+  latestLocalDeviceFixture: newDeviceRef ? { status: newDeviceObservation.status, receipt: newDeviceRef } : null,
+  outputs: [bindings, rubricFile, machineFile, matrixFile, reference(wave8, sourceCards), reference(wave8, ownerGuide), reference(wave8, academicGuide)],
+  officialScoreAvailable: false,
+});
+console.log(JSON.stringify(numbers));

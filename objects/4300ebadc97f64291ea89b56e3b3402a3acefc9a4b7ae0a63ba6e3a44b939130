@@ -1,0 +1,22 @@
+from pathlib import Path
+from urllib.request import Request,urlopen
+from html.parser import HTMLParser
+from urllib.parse import urljoin
+import json
+base=Path(__file__).resolve().parents[1]
+urls={'Bohle':'https://www.lbbohle.com/pharma-machines-processes/pharma-tablet-coating-systems/laboratory-coater-bfc-5','Shakti':'https://www.shaktipharmatech.com/r-d-coating-conventional-system-with-pan/','Caleva':'https://www.caleva.com/mini-coater-classic'}
+class Images(HTMLParser):
+ def handle_starttag(self,t,a):
+  d=dict(a)
+  if t=='img':
+   k=d.get('data-src') or d.get('src') or ''
+   if k and not k.startswith('data:') and any(q in (k+' '+str(d.get('alt',''))).lower() for q in ('bfc','pan','mcc','coat','classic')):self.items.append((k,d.get('alt','')))
+def fetch(u):
+ with urlopen(Request(u,headers={'User-Agent':'Mozilla/5.0'}),timeout=18) as response:return response.read()
+info={}
+for name,url in urls.items():
+ try:
+  p=Images();p.items=[];p.feed(fetch(url).decode('utf-8','replace'));info[name]=[(urljoin(url,img),alt) for img,alt in p.items];print(name,info[name][:7])
+ except Exception as e: print(name,str(e))
+(base/'ref/photo-locations.json').write_text(json.dumps(info),encoding='utf-8')
+

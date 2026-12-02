@@ -1,0 +1,20 @@
+# STG-01 Wave 11 — sesi ditutup, hasil diagnosis belum terbukti
+
+Owner menyetujui satu pemeriksaan metadata baca-saja. Fresh automatic execution review mengizinkan collector `303d7f1a0123ed7e51abf118ab4d4d951b1b4649d61f6f5057dc4e7ccd12912c` dan wrapper `1d7386d0ab0cd22cb8a189d0719cc9730d0b75ec76f2d51dfabfb46c747b80d9`. Satu jendela native dibuka, PID28252, dengan penunggu lokal sesi32986.
+
+## Hasil yang benar-benar tersedia
+
+- `FOLLOWUP-STATUS.json` berhenti pada `SSH_INVOKED`, `ssh_exit=-999`, `error_type` kosong. **-999 adalah nilai awal wrapper, bukan kode keluar SSH.**
+- `SAFE-FOLLOWUP-RESULT.json` tidak ada. Penangkapan ulang dari penunggu yang sama tidak menghasilkan stdout aman.
+- Pemeriksaan lokal PID28252 menghasilkan `NOT_FOUND`; tidak membaca layar, password, console history atau raw stderr.
+- Penunggu lokal masih menunggu karena hanya memiliki status awal tersebut. Penunggu itu dihentikan dengan Ctrl-C, exit lokal1. Exit penunggu **bukan** exit native SSH dan tidak membuktikan keadaan di VPS.
+
+Tidak ada hasil pemetaan scope Authorization, routing atau metadata log aktual yang dapat dipertanggungjawabkan. Eksekusi collector di VPS **UNKNOWN** tanpa receipt. Tidak boleh disimpulkan autentikasi gagal, password salah, koneksi terputus, atau collector tidak pernah berjalan. Tidak ada dasar untuk mengubah credential, ingress, permission atau installer.
+
+## Disposisi untuk laporan dan ZIP Wave 11
+
+**`STG01_FOLLOWUP_CLOSED_UNPROVEN_NO_SAFE_RESULT`**. Parser19kasus serta pemeriksaan perakitan/sintaks tetap merupakan bukti offline; bukan hasil VPS atau staging PASS. `FOLLOWUP-PINS.json` dipertahankan sebagai catatan persiapan sebelum peluncuran; status attempt aktual berada di `FOLLOWUP-CAPTURE-SUMMARY.json` dan pin penutupan di `FOLLOWUP-CLOSURE-PINS.json`.
+
+Tidak membuat SAFE receipt pengganti, tidak menimpa status awal, tidak membuka SSH/noVNC baru, tidak upload, probe, baca isi log/kredensial, nginx test/reload, perubahan konfigurasi, cutover, retry installer atau pekerjaan aplikasi saat penutupan. Satu kesempatan yang diizinkan sudah digunakan. Pemeriksaan berikutnya—jika diperlukan—harus diajukan sebagai lingkup baru dengan persetujuan khusus dan review otomatis baru, bukan retry tersembunyi.
+
+**STG-01 belum terbukti/aktivasi HOLD; STG-02, STG-03 dan Production HOLD; official academic score OFF.** Diagnosis rollback pada Wave10 tetap bukti historis pada waktu observasinya, bukan pemeriksaan kondisi server terbaru.

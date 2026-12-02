@@ -1,0 +1,111 @@
+"""Two targeted worksheet bindings via the local Laravel/MariaDB fixture."""
+from hashlib import sha256
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+import os
+from pathlib import Path
+import subprocess
+
+
+QA = Path(__file__).resolve().parent
+assert os.environ['PHARMVR_RND_API'] == 'http://127.0.0.1:8831'
+spec = spec_from_file_location('w11_fixture', QA / 'W11-native.py')
+w11 = module_from_spec(spec)
+spec.loader.exec_module(w11)
+old = w11.old
+old.authorize_reviewer()
+
+
+def worksheet(case, legacy=False):
+    trial = old.start(case, 'reviewer_xr')
+    if legacy:
+        subprocess.run(['php', str(QA / 'w14-legacy-snapshot.php'), trial['id']], check=True)
+    return w11.w10.Worksheet(w11.w10.mechanical(trial))
+
+
+def row(criterion, case):
+    packet = w11.dashboard()
+    assert packet['official_grade_available'] is False and packet['official_points'] is None
+    return w11.pair_rows(packet)[(criterion, case)]
+
+
+def actor_values(item, evidence):
+    return [response['value'] for response in item['source']['actor_responses'] if response['evidence_key'] == evidence]
+
+
+def assert_anchor_lineage(item, event_ids):
+    source = item['source']
+    assert set(event_ids) <= set(source['event_ids'])
+    assert set(event_ids) <= {entry['event_id'] for entry in source['event_types'] if entry['ledger'] == 'operator_record'}
+
+
+def verify_machine_comparison():
+    legacy = worksheet('S04-PSD', legacy=True)
+    legacy_forms = legacy.forms()
+    assert 'mechanism_map' in legacy_forms and 'mechanism_map_mill' not in legacy_forms
+    mill = {'mechanismId': 'impact', 'effectId': 'size_reduction'}
+    old_write = legacy.write('mechanism_map', mill | {'machineId': 'mill'})
+    original = row('S04-R01', 'S04-PSD')
+    assert original['objective_level'] == 3
+    assert_anchor_lineage(original, [old_write['event_id']])
+
+    new = worksheet('S04-PSD')
+    assert {'mechanism_map_mill', 'mechanism_map_sieve'} <= set(new.forms())
+    assert 'mechanism_map' not in new.forms()
+    first = new.write('mechanism_map_mill', mill)
+    assert row('S04-R01', 'S04-PSD')['objective_level'] == 3
+    second = new.write('mechanism_map_sieve', {'mechanismId': 'screen_aperture', 'effectId': 'classification'})
+    packet = old.call(new.path, 'reviewer_xr', second)
+    assert packet == new.packet
+    result = row('S04-R01', 'S04-PSD')
+    assert result['objective_level'] == 4 and result['assessment_status'] == 'scored_draft'
+    assert {value['machineId'] for value in actor_values(result, 'mechanism_map')} == {'mill', 'sieve'}
+    assert_anchor_lineage(result, [first['event_id'], second['event_id']])
+    assert old.call(legacy.path, 'reviewer_xr')['records'] == legacy.packet['records']
+    return {'legacy_level': 3, 'single_level': 3, 'both_level': 4, 'actor_rows': 2,
+            'anchored_operator_events': 2, 'idempotent_retry': True, 'legacy_reopens_unchanged': True}
+
+
+def verify_material_comparison():
+    legacy = worksheet('S02-COMPAT', legacy=True)
+    assert 'mechanism_notes' in legacy.forms() and 'mechanism_notes_api_api' not in legacy.forms()
+    explanation = 'Catatan uji sintetis merujuk pada kondisi pembanding dan batas bukti percobaan.'
+    prior = legacy.write('mechanism_notes', {'pairId': 'api_api', 'mechanismId': 'unknown', 'explanation': explanation})
+    old_row = row('S02-R01', 'S02-COMPAT')
+    assert len(actor_values(old_row, 'mechanism_notes')) == 1
+    assert_anchor_lineage(old_row, [prior['event_id']])
+
+    new = worksheet('S02-COMPAT')
+    expected = {'api_api', 'api_excipient', 'packaging'}
+    forms = new.forms()
+    assert 'mechanism_notes' not in forms
+    assert {'mechanism_notes_' + pair for pair in expected} <= set(forms)
+    writes = [new.write('mechanism_notes_' + pair, {'mechanismId': 'unknown', 'explanation': explanation})
+              for pair in sorted(expected)]
+    result = row('S02-R01', 'S02-COMPAT')
+    assert result['assessment_status'] == 'pending_review'
+    assert result['review_allowed'] is False and result['draft_points'] is None and result['objective_level'] is None
+    assigned = w11.pair_rows(old.call(w11.TEACHER, 'teacher'))[('S02-R01', 'S02-COMPAT')]
+    assert assigned['review_allowed'] is True and assigned['evidence_sha256'] == result['evidence_sha256']
+    values = actor_values(result, 'mechanism_notes')
+    assert {value['pairId'] for value in values} == expected
+    assert len({value['studyRefs'][0] for value in values}) == 3
+    assert_anchor_lineage(result, [write['event_id'] for write in writes])
+    assert old.call(legacy.path, 'reviewer_xr')['records'] == legacy.packet['records']
+    return {'legacy_actor_rows': 1, 'actor_rows': 3, 'distinct_study_references': 3,
+            'anchored_operator_events': 3, 'faculty_review_pending': True, 'draft_points': None,
+            'legacy_reopens_unchanged': True}
+
+
+result = {
+    'test': 'PHVR_W14_ASSESSMENT_HTTP_R01',
+    'status': 'PASS',
+    'environment': 'local loopback Laravel with synthetic MariaDB',
+    'S04-R01': verify_machine_comparison(),
+    'S02-R01': verify_material_comparison(),
+    'official_score': False,
+    'runtime_source': sha256((QA.parent / 'app/app/Services/RndPilot/OperatorCapture.php').read_bytes()).hexdigest(),
+}
+(QA.parent.parent / 'W14-ASSESSMENT-HTTP-RESULT.json').write_text(
+    json.dumps(result, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+print(json.dumps(result, ensure_ascii=False))

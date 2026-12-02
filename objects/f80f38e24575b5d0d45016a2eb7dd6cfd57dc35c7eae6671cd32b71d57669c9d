@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Policies\Cms;
+
+use App\Models\Cms\CapabilityAssignment;
+use App\Models\Cms\Entry;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+// Unregistered prototype: no route, provider or automatic model-policy mapping.
+final class CmsCapabilityPolicy
+{
+    public function allows(int $actorId, string $permission, int $entryId, string $locale): bool
+    {
+        if (! in_array($permission, CapabilityAssignment::PERMISSIONS, true) || ! in_array($locale, ['id', 'en'], true)) { return false; }
+        $user = User::find($actorId);
+        $entry = Entry::find($entryId);
+        if (! $user || ! $user->isActive() || ! in_array($user->role, [User::ROLE_STUDENT, User::ROLE_INSTRUCTOR, User::ROLE_ADMIN, User::ROLE_SUPER_ADMIN], true)
+            || ! $entry || $entry->archived_at !== null || ($permission === 'site.publish' && ! $user->isSuperAdmin())) { return false; }
+        $hasPermission = DB::table('role_user')->join('permission_role', 'permission_role.role_id', '=', 'role_user.role_id')
+            ->join('permissions', 'permissions.id', '=', 'permission_role.permission_id')
+            ->where('role_user.user_id', $actorId)->where('permissions.name', $permission)->exists();
+        return $hasPermission && CapabilityAssignment::query()
+            ->join('permissions', 'permissions.id', '=', 'cms_capability_assignments.permission_id')
+            ->where('permissions.name', $permission)->where('user_id', $actorId)->where('entry_id', $entryId)
+            ->where('locale', $locale)->whereNull('revoked_at')->where('expires_at', '>', now())->exists();
+    }
+
+    public function publish(int $actorId, int $entryId, string $locale): bool
+    {
+        // Eligibility can be inspected, but publication is unconditionally unavailable.
+        return false;
+    }
+}

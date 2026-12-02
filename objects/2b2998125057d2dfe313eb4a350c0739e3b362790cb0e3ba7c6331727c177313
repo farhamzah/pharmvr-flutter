@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\RndPilot\DraftObeScoring;
+
+$app = require __DIR__ . '/bootstrap.php';
+$scoring = $app->make(DraftObeScoring::class);
+$expected = json_decode(file_get_contents(__DIR__ . '/W11-expected-performance.json'), true, 64, JSON_THROW_ON_ERROR);
+
+function fact(string $source, array $value): array
+{
+    return [['source' => $source, 'value' => $value]];
+}
+
+function id(int $suffix): string
+{
+    return sprintf('c4315926-018d-492d-810e-%012d', $suffix);
+}
+
+function event(int $seq, string $action, string $outcome = 'accepted', ?string $cause = null,
+    ?string $reason = null, ?string $corrected = null): array
+{
+    return [
+        'event_id' => id($seq), 'action' => 'object_action', 'sequence' => $seq, 'outcome' => $outcome,
+        'correction_ref' => $corrected, 'input' => (object) ['value' => null],
+        'evidence' => ['source' => 'SYNTHETIC_SERVER_OBJECT', 'operation_id' => $action, 'cause' => $cause, 'reason_code' => $reason],
+    ];
+}
+
+function bundle(string $criterion, string $case, int $max, array $facts): array
+{
+    return [
+        'trial' => [
+            'id' => id(200), 'scenario_id' => $case, 'scenario_version' => $case . '-draft.1', 'mode' => 'assessment',
+            'assessment_engine_version' => 'P1-OBJECT-EVIDENCE-DRAFT-1', 'dataset_kind' => 'SYNTHETIC',
+            'validation_status' => 'TECHNICAL_ONLY', 'rubric_version' => 'PHARMVR-MASTER-20261128-DRAFT',
+            'stage' => 'complete', 'hold' => false, 'lot_id' => 'SIM-LOT-200', 'events' => [event(1, 'scan'), event(2, 'function')],
+            'learning_context' => ['assignment_revision' => 1, 'rps_version' => ['id' => 1, 'document_hash' => str_repeat('f', 64)]],
+            'criteria' => [$criterion => ['max_points' => $max, 'evidence_status' => 'valid',
+                'typed_evidence' => $facts, 'evidence_event_ids' => [id(1), id(2)]]],
+        ],
+        'operator_records' => [], 'hsg_records' => [], 'worksheet_observations' => [], 'review_records' => [],
+    ];
+}
+
+function requireResult(array $result, array $expected, string $name): void
+{
+    $points = $result['draft_points'];
+    $target = $expected['points'];
+    if ($result['assessment_status'] !== $expected['status'] || ($target === null ? $points !== null : (float) $points !== (float) $target)) {
+        throw new RuntimeException($name . ' failed the independent status/point expectation.');
+    }
+}
+
+$criterion = 'S01-R02';
+$case = 'S01-FORM';
+$revision = $case . '-draft.1';
+$make = static fn (array $settings): array => bundle($criterion, $case, 30, [
+    'material_checks' => fact('SERVER_EVENT', ['materialId' => 'filler', 'lotId' => $settings['same_lot'] ? 'SIM-LOT-200' : 'SIM-LOT-WRONG',
+        'documentRef' => 'SIM-COA-A', 'matched' => $settings['matched']]),
+    'function_map' => fact('ACTOR_RESPONSE', ['materialId' => 'filler', 'functionId' => $settings['correct_function'] ? 'fill' : 'bind',
+        'documentRef' => $settings['same_document'] ? 'SIM-COA-A' : 'SIM-COA-B']),
+]);
+$levels = [];
+foreach ($expected['level_examples'] as $example) {
+    $input = $make($example);
+    $result = $scoring->score($criterion, $case, $revision, $input, false);
+    requireResult($result, ['status' => DraftObeScoring::SCORED, 'points' => $example['points']], 'objective level ' . $example['level']);
+    if ($result['objective_level'] !== $example['level']) {
+        throw new RuntimeException('Objective descriptor level does not match the independent fixture.');
+    }
+    $levels[] = ['level' => $result['objective_level'], 'points' => $result['draft_points']];
+}
+$full = $make($expected['level_examples'][4]);
+$cases = ['no_assessment' => null];
+foreach (['missing_evidence' => 'pending', 'invalid_evidence' => 'invalid', 'technical_failure' => 'unavailable_technical'] as $name => $evidence) {
+    $cases[$name] = $full;
+    $cases[$name]['trial']['criteria'][$criterion]['evidence_status'] = $evidence;
+}
+$cases['forged_refs'] = $full;
+$cases['forged_refs']['trial']['criteria'][$criterion]['evidence_event_ids'] = [id(1), id(999)];
+$cases['incorrect_source'] = $full;
+$cases['incorrect_source']['trial']['criteria'][$criterion]['typed_evidence']['material_checks'][0]['source'] = 'ACTOR_RESPONSE';
+$cases['corrected_error'] = $full;
+$cases['corrected_error']['trial']['events'] = [event(3, 'scan', 'blocked', 'operator_response', 'choice_rejected'),
+    event(1, 'scan'), event(2, 'function')];
+$cases['unrelated_corrected_control'] = $full;
+$cases['unrelated_corrected_control']['trial']['events'][] = event(3, 'weigh', 'blocked', 'operator_response', 'gesture_rejected');
+$cases['unrelated_corrected_control']['trial']['events'][] = event(4, 'weigh');
+$cases['unrelated_corrected_control']['trial']['criteria'][$criterion]['evidence_event_ids'][] = id(4);
+$cases['system_deviation_and_protective_correction'] = $full;
+$cases['system_deviation_and_protective_correction']['trial']['events'] = [
+    event(3, 'scan', 'hold', 'scenario', 'scenario_deviation'), event(4, 'scan', 'corrected', 'scenario_recovery', 'protective_response', id(3)),
+    event(1, 'scan'), event(2, 'function'),
+];
+$cases['protective_hold_in_progress'] = $cases['system_deviation_and_protective_correction'];
+$cases['protective_hold_in_progress']['trial']['stage'] = 'object_workbench';
+$cases['protective_hold_in_progress']['trial']['hold'] = true;
+$cases['protective_hold_in_progress']['trial']['criteria'][$criterion]['evidence_status'] = 'invalid';
+$cases['critical_operator_unsafe'] = $full;
+$cases['critical_operator_unsafe']['trial']['events'][] = event(3, 'scan', 'unsafe', 'operator_response', 'critical_unsafe_bypass');
+$observed = [];
+foreach ($cases as $name => $input) {
+    $result = $scoring->score($criterion, $case, $revision, $input, false);
+    requireResult($result, $expected['edges'][$name], $name);
+    $observed[$name] = ['status' => $result['assessment_status'], 'points' => $result['draft_points']];
+}
+
+$cooling = bundle('S13-R05', 'S13-SUP', 10, ['cooling_gate' => fact('SERVER_EVENT', [
+    'chillerId' => 'mini_chiller', 'batchId' => 'SIM-LOT-200', 'releaseReady' => false, 'eventRef' => id(2),
+])]);
+$cooling['trial']['criteria']['S13-R05']['max_points'] = $app->make(\App\Services\RndPilot\DraftRubricPolicy::class)
+    ->definition('S13-R05')['maximum_points_locked'];
+$unsafe = $scoring->score('S13-R05', 'S13-SUP', 'S13-SUP-draft.1', $cooling, false);
+requireResult($unsafe, $expected['edges']['critical_cooling_before_release'], 'critical cooling');
+$observed['critical_cooling_before_release'] = ['status' => $unsafe['assessment_status'], 'points' => $unsafe['draft_points']];
+
+$faculty = bundle('S14-R06', 'S14-QBD', $app->make(\App\Services\RndPilot\DraftRubricPolicy::class)
+    ->definition('S14-R06')['maximum_points_locked'], ['reflection_transfer' => fact('ACTOR_RESPONSE', [
+        'formIds' => ['tablet', 'granule', 'capsule'], 'evidenceRefs' => [id(1)], 'reflection' => 'Kesimpulan tanpa pembahasan proses.',
+    ])]);
+$runFaculty = static fn (array $bundle): array => $scoring->score('S14-R06', 'S14-QBD', 'S14-QBD-draft.1', $bundle, true);
+$pending = $runFaculty($faculty);
+requireResult($pending, $expected['edges']['pending_faculty_review'], 'pending faculty');
+$observed['pending_faculty_review'] = ['status' => $pending['assessment_status'], 'points' => $pending['draft_points']];
+$faculty['review_records'][] = [
+    'review_id' => id(23), 'criterion_id' => 'S14-R06', 'revision' => 1, 'reviewer_id' => 3,
+    'level' => 0, 'note' => 'Tidak ada pembahasan mekanisme dan risiko.', 'supersedes_review_id' => null,
+    'evidence_sha256' => $pending['evidence_sha256'], 'reviewed_at' => '2026-11-30T00:00:00Z',
+];
+$zero = $runFaculty($faculty);
+requireResult($zero, $expected['edges']['faculty_valid_zero_with_reason'], 'faculty valid zero');
+$observed['faculty_valid_zero_with_reason'] = ['status' => $zero['assessment_status'], 'points' => $zero['draft_points']];
+$faculty['trial']['criteria']['S14-R06']['typed_evidence']['reflection_transfer'][0]['value']['reflection'] = 'Observasi ditambah.';
+$stale = $runFaculty($faculty);
+requireResult($stale, $expected['edges']['changed_evidence_retains_stale_review'], 'faculty stale binding');
+if ($stale['review_revision'] !== 1 || count($stale['review_history']) !== 1) {
+    throw new RuntimeException('Historical reason and revision were not retained.');
+}
+$observed['changed_evidence_retains_stale_review'] = ['status' => $stale['assessment_status'], 'points' => $stale['draft_points']];
+$faculty['review_records'][0]['revision'] = 3;
+$corrupt = $runFaculty($faculty);
+requireResult($corrupt, $expected['edges']['corrupt_review_revision'], 'corrupt review');
+$observed['corrupt_review_revision'] = ['status' => $corrupt['assessment_status'], 'points' => $corrupt['draft_points']];
+$receipt = [
+    'status' => 'PASS_W11_INDEPENDENT_SYNTHETIC_EXPECTATIONS', 'objective_levels' => $levels, 'edges' => $observed,
+    'official_grade_available' => false,
+];
+file_put_contents(__DIR__ . '/W11-performance-result.json',
+    json_encode($receipt, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . PHP_EOL, LOCK_EX);
+echo 'PASS objective levels 0–4 and ' . count($observed) . ' independent edge cases.' . PHP_EOL;

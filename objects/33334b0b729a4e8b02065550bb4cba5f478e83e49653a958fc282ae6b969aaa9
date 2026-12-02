@@ -1,0 +1,31 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Middleware\SetAdminLocale;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+final class AdminLanguageController extends Controller
+{
+    public function update(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['locale' => ['required', Rule::in(['id', 'en'])]]);
+        // A fixed local destination avoids trusting Referer or a user-supplied URL.
+        $destination = $request->user() ? '/admin' : '/admin/login';
+
+        return redirect($destination)->withCookie(cookie(
+            SetAdminLocale::COOKIE,
+            $data['locale'],
+            60 * 24 * 365,
+            '/admin',
+            null,
+            $request->isSecure(),
+            true,
+            false,
+            'lax',
+        ));
+    }
+}

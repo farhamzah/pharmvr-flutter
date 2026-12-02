@@ -1,0 +1,105 @@
+{
+  "status": "PASS_MAIN_LARAVEL_LOCAL_SYNTHETIC",
+  "staging_receipt_sha256": "1c70a40b64e2071fed3ecf0afc84607120f8e1b9ed7381926c8694a6554fe038",
+  "source_preimages_verified": 588,
+  "all_legacy_preimages_preserved_except_listed_patch": true,
+  "changed": [
+    {
+      "path": "app/Http/Controllers/Api/V1/Vr/VrSessionController.php",
+      "preimage": "ee43b103ae7b381873f1a6f0680ce5c14fa201dfc0c88aaebd56783ee2fbc16d",
+      "after": "443c14d3e65ceadc5b099e4c245ef809b318f5ad6d8521f60b3fc69ac1d779f5"
+    },
+    {
+      "path": "app/Http/Controllers/Api/V1/Vr/WebxrSessionController.php",
+      "preimage": "87c9a0c9c17a42f6669863286f492c2bbb8d5b5f2e8cbb5fd3c42490600bdee9",
+      "after": "ddbaca5a50f3069ed954472bddcdaeb921ad850d15f0df2ee234d5f84d35b402"
+    },
+    {
+      "path": "app/Http/Controllers/Teaching/TeachingController.php",
+      "preimage": "a2268e1b15ea2de819b49364f525176e15b77fa5549dcbca45107a41fca90d19",
+      "after": "ef5166ba2b2bc28b6db7585c8b69dd0e2b17c1472a4028964310f2ed318a02dc"
+    },
+    {
+      "path": "app/Services/LearningActivityAssessmentService.php",
+      "preimage": "6601d2e88d6754813d90edb05ececc609ee785b6bbc132d88f732385ecc04172",
+      "after": "fcac44717cf331c5fe3e72b1bec5d4b94966aab2ef96b21c62f4448e86bb17ba"
+    },
+    {
+      "path": "app/Services/Obe/VrLearningContextService.php",
+      "preimage": "9819d999247d34651e96304b6e80adeda73ea4e84acfdb774d3c8a9754834437",
+      "after": "bf53f673a1fdfa783af53761c51813ed0338f1bb3479f915bf04a5d97f82f168"
+    },
+    {
+      "path": "resources/views/teaching/report.blade.php",
+      "preimage": "32d8133b382f34ed6f16f55e6ac34d369aa24d376a9857a7cad978b2a63f59db",
+      "after": "d2998b30be054daf7544f8ba8c8c5348bf74582dd39e5e264b3ad047e6ab7fb4"
+    },
+    {
+      "path": "routes/api.php",
+      "preimage": "35923412dbdf44fabbd44ee81594bec18288130fa9006895df41213367b78843",
+      "after": "68bb5af63b2b91aa80ead6e8ca8318510315ad1a93d9a3728ae75b581c0f24b7"
+    },
+    {
+      "path": "routes/web.php",
+      "preimage": "fcf6c9de00621e2857608e269ed3ed60d3fd08ed6cd702adb9c24ca959a34fa2",
+      "after": "d7ec67127d04d65376b3e4f1d5d73aa96bc4cd12792f7831b858a98268e5ab9d"
+    }
+  ],
+  "new": [
+    {
+      "path": "app/Http/Controllers/Api/V1/Progress/RndPilotController.php",
+      "preimage": null,
+      "after": "5b2e3dae310357beed265ea593333ee7bf4fc19ef41dbe63d8c4a86765fb9e30"
+    },
+    {
+      "path": "app/Services/RndPilot/EvidenceAssessment.php",
+      "preimage": null,
+      "after": "2bb55764cf1c6ea90d8fc9e0b5d3f0cbe47809b5c930f640855c174a67ca8dbd"
+    },
+    {
+      "path": "app/Services/RndPilot/PilotFixture.php",
+      "preimage": null,
+      "after": "42b13afbb948be4759d9002e8fa3689cbaf2c1543858e991b3c17324f4cd23dd"
+    },
+    {
+      "path": "app/Services/RndPilot/RndPilotLearning.php",
+      "preimage": null,
+      "after": "26c603afaf73d2dc5e906decdffa5314d29bcaea4251b2b8fe7e577b3ee91c0c"
+    },
+    {
+      "path": "app/Services/RndPilot/TrialTransition.php",
+      "preimage": null,
+      "after": "ff0a57fe3c127c40709ddaf7329be3edb40a0af5abf8f0439199faf8bea3c8bf"
+    },
+    {
+      "path": "config/rnd_pilot.php",
+      "preimage": null,
+      "after": "a912a84c8b6d56391fbaf57ad0630034e73fad63e43be2e60dbf8c71374a3d06"
+    },
+    {
+      "path": "resources/views/teaching/rnd-pilot-evidence.blade.php",
+      "preimage": null,
+      "after": "e2b8531e1d5f52309a4c7a10d6b3a893ec5a751e32cdda7575cab67bc707745f"
+    }
+  ],
+  "verification": {
+    "http_qa": "python qa/verify_http.py",
+    "http_exit": 0,
+    "checks": [
+      "Main application bootstrap and Sanctum; existing scoped technical grant and captured working OBE class/RPS",
+      "Existing scoped Student early/late readbacks continue their prior contract",
+      "S05 to S06 normal fixture process, interlock and separate sample identity, wrong label HOLD, correction link, invalid evidence with null grade, event replay and draft score",
+      "Existing Teaching web route actual login, role+class scope, CSRF form POST and audit review, authorized Student GET observes valid zero",
+      "Shared VR session and event records with no new DB tables, no grade or completion fields published; exact persisted readback after server restart",
+      "Default disabled, production disabled",
+      "Targeted follow-up: legacy VR session current/detail hide the draft but dedicated own-result route retains it"
+    ]
+  },
+  "database": "Existing structures on isolated synthetic SQLite; production migrations and MariaDB not exercised",
+  "release_scope": "No deployment, no staged policy or real learner change",
+  "runtime_exclusions": [
+    "runtime/",
+    "app/storage/",
+    "app/bootstrap/cache/"
+  ]
+}

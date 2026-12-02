@@ -1,0 +1,128 @@
+from copy import deepcopy
+import json
+import os
+from pathlib import Path
+import urllib.error
+import urllib.request
+from uuid import uuid4
+
+here = Path(__file__).resolve().parents[3]
+source = here / "qa/packing-bpr.json"
+bpr = json.loads(source.read_text(encoding="utf-8"))
+auth = json.loads(Path(os.environ["PHARMVR_RND_FIXTURE_AUTH"]).read_text())
+base = os.environ["PHARMVR_RND_API"]
+assert base.startswith("http://127.0.0.1:")
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+results = []
+
+
+def call(name, status, who, path="", body=None, drop=False):
+    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    if who:
+        headers["Authorization"] = "Bearer " + auth[who]
+    payload = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(base + "/api/v1/tablet-batch" + path, data=payload, headers=headers)
+    try:
+        response = opener.open(req, timeout=10)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        message = json.loads(response.read()) if not drop else {}
+        if response.status != status:
+            raise AssertionError(f"{name}: HTTP {response.status}, expected {status}: {message.get('message')}")
+        if status in (200, 201):
+            assert "no-store" in response.headers.get("Cache-Control", "")
+    results.append({"name":name, "http":status})
+    return message.get("data")
+
+
+source_path = "/" + bpr["id"]
+publish = source_path + "/bpr"
+commands = source_path + "/commands"
+actor = call("packing and empty journal", 200, "student")
+assert actor == {"enabled":True,"role":"packing","batches":[]}
+call("anonymous denied", 401, None, source_path)
+call("unassigned user denied", 403, "inactive", source_path)
+call("warehouse cannot publish BPR", 403, "other_student", publish, bpr["data"])
+bad_bpr = deepcopy(bpr["data"])
+bad_bpr["counts"]["carton"]["accepted"] = 20
+call("fixture quantity cannot override BPR", 422, "student", publish, bad_bpr)
+bad_order = deepcopy(bpr["data"])
+bad_order["actions"] = [item for item in bad_order["actions"] if item["kind"] != "reconcile"]
+call("missing reconciliation denied", 422, "student", publish, bad_order)
+project = call("authentic Secondary controller publishes its reconciled run", 201, "student", publish, bpr["data"])
+assert project["status"] == "IN_TRANSFER" and project["accepted_cartons"] == 24 and project["revision"] == 1
+assert project["record"]["counts"]["carton"] == {"accepted":24,"issued":30,"rejected":1,"sample":1,"unused":4}
+assert len(project["history"]) == 1
+call("packing publication retry is idempotent", 200, "student", publish, bpr["data"])
+
+
+def command(kind, revision, **fields):
+    return {
+        "command_id":str(uuid4()),"expected_revision":revision,"kind":kind,
+        "bpr":project["bpr"],"lot":project["lot"],"reference":"SYN-W14-QA-"+kind,
+    } | fields
+
+
+reception = command("RECEIVE",1,count=24, documents_checked=True)
+call("incorrect count denied at Warehouse", 422, "other_student", commands, reception | {"count":20})
+call("unmatched lot denied at Warehouse", 422, "other_student", commands, reception | {"lot":"wrong"})
+call("unmatched BPR denied at Warehouse", 422, "other_student", commands, reception | {"bpr":"wrong"})
+call("unchecked documentation denied", 422, "other_student", commands, reception | {"documents_checked":False})
+call("network-lost reply fixture submits one physical receipt", 201, "other_student", commands, reception, drop=True)
+seen = call("exact retry after missing reply returns same receipt", 200, "other_student", commands, reception)
+assert seen["status"] == "FG_QUARANTINE" and seen["revision"] == 2
+call("updated payload under same ID conflicts", 409, "other_student", commands, reception | {"count":23})
+call("stale revision denied", 409, "other_student", commands, reception | {"command_id":str(uuid4())})
+call("separate duplicate transfer denied", 409, "other_student", commands, command("RECEIVE",2,count=24,documents_checked=True))
+call("early dispatch denied", 409, "other_student", commands, command("DISPATCH",2,count=24,documents_checked=True))
+call("Warehouse cannot perform QA release", 403, "other_student", commands, command("QA",2,outcome="RELEASE"))
+call("QC actor cannot perform QA release", 403, "other_teacher", commands, command("QA",2,outcome="RELEASE"))
+call("QA release cannot skip QC", 409, "teacher", commands, command("QA",2,outcome="RELEASE"))
+held = call("QA can record hold", 201, "teacher", commands, command("QA",2,outcome="HOLD"))
+assert held["status"] == "HOLD"
+call("dispatch from hold denied", 409, "other_student", commands, command("DISPATCH",3,count=24,documents_checked=True))
+failed = call("QC records a failed finding", 201, "other_teacher", commands, command("QC",3,outcome="FAIL"))
+assert failed["status"] == "QC_FAILED"
+call("QA cannot release a failure", 409, "teacher", commands, command("QA",4,outcome="RELEASE"))
+result = call("QC records passing after correction", 201, "other_teacher", commands, command("QC",4,outcome="PASS"))
+assert result["status"] == "QC_PASSED"
+released = call("assigned QA releases reconciled batch", 201, "teacher", commands, command("QA",5,outcome="RELEASE"))
+assert released["status"] == "FG_RELEASED"
+call("dispatch mismatch still denied after release", 422, "other_student", commands, command("DISPATCH",6,count=20,documents_checked=True))
+call("Warehouse dispatches only released reconciled lot", 201, "other_student", commands, command("DISPATCH",6,count=24,documents_checked=True))
+final = call("authorized readback keeps the same batch lot BPR and all 7 revisions", 200, "other_student", source_path)
+assert final["status"] == "DISPATCHED" and final["revision"] == 7 and final["accepted_cartons"] == 24
+assert all(final[k] == project[k] for k in ("batch","lot","bpr"))
+assert [r["kind"] for r in final["history"]] == ["BPR","RECEIVE","QA","QC","QC","QA","DISPATCH"]
+assert [r["role"] for r in final["history"]] == ["packing","warehouse","qa","qc","qc","qa","warehouse"]
+assert [r["revision"] for r in final["history"]] == list(range(1,8))
+quantity_check_id = str(uuid4())
+quantity_check = deepcopy(bpr["data"])
+kept = [u for u in quantity_check["units"] if u["destination"] != "accepted"] + [u for u in quantity_check["units"] if u["destination"] == "accepted"][:12]
+for i, unit in enumerate(kept,1):
+    unit["id"] = f"CT-{i:03d}"
+quantity_check["units"] = kept
+quantity_check["source_revision"] = len(kept)
+quantity_check["packaging_cases"] = 1
+quantity_check["actions"] = [a for a in quantity_check["actions"] if a["kind"] not in {"cycle", "case_pack"}
+    or sum(v["kind"] == a["kind"] for v in bpr["data"]["actions"] if v["sequence"] <= a["sequence"]) <= (len(kept) if a["kind"]=="cycle" else 1)]
+for material, per_unit in {"blister":2,"carton":1,"leaflet":1}.items():
+    row=quantity_check["counts"][material]
+    row["accepted"]=per_unit*12
+    row["unused"]=row["issued"]-row["accepted"]-row["rejected"]-row["sample"]
+other = call("separate contract fixture proves Warehouse quantity derives from BPR",201,"student","/"+quantity_check_id+"/bpr",quantity_check)
+assert other["accepted_cartons"] == 12 and other["lot"] != final["lot"]
+
+proof = {
+    "status":"PASS_LOCAL_SECONDARY_TO_WAREHOUSE_QC_QA",
+    "scope":"Laravel and isolated MariaDB, actual Secondary controller BPR, Warehouse/RM/upstream proven only where listed",
+    "batch":final["batch"],"lot":final["lot"],"bpr":final["bpr"],
+    "accepted_cartons":final["accepted_cartons"],"history":final["history"],
+    "secondary_counts":final["record"]["counts"],
+    "checks":results,"other_quantity_contract_test_cartons":other["accepted_cartons"],
+    "full_production_batch":"NOT_PROVEN",
+    "official_academic_score":False,"staging_touched":False,
+}
+(here/"qa/W14-BATCH-LINK-HTTP.json").write_text(json.dumps(proof,ensure_ascii=False,indent=2)+"\n", encoding="utf-8")
+print(f"{proof['status']} · {len(results)} HTTP rows · rev {final['revision']}")

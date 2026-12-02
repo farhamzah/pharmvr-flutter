@@ -1,0 +1,248 @@
+"""Buat paket ulasan R03-A dari bukti lokal yang dipilih secara eksplisit."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from html import escape
+from html.parser import HTMLParser
+from pathlib import Path, PurePosixPath
+from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
+
+ROOT = Path(__file__).resolve().parent.parent
+QA = ROOT / "qa"
+PAGE = "BUKA-REVIEW-R03-A.html"
+MANIFEST = "R03-A-BUKTI-MANIFEST.json"
+ARCHIVE = "PharmVR-Wave14-R03-A-Laporan-dan-Bukti.zip"
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def load_receipt(name: str) -> dict:
+    return json.loads((QA / name).read_text("utf-8-sig"))
+
+
+def as_file(rel: str) -> bytes:
+    path = ROOT / rel
+    if not path.resolve().is_relative_to(ROOT) or not path.is_file():
+        raise ValueError(f"File bukti tidak ditemukan di dalam kandidat: {rel}")
+    return path.read_bytes()
+
+
+def safe_json(data: dict) -> bytes:
+    return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
+
+
+def local_figure(rel: str, title: str, caption: str, tag: str = "") -> str:
+    return f"""
+        <figure class="{escape(tag)}">
+          <a href="{escape(rel)}"><img alt="{escape(title)}" src="{escape(rel)}" loading="lazy"></a>
+          <figcaption><strong>{escape(title)}</strong> {escape(caption)}</figcaption>
+        </figure>"""
+
+
+def make_page(photos: dict[str, tuple[str, str]], results: list[tuple[str, str, str]]) -> bytes:
+    def figure(key: str, tag: str = "") -> str:
+        if key not in photos:
+            return ""
+        title, caption = photos[key]
+        return local_figure("qa/" + key + ".png", title, caption, tag)
+
+    comparison = figure("R03-A-KORIDOR-SEBELUM-R02") + figure("R03-A-KORIDOR")
+    sample = (figure("R03-A-PENERIMAAN") + figure("R03-A-SAMPLE-HOLD")
+              + figure("R03-A-PETA") + figure("R03-A-TOUCH"))
+    stereo = figure("R03-A-STEREO-EMULASI")
+    summary = "".join(f"<tr><th>{escape(title)}</th><td>{escape(status)}</td>"
+                      f'<td><a href="{escape(href)}">Lihat bukti</a></td></tr>'
+                      for title, status, href in results)
+    return f"""<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PharmVR · Ulasan R&amp;D R03-A</title>
+<style>
+:root {{ color-scheme:light; font-family:Arial,sans-serif; color:#173c40; background:#f3f6f3 }}
+* {{ box-sizing:border-box }}
+body {{ margin:0 }}
+main {{ max-width:1160px; margin:auto; padding:32px 28px 60px }}
+h1,h2 {{ line-height:1.12; letter-spacing:-.025em; text-wrap:balance }}
+h1 {{ font-size:clamp(32px,5vw,58px); margin:16px 0 }}
+h2 {{ margin:38px 0 16px; font-size:clamp(24px,3vw,32px) }}
+p,figcaption,td,th {{ line-height:1.48 }}
+p {{ max-width:76ch }}
+header {{ border-bottom:1px solid #b9ceca; padding-bottom:22px }}
+.version {{ font-size:.9rem; font-weight:bold; color:#39585b }}
+a {{ color:#005f62; text-underline-offset:.16em }}
+.links {{ display:flex; gap:14px 24px; align-items:center; flex-wrap:wrap; margin:22px 0 4px }}
+.preview {{ display:inline-block; border-radius:5px; color:#fff; background:#00646a; padding:11px 16px; text-decoration:none }}
+.gallery {{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }}
+figure {{ margin:0; background:#fff; border:1px solid #c8d6d3; border-radius:8px; overflow:hidden }}
+figure img {{ display:block; width:100%; height:auto }}
+figcaption {{ padding:12px 16px }}
+figcaption strong {{ display:block; margin-bottom:3px }}
+table {{ width:100%; border-collapse:collapse; background:#fff }}
+th,td {{ text-align:left; padding:10px 13px; border-bottom:1px solid #ccd7d5; vertical-align:top }}
+td:last-child {{ white-space:nowrap }}
+@media(max-width:650px) {{ main {{ padding:20px 14px 36px }} .gallery {{ grid-template-columns:1fr }} td,th {{ padding:7px }} }}
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="version">PharmVR · Wave 14 R03-A · Pratinjau lokal</p>
+<h1>Penerimaan dan orientasi R&amp;D</h1>
+<p>Mulai di Reception 00, ikuti koridor menuju tujuh ruang R&amp;D, lalu periksa identitas sampel di 00B.</p>
+<div class="links"><a class="preview" href="http://127.0.0.1:8845/rnd">Buka pratinjau R&amp;D</a>
+<a href="REVIEW-R03-A.md">Baca petunjuk dan laporan</a>
+<a href="ACUAN-R03-B-C.md">Lihat persiapan Pilot Plant dan Prototype Testing</a></div>
+<p>Pratinjau interaktif memakai komputer yang menjalankan PharmVR. Cuplikan di bawah dapat dibuka setelah ZIP diekstrak.</p>
+</header>
+<h2>Reception 00</h2>
+{figure("R03-A-RECEPTION")}
+<h2>Koridor menuju ruang inti</h2>
+<div class="gallery">{comparison}</div>
+<h2>Periksa dua wadah di 00B</h2>
+<p>Pilih <strong>Periksa bahan dan sampel</strong>. Pindai satu wadah, lalu cocokkan lot label dengan COA.
+Perhatikan kapan rak distribusi dapat dipilih dan kapan wadah masuk HOLD.</p>
+<div class="gallery">{sample}</div>
+<h2>Tampilan Cardboard</h2>
+{stereo}
+<h2>Hasil pemeriksaan</h2>
+<p>Pada kandidat akhir, pengujian fasilitas menyelesaikan lima tahap hingga interaksi sentuh.
+Percobaan masuk ke R02 kemudian mencapai batas waktu. Perbandingan koridor lulus pada percobaan terpisah dengan berkas kandidat yang sama.</p>
+<table><thead><tr><th>Pemeriksaan</th><th>Hasil</th><th>Berkas</th></tr></thead>
+<tbody>{summary}</tbody></table>
+<p>Pengujian perangkat fisik dan penerimaan visual Owner dicatat terpisah. Skor akademik resmi OFF. Private staging dan Production HOLD.</p>
+<p><a href="{MANIFEST}">Periksa daftar berkas dan SHA-256</a></p>
+</main></body></html>""".encode()
+
+
+class RelativeLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.paths = []
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key in {"href", "src"} and value and "://" not in value:
+                self.paths.append(value)
+
+
+def main() -> None:
+    facility = load_receipt("R03-A-FACILITY.json")
+    integrity = load_receipt("R03-A-INTEGRITAS.json")
+    regression = load_receipt("R03-A-INTEGRATED-RELEASE.json")
+    comparison = load_receipt("R03-A-COMPARISON-RUN.json")
+    cardboard = load_receipt("R03-A-CARDBOARD-EMULATION.json")
+    if facility.get("inputs") != regression.get("inputs") or not facility.get("inputs"):
+        raise ValueError("Identitas kandidat pada kedua laporan uji belum cocok.")
+    compiled = {name: item["aggregate"] for name, item in integrity["compiled"].items()}
+    if compiled != facility["inputs"]:
+        raise ValueError("Kandidat teruji berbeda dari hasil pemeriksaan integritas.")
+    if comparison.get("status") != "PASS" or comparison["inputs"] != compiled:
+        raise ValueError("Bukti perbandingan terpisah belum cocok dengan kandidat akhir.")
+    if cardboard.get("status") != "PASS" or cardboard["inputs"] != compiled:
+        raise ValueError("Bukti emulasi Cardboard belum cocok dengan kandidat akhir.")
+    phases = set(facility["phases"]) | set(comparison["phases"]) | set(cardboard["phases"])
+    contents = {rel: as_file(rel) for rel in ("REVIEW-R03-A.md", "ACUAN-R03-B-C.md")}
+    photos: dict[str, tuple[str, str]] = {}
+    results = []
+    for key, title, caption, completed in (
+        ("R03-A-RECEPTION", "Meja penerimaan", "Pandangan saat memasuki fasilitas dari Reception 00.", "reception_map_support_areas_and_authenticated_secure_context"),
+        ("R03-A-PETA", "Peta fasilitas", "Lokasi Reception, penerimaan sampel dan tujuh ruang inti.", "reception_map_support_areas_and_authenticated_secure_context"),
+        ("R03-A-PENERIMAAN", "Area kerja 00B", "Pandangan dari sisi petugas menuju meja verifikasi.", "sample_hold_and_distribute_preserve_local_state_during_pause"),
+        ("R03-A-SAMPLE-HOLD", "Lot belum cocok", "Panel menunjukkan status HOLD dan tindakan distribusi terkunci.", "sample_hold_and_distribute_preserve_local_state_during_pause"),
+        ("R03-A-KORIDOR", "Koridor R03-A", "Penunjuk arah dan pintu ruang dari Reception.", "sample_hold_and_distribute_preserve_local_state_during_pause"),
+        ("R03-A-KORIDOR-SEBELUM-R02", "Koridor R02", "Posisi dan arah pandang didekatkan dengan cuplikan R03-A.", "corridor_r02_and_r03_roughly_aligned_in_same_browser"),
+        ("R03-A-TOUCH", "Layar sentuh dalam emulasi ponsel", "Pemeriksaan lot dan penempatan sampel diuji dengan masukan sentuh di browser.", "receiving_workstation_touch_portrait_emulation"),
+        ("R03-A-STEREO-EMULASI", "Mode stereo pada layar lanskap", "Emulasi memakai sensor orientasi sintetis untuk menguji masuk dan keluar dari mode Cardboard. Uji perangkat fisik berstatus NOT RUN.", "android_landscape_synthetic_orientation_cardboard_entry_and_exit_single_canvas"),
+    ):
+        if completed in phases:
+            leaf = f"qa/{key}.png"
+            contents[leaf] = as_file(leaf)
+            photos[key] = title, caption
+    for file, title, receipt in (
+        ("R03-A-FACILITY.json", "Reception, pintu dan penerimaan", facility),
+        ("R03-A-COMPARISON-RUN.json", "Percobaan terpisah perbandingan koridor", comparison),
+        ("R03-A-CARDBOARD-EMULATION.json", "Emulasi Cardboard dengan sensor sintetis", cardboard),
+        ("R03-A-INTEGRATED-RELEASE.json", "Regresi aplikasi terintegrasi", regression)
+    ):
+        rel = "qa/" + file
+        # Simpan status yang dapat dipublikasikan; data login dan data identitas simulasi berada di luar paket.
+        if receipt.get("status") == "PASS":
+            permitted = {"status", "phases", "inputs", "evidence", "officialScore", "physicalDevices"}
+            if set(receipt) <= permitted:
+                contents[rel] = as_file(rel)
+            else:
+                contents[rel] = safe_json({k:v for k,v in receipt.items() if k in permitted})
+        else:
+            contents[rel] = safe_json({k:receipt[k] for k in ("status","phases","inputs","problem") if k in receipt})
+        results.append((title, f'{receipt["status"]} · {len(receipt.get("phases",[]))} pemeriksaan tercatat', rel))
+    required = "qa/R03-A-INTEGRITAS.json"
+    contents[required] = as_file(required)
+    results.append(("Integritas kandidat", str(integrity.get("status","Lihat hasil per komponen")), required))
+    previous = load_receipt("R03-A-FACILITY-FIRST.json")
+    rel = "qa/R03-A-FACILITY-FIRST.json"
+    contents[rel] = safe_json({k:previous[k] for k in ("status","inputs","phases","problem") if k in previous})
+    results.append(("Riwayat uji pada kandidat pendahulu", previous["status"], rel))
+    if "R03-A-KORIDOR-SEBELUM-R02" in photos:
+        rel = "qa/R03-A-COMPARISON.json"
+        contents[rel] = as_file(rel)
+        results.append(("Kamera koridor R02 dan R03-A", "Posisi dan arah diperiksa", rel))
+    if "R03-A-KORIDOR" in photos:
+        rel = "qa/R03-A-CORRIDOR-FRAMES.json"
+        contents[rel] = as_file(rel)
+        results.append(("Ritme gambar koridor", "Chrome lokal", rel))
+    if (QA / "W14-PRODUCTION-REPORT.json").is_file():
+        file = "W14-PRODUCTION-REPORT.json"
+        production = load_receipt(file)
+        # Hasil agregat cukup untuk menilai cakupan laporan ini.
+        rel = "qa/" + file
+        keys = ("status", "normal", "scope", "batchEndToEnd", "problem")
+        contents[rel] = safe_json({k:production[k] for k in keys if k in production})
+        results.append(("Laporan produksi", production["status"], rel))
+
+    contents[PAGE] = make_page(photos, results)
+    manifest = {
+        "candidate": "PharmVR Wave 14 R03-A",
+        "type": "review_evidence_local",
+        "private_staging": "HOLD",
+        "production": "HOLD",
+        "official_academic_score": "OFF",
+        "runtime_inputs_sha256": facility["inputs"],
+        "original_test_receipt_sha256": {name:sha(as_file("qa/"+name)) for name in
+                ("R03-A-FACILITY-FIRST.json", "R03-A-FACILITY.json", "R03-A-INTEGRATED-RELEASE.json",
+                 "R03-A-COMPARISON-RUN.json", "R03-A-CARDBOARD-EMULATION.json")},
+        "files": {name:{"sha256":sha(data),"bytes":len(data)} for name,data in sorted(contents.items())},
+    }
+    contents[MANIFEST] = safe_json(manifest)
+    links = RelativeLinks()
+    links.feed(contents[PAGE].decode())
+    dangling = [link for link in links.paths if link not in contents]
+    if dangling:
+        raise ValueError(f"Rujukan berkas belum tersedia: {dangling}")
+    file = ROOT / ARCHIVE
+    temp = file.with_suffix(".zip.part")
+    with ZipFile(temp,"w",compression=ZIP_DEFLATED,compresslevel=6) as out:
+        for name,data in sorted(contents.items()):
+            if PurePosixPath(name).is_absolute() or ".." in PurePosixPath(name).parts:
+                raise ValueError(name)
+            out.writestr(name,data,compress_type=ZIP_STORED if name.endswith(".png") else ZIP_DEFLATED)
+    with ZipFile(temp) as check:
+        if check.testzip() is not None or sorted(check.namelist()) != sorted(contents):
+            raise ValueError("Daftar berkas ZIP atau CRC berbeda.")
+        for name,item in manifest["files"].items():
+            if sha(check.read(name)) != item["sha256"]:
+                raise ValueError(f"Bukti ZIP berubah: {name}")
+    os.replace(temp,file)
+    (ROOT / PAGE).write_bytes(contents[PAGE])
+    (ROOT / MANIFEST).write_bytes(contents[MANIFEST])
+    print(json.dumps({"archive":str(file),"sha256":sha(file.read_bytes()),"bytes":file.stat().st_size,
+                      "archive_members":len(contents),"relative_links_checked":len(links.paths)}))
+
+
+if __name__ == "__main__":
+    main()
+

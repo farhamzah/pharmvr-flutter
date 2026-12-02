@@ -1,0 +1,461 @@
+// Local candidate contract only. No result is authentication or scene authority.
+const onboardingContractVersion = 'PHVR_STUDENT_ONBOARDING_R02_DRAFT_1';
+
+enum OnboardingOperation {
+  start,
+  resend,
+  consume,
+  complete,
+  self,
+  requestClass,
+  withdraw,
+}
+
+enum OnboardingFailureKind {
+  contract,
+  denied,
+  expired,
+  conflict,
+  rateLimited,
+  validation,
+  unavailable,
+  cancelled,
+}
+
+class OnboardingFailure implements Exception {
+  const OnboardingFailure(this.kind, {this.retryAfterSeconds});
+  final OnboardingFailureKind kind;
+  final int? retryAfterSeconds;
+  @override
+  String toString() => 'OnboardingFailure(${kind.name})';
+}
+
+Never _invalid() =>
+    throw const OnboardingFailure(OnboardingFailureKind.contract);
+Map<String, dynamic> _map(Object? value) =>
+    value is Map<String, dynamic> ? value : _invalid();
+String _string(Map<String, dynamic> map, String key) {
+  final value = map[key];
+  return value is String && value.isNotEmpty ? value : _invalid();
+}
+
+int _int(Map<String, dynamic> map, String key, {int minimum = 0}) {
+  final value = map[key];
+  return value is int && value >= minimum ? value : _invalid();
+}
+
+bool _bool(Map<String, dynamic> map, String key) =>
+    map[key] is bool ? map[key] as bool : _invalid();
+String _choice(Map<String, dynamic> map, String key, Set<String> choices) {
+  final value = _string(map, key);
+  return choices.contains(value) ? value : _invalid();
+}
+
+void _keys(
+  Map<String, dynamic> map,
+  Set<String> required, [
+  Set<String> optional = const {},
+]) {
+  if (!map.keys.toSet().containsAll(required) ||
+      map.keys.any((k) => !required.contains(k) && !optional.contains(k))) {
+    _invalid();
+  }
+}
+
+/// Request-scoped credentials only. Never store this object in provider state.
+class OnboardingRegistration {
+  OnboardingRegistration({
+    required this.fullName,
+    required this.email,
+    required this.password,
+    required this.passwordConfirmation,
+    this.institution,
+    this.locale = 'id',
+  }) {
+    if (fullName.trim().isEmpty ||
+        fullName.runes.length > 255 ||
+        email.isEmpty ||
+        email.length > 191 ||
+        email.codeUnits.any((c) => c > 127) ||
+        password.runes.length < 12 ||
+        password.runes.length > 128 ||
+        password != passwordConfirmation ||
+        (institution != null && institution!.runes.length > 255) ||
+        (locale != 'id' && locale != 'en')) {
+      throw const OnboardingFailure(OnboardingFailureKind.validation);
+    }
+  }
+  final String fullName, email, password, passwordConfirmation, locale;
+  final String? institution;
+  Map<String, Object?> toRequestData() => {
+    'full_name': fullName,
+    'email': email,
+    'password': password,
+    'password_confirmation': passwordConfirmation,
+    'locale': locale,
+    if (institution != null) 'institution': institution,
+  };
+  @override
+  String toString() => 'OnboardingRegistration(REDACTED)';
+}
+
+sealed class OnboardingResult {
+  const OnboardingResult();
+}
+
+class CheckEmail extends OnboardingResult {
+  const CheckEmail(this.retryAfterSeconds);
+  final int retryAfterSeconds;
+}
+
+class SetupTicket extends OnboardingResult {
+  const SetupTicket(this.selector, this.verifier, this.expiresAt);
+  final String selector;
+  final String verifier;
+  final DateTime expiresAt;
+  bool isExpired(DateTime now) => !expiresAt.isAfter(now.toUtc());
+  @override
+  String toString() => 'SetupTicket(REDACTED)';
+}
+
+class AccountPendingAdmin extends OnboardingResult {
+  const AccountPendingAdmin();
+}
+
+class ClassRequestReceipt extends OnboardingResult {
+  const ClassRequestReceipt(
+    this.requestId,
+    this.cohortId,
+    this.status,
+    this.version,
+  );
+  final int requestId;
+  final int cohortId;
+  final String status;
+  final int version;
+}
+
+class OnboardingClass {
+  const OnboardingClass(
+    this.cohortId,
+    this.cohortStatus,
+    this.membershipRecorded,
+    this.requestStatus,
+    this.requestVersion,
+    this.membershipOrigin,
+    this.eligibleMembership,
+    this.requestId,
+    this.cohortName,
+    this.cohortCode,
+  );
+  final int cohortId;
+  final String? cohortStatus;
+  final bool membershipRecorded;
+  final String? requestStatus;
+  final int? requestVersion;
+  final String? membershipOrigin;
+  final bool eligibleMembership; // Server fact; never scene authorization.
+  final int? requestId;
+  final String? cohortName;
+  final String? cohortCode;
+  bool get canRequestWithdrawal =>
+      requestId != null && requestVersion != null && requestStatus == 'pending';
+  factory OnboardingClass.parse(Object? value) {
+    final m = _map(value);
+    _keys(
+      m,
+      {
+        'cohort_id',
+        'cohort_status',
+        'membership_recorded',
+        'request_status',
+        'request_version',
+        'membership_origin',
+        'eligible_membership',
+      },
+      {'request_id', 'cohort_name', 'cohort_code'},
+    );
+    final status = m['request_status'];
+    if (status != null &&
+        !{
+          'pending',
+          'approved',
+          'rejected',
+          'revoked',
+          'withdrawn',
+        }.contains(status)) {
+      _invalid();
+    }
+    final version = m['request_version'];
+    if ((status == null) != (version == null) ||
+        (version != null && (version is! int || version <= 0))) {
+      _invalid();
+    }
+    final requestId = m['request_id'];
+    if (requestId != null &&
+        (requestId is! int || requestId <= 0 || status == null)) {
+      _invalid();
+    }
+    final origin = m['membership_origin'];
+    if (origin != null &&
+        origin != 'legacy_unattributed' &&
+        origin != 'onboarding_admin_decision') {
+      _invalid();
+    }
+    final recorded = _bool(m, 'membership_recorded');
+    final eligible = _bool(m, 'eligible_membership');
+    final cohort = m['cohort_status'];
+    if (cohort != null && cohort != 'active' && cohort != 'inactive') {
+      _invalid();
+    }
+    if (eligible &&
+        (!recorded ||
+            cohort != 'active' ||
+            (status != null && status != 'approved'))) {
+      _invalid();
+    }
+    if (status == null && (!recorded || origin != 'legacy_unattributed')) {
+      _invalid();
+    }
+    String? descriptor(String key) {
+      final value = m[key];
+      if (value != null && value is! String) {
+        _invalid();
+      }
+      return value as String?;
+    }
+
+    return OnboardingClass(
+      _int(m, 'cohort_id', minimum: 1),
+      cohort as String?,
+      recorded,
+      status as String?,
+      version as int?,
+      origin as String?,
+      eligible,
+      requestId as int?,
+      descriptor('cohort_name'),
+      descriptor('cohort_code'),
+    );
+  }
+}
+
+class OnboardingProjection extends OnboardingResult {
+  const OnboardingProjection(
+    this.accountId,
+    this.accountStatus,
+    this.emailVerification,
+    this.officialLearningAllowed,
+    this.classes,
+    this.nextAction,
+  );
+  final int accountId;
+  final String accountStatus;
+  final String emailVerification;
+  // Metadata only; consumers must retain independent backend scene gates.
+  final bool officialLearningAllowed;
+  final List<OnboardingClass> classes;
+  final String nextAction;
+}
+
+OnboardingResult decodeOnboarding(
+  OnboardingOperation operation,
+  int status,
+  Object? body, {
+  String? retryAfter,
+  Object? expectedAccountId,
+}) {
+  final envelope = _map(body);
+  _keys(envelope, {'success', 'message', 'data', 'meta', 'errors'});
+  _string(envelope, 'message');
+  final meta = _map(envelope['meta']);
+  if (meta['contract_version'] != onboardingContractVersion) {
+    _invalid();
+  }
+  if (!_bool(envelope, 'success')) {
+    if (status < 400 || status > 599 || envelope['data'] != null) {
+      _invalid();
+    }
+    final error = _map(envelope['errors']);
+    final code = _string(error, 'code');
+    final kinds = <String, (int, OnboardingFailureKind)>{
+      'EMAIL_ACTION_INVALID': (410, OnboardingFailureKind.expired),
+      'SETUP_ACTION_INVALID': (410, OnboardingFailureKind.expired),
+      'SIGN_IN_REQUIRED': (409, OnboardingFailureKind.conflict),
+      'REQUEST_VERSION_CONFLICT': (409, OnboardingFailureKind.conflict),
+      'ACTION_RATE_LIMITED': (429, OnboardingFailureKind.rateLimited),
+      'VALIDATION_FAILED': (422, OnboardingFailureKind.validation),
+      'ACCOUNT_UNAVAILABLE': (403, OnboardingFailureKind.denied),
+      'ONBOARDING_STATE_UNAVAILABLE': (503, OnboardingFailureKind.unavailable),
+    };
+    final fact = kinds[code];
+    if (fact == null || fact.$1 != status) {
+      _invalid();
+    }
+    int? seconds;
+    if (retryAfter != null) {
+      seconds = int.tryParse(retryAfter);
+      if (seconds == null || seconds < 0 || seconds > 86400) {
+        _invalid();
+      }
+    }
+    throw OnboardingFailure(fact.$2, retryAfterSeconds: seconds);
+  }
+  if (envelope['errors'] != null) {
+    _invalid();
+  }
+  final data = Map<String, dynamic>.of(_map(envelope['data']));
+  if (data.containsKey('contract_version') &&
+      data['contract_version'] != onboardingContractVersion) {
+    _invalid();
+  }
+  data.remove('contract_version');
+  switch (operation) {
+    case OnboardingOperation.start:
+    case OnboardingOperation.resend:
+      _keys(data, {'state', 'retry_after_seconds'}, {'contract_version'});
+      if (status != 202 || data['state'] != 'CHECK_EMAIL') {
+        _invalid();
+      }
+      final seconds = _int(data, 'retry_after_seconds');
+      if (seconds > 86400) {
+        _invalid();
+      }
+      return CheckEmail(seconds);
+    case OnboardingOperation.consume:
+      _keys(data, {'state', 'setup_selector', 'setup_verifier', 'expires_at'});
+      if (status != 200 || data['state'] != 'EMAIL_PROVED_SETUP_REQUIRED') {
+        _invalid();
+      }
+      final raw = _string(data, 'expires_at');
+      final expires = DateTime.tryParse(raw);
+      if (expires == null || !raw.endsWith('Z')) {
+        _invalid();
+      }
+      return SetupTicket(
+        _string(data, 'setup_selector'),
+        _string(data, 'setup_verifier'),
+        expires.toUtc(),
+      );
+    case OnboardingOperation.complete:
+      _keys(data, {'state', 'next_action'});
+      if (status != 201 ||
+          data['state'] != 'ACCOUNT_PENDING_ADMIN' ||
+          data['next_action'] != 'WAIT_ADMIN_ACCOUNT_REVIEW') {
+        _invalid();
+      }
+      return const AccountPendingAdmin();
+    case OnboardingOperation.self:
+      _keys(data, {
+        'account',
+        'official_learning_allowed',
+        'classes',
+        'next_action',
+      });
+      if (status != 200) {
+        _invalid();
+      }
+      final account = _map(data['account']);
+      _keys(account, {'id', 'role', 'status', 'email_verification'});
+      final id = _int(account, 'id', minimum: 1);
+      if (expectedAccountId == null ||
+          id != expectedAccountId ||
+          account['role'] != 'student') {
+        _invalid();
+      }
+      final state = _choice(account, 'status', {
+        'active',
+        'pending',
+        'inactive',
+        'suspended',
+      });
+      final verification = _choice(account, 'email_verification', {
+        'verified',
+        'unverified',
+      });
+      if (state != 'active' || verification != 'verified') {
+        _invalid();
+      }
+      final raw = data['classes'];
+      if (raw is! List) {
+        _invalid();
+      }
+      final classes = raw.map(OnboardingClass.parse).toList(growable: false);
+      if (classes.map((c) => c.cohortId).toSet().length != classes.length) {
+        _invalid();
+      }
+      final requestIds = classes
+          .map((c) => c.requestId)
+          .whereType<int>()
+          .toList();
+      if (requestIds.toSet().length != requestIds.length) {
+        _invalid();
+      }
+      final allowed = _bool(data, 'official_learning_allowed');
+      if ((allowed || classes.any((c) => c.eligibleMembership)) &&
+          (state != 'active' || verification != 'verified')) {
+        _invalid();
+      }
+      final action = _choice(data, 'next_action', {
+        'REQUEST_CLASS',
+        'WAIT_CLASS_REVIEW',
+        'CONTINUE_LEARNING',
+        'CONTACT_CLASS_ADMIN',
+      });
+      return OnboardingProjection(
+        id,
+        state,
+        verification,
+        allowed,
+        List.unmodifiable(classes),
+        action,
+      );
+    case OnboardingOperation.requestClass:
+      _keys(data, {
+        'request_id',
+        'cohort_id',
+        'status',
+        'version',
+        'refresh_onboarding_status',
+      });
+      if ((status != 200 && status != 201) ||
+          data['refresh_onboarding_status'] != true) {
+        _invalid();
+      }
+      final state = _choice(data, 'status', {
+        'pending',
+        'approved',
+        'rejected',
+        'revoked',
+        'withdrawn',
+      });
+      if (status == 201 && state != 'pending') {
+        _invalid();
+      }
+      return ClassRequestReceipt(
+        _int(data, 'request_id', minimum: 1),
+        _int(data, 'cohort_id', minimum: 1),
+        state,
+        _int(data, 'version', minimum: 1),
+      );
+    case OnboardingOperation.withdraw:
+      _keys(data, {
+        'request_id',
+        'cohort_id',
+        'status',
+        'version',
+        'refresh_onboarding_status',
+      });
+      if (status != 200 ||
+          data['status'] != 'withdrawn' ||
+          data['refresh_onboarding_status'] != true) {
+        _invalid();
+      }
+      return ClassRequestReceipt(
+        _int(data, 'request_id', minimum: 1),
+        _int(data, 'cohort_id', minimum: 1),
+        'withdrawn',
+        _int(data, 'version', minimum: 2),
+      );
+  }
+}

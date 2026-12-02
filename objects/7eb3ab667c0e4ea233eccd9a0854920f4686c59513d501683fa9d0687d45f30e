@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+/** Recheck follows the original failed result and a recorded QA decision. */
+final class TabletBatchQuality
+{
+    public function __construct(private readonly TabletBatchWorkflow $workflow) {}
+
+    public function evidence(string $id): array
+    {
+        $last = $this->workflow->events($id)->whereIn('kind', ['QC','QC_RETEST'])->orderByDesc('revision')->get()
+            ->first(fn ($row): bool => $row->kind === 'QC_RETEST' || $this->workflow->decode($row->record)['outcome'] === 'FAIL');
+        if (!$last || $this->workflow->decode($last->record)['outcome'] !== 'FAIL') {
+            return ['failure' => null, 'investigation' => null, 'permit' => null];
+        }
+        $failure = $this->workflow->decode($last->record);
+        $failure['revision'] = (int) $last->revision;
+        $investigation = $this->workflow->events($id)->where('revision','>',$last->revision)->where('kind','INVESTIGATE')->first();
+        $permit = $investigation ? $this->workflow->events($id)->where('revision','>',$investigation->revision)
+            ->where('kind','RETEST_PERMIT')->first() : null;
+        return ['failure' => $failure, 'investigation' => $investigation ? (int) $investigation->revision : null,
+            'permit' => $permit ? (int) $permit->revision : null];
+    }
+
+    public function mayRelease(object $batch): bool
+    {
+        $last = $this->workflow->events($batch->id)->whereIn('kind', ['QC','QC_RETEST'])->orderByDesc('revision')->first();
+        $facts = $last ? $this->workflow->decode($last->record) : [];
+        return $batch->status === 'QC_PASSED' && ($facts['outcome'] ?? null) === 'PASS'
+            && isset($facts['method_reference'], $facts['sample_reference'], $facts['observed_result'])
+            && $this->evidence($batch->id)['failure'] === null;
+    }
+
+    public function transition(object $batch, array $input): string
+    {
+        $kind = $input['kind'];
+        $trail = $this->evidence($batch->id);
+        $failed = $trail['failure'];
+        if ($kind === 'QC') {
+            abort_unless($failed === null, 409, 'QC gagal terbuka. Catat investigasi dan minta izin QA untuk pemeriksaan ulang.');
+        } elseif ($kind === 'INVESTIGATE') {
+            abort_unless($failed !== null && $trail['investigation'] === null, 409, 'Investigasi memerlukan hasil gagal yang belum diinvestigasi.');
+            abort_unless($input['linked_revision'] === $failed['revision'], 422, 'Revisi hasil QC gagal tidak cocok.');
+            abort_unless($input['reference'] !== $failed['reference'], 422, 'Gunakan rujukan investigasi tersendiri.');
+            return $batch->status;
+        } elseif ($kind === 'RETEST_PERMIT') {
+            abort_unless($trail['investigation'] !== null && $trail['permit'] === null, 409, 'QA memerlukan investigasi terbuka untuk mengizinkan uji ulang.');
+            abort_unless($input['linked_revision'] === $trail['investigation'], 422, 'Revisi investigasi tidak cocok.');
+            return 'HOLD';
+        } else {
+            abort_unless($failed !== null && $trail['permit'] !== null, 409, 'Pemeriksaan ulang memerlukan investigasi dan izin QA.');
+            abort_unless($input['linked_revision'] === $trail['permit'], 422, 'Revisi izin pemeriksaan ulang tidak cocok.');
+            abort_unless(isset($failed['method_reference'], $failed['sample_reference']), 409, 'Catatan lama tidak memiliki metode dan sampel yang dapat diverifikasi.');
+            abort_unless($input['method_reference'] === $failed['method_reference'] && $input['sample_reference'] !== $failed['sample_reference']
+                && $input['reference'] !== $failed['reference'], 422, 'Gunakan metode awal dan identitas pembacaan serta sampel ulang yang berbeda.');
+        }
+        abort_if($this->workflow->events($batch->id)->whereIn('kind',['QC','QC_RETEST'])->get(['record'])
+            ->contains(fn ($row): bool => $this->workflow->decode($row->record)['reference'] === $input['reference']),
+            422, 'Rujukan pembacaan sudah tercatat.');
+        return $input['outcome'] === 'PASS' ? 'QC_PASSED' : 'QC_FAILED';
+    }
+}

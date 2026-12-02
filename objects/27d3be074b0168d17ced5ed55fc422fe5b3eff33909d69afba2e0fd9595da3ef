@@ -1,0 +1,60 @@
+{
+  "status": "PASS_LOCAL_LARAVEL_HTTP_SYNTHETIC",
+  "source_parent": "2cd468f33f79155383d697596f534724d500d7f8",
+  "proven_parent_files": 5,
+  "dependent_versions": {
+    "laravel/framework": "v12.53.0",
+    "laravel/sanctum": "v4.3.1"
+  },
+  "transferable_file_hashes": {
+    ".gitignore": "22f27cbf2bac2817bbf5f229a4828819c4fa219717192914e17d95260533e67e",
+    "app/Http/Middleware/RequireRndPilotFixture.php": "c36c32b5f5259acf0fbfd4b0440b06bf4c25897589b76132f2155bb81f82ca6f",
+    "app/Models/User.php": "d11188598a12001bcebaced2118c490b0d1247368e6f60bcb0605cd86ee632c8",
+    "app/RndPilot/EvidenceAssessment.php": "b2d6bb4099a2e355e2ab8973a70d315b8355a716784bd0ffed8976b09f4e05a1",
+    "app/RndPilot/PilotFixture.php": "8c91a158f2f93979fe9caefb7fd79923ad562e3a18b9b23c077029a09cc67055",
+    "app/RndPilot/TrialController.php": "b23321a3df440bfbc1c0e3a83c28f3ea1c68838696279272f621cc2dfade5119",
+    "app/RndPilot/TrialService.php": "cdc22877283293740bb905b1a26d36f561c1d1f0b2b32d0b7c051217a68a4009",
+    "app/RndPilot/TrialTransition.php": "d8561e7527a528ad36d6bba6ec91f086f70c63899e4eaa21e005137f2e5280d3",
+    "app/Traits/HasRolesAndPermissions.php": "01cecbaafa9a7373f88a2aee7b14e27ac85e7042a248e45ed85e7167e7435902",
+    "bootstrap/app.php": "64d3369e501e83f8ec7b8989009d92a48183af127291c9e9c99b2ac53a1abe44",
+    "composer.json": "e62cdd0af991490d984d62b315980e33f6d647dae2f2d0df0d9f04d96cd991f7",
+    "composer.lock": "62dcd7ea41aa3d506d66a28cface3eb1ec56b3bf09aa316cfec2920e9254ec76",
+    "config/auth.php": "50f8a6fabf848d20ea42a21e01066dd8a75bd822c8251a45f8939616432424dc",
+    "config/cache.php": "c0621fe686b09278498b5c2f1efe5dc3e02495b188ac266c117a23fb3bda0746",
+    "config/cors.php": "484b5c47fa13d52e93adcc95043248f750d368c61951ca1ac5361efc2bdfd637",
+    "config/database.php": "0128f3604027b1a60e3b77211316d54ee3b9dba1810a70aa474b110c7dc59c91",
+    "config/rnd_pilot.php": "c80c53812ae5677c6bc722e1cba576ef5bfe6ae2b597c51f71280e912effb593",
+    "config/session.php": "9eddad48250a08326b07857bf2abbeec8f4f6e9141bc1a0523c720f14754003b",
+    "database/fixtures/schema.php": "00a5b61cf67eef2ae062bec596c07410b1c3a199d447e4ea68e93d760a0c053f",
+    "PARENT-PROOF.json": "2ea68130423a776a8d2d2a89e05001e8766e311dd435c4adcb24dbc3a6221898",
+    "public/index.php": "ee677ee3408b82b525adde241c583b1cd316a6bf3c572aa93feedb81ac16058a",
+    "README.md": "1685bf971dcbe93d1e2df3397295d8c137684fc5875785c91afbb3c860f7b728",
+    "routes/api.php": "b957615d4b96565309de630878fd70246822d3a66b555378ee5a56f97ffe86e6",
+    "tests/verify_http.py": "2b8ae16d1815c129988c91ddde6b82739e2da6ad4f5065545eaae83e3e0ce554",
+    "tools/prepare.php": "716daa2bb2af489b6e4ce8064124c8cd9a64508f1be82cfde264cbf72d598239",
+    "tools/serve.ps1": "9a8fefa0a0dbb7c8a28ad33647319ed20b46907ca482f5a61d980b86dc3cb92a"
+  },
+  "entrypoint": "tools/serve.ps1",
+  "qa": {
+    "command": "python tests/verify_http.py",
+    "exit": 0,
+    "separate_targeted_exit": 0,
+    "samples": [
+      "role+scope+authentication+allowed and foreign CORS",
+      "normal trial via Laravel HTTP with server lot and sample identity",
+      "auto evidence rubric and teacher review pending/null versus validated zero; append-only review and stale conflict",
+      "wrong-label HOLD with preserved raw data and correction reference",
+      "rejected API input that supplied forged result/score",
+      "mode separation in training/practice/assessment",
+      "duplicate/replay across simultaneous Laravel processes against one SQLite",
+      "readback persisted after server restart",
+      "routes absent in local disabled and production flagged, for both unauthenticated and synthetic bearer"
+    ]
+  },
+  "excluded": [
+    "synthetic tokens and SQLite database",
+    "staging, official grades, research and production",
+    "whole legacy Laravel deployment and its upstream API regression",
+    "scientific and physical-device validation"
+  ]
+}

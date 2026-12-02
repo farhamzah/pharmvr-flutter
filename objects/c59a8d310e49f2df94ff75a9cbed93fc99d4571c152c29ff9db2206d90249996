@@ -1,0 +1,58 @@
+const assert=require('node:assert/strict');
+const {readFileSync,writeFileSync}=require('node:fs');
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.PHVR_W6_PLAYWRIGHT||
+  'C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+
+async function main(){
+ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+ const context=await browser.newContext({viewport:{width:1400,height:970},acceptDownloads:true});
+ await context.route(/^https?:/,route=>route.abort());
+ const page=await context.newPage(),errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ try{
+  await page.goto(pathToFileURL(path.join(__dirname,'../review/index.html')).href);
+  await page.getByText('210 dari 210 butir',{exact:true}).waitFor();
+  const source=page.getByLabel('Jenis',{exact:true});
+  const group=page.getByLabel('Kelompok',{exact:true});
+  await group.selectOption('Perangkat');
+  await page.getByRole('button',{name:/Meta Quest 3/i}).waitFor();
+  await group.selectOption('');
+  await source.selectOption('machines');
+  await page.getByText('41 dari 41 butir',{exact:true}).waitFor();
+  await page.getByRole('button',{name:/Pengering unggun terfluidisasi/}).click();
+  await page.getByRole('heading',{name:'Pengering unggun terfluidisasi',exact:true}).waitFor();
+  const aid=page.getByRole('img',{name:/pengering/iu});
+  await aid.scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>{const image=document.querySelector('#detail img');return image?.complete&&image.naturalWidth>0;});
+  assert.equal(await page.getByRole('link',{name:'GEA MP-1 R&D fluid bed'}).getAttribute('href'),
+    'https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-rd-processing/');
+  await page.screenshot({path:path.join(__dirname,'R02-REVIEW.png')});
+  await source.selectOption('modules');
+  await page.getByText('14 dari 14 butir',{exact:true}).waitFor();
+  const module=page.getByLabel('Sub-CPMK',{exact:true});
+  await module.selectOption('S06');await page.getByText('1 dari 14 butir',{exact:true}).waitFor();
+  await module.selectOption('');await source.selectOption('ls4');
+  await page.getByText('11 dari 11 butir',{exact:true}).waitFor();
+  await source.selectOption('register');
+  const decision=page.getByRole('form',{name:'Catatan keputusan reviewer'});
+  assert.equal(await decision.locator('select').nth(1).inputValue(),'');
+  await decision.getByLabel('Nama pemeriksa',{exact:true}).fill('SIMULASI QA LOKAL');
+  await decision.locator('select').nth(0).selectOption('Validator');
+  await decision.locator('select').nth(1).selectOption('Belum dapat dinilai');
+  await decision.getByLabel('Bukti dan alasan',{exact:true}).fill('Percobaan ekspor lokal tanpa keputusan penelaah.');
+  const saved=page.waitForEvent('download');
+  await decision.getByRole('button',{name:'Unduh keputusan butir ini'}).click();
+  const exportFile=await (await saved).path();
+  const note=JSON.parse(readFileSync(exportFile,'utf8'));
+  assert.equal(note.keputusan,'Belum dapat dinilai');
+  assert.equal(note.pemeriksa,'SIMULASI QA LOKAL');
+  assert.equal(typeof note.register_sha256,'string');
+  assert.equal(note.register_sha256.length,64);
+  assert.deepEqual(errors,[]);
+  writeFileSync(path.join(__dirname,'R02-REVIEW-BROWSER.json'),JSON.stringify({status:'PASS_LOCAL_REVIEW_BROWSER',
+    register:210,machines:41,modules:14,ls4:11,editable_export:'SYNTHETIC QA ONLY',reviewer_decisions_created:0},null,2)+'\n');
+ }finally{await browser.close();}
+}
+main().catch(error=>{console.error(error.message);process.exitCode=1;});

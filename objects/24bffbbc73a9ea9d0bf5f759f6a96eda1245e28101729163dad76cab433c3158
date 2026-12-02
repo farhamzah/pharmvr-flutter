@@ -1,0 +1,11 @@
+<?php
+
+namespace App\Services\AgentJ;
+
+final class IntakeException extends \RuntimeException
+{
+    public function __construct(public readonly string $reason, public readonly int $status = 422)
+    {
+        parent::__construct($reason); // Fixed codes only; never incorporate private payload.
+    }
+}

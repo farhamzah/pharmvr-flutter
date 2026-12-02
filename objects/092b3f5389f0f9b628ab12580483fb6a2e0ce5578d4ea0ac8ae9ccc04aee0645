@@ -1,0 +1,8 @@
+@echo off
+setlocal
+if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" (
+  "%ProgramFiles%\PowerShell\7\pwsh.exe" -NoProfile -File "%~dp0START-WAVE14-REVIEW.ps1" -Explorer
+) else (
+  "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File "%~dp0START-WAVE14-REVIEW.ps1" -Explorer
+)
+if errorlevel 1 pause

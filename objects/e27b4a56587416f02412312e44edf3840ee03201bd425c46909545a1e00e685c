@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="{{ app()->getLocale() }}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="csrf-token" content="{{ csrf_token() }}"><title>@yield('auth-title') · PharmVR Studio</title>@include('admin.partials.studio-ux-style')</head>
+<body class="phvr-auth"><a class="phvr-skip" href="#auth-content">{{ __('studio_ux.skip') }}</a>
+<header class="phvr-auth-top"><a class="phvr-brand" href="{{ route('login') }}">PharmVR <span>Studio</span></a><form class="phvr-auth-languages" action="{{ route('admin.language.update') }}" method="POST" aria-label="{{ __('studio_ux.language') }}">@csrf<span>{{ __('studio_ux.language') }}</span><div><button type="submit" name="locale" value="id" aria-pressed="{{ app()->getLocale()==='id'?'true':'false' }}">Bahasa Indonesia</button><button type="submit" name="locale" value="en" aria-pressed="{{ app()->getLocale()==='en'?'true':'false' }}">English</button></div></form></header>
+<main id="auth-content" class="phvr-auth-main">
+@if(app(\App\Services\AdminMfa::class)->enabled())<ol class="phvr-steps" aria-label="{{ __('studio_ux.signin_steps') }}"><li @if(trim($__env->yieldContent('auth-step'))==='1')aria-current="step"@endif><span>1</span>{{ __('studio_ux.account_step') }}</li><li @if(trim($__env->yieldContent('auth-step'))==='2')aria-current="step"@endif><span>2</span>{{ __('studio_ux.verification_step') }}</li></ol>@endif
+<section class="phvr-auth-card" aria-labelledby="auth-heading">@yield('auth-content')</section>
+<p class="phvr-auth-foot">{{ __('studio_ux.authorized_only') }}</p>
+</main></body></html>

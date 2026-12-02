@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+use Illuminate\Http\Request;
+
+/** Explicit feature and route scope for the existing technical-review grant. */
+final class RndPilotAdmission
+{
+    public static function enabled(): bool
+    {
+        return config('rnd_pilot.enabled') === true
+            && (app()->environment('local', 'testing')
+                || (app()->environment('staging')
+                    && config('rnd_pilot.authorized_staging_reviewer') === true));
+    }
+
+    public static function allowsDerivedRoute(Request $request): bool
+    {
+        if (!self::enabled() || config('rnd_pilot.xr_reviewer_enabled') !== true) {
+            return false;
+        }
+
+        $route = $request->route()?->uri();
+        if ($route === 'api/v1/rnd-pilot/trials/{id}/operator-records') {
+            return OperatorCapture::enabled() && in_array($request->method(), ['GET', 'HEAD', 'POST'], true);
+        }
+        if (in_array($request->method(), ['GET', 'HEAD'], true)) {
+            return in_array($route, [
+                'api/v1/rnd-pilot/trials/{id}',
+                'api/v1/rnd-pilot/trials/{id}/hsg-assessment',
+            ], true);
+        }
+        if (!$request->isMethod('POST')) {
+            return false;
+        }
+        if ($route === 'api/v1/rnd-pilot/trials') {
+            return $request->input('mode') === 'assessment';
+        }
+
+        return in_array($route, [
+            'api/v1/rnd-pilot/trials/{id}/events',
+            'api/v1/rnd-pilot/trials/{id}/hsg-assessment/events',
+        ], true);
+    }
+}

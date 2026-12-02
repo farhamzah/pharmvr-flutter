@@ -1,0 +1,221 @@
+"""Dependency-free validation and projection primitives for the local registry."""
+
+import hashlib
+import json
+import math
+import re
+
+from registry_source import ORIGIN
+
+
+REFERENCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,95}$")
+VALIDITY = {"PENDING", "VALID", "INVALID", "TECHNICAL_UNAVAILABLE"}
+
+
+class ContractError(ValueError):
+    """A malformed or inapplicable local registry request."""
+
+
+def require(condition, detail):
+    if not condition:
+        raise ContractError(detail)
+
+
+def valid_reference(value):
+    return isinstance(value, str) and REFERENCE.fullmatch(value) is not None
+
+
+def find_link(registry, module_id, case_id, revision, mode, variant):
+    require(all(isinstance(value, str) for value in (module_id, case_id, revision, mode, variant)),
+            "Invalid case selector fields")
+    require(case_id in registry["casesById"], "Unknown canonical case")
+    case = registry["casesById"][case_id]
+    require(case["revision"] == revision, "Canonical revision mismatch")
+    require(mode in case["supportedModes"], "Unsupported mode")
+    require(variant in case["variants"], "Unsupported case variant")
+    require(module_id in case["moduleIds"], "Module has no link to case")
+    return registry["moduleLinksById"][module_id][case_id]
+
+
+def session_key(registry, trusted_actor_id, attempt_id, module_id, case_id, revision, mode, variant):
+    """Identity input for the existing server session store, independent of module link."""
+    find_link(registry, module_id, case_id, revision, mode, variant)
+    require(valid_reference(trusted_actor_id) and valid_reference(attempt_id), "Invalid server identity")
+    namespace = ["pharmvr.rnd.attempt.v1", trusted_actor_id, case_id, revision, mode, attempt_id]
+    return hashlib.sha256(json.dumps(namespace, separators=(",", ":")).encode()).hexdigest()
+
+
+def validate_prior_session(registry, binding, trusted_actor_id, attempt_id, module_id, case_id, revision, mode, variant):
+    expected = session_key(registry, trusted_actor_id, attempt_id, module_id, case_id, revision, mode, variant)
+    require(binding.get("sessionKey") == expected, "Existing enrollment attempt binding does not match")
+    require(binding.get("variant") == variant, "An existing attempt cannot change its case variant")
+    return expected
+
+
+def criterion_route(registry, criterion_id, module_id, case_id, revision, mode, variant):
+    link = find_link(registry, module_id, case_id, revision, mode, variant)
+    require(criterion_id in link["mappedCriterionIds"], "Criterion does not belong to this module link")
+    criterion = registry["criteriaById"][criterion_id]
+    require(set(criterion["evidenceKeys"]).issubset(link["evidenceKeysByVariant"][variant]),
+            "Criterion evidence is not supported by this case link")
+    return {
+        "moduleId": module_id, "criterionId": criterion_id, "caseId": case_id,
+        "canonicalRevision": revision, "mode": mode, "maxPoints": criterion["maxPoints"],
+        "evidenceKeys": criterion["evidenceKeys"],
+        "disposition": (
+            "QUALIFIED_LOCAL_PROOF_ONLY"
+            if mode == "assessment" and criterion_id in link["localProofCriterionIds"]
+            else "PACKAGE_PENDING" if mode == "assessment" else "UNSCORED_MODE"
+        ),
+        "autoScoreAvailable": False,
+    }
+
+
+def validate_shape(schema, value, path="value"):
+    kind = schema["type"]
+    if kind == "object":
+        require(isinstance(value, dict), f"{path} must be an object")
+        fields = schema["properties"]
+        require(set(schema["required"]).issubset(value), f"{path} has missing fields")
+        if not schema.get("additionalProperties"):
+            require(set(value).issubset(fields), f"{path} has unsupported fields")
+        for name in value:
+            if name in fields:
+                validate_shape(fields[name], value[name], f"{path}.{name}")
+    elif kind == "array":
+        require(isinstance(value, list), f"{path} must be an array")
+        require(schema.get("minItems", 0) <= len(value) <= schema["maxItems"], f"{path} has invalid length")
+        for index, item in enumerate(value):
+            validate_shape(schema["items"], item, f"{path}[{index}]")
+        if schema.get("uniqueItems"):
+            require(len({json.dumps(item, sort_keys=True) for item in value}) == len(value), f"{path} contains duplicates")
+    elif kind == "string":
+        require(isinstance(value, str) and bool(value.strip()), f"{path} must be a nonblank string")
+        require(schema.get("minLength", 0) <= len(value) <= schema.get("maxLength", 2000), f"{path} has invalid length")
+        if schema.get("format") == "reference":
+            require(valid_reference(value), f"{path} has invalid reference syntax")
+        if "enum" in schema:
+            require(value in schema["enum"], f"{path} has unsupported vocabulary or unit")
+    elif kind == "integer":
+        require(type(value) is int and value >= schema.get("minimum", 0), f"{path} must be a nonnegative integer")
+    elif kind == "number":
+        require(type(value) is int or type(value) is float and math.isfinite(value), f"{path} must be a finite number")
+    elif kind == "boolean":
+        require(type(value) is bool, f"{path} must be a boolean")
+    else:
+        raise ContractError(f"Unsupported schema kind: {kind}")
+
+
+def validate_semantics(key, value):
+    if "operations" in value:
+        operations = value["operations"]
+        sequence = [entry["sequence"] for entry in operations]
+        elapsed = [entry["elapsedMs"] for entry in operations]
+        event_refs = {entry["eventRef"] for entry in operations}
+        require(sequence[0] > 0 and sequence == sorted(set(sequence)), "Invalid operation sequence")
+        require(elapsed == sorted(elapsed) and len(event_refs) == len(operations), "Invalid operation provenance")
+    if "observations" in value:
+        observations = value["observations"]
+        require(len({item["observationRef"] for item in observations}) == len(observations), "Observation IDs repeat")
+        require(len({item["methodRevision"] for item in observations}) == 1, "Observation method revisions differ")
+    if key == "paired_raw_result":
+        pair = {value["granuleSampleId"], value["comparisonSampleId"]}
+        require(len(pair) == 2, "Granule and comparison sample must differ")
+        require({item["sampleId"] for item in value["observations"]} == pair, "Observation role/identity mismatch")
+        require({item["sampleId"] for item in value["observations"] if item["valid"]} == pair,
+                "A valid paired result needs an observation for both sample roles")
+    if key == "timed_samples":
+        require(all(item["sampleId"] == value["sampleId"] and item["methodRevision"] == value["methodRevision"]
+                    for item in value["observations"]), "Timed sample provenance mismatch")
+    if key == "unique_valid_tests":
+        require(value["distinctCount"] <= len(value["testRefs"]), "Valid count exceeds traceable tests")
+    if key == "doe_design":
+        factorial = set(value["factorialRunRefs"])
+        center = set(value["centerRunRefs"])
+        require(len(value["factorIds"]) == 2 and len(factorial) == 4 and len(center) == 3, "DoE design does not match locked layout")
+        require(not factorial.intersection(center) and value["confirmationRef"] not in factorial.union(center),
+                "DoE confirmation and design runs must stay distinct")
+    if key in {"cavity_fill", "shape_diagnosis"}:
+        require(value["cavityId"] in {f"C{slot:02d}" for slot in range(1, 11)}, "Invalid mold cavity")
+    if key in {"recheck", "repeat_trace"}:
+        repeat = value.get("newEventRef", value.get("repeatEventRef"))
+        require(repeat != value["originalEventRef"], "Recheck must link a new event")
+
+
+def validate_evidence(registry, definitions, payload, *, verified_source, expected_attempt, expected_case):
+    """Validate typed evidence after authorization and source attestation by the calling host."""
+    required = {
+        "evidenceId", "attemptId", "caseId", "revision", "moduleId", "mode", "variant",
+        "key", "source", "dataOrigin", "validity", "value", "sourceRef",
+    }
+    optional = {"reasonCode"}
+    require(isinstance(payload, dict) and required.issubset(payload), "Required evidence envelope fields missing")
+    require(set(payload).issubset(required.union(optional)), "Unsupported evidence envelope field")
+    for name in ("evidenceId", "attemptId", "sourceRef"):
+        require(valid_reference(payload[name]), f"Invalid {name}")
+    require(payload["attemptId"] == expected_attempt and payload["caseId"] == expected_case, "Wrong evidence attempt or case")
+    require(payload["dataOrigin"] == ORIGIN, "This package accepts synthetic evidence only")
+    validity = payload["validity"]
+    require(isinstance(validity, str) and validity in VALIDITY, "Unsupported evidence validity")
+    require(payload["source"] == verified_source, "Evidence does not match server-attested source")
+    link = find_link(registry, payload["moduleId"], payload["caseId"], payload["revision"], payload["mode"], payload["variant"])
+    key = payload["key"]
+    require(key in link["evidenceKeysByVariant"][payload["variant"]], "Evidence key not allowed for this module case variant")
+    definition = definitions[key]
+    value = payload["value"]
+    if validity == "TECHNICAL_UNAVAILABLE":
+        require(verified_source == "SERVER_EVENT", "Technical failure must be recorded by the server")
+        require(value is None and valid_reference(payload.get("reasonCode")), "Technical failure must keep null value and reason")
+    else:
+        require(definition["source"] == verified_source, "Source cannot attest this evidence key")
+        if validity == "PENDING":
+            require(value is None, "Pending data must keep null value")
+        elif validity == "INVALID":
+            require(valid_reference(payload.get("reasonCode")), "Invalid evidence must retain reason")
+            if value is not None:
+                validate_shape(definition["shape"], value)
+        else:
+            require("reasonCode" not in payload, "Valid evidence cannot carry a rejection reason")
+            validate_shape(definition["shape"], value)
+            validate_semantics(key, value)
+    return {
+        "admissibleRecord": True, "evidenceId": payload["evidenceId"], "key": key, "validity": validity,
+        "scoreInputCandidate": validity == "VALID" and payload["mode"] == "assessment",
+        "automaticPoints": False, "officialGradeAvailable": False,
+    }
+
+
+def validate_grade_state(evidence_state, status, points, max_points, mode):
+    """Guard representation. This calculates neither a score nor publication permission."""
+    require(all(isinstance(value, str) for value in (evidence_state, status, mode)), "Invalid grade state fields")
+    require(evidence_state in VALIDITY and status in {"PENDING", "DRAFT", "FINAL"}, "Unknown evidence or grade state")
+    require(mode in {"training", "practice", "assessment"}, "Unknown learning mode")
+    require(type(max_points) is int and max_points > 0, "Invalid criterion maximum")
+    require(status != "FINAL", "Final grades are disabled in this local package")
+    if status == "PENDING":
+        require(points is None, "Pending grade must use null")
+    else:
+        require(mode == "assessment" and evidence_state == "VALID", "Only valid Assessment evidence may reference a grade")
+        require(type(points) in {int, float} and 0 <= points <= max_points, "Invalid draft points")
+    return {"evidenceValidity": evidence_state, "gradeStatus": status, "points": points,
+            "officialGradeAvailable": False, "technicalFailure": evidence_state == "TECHNICAL_UNAVAILABLE"}
+
+
+def learner_view(registry, module, case_id, revision, mode, variant):
+    """Project the active mode without exposing scoring or other mode content."""
+    link = find_link(registry, module["id"], case_id, revision, mode, variant)
+    canonical = registry["casesById"][case_id]
+    view = {
+        "caseId": case_id, "revision": revision, "moduleId": module["id"], "mode": mode, "variant": variant,
+        "title": link["title"], "scale": canonical["scale"], "roomIds": canonical["roomIds"],
+        "learnerInstruction": module["modes"][mode],
+        "modePolicy": registry["modePolicies"][mode],
+        "dataOrigin": ORIGIN,
+    }
+    if mode != "assessment":
+        case = next(item for item in module["scenarios"] if item["id"] == case_id)
+        view["facilitatorTask"] = case[variant]["task"]
+    if "starterOperations" in canonical:
+        starter = canonical["starterOperations"]
+        view["availableControls"] = {field: starter[field] for field in ("componentIds", "operationIds", "observableIds")}
+    return view

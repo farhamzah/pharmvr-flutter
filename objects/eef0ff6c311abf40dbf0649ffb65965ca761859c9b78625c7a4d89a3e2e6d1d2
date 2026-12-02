@@ -1,0 +1,29 @@
+# PharmVR P1 Wave 5 · Review Owner
+
+29 November 2026 · Kandidat lokal
+
+## Coba preview
+
+Di workspace **PharmVR-P1-Wave5-20261129**, jalankan [START-WAVE5-REVIEW.ps1](START-WAVE5-REVIEW.ps1) dari PowerShell. Launcher membuka **Review mesin R&D**, menjalankan Laravel dan MariaDB sintetis pada komputer ini, lalu membuka Chrome atau browser bawaan pada satu alamat lokal. Biarkan PowerShell terbuka selama review.
+
+Pilih **Masuk ruang R&D**, buka menu ruang, lalu pilih HSG. **Explorer** menampilkan bagian dan materi, **Training** memandu peragaan, dan **Practice** memberi percobaan normal dan penyimpangan. Roller compactor dan pan salut gula berada di Pilot Plant 04. Lewati pintu dari koridor ke Prototype Testing 05 untuk empat alat laboratorium. Akhiri mode belajar dengan **Mulai Assessment HSG** di bagian atas untuk mencoba alur server dengan sesi sintetis. Launcher menyiapkan sesi review secara otomatis.
+
+ZIP ini memuat laporan, bukti, manifest dan delta sumber. Launcher menggunakan runtime workspace beserta basis Wave 4 dan dependensi lokal. Ekstrak ZIP secara terpisah untuk membaca bukti.
+
+## Hasil per bagian
+
+| Bagian | Hasil dan bukti |
+| --- | --- |
+| HSG visual dan mekanisme | Impeller, chopper, penggerak, jalur pengikat dan pelepasan diperkuat. Uji Chrome mencatat satu Canvas, jeda yang membekukan keadaan, dan massa hingga penampung. [Bukti visual](qa/HSG-W5-VISUAL-BROWSER.json) · [Perbandingan industri](qa/HSG-W5-COMPARISON.md) · [Rekaman mekanisme](qa/W5-HSG-MECHANISM.webm) |
+| HSG pembelajaran | Delapan kelompok materi, tujuh langkah Training, perbandingan pengaturan, HMI, tren dan latihan penyimpangan. [Materi Explorer](content/hsg-machine-explorer.v1.json) · [Training](content/hsg-machine-training.v1.json) · [Practice](content/hsg-machine-practice.v1.json) |
+| HSG Assessment dan OBE | Chrome menjalankan Training, perubahan setpoint di Practice, lalu Assessment sampai dosis, pengamatan, alarm, keputusan, pelepasan dan alikuot tercatat di MariaDB. Materi belajar ditolak selama sesi Assessment. Uji server terpisah membuktikan empat referensi bukti S05-R04, alur S06, peran/keadaan sesi dan pelepasan satu kali. Nilai resmi tetap OFF. [Rekaman peralihan mode](qa/W5-HSG-TRAINING-ASSESSMENT.webm) · [Bukti browser dan ledger](qa/W5-BROWSER-ASSESSMENT.json) · [Bukti server](backend-main/qa/HSG-WORKFLOW-MARIA-EVIDENCE.json) |
+| Enam kandidat alat | Model, bagian yang dapat dipilih, gerak, kontrol dan respons sintetis terpisah. Uji Chrome lewat dua pintu R&D menjalankan keenam alat sampai hasil, termasuk jeda dan lanjut. Assessment keenam alat masih berupa rancangan konten. [Bukti enam alat](qa/W5-CANDIDATE-BROWSER.json) · [Paket materi](content/README.md) |
+| Cakupan lain | Tujuh ruang industri existing dan konfigurasi Factory, Production, QC dan Gallery dipertahankan. Tiga puluh empat peralatan existing terpetakan dari source. Penyempurnaan premium, model proses dan validasi per mesin masih berlanjut. [Kartu inventaris](content/source-observed-cards.md) · [41 peralatan × 15 kriteria dengan bukti browser](TRACKER-MESIN-WAVE5-TERVERIFIKASI.json) |
+| Akademik | Jejak 14 Sub-CPMK, 18 skenario kanonik, 19 hubungan, 72 kriteria rubrik dan 80 definisi bukti terjaga. Bobot produk 100%, S06 produk 8% dan RPS asli 7,5%. Prioritas penelitian S05, S06, S07 dan S10. Pelaksanaan dan pembuktian seluruh S01–S14 masih bertahap. [Tracker kasus](content/module-case-tracker.v1.json) · [Bukti integritas](content/CONTENT-QA-RECEIPT.v1.json) |
+| Student | Build Flutter Web, hasil lama/baru dan tautan review diuji dengan data sintetis. Uji browser Student menggunakan respons MariaDB yang disimpan. APK Android debug build 13 berhasil dibangun dan diverifikasi sebagai artefak. Login Google tidak tersedia pada build debug ini. APK dibagikan terpisah dari ZIP laporan. [Laporan Student](student-app/STUDENT-WAVE5.md) · [Manifest APK](student-app/ANDROID-WAVE5-APK.json) |
+
+## Keputusan untuk review
+
+- Parameter, ambang dan keluaran proses Wave 5 bersifat sintetis. Dimensi, rentang operasi, penilaian akademik dan penerimaan visual memerlukan validasi berwenang. [Lembar validasi](qa/VALIDASI-WAVE5.md)
+- Chrome desktop memberi bukti fungsional lokal. Pada irisan HSG, satu pengukuran mencatat 114 draw call dan 37.004 segitiga pada 1365 × 820. Uji HP dan Quest fisik, FPS dan memori perangkat belum dilakukan.
+- Staging dapat dilakukan bertahap setelah gate dan persetujuan rilis. Lembar staging mengurutkan visual XR, workflow Laravel/XR dan penyajian Student sesuai dependensinya. Staging dan produksi Wave 5 tetap **HOLD**. [Gate staging dan rollback](qa/STAGING-GATE-WAVE5.md)

@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Http\Requests\Api\V1\Onboarding;
+
+use App\Services\Onboarding\IdentityWriter;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Contracts\Validation\Validator;
+
+class CompleteSignupRequest extends FormRequest
+{
+    public function authorize(): bool { return true; }
+    public function rules(): array
+    {
+        return ['setup_selector' => ['required','string','regex:/\A[a-f0-9]{32}\z/D'],
+            'setup_verifier' => ['required','string','regex:/\A[a-f0-9]{64}\z/D'],
+            'password' => ['required','string','min:12','max:128'],
+            'full_name' => ['prohibited'], 'email' => ['prohibited'], 'role' => ['prohibited'],
+            'status' => ['prohibited'], 'user_id' => ['prohibited'], 'cohort_id' => ['prohibited']];
+    }
+    protected function failedValidation(Validator $validator): never
+    {
+        IdentityWriter::fail('VALIDATION_FAILED', 422, ['fields' => $validator->errors()->toArray()]);
+    }
+}

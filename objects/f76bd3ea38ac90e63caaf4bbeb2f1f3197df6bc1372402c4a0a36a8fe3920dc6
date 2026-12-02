@@ -1,0 +1,48 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use Laravel\Sanctum\PersonalAccessToken;
+
+final class WebxrTokenLineage
+{
+    public function isDerived(PersonalAccessToken $token): bool
+    {
+        // Existing XR credentials have no trustworthy parent: reject, never adopt them.
+        return $token->name === 'webxr-session' || $token->parent_token_id !== null;
+    }
+
+    public function validParent(?PersonalAccessToken $token, User $user): bool
+    {
+        if (!$token || !$token->exists || $this->isDerived($token)
+            || (string) $token->tokenable_id !== (string) $user->getKey()
+            || $token->tokenable_type !== $user->getMorphClass()
+            || !$token->created_at || ($token->expires_at && !$token->expires_at->isFuture())) {
+            return false;
+        }
+        $expiration = config('sanctum.expiration');
+        return !$expiration || $token->created_at->gt(now()->subMinutes($expiration));
+    }
+
+    public function validBearer(PersonalAccessToken $token, bool $frameworkValid): bool
+    {
+        if (!$frameworkValid) return false;
+        if (!$this->isDerived($token)) return true;
+        if (!$token->parent_token_id || (string) $token->parent_token_id === (string) $token->id) return false;
+        $user = $token->tokenable;
+        if (!$user instanceof User) return false;
+        return $this->validParent(PersonalAccessToken::find($token->parent_token_id), $user);
+    }
+
+    public function expiresAt(PersonalAccessToken $parent): ?\Carbon\CarbonInterface
+    {
+        $expiry = $parent->expires_at?->copy();
+        $minutes = config('sanctum.expiration');
+        if ($minutes) {
+            $global = $parent->created_at->copy()->addMinutes($minutes);
+            if (!$expiry || $global->lt($expiry)) $expiry = $global;
+        }
+        return $expiry;
+    }
+}

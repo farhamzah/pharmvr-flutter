@@ -1,0 +1,12 @@
+# Progres Student Web · Wave 7
+
+Laravel dengan MariaDB lokal mereproduksi dua hasil awal. Akun teknis memperoleh HTTP 403 `TECHNICAL_ACCESS_DENIED` untuk modul CPOB di luar cakupannya. Akun reguler memperoleh HTTP 404 ketika modul CPOB absen dari fixture. Kartu lama menampilkan kedua keadaan sebagai kegagalan pemuatan umum. Ketersediaan riwayat RPS juga menggantikan kartu Progres reguler. [Bukti Laravel dan MariaDB](../backend-main/qa/W7-progress-mariadb-result.json)
+
+Halaman **Progres** menampilkan progres modul, riwayat RPS tersimpan, dan hasil R&D secara mandiri. Modul yang belum tersedia, pembatasan akses akun, data tanpa catatan, dan kegagalan pemuatan memiliki pesan masing-masing. Hasil R&D tetap dibaca setelah mahasiswa menekan **Tampilkan hasil**. [Manifest build dan perubahan sumber](STUDENT-WAVE7-BUILD.json)
+
+- Akun mahasiswa reguler membaca tepat 37% yang tersimpan. Akun tanpa penempatan menerima progres kosong dan tidak memperoleh akses percobaan R&D.
+- Akun R&D membaca hasilnya sendiri. Riwayat RPS dan hasil R&D keduanya terbaca untuk satu akun teknis. Sesudah izin teknis kedaluwarsa, riwayat tetap terbaca, permintaan memulai sesi ditolak, dan jumlah sesi, peristiwa, percobaan asesmen, serta catatan progres tidak berubah.
+- Dosen terkait memperoleh HTTP 200 pada pembacaan percobaan. Dosen lain memperoleh 404. Endpoint hasil pribadi menolak dosen dan akun nonaktif dengan 403 serta tamu dengan 401.
+- Lima uji Flutter lulus. Empat lulus pada putaran awal. Uji gabungan reguler, RPS, dan R&D lulus pada pengulangan setelah viewport uji diperbesar untuk daftar yang dirender saat terlihat. Penggabungan di widget memakai respons sintetis dari akun uji berbeda. [Uji Flutter](web-source/test/wave7_progress_test.dart)
+
+Kandidat JavaScript Stage 03 dibangun dengan Explorer aktif dan tombol reviewer Assessment tersembunyi. Nilai resmi tetap nonaktif. Bukti ini meliputi API lokal, uji widget dan kompilasi. Pemasangan staging belum dilakukan.

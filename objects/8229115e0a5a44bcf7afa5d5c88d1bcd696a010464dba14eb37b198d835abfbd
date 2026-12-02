@@ -1,0 +1,36 @@
+import type { Procedure } from './scenePlans';
+
+export type Selection = { held: string | null; visited: readonly number[] };
+export const emptySelection: Selection = { held: null, visited: [] };
+export type ObjectOrigin = 'canvas' | 'keyboard';
+export type ObjectGesture = {
+  route: ObjectOrigin;
+  picked: string | null;
+  destination: string;
+  contact_points: readonly number[];
+};
+type PickResult =
+  | { kind: 'held' | 'contact'; state: Selection }
+  | { kind: 'applied'; state: Selection; gesture: ObjectGesture }
+  | { kind: 'retry'; state: Selection };
+
+export function selectWorkbenchTarget(
+  procedure: Procedure, selection: Selection, target: string, station: number | undefined, origin: ObjectOrigin,
+): PickResult {
+  const [source, destination, , stations] = procedure;
+  if (source !== null && target === source) {
+    return { kind: 'held', state: selection.held === source ? emptySelection : { held: source, visited: [] } };
+  }
+  if (target !== destination || selection.held !== source) return { kind: 'retry', state: selection };
+  const visited = selection.visited;
+  if (stations !== undefined) {
+    if (station === undefined || !Number.isInteger(station) || station < 1 || station > stations || visited.includes(station)) {
+      return { kind: 'retry', state: selection };
+    }
+    const points = [...visited, station];
+    if (points.length < stations) return { kind: 'contact', state: { held: source, visited: points } };
+    return { kind: 'applied', state: emptySelection, gesture: { route: origin, picked: source, destination, contact_points: points } };
+  }
+  if (station !== undefined) return { kind: 'retry', state: selection };
+  return { kind: 'applied', state: emptySelection, gesture: { route: origin, picked: source, destination, contact_points: [] } };
+}

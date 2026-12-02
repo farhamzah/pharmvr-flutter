@@ -1,0 +1,1978 @@
+{
+  "schema": "PHVR_W8_CASE_ACTION_REVIEW_1",
+  "status": "SOURCE_VERIFIED_REVIEW_ARTIFACT",
+  "scope": "Peta untuk pengembang dan validator. Pengikatan input runtime harus memeriksa prosedur, identitas, versi dan sesi. Label Practice tidak menyediakan bukti Assessment dengan sendirinya.",
+  "officialScoreAvailable": false,
+  "inputs": [
+    {
+      "wave": 7,
+      "path": "content/activity-physical-coverage.json",
+      "sha256": "eb0ca45c753026e1f53d7214217cf24e338328221289b0143a4cc80d6b957118"
+    },
+    {
+      "wave": 7,
+      "path": "xr/src/features/rd-wave7-object-activities/scenePlans.ts",
+      "sha256": "492a57c022dc5d739c004881a9ee0a9c020cdfeb2823a56004bdce2dfc721d3e"
+    },
+    {
+      "wave": 7,
+      "path": "xr/src/features/rd-wave6-activities/catalog.ts",
+      "sha256": "4f9818b2cfe8acadcb2635a0a2586920fd85ddf986d6bdbc9f9879e491d4aae2"
+    }
+  ],
+  "counts": {
+    "cases": 18,
+    "operations": 108,
+    "holds": 18,
+    "multiContactOperations": 9
+  },
+  "cases": {
+    "S01-FORM": {
+      "caseId": "S01-FORM",
+      "revision": "S01-FORM-draft.1",
+      "modules": [
+        "S01"
+      ],
+      "title": "Susun konsep formula dan rekonsiliasi bahan",
+      "mappedRooms": [
+        "01",
+        "02",
+        "03"
+      ],
+      "workbenchRoom": "design",
+      "equipment": [
+        "receiving",
+        "balance_precision",
+        "balance_analytical"
+      ],
+      "operationCount": 6,
+      "toolIds": [
+        "formula",
+        "api",
+        "filler",
+        "coa",
+        "balance",
+        "tare"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "form",
+          "label": "Tetapkan bentuk sediaan",
+          "sourceTool": "api",
+          "destinationTool": "formula",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "form_selection"
+        },
+        {
+          "sequence": 2,
+          "id": "scan",
+          "label": "Pindai wadah dan catatan pemasok",
+          "sourceTool": "filler",
+          "destinationTool": "coa",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "material_checks"
+        },
+        {
+          "sequence": 3,
+          "id": "function",
+          "label": "Petakan fungsi bahan model",
+          "sourceTool": "coa",
+          "destinationTool": "formula",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "function_map"
+        },
+        {
+          "sequence": 4,
+          "id": "tare",
+          "label": "Tara wadah kosong",
+          "sourceTool": "tare",
+          "destinationTool": "balance",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "material_checks"
+        },
+        {
+          "sequence": 5,
+          "id": "weigh",
+          "label": "Timbang contoh model",
+          "sourceTool": "filler",
+          "destinationTool": "balance",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "material_checks"
+        },
+        {
+          "sequence": 6,
+          "id": "route",
+          "label": "Susun kartu proses",
+          "sourceTool": "formula",
+          "destinationTool": "coa",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "process_reason"
+        }
+      ],
+      "holdPath": {
+        "operation": "function",
+        "sourceTool": "filler",
+        "destinationTool": "coa",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S02-COMPAT": {
+      "caseId": "S02-COMPAT",
+      "revision": "S02-COMPAT-draft.1",
+      "modules": [
+        "S02"
+      ],
+      "title": "Bandingkan campuran dan pembanding",
+      "mappedRooms": [
+        "02",
+        "06"
+      ],
+      "workbenchRoom": "pre",
+      "equipment": [
+        "stability_chamber",
+        "hplc",
+        "uvvis",
+        "lims"
+      ],
+      "operationCount": 5,
+      "toolIds": [
+        "record",
+        "vials",
+        "chamber",
+        "detector"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "register",
+          "label": "Daftarkan pasangan dengan identitas terpisah",
+          "sourceTool": "vials",
+          "destinationTool": "record",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "risk_pairs"
+        },
+        {
+          "sequence": 2,
+          "id": "storage",
+          "label": "Pilih konfigurasi penyimpanan model",
+          "sourceTool": "vials",
+          "destinationTool": "chamber",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "study_record"
+        },
+        {
+          "sequence": 3,
+          "id": "hold",
+          "label": "Jalankan interval model chamber",
+          "sourceTool": null,
+          "destinationTool": "chamber",
+          "localResponse": "warm",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "study_record"
+        },
+        {
+          "sequence": 4,
+          "id": "read",
+          "label": "Baca pembanding dan campuran",
+          "sourceTool": "vials",
+          "destinationTool": "detector",
+          "localResponse": "draw",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "study_comparison"
+        },
+        {
+          "sequence": 5,
+          "id": "interpret",
+          "label": "Catat usulan tindak lanjut",
+          "sourceTool": "detector",
+          "destinationTool": "record",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "mitigation_options"
+        }
+      ],
+      "holdPath": {
+        "operation": "read",
+        "sourceTool": "vials",
+        "destinationTool": "record",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S03-POWDER": {
+      "caseId": "S03-POWDER",
+      "revision": "S03-POWDER-draft.1",
+      "modules": [
+        "S03"
+      ],
+      "title": "Campur serbuk dan periksa antarposisi",
+      "mappedRooms": [
+        "03",
+        "04"
+      ],
+      "workbenchRoom": "formulation",
+      "equipment": [
+        "balance_precision",
+        "mixer_ibc",
+        "mixer_drum",
+        "mixer_v"
+      ],
+      "operationCount": 6,
+      "toolIds": [
+        "powder",
+        "balance",
+        "mixer",
+        "spatula",
+        "packets",
+        "labels"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "method",
+          "label": "Pilih mesin sesuai rancangan percobaan",
+          "sourceTool": "labels",
+          "destinationTool": "mixer",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "method_choice"
+        },
+        {
+          "sequence": 2,
+          "id": "measure",
+          "label": "Timbang total serbuk latihan",
+          "sourceTool": "powder",
+          "destinationTool": "balance",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "recipe_sequence"
+        },
+        {
+          "sequence": 3,
+          "id": "load",
+          "label": "Muat bagian awal lalu bagian tambahan",
+          "sourceTool": "powder",
+          "destinationTool": "mixer",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "recipe_sequence"
+        },
+        {
+          "sequence": 4,
+          "id": "mix",
+          "label": "Putar mixer tertutup",
+          "sourceTool": null,
+          "destinationTool": "mixer",
+          "localResponse": "spin",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "mixer_history"
+        },
+        {
+          "sequence": 5,
+          "id": "pair",
+          "label": "Ambil dua sampel dari lokasi berbeda",
+          "sourceTool": "spatula",
+          "destinationTool": "mixer",
+          "localResponse": "sample",
+          "distinctContactCount": 2,
+          "inputKind": null,
+          "localEvidenceKey": "portion_labels"
+        },
+        {
+          "sequence": 6,
+          "id": "report",
+          "label": "Terbitkan catatan perbandingan",
+          "sourceTool": "packets",
+          "destinationTool": "labels",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "homogeneity_decision"
+        }
+      ],
+      "holdPath": {
+        "operation": "mix",
+        "sourceTool": null,
+        "destinationTool": "mixer",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S04-PSD": {
+      "caseId": "S04-PSD",
+      "revision": "S04-PSD-draft.1",
+      "modules": [
+        "S04"
+      ],
+      "title": "Giling contoh dan rekonsiliasi fraksi",
+      "mappedRooms": [
+        "02",
+        "04"
+      ],
+      "workbenchRoom": "pre",
+      "equipment": [
+        "mill",
+        "wet_screen",
+        "analytical_sieve"
+      ],
+      "operationCount": 6,
+      "toolIds": [
+        "sample",
+        "balance",
+        "screen",
+        "mill",
+        "receiver",
+        "record"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "sample",
+          "label": "Timbang bahan sebelum penggilingan",
+          "sourceTool": "sample",
+          "destinationTool": "balance",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "paired_distribution"
+        },
+        {
+          "sequence": 2,
+          "id": "screen",
+          "label": "Pasang saringan giling",
+          "sourceTool": "screen",
+          "destinationTool": "mill",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "config_readback"
+        },
+        {
+          "sequence": 3,
+          "id": "guard",
+          "label": "Periksa guard dan wadah tertutup",
+          "sourceTool": "receiver",
+          "destinationTool": "mill",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "operation_log"
+        },
+        {
+          "sequence": 4,
+          "id": "grind",
+          "label": "Jalankan penggiling dalam keadaan tertutup",
+          "sourceTool": null,
+          "destinationTool": "mill",
+          "localResponse": "spin",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "operation_log"
+        },
+        {
+          "sequence": 5,
+          "id": "classify",
+          "label": "Ayak lalu timbang kedua fraksi",
+          "sourceTool": "receiver",
+          "destinationTool": "screen",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "paired_distribution"
+        },
+        {
+          "sequence": 6,
+          "id": "reconcile",
+          "label": "Cocokkan neraca massa dan arsipkan",
+          "sourceTool": "screen",
+          "destinationTool": "record",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "paired_distribution"
+        }
+      ],
+      "holdPath": {
+        "operation": "grind",
+        "sourceTool": "receiver",
+        "destinationTool": "mill",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S05-S06-WET-COMPARISON": {
+      "caseId": "S05-S06-WET-COMPARISON",
+      "revision": "P1-S05-S06-DRAFT-1",
+      "modules": [
+        "S05",
+        "S06"
+      ],
+      "title": "Jaga asal alikuot dari HSG ke ruang pengujian",
+      "mappedRooms": [
+        "04",
+        "05"
+      ],
+      "workbenchRoom": "pilot",
+      "equipment": [
+        "hsg",
+        "wet_screen",
+        "fluid_bed_dryer",
+        "receiving",
+        "analytical_sieve",
+        "powder_flow",
+        "bulk_tap_density",
+        "moisture_loss"
+      ],
+      "operationCount": 6,
+      "toolIds": [
+        "record",
+        "feed",
+        "hsg",
+        "scale",
+        "aliquot",
+        "sieve"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "route",
+          "label": "Tentukan tujuan perlakuan model",
+          "sourceTool": "record",
+          "destinationTool": "hsg",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "route_reason"
+        },
+        {
+          "sequence": 2,
+          "id": "check",
+          "label": "Cocokkan identitas material, guard dan wadah",
+          "sourceTool": "feed",
+          "destinationTool": "hsg",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "ready_evidence"
+        },
+        {
+          "sequence": 3,
+          "id": "observe",
+          "label": "Rekam pengamatan massa pada keluaran model",
+          "sourceTool": "hsg",
+          "destinationTool": "scale",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "outcome_review"
+        },
+        {
+          "sequence": 4,
+          "id": "take",
+          "label": "Ambil alikuot dan pertahankan label lot",
+          "sourceTool": "aliquot",
+          "destinationTool": "hsg",
+          "localResponse": "sample",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "traceable_transfer"
+        },
+        {
+          "sequence": 5,
+          "id": "receive",
+          "label": "Periksa dokumen penerimaan sebelum menguji",
+          "sourceTool": "aliquot",
+          "destinationTool": "record",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "receipt_trace"
+        },
+        {
+          "sequence": 6,
+          "id": "compare",
+          "label": "Rekam ukuran fraksi granul dan pembanding",
+          "sourceTool": "aliquot",
+          "destinationTool": "sieve",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "paired_raw_result"
+        }
+      ],
+      "holdPath": {
+        "operation": "receive",
+        "sourceTool": "aliquot",
+        "destinationTool": "record",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S05-DRY-DIRECT": {
+      "caseId": "S05-DRY-DIRECT",
+      "revision": "S05-DRY-DIRECT-draft.1",
+      "modules": [
+        "S05"
+      ],
+      "title": "Padatkan pita dan bandingkan dengan serbuk langsung",
+      "mappedRooms": [
+        "04"
+      ],
+      "workbenchRoom": "pilot",
+      "equipment": [
+        "roller_compactor",
+        "mill",
+        "tablet_press"
+      ],
+      "operationCount": 5,
+      "toolIds": [
+        "feed",
+        "split",
+        "rolls",
+        "mill",
+        "guard",
+        "record"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "split",
+          "label": "Bagi bahan awal menjadi dua rute",
+          "sourceTool": "feed",
+          "destinationTool": "split",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "route_comparison"
+        },
+        {
+          "sequence": 2,
+          "id": "lock",
+          "label": "Periksa hopper, guard, dan wadah pengumpul",
+          "sourceTool": "guard",
+          "destinationTool": "rolls",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "ready_evidence"
+        },
+        {
+          "sequence": 3,
+          "id": "compact",
+          "label": "Operasikan rol dan ambil pita model",
+          "sourceTool": "split",
+          "destinationTool": "rolls",
+          "localResponse": "spin",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "process_design"
+        },
+        {
+          "sequence": 4,
+          "id": "mill",
+          "label": "Uraikan pita dan timbang hasil",
+          "sourceTool": "rolls",
+          "destinationTool": "mill",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "outcome_review"
+        },
+        {
+          "sequence": 5,
+          "id": "transfer",
+          "label": "Arsipkan kedua cabang",
+          "sourceTool": "split",
+          "destinationTool": "record",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "traceable_transfer"
+        }
+      ],
+      "holdPath": {
+        "operation": "compact",
+        "sourceTool": null,
+        "destinationTool": "rolls",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S06-FOUR-METHODS": {
+      "caseId": "S06-FOUR-METHODS",
+      "revision": "S06-FOUR-METHODS-draft.1",
+      "modules": [
+        "S06"
+      ],
+      "title": "Bandingkan granul dan serbuk dengan empat metode",
+      "mappedRooms": [
+        "02",
+        "05"
+      ],
+      "workbenchRoom": "testing",
+      "equipment": [
+        "analytical_sieve",
+        "powder_flow",
+        "bulk_tap_density",
+        "moisture_loss"
+      ],
+      "operationCount": 6,
+      "toolIds": [
+        "jar",
+        "record",
+        "sieve",
+        "flow",
+        "tap",
+        "dry"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "receive",
+          "label": "Cocokkan alikuot dan pembanding",
+          "sourceTool": "jar",
+          "destinationTool": "record",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "receipt_trace"
+        },
+        {
+          "sequence": 2,
+          "id": "sieve",
+          "label": "Pilih dan jalankan susunan ayak",
+          "sourceTool": "jar",
+          "destinationTool": "sieve",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "paired_raw_result"
+        },
+        {
+          "sequence": 3,
+          "id": "flow",
+          "label": "Baca aliran kedua contoh",
+          "sourceTool": "jar",
+          "destinationTool": "flow",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "paired_raw_result"
+        },
+        {
+          "sequence": 4,
+          "id": "tap",
+          "label": "Rekam volume curah dan setelah ketuk",
+          "sourceTool": "jar",
+          "destinationTool": "tap",
+          "localResponse": "press",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "paired_raw_result"
+        },
+        {
+          "sequence": 5,
+          "id": "dry",
+          "label": "Uji susut massa kedua contoh",
+          "sourceTool": "jar",
+          "destinationTool": "dry",
+          "localResponse": "warm",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "paired_raw_result"
+        },
+        {
+          "sequence": 6,
+          "id": "compare",
+          "label": "Hitung densitas dan susut massa dari hasil mentah",
+          "sourceTool": "tap",
+          "destinationTool": "record",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "comparison_reason"
+        }
+      ],
+      "holdPath": {
+        "operation": "tap",
+        "sourceTool": null,
+        "destinationTool": "tap",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S07-PRESS": {
+      "caseId": "S07-PRESS",
+      "revision": "S07-PRESS-draft.1",
+      "modules": [
+        "S07"
+      ],
+      "title": "Jalankan kompresi lalu periksa IPC tablet",
+      "mappedRooms": [
+        "04",
+        "05"
+      ],
+      "workbenchRoom": "pilot",
+      "equipment": [
+        "mixer_ibc",
+        "tablet_press",
+        "hardness",
+        "balance_analytical"
+      ],
+      "operationCount": 6,
+      "toolIds": [
+        "blend",
+        "paper",
+        "guard",
+        "press",
+        "sample",
+        "ipc"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "mix",
+          "label": "Pindai catatan final mix",
+          "sourceTool": "blend",
+          "destinationTool": "paper",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "mix_record"
+        },
+        {
+          "sequence": 2,
+          "id": "clear",
+          "label": "Periksa kebersihan jalur dan susunan punch",
+          "sourceTool": "paper",
+          "destinationTool": "press",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "press_config"
+        },
+        {
+          "sequence": 3,
+          "id": "guard",
+          "label": "Siapkan guard sebelum siklus",
+          "sourceTool": "guard",
+          "destinationTool": "press",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "press_trace"
+        },
+        {
+          "sequence": 4,
+          "id": "compress",
+          "label": "Jalankan isi die, kompresi dan ejeksi",
+          "sourceTool": "blend",
+          "destinationTool": "press",
+          "localResponse": "press",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "press_trace"
+        },
+        {
+          "sequence": 5,
+          "id": "ipc",
+          "label": "Ambil contoh dan baca massa serta gaya model",
+          "sourceTool": "sample",
+          "destinationTool": "ipc",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "ipc_review"
+        },
+        {
+          "sequence": 6,
+          "id": "record",
+          "label": "Arsipkan hasil bersama setelan siklus",
+          "sourceTool": "sample",
+          "destinationTool": "paper",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "ipc_review"
+        }
+      ],
+      "holdPath": {
+        "operation": "compress",
+        "sourceTool": "blend",
+        "destinationTool": "press",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S08-CAPSULE": {
+      "caseId": "S08-CAPSULE",
+      "revision": "S08-CAPSULE-draft.1",
+      "modules": [
+        "S08"
+      ],
+      "title": "Isi badan kapsul dan periksa sambungan",
+      "mappedRooms": [
+        "04",
+        "05"
+      ],
+      "workbenchRoom": "pilot",
+      "equipment": [
+        "capsule_filler",
+        "balance_analytical",
+        "receiving"
+      ],
+      "operationCount": 5,
+      "toolIds": [
+        "work",
+        "shell",
+        "filler",
+        "powder",
+        "scale"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "shell",
+          "label": "Cocokkan shell dengan baki",
+          "sourceTool": "shell",
+          "destinationTool": "work",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "shell_fill_selection"
+        },
+        {
+          "sequence": 2,
+          "id": "split",
+          "label": "Pisahkan cap dan body di baki",
+          "sourceTool": "shell",
+          "destinationTool": "filler",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "filler_config"
+        },
+        {
+          "sequence": 3,
+          "id": "fill",
+          "label": "Atur isi dan operasikan feeder",
+          "sourceTool": "powder",
+          "destinationTool": "filler",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "filler_trace"
+        },
+        {
+          "sequence": 4,
+          "id": "lock",
+          "label": "Satukan cap dengan body dan kunci",
+          "sourceTool": null,
+          "destinationTool": "filler",
+          "localResponse": "press",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "filler_trace"
+        },
+        {
+          "sequence": 5,
+          "id": "inspect",
+          "label": "Timbang sampel dan hitung isi bersih",
+          "sourceTool": "shell",
+          "destinationTool": "scale",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "capsule_ipc"
+        }
+      ],
+      "holdPath": {
+        "operation": "lock",
+        "sourceTool": "shell",
+        "destinationTool": "filler",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S09-QC-PAIR": {
+      "caseId": "S09-QC-PAIR",
+      "revision": "S09-QC-PAIR-draft.1",
+      "modules": [
+        "S09"
+      ],
+      "title": "Susun panel uji tablet dan kapsul",
+      "mappedRooms": [
+        "05"
+      ],
+      "workbenchRoom": "testing",
+      "equipment": [
+        "balance_analytical",
+        "hardness",
+        "friability",
+        "disintegration",
+        "lims"
+      ],
+      "operationCount": 7,
+      "toolIds": [
+        "lot",
+        "record",
+        "scale",
+        "hardness",
+        "drum",
+        "basket"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "labels",
+          "label": "Pindai lot tablet dan kapsul",
+          "sourceTool": "lot",
+          "destinationTool": "record",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "qc_report"
+        },
+        {
+          "sequence": 2,
+          "id": "panel",
+          "label": "Pilih panel untuk tugas model",
+          "sourceTool": "record",
+          "destinationTool": "hardness",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "method_panel"
+        },
+        {
+          "sequence": 3,
+          "id": "weigh",
+          "label": "Catat massa awal dua unit model",
+          "sourceTool": "lot",
+          "destinationTool": "scale",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "unique_valid_tests"
+        },
+        {
+          "sequence": 4,
+          "id": "hardness",
+          "label": "Rekam pembacaan alat pecah tablet",
+          "sourceTool": "lot",
+          "destinationTool": "hardness",
+          "localResponse": "press",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "unique_valid_tests"
+        },
+        {
+          "sequence": 5,
+          "id": "friability",
+          "label": "Timbang lot tablet setelah putaran",
+          "sourceTool": "lot",
+          "destinationTool": "drum",
+          "localResponse": "spin",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "unique_valid_tests"
+        },
+        {
+          "sequence": 6,
+          "id": "disintegration",
+          "label": "Baca akhir pengamatan masing-masing basket",
+          "sourceTool": "lot",
+          "destinationTool": "basket",
+          "localResponse": "press",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "unique_valid_tests"
+        },
+        {
+          "sequence": 7,
+          "id": "report",
+          "label": "Buka rekap tanpa memutus jejak data mentah",
+          "sourceTool": "basket",
+          "destinationTool": "record",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "qc_interpretation"
+        }
+      ],
+      "holdPath": {
+        "operation": "friability",
+        "sourceTool": "lot",
+        "destinationTool": "scale",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S10-FILM": {
+      "caseId": "S10-FILM",
+      "revision": "S10-FILM-draft.1",
+      "modules": [
+        "S10"
+      ],
+      "title": "Seimbangkan semprot dan pengeringan salut film",
+      "mappedRooms": [
+        "04",
+        "05"
+      ],
+      "workbenchRoom": "pilot",
+      "equipment": [
+        "coating_pan",
+        "balance_analytical"
+      ],
+      "operationCount": 5,
+      "toolIds": [
+        "cores",
+        "pan",
+        "liquid",
+        "cabinet",
+        "sample"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "load",
+          "label": "Muat inti dan periksa panel konfigurasi",
+          "sourceTool": "cores",
+          "destinationTool": "pan",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "coat_config"
+        },
+        {
+          "sequence": 2,
+          "id": "air",
+          "label": "Atur aliran udara dan putar pan",
+          "sourceTool": "cabinet",
+          "destinationTool": "pan",
+          "localResponse": "spin",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "coat_config"
+        },
+        {
+          "sequence": 3,
+          "id": "spray",
+          "label": "Operasikan pengabutan cairan model",
+          "sourceTool": "liquid",
+          "destinationTool": "pan",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "coat_trace"
+        },
+        {
+          "sequence": 4,
+          "id": "dry",
+          "label": "Hentikan semprot dan lanjutkan pengeringan",
+          "sourceTool": null,
+          "destinationTool": "cabinet",
+          "localResponse": "warm",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "coat_trace"
+        },
+        {
+          "sequence": 5,
+          "id": "inspect",
+          "label": "Ambil contoh dan periksa kedua sisi",
+          "sourceTool": "sample",
+          "destinationTool": "pan",
+          "localResponse": "sample",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "coat_defect_review"
+        }
+      ],
+      "holdPath": {
+        "operation": "spray",
+        "sourceTool": "cabinet",
+        "destinationTool": "pan",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S10-SUGAR": {
+      "caseId": "S10-SUGAR",
+      "revision": "S10-SUGAR-draft.1",
+      "modules": [
+        "S10"
+      ],
+      "title": "Bangun dan poles lapisan gula bertahap",
+      "mappedRooms": [
+        "04",
+        "05"
+      ],
+      "workbenchRoom": "pilot",
+      "equipment": [
+        "sugar_pan",
+        "balance_analytical"
+      ],
+      "operationCount": 6,
+      "toolIds": [
+        "cores",
+        "pan",
+        "sealer",
+        "coater",
+        "dry",
+        "sample"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "prepare",
+          "label": "Periksa inti dan pan",
+          "sourceTool": "cores",
+          "destinationTool": "pan",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "coat_config"
+        },
+        {
+          "sequence": 2,
+          "id": "seal",
+          "label": "Buat lapis awal model",
+          "sourceTool": "sealer",
+          "destinationTool": "pan",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "coat_trace"
+        },
+        {
+          "sequence": 3,
+          "id": "build",
+          "label": "Bangun lapisan dengan siklus bertahap",
+          "sourceTool": "coater",
+          "destinationTool": "pan",
+          "localResponse": "spin",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "coat_trace"
+        },
+        {
+          "sequence": 4,
+          "id": "smooth",
+          "label": "Ratakan lalu keringkan lapisan",
+          "sourceTool": "pan",
+          "destinationTool": "dry",
+          "localResponse": "warm",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "coat_trace"
+        },
+        {
+          "sequence": 5,
+          "id": "colour",
+          "label": "Terapkan tanda warna latihan",
+          "sourceTool": "coater",
+          "destinationTool": "pan",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "coat_method"
+        },
+        {
+          "sequence": 6,
+          "id": "polish",
+          "label": "Poles, lepaskan sampel dan periksa hasil",
+          "sourceTool": "sample",
+          "destinationTool": "pan",
+          "localResponse": "sample",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "coat_defect_review"
+        }
+      ],
+      "holdPath": {
+        "operation": "colour",
+        "sourceTool": null,
+        "destinationTool": "dry",
+        "localResponse": "warm",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S11-FBC": {
+      "caseId": "S11-FBC",
+      "revision": "S11-FBC-draft.1",
+      "modules": [
+        "S11"
+      ],
+      "title": "Bentuk bed, semprot dan tampung lapisan partikel",
+      "mappedRooms": [
+        "04",
+        "05"
+      ],
+      "workbenchRoom": "pilot",
+      "equipment": [
+        "fluid_bed_coater",
+        "analytical_sieve"
+      ],
+      "operationCount": 5,
+      "toolIds": [
+        "particles",
+        "bed",
+        "spray",
+        "air",
+        "collector"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "load",
+          "label": "Pilih wadah partikel dan periksa filter",
+          "sourceTool": "particles",
+          "destinationTool": "bed",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "material_setup"
+        },
+        {
+          "sequence": 2,
+          "id": "fluidize",
+          "label": "Jalankan udara untuk membentuk bed",
+          "sourceTool": "air",
+          "destinationTool": "bed",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "technology_mechanism"
+        },
+        {
+          "sequence": 3,
+          "id": "spray",
+          "label": "Jalankan semprot setelah bed terbentuk",
+          "sourceTool": "spray",
+          "destinationTool": "bed",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "machine_trace"
+        },
+        {
+          "sequence": 4,
+          "id": "dry",
+          "label": "Hentikan semprot dan stabilkan bed",
+          "sourceTool": null,
+          "destinationTool": "air",
+          "localResponse": "warm",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "machine_trace"
+        },
+        {
+          "sequence": 5,
+          "id": "collect",
+          "label": "Tampung sampel dan bandingkan penampang",
+          "sourceTool": "collector",
+          "destinationTool": "bed",
+          "localResponse": "sample",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "particle_review"
+        }
+      ],
+      "holdPath": {
+        "operation": "spray",
+        "sourceTool": "air",
+        "destinationTool": "bed",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S11-SD": {
+      "caseId": "S11-SD",
+      "revision": "S11-SD-draft.1",
+      "modules": [
+        "S11"
+      ],
+      "title": "Atomisasi umpan dan rekonsiliasi penampung",
+      "mappedRooms": [
+        "04",
+        "05"
+      ],
+      "workbenchRoom": "pilot",
+      "equipment": [
+        "spray_dryer",
+        "analytical_sieve"
+      ],
+      "operationCount": 5,
+      "toolIds": [
+        "feed",
+        "dryer",
+        "air",
+        "collector",
+        "scale"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "setup",
+          "label": "Cocokkan feed dan periksa penampung",
+          "sourceTool": "collector",
+          "destinationTool": "dryer",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "material_setup"
+        },
+        {
+          "sequence": 2,
+          "id": "air",
+          "label": "Siapkan jalur udara dan kolektor",
+          "sourceTool": "air",
+          "destinationTool": "dryer",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "technology_mechanism"
+        },
+        {
+          "sequence": 3,
+          "id": "atomize",
+          "label": "Operasikan pengabutan dalam ruang tertutup",
+          "sourceTool": "feed",
+          "destinationTool": "dryer",
+          "localResponse": "flow",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "machine_trace"
+        },
+        {
+          "sequence": 4,
+          "id": "stop",
+          "label": "Hentikan umpan dan tunggu pengumpulan model",
+          "sourceTool": null,
+          "destinationTool": "dryer",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "machine_trace"
+        },
+        {
+          "sequence": 5,
+          "id": "weigh",
+          "label": "Timbang hasil kolektor dan sisa model",
+          "sourceTool": "collector",
+          "destinationTool": "scale",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "particle_review"
+        }
+      ],
+      "holdPath": {
+        "operation": "weigh",
+        "sourceTool": "collector",
+        "destinationTool": "dryer",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S12-PROFILE": {
+      "caseId": "S12-PROFILE",
+      "revision": "S12-PROFILE-draft.1",
+      "modules": [
+        "S12"
+      ],
+      "title": "Ambil alikuot waktu dan hitung profil model",
+      "mappedRooms": [
+        "05"
+      ],
+      "workbenchRoom": "testing",
+      "equipment": [
+        "dissolution",
+        "uvvis",
+        "hplc",
+        "lims"
+      ],
+      "operationCount": 5,
+      "toolIds": [
+        "paddle",
+        "vessels",
+        "solid",
+        "pipette",
+        "result"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "method",
+          "label": "Pilih protokol yang cocok dengan lembar model",
+          "sourceTool": "paddle",
+          "destinationTool": "vessels",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "dissolution_method"
+        },
+        {
+          "sequence": 2,
+          "id": "load",
+          "label": "Tandai identitas tiga bejana",
+          "sourceTool": "solid",
+          "destinationTool": "vessels",
+          "localResponse": "flow",
+          "distinctContactCount": 3,
+          "inputKind": null,
+          "localEvidenceKey": "dissolution_record"
+        },
+        {
+          "sequence": 3,
+          "id": "first",
+          "label": "Ambil alikuot awal dari setiap bejana",
+          "sourceTool": "pipette",
+          "destinationTool": "vessels",
+          "localResponse": "sample",
+          "distinctContactCount": 3,
+          "inputKind": "quantity",
+          "localEvidenceKey": "timed_samples"
+        },
+        {
+          "sequence": 4,
+          "id": "second",
+          "label": "Ambil alikuot lanjut dari bejana yang sama",
+          "sourceTool": "pipette",
+          "destinationTool": "vessels",
+          "localResponse": "sample",
+          "distinctContactCount": 3,
+          "inputKind": "quantity",
+          "localEvidenceKey": "timed_samples"
+        },
+        {
+          "sequence": 5,
+          "id": "compare",
+          "label": "Hitung perubahan profil per bejana",
+          "sourceTool": "vessels",
+          "destinationTool": "result",
+          "localResponse": "draw",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "profile_calculation"
+        }
+      ],
+      "holdPath": {
+        "operation": "second",
+        "sourceTool": "pipette",
+        "destinationTool": "result",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S13-SUP": {
+      "caseId": "S13-SUP",
+      "revision": "S13-SUP-draft.1",
+      "modules": [
+        "S13"
+      ],
+      "title": "Buat dan periksa unit suppositoria model",
+      "mappedRooms": [
+        "03",
+        "05"
+      ],
+      "workbenchRoom": "formulation",
+      "equipment": [
+        "s13_basis_mixer",
+        "balance_analytical",
+        "s13_mold_supp",
+        "mini_chiller"
+      ],
+      "operationCount": 8,
+      "toolIds": [
+        "form",
+        "mold",
+        "basis",
+        "balance",
+        "bowl",
+        "chiller"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "mold",
+          "label": "Cocokkan bentuk dan cetakan",
+          "sourceTool": "form",
+          "destinationTool": "mold",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "basis_preparation"
+        },
+        {
+          "sequence": 2,
+          "id": "weigh",
+          "label": "Timbang basis dan tempatkan ke mangkuk",
+          "sourceTool": "basis",
+          "destinationTool": "balance",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "basis_preparation"
+        },
+        {
+          "sequence": 3,
+          "id": "condition",
+          "label": "Siapkan kondisi basis model",
+          "sourceTool": "basis",
+          "destinationTool": "bowl",
+          "localResponse": "warm",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "melt_record"
+        },
+        {
+          "sequence": 4,
+          "id": "mix",
+          "label": "Campur dan periksa bagian bawah mangkuk",
+          "sourceTool": null,
+          "destinationTool": "bowl",
+          "localResponse": "spin",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "mixing_record"
+        },
+        {
+          "sequence": 5,
+          "id": "fill",
+          "label": "Isi sepuluh rongga sesuai orientasi",
+          "sourceTool": "bowl",
+          "destinationTool": "mold",
+          "localResponse": "flow",
+          "distinctContactCount": 10,
+          "inputKind": "quantity",
+          "localEvidenceKey": "cavity_fill"
+        },
+        {
+          "sequence": 6,
+          "id": "cool",
+          "label": "Jalankan tahap pendinginan model",
+          "sourceTool": "mold",
+          "destinationTool": "chiller",
+          "localResponse": "cool",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "cooling_gate"
+        },
+        {
+          "sequence": 7,
+          "id": "inspect",
+          "label": "Buka cetakan dan bandingkan unit awal dan akhir",
+          "sourceTool": null,
+          "destinationTool": "mold",
+          "localResponse": "sample",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "unit_evaluation"
+        },
+        {
+          "sequence": 8,
+          "id": "archive",
+          "label": "Simpan pencatatan dengan identitas cetakan",
+          "sourceTool": "mold",
+          "destinationTool": "form",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "batch_document"
+        }
+      ],
+      "holdPath": {
+        "operation": "inspect",
+        "sourceTool": "form",
+        "destinationTool": "mold",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S13-OVU": {
+      "caseId": "S13-OVU",
+      "revision": "S13-OVU-draft.1",
+      "modules": [
+        "S13"
+      ],
+      "title": "Cetak dan telusuri unit ovula model",
+      "mappedRooms": [
+        "03",
+        "05"
+      ],
+      "workbenchRoom": "formulation",
+      "equipment": [
+        "s13_basis_mixer",
+        "balance_analytical",
+        "s13_mold_ovu",
+        "mini_chiller"
+      ],
+      "operationCount": 8,
+      "toolIds": [
+        "form",
+        "mold",
+        "basis",
+        "balance",
+        "bowl",
+        "chiller"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "mold",
+          "label": "Cocokkan bentuk dan cetakan",
+          "sourceTool": "form",
+          "destinationTool": "mold",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "basis_preparation"
+        },
+        {
+          "sequence": 2,
+          "id": "weigh",
+          "label": "Timbang basis dan tempatkan ke mangkuk",
+          "sourceTool": "basis",
+          "destinationTool": "balance",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "basis_preparation"
+        },
+        {
+          "sequence": 3,
+          "id": "condition",
+          "label": "Siapkan kondisi basis model",
+          "sourceTool": "basis",
+          "destinationTool": "bowl",
+          "localResponse": "warm",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "melt_record"
+        },
+        {
+          "sequence": 4,
+          "id": "mix",
+          "label": "Campur dan periksa bagian bawah mangkuk",
+          "sourceTool": null,
+          "destinationTool": "bowl",
+          "localResponse": "spin",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "mixing_record"
+        },
+        {
+          "sequence": 5,
+          "id": "fill",
+          "label": "Isi sepuluh rongga sesuai orientasi",
+          "sourceTool": "bowl",
+          "destinationTool": "mold",
+          "localResponse": "flow",
+          "distinctContactCount": 10,
+          "inputKind": "quantity",
+          "localEvidenceKey": "cavity_fill"
+        },
+        {
+          "sequence": 6,
+          "id": "cool",
+          "label": "Jalankan tahap pendinginan model",
+          "sourceTool": "mold",
+          "destinationTool": "chiller",
+          "localResponse": "cool",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "cooling_gate"
+        },
+        {
+          "sequence": 7,
+          "id": "inspect",
+          "label": "Buka cetakan dan bandingkan unit awal dan akhir",
+          "sourceTool": null,
+          "destinationTool": "mold",
+          "localResponse": "sample",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "unit_evaluation"
+        },
+        {
+          "sequence": 8,
+          "id": "archive",
+          "label": "Simpan pencatatan dengan identitas cetakan",
+          "sourceTool": "mold",
+          "destinationTool": "form",
+          "localResponse": "scan",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "batch_document"
+        }
+      ],
+      "holdPath": {
+        "operation": "fill",
+        "sourceTool": "form",
+        "destinationTool": "mold",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    },
+    "S14-QBD": {
+      "caseId": "S14-QBD",
+      "revision": "S14-QBD-draft.1",
+      "modules": [
+        "S14"
+      ],
+      "title": "Jalankan empat kombinasi faktor dan konfirmasi",
+      "mappedRooms": [
+        "01",
+        "06",
+        "07"
+      ],
+      "workbenchRoom": "design",
+      "equipment": [
+        "lims",
+        "hsg",
+        "tablet_press",
+        "coating_pan"
+      ],
+      "operationCount": 8,
+      "toolIds": [
+        "product",
+        "risk",
+        "matrix",
+        "runs",
+        "control"
+      ],
+      "operations": [
+        {
+          "sequence": 1,
+          "id": "target",
+          "label": "Pasangkan sasaran mutu dengan respons yang dicatat",
+          "sourceTool": "product",
+          "destinationTool": "risk",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": "choice",
+          "localEvidenceKey": "qtpp_cqa_map"
+        },
+        {
+          "sequence": 2,
+          "id": "factors",
+          "label": "Tetapkan dua faktor yang akan diubah",
+          "sourceTool": "risk",
+          "destinationTool": "matrix",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "risk_factor_register"
+        },
+        {
+          "sequence": 3,
+          "id": "factorial_low",
+          "label": "Jalankan A− B− dan A+ B−",
+          "sourceTool": "runs",
+          "destinationTool": "matrix",
+          "localResponse": "sample",
+          "distinctContactCount": 2,
+          "inputKind": null,
+          "localEvidenceKey": "doe_design"
+        },
+        {
+          "sequence": 4,
+          "id": "factorial_high",
+          "label": "Jalankan A− B+ dan A+ B+",
+          "sourceTool": "runs",
+          "destinationTool": "matrix",
+          "localResponse": "sample",
+          "distinctContactCount": 2,
+          "inputKind": null,
+          "localEvidenceKey": "doe_design"
+        },
+        {
+          "sequence": 5,
+          "id": "centre",
+          "label": "Rekam ulangan pada titik tengah",
+          "sourceTool": "runs",
+          "destinationTool": "matrix",
+          "localResponse": "sample",
+          "distinctContactCount": 3,
+          "inputKind": null,
+          "localEvidenceKey": "doe_design"
+        },
+        {
+          "sequence": 6,
+          "id": "effects",
+          "label": "Hitung selisih rata-rata level untuk A dan B",
+          "sourceTool": "matrix",
+          "destinationTool": "risk",
+          "localResponse": "draw",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "model_analysis"
+        },
+        {
+          "sequence": 7,
+          "id": "confirm",
+          "label": "Jalankan konfirmasi dengan identitas tersendiri",
+          "sourceTool": "runs",
+          "destinationTool": "matrix",
+          "localResponse": "sample",
+          "distinctContactCount": 0,
+          "inputKind": "quantity",
+          "localEvidenceKey": "confirmation_control"
+        },
+        {
+          "sequence": 8,
+          "id": "transfer",
+          "label": "Catat keterbatasan studi dan usul kontrol",
+          "sourceTool": "risk",
+          "destinationTool": "control",
+          "localResponse": "dock",
+          "distinctContactCount": 0,
+          "inputKind": null,
+          "localEvidenceKey": "reflection_transfer"
+        }
+      ],
+      "holdPath": {
+        "operation": "effects",
+        "sourceTool": "runs",
+        "destinationTool": "matrix",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "localEvidenceTargets": [
+          "incident",
+          "decision",
+          "recheck"
+        ],
+        "scope": "Konteks observasi Practice. Alasan dan hasil koreksi di Assessment mengikuti rekaman sah."
+      }
+    }
+  }
+}

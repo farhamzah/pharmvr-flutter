@@ -1,0 +1,229 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { useLobbyDialogFocus } from '../../components/lobby/prototype/LobbyControlHelp';
+import { speakVira, stopVira } from '../vira/ViraSpeechService';
+import { activityCatalog, caseIdentity, lookupActivity, type ActivityId } from './catalog';
+import { performOperation, practiceDocument, resolveDeviation, startPractice, type PracticeRun, type Variant } from './practiceRun';
+import type { ActivityDefinition, Readings } from './activityTypes';
+import './activity.css';
+
+export { wave6ActivitiesForRoom } from './catalog';
+export { ActivityDesk } from './ActivityDesk';
+
+type ActivityHostProps = {
+  station: string | null;
+  area: string;
+  close: () => void;
+  paused?: boolean;
+  muted?: boolean;
+};
+type CaseRuns = { current: PracticeRun; previous?: PracticeRun };
+
+function downloadPractice(run: PracticeRun) {
+  const data = JSON.stringify(practiceDocument(run), null, 2);
+  const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = run.caseId + '-praktik-' + run.id.slice(0, 8) + '.json';
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+const display = (value: string | number) => typeof value === 'number' ? value.toLocaleString('id-ID') : value;
+
+function ReadingList({ facts }: { facts: Readings }) {
+  const readings = Object.entries(facts);
+  if (readings.length === 0) return null;
+  return <dl className="w6-reading-list">
+    {readings.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{display(value)}</dd></div>)}
+  </dl>;
+}
+
+function Comparison({ current, previous }: { current: PracticeRun; previous?: PracticeRun }) {
+  if (!previous) return null;
+  const comparable = Object.entries(current.facts).filter(([key, value]) =>
+    typeof value === 'number' && typeof previous.facts[key] === 'number');
+  if (comparable.length === 0) return null;
+  return <details className="w6-activity-card">
+    <summary>Bandingkan dengan percobaan sebelumnya</summary>
+    <table className="w6-comparison">
+      <thead><tr><th>Pembacaan</th><th>Sebelumnya</th><th>Sekarang</th></tr></thead>
+      <tbody>{comparable.map(([key, value]) =>
+        <tr key={key}><th scope="row">{key}</th><td>{display(previous.facts[key])}</td><td>{display(value)}</td></tr>,
+      )}</tbody>
+    </table>
+  </details>;
+}
+
+function RunControls({ activity, paused, run, update }: {
+  activity: ActivityDefinition;
+  paused: boolean;
+  run: PracticeRun;
+  update: (transform: (run: PracticeRun) => PracticeRun) => void;
+}) {
+  const [selection, select] = useState('');
+  const [raw, changeRaw] = useState('');
+  const operationId = selection || activity.operations[run.progress]?.id || '';
+  const operation = activity.operations.find(item => item.id === operationId);
+  const last = run.observations[run.observations.length - 1];
+  const reading = [...run.observations].reverse().find(item => item.outcome === 'recorded');
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (paused || !operation) return;
+    update(current => performOperation(current, operation.id, raw));
+  }
+
+  useEffect(() => {
+    if (last?.outcome === 'recorded') {
+      select('');
+      changeRaw('');
+    }
+  }, [last]);
+
+  return <>
+    <div className="w6-run-progress">
+      <progress max={activity.operations.length} value={run.progress} aria-label="Kemajuan operasi" />
+      <span data-testid="wave6-activity-progress">{run.progress} dari {activity.operations.length} operasi terekam</span>
+    </div>
+    {run.phase === 'held' && <section className="w6-activity-card w6-hold" aria-label="Penyimpangan">
+      <h3>Operasi ditahan</h3>
+      <p>{activity.deviation.observation}</p>
+      <div className="w6-actions">
+        {activity.deviation.corrections.map(option => <button key={option.id} type="button" disabled={paused}
+          onClick={() => update(current => resolveDeviation(current, option.id))}>{option.label}</button>)}
+      </div>
+    </section>}
+    {run.phase === 'ready' && operation && <form className="w6-activity-card w6-operation" onSubmit={submit}>
+      <label>
+        Operasi
+        <select aria-label="Operasi" value={operationId} onChange={event => { select(event.target.value); changeRaw(''); }} disabled={paused}>
+          {activity.operations.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+      </label>
+      {operation.input?.kind === 'choice' && <label>{operation.input.label}
+        <select aria-label={operation.input.label} value={raw} onChange={event => changeRaw(event.target.value)} disabled={paused} required>
+          <option value="">Pilih</option>
+          {operation.input.options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+        </select>
+      </label>}
+      {operation.input?.kind === 'quantity' && <label>{operation.input.label}
+        <input aria-label={operation.input.label} type="number" inputMode="decimal" value={raw} onChange={event => changeRaw(event.target.value)}
+          min={operation.input.min} max={operation.input.max} step={operation.input.step} disabled={paused} required />
+        <small>Masukan latihan {display(operation.input.min)}–{display(operation.input.max)}.</small>
+      </label>}
+      <button type="submit" className="w6-primary" disabled={paused}>Jalankan operasi</button>
+    </form>}
+    {last && <p className={last.outcome === 'blocked' ? 'w6-feedback w6-blocked' : 'w6-feedback'} role="status"
+      data-outcome={last.outcome}>{last.message}</p>}
+    {reading && <section className="w6-activity-card"><h3>Pembacaan terakhir</h3><ReadingList facts={reading.facts} /></section>}
+    {run.observations.length > 0 && <details className="w6-activity-card w6-ledger">
+      <summary>Catatan operasi · {run.observations.length} entri</summary>
+      <ol>{run.observations.map(observation =>
+        <li key={observation.sequence} data-outcome={observation.outcome}>
+          <strong>{observation.message}</strong>
+          {observation.facts && <ReadingList facts={observation.facts} />}
+        </li>,
+      )}</ol>
+    </details>}
+  </>;
+}
+
+function ActivityPanel({ id, draft, paused, muted, begin, update, close }: {
+  id: ActivityId;
+  draft: CaseRuns | undefined;
+  paused: boolean;
+  muted: boolean;
+  begin: (variant: Variant) => void;
+  update: (transform: (run: PracticeRun) => PracticeRun) => void;
+  close: () => void;
+}) {
+  const activity = activityCatalog[id];
+  const canonical = caseIdentity[id];
+  const run = draft?.current;
+  const [variant, setVariant] = useState<Variant>('normal');
+  return <div className="w6-activity-overlay" hidden={paused}>
+    <section className="w6-activity-panel" data-testid="wave6-activity-panel" data-wave6-case={id}
+      role="dialog" aria-modal="true" aria-label={activity.title}>
+      <header className="w6-activity-header">
+        <div><p>{canonical.modules.join(' · ')} · Practice</p><h2>{activity.title}</h2></div>
+        <button type="button" onClick={close}>Tutup</button>
+      </header>
+      <div className="w6-activity-body">
+        {!run && <p>{activity.brief}</p>}
+        <p className="w6-practice-note">Simulasi sintetis untuk latihan. Bukti disimpan lokal. Nilai akademik OFF.</p>
+        <details className="w6-activity-card">
+          <summary>Arahan Vira</summary>
+          <p>{activity.vira}</p>
+          {!muted && <button type="button" disabled={paused} onClick={() => speakVira(activity.vira)}>Dengarkan Vira</button>}
+        </details>
+        {run && <div aria-label="Identitas percobaan" className="w6-trial-id">
+          <strong>{run.variant === 'normal' ? 'Percobaan normal' : 'Percobaan penyimpangan'}</strong>
+          <span>{run.lotId}</span>
+        </div>}
+        {run && <RunControls key={run.id} activity={activity} paused={paused} run={run} update={update} />}
+        {run?.phase === 'complete' && <section className="w6-activity-card">
+          <h3>Praktik selesai</h3>
+          <p>Telusuri pengamatan dengan identitas lot yang sama. Coba satu setelan lain untuk membandingkan hasil.</p>
+          <details><summary>Rekap pembacaan</summary><ReadingList facts={run.facts} /></details>
+          <Comparison current={run} previous={draft?.previous} />
+        </section>}
+        {run && run.observations.length > 0 && <button type="button" disabled={paused} onClick={() => downloadPractice(run)}>Unduh catatan latihan</button>}
+        {(!run || run.phase === 'complete') && <section className="w6-activity-card w6-new-run">
+          <label>Variasi kasus
+            <select aria-label="Variasi kasus" value={variant} onChange={event => setVariant(event.target.value === 'deviation' ? 'deviation' : 'normal')} disabled={paused}>
+              <option value="normal">Operasi normal</option>
+              <option value="deviation">Penyimpangan</option>
+            </select>
+          </label>
+          <button type="button" className="w6-primary" disabled={paused} onClick={() => begin(variant)}>
+            {run ? 'Mulai percobaan baru' : 'Mulai praktik'}
+          </button>
+        </section>}
+      </div>
+    </section>
+  </div>;
+}
+
+export default function ActivityHost({ station, area, close, paused = false, muted = false }: ActivityHostProps) {
+  const [drafts, setDrafts] = useState<Partial<Record<ActivityId, CaseRuns>>>({});
+  const candidate = lookupActivity(station);
+  const id = candidate && activityCatalog[candidate].area === area ? candidate : null;
+  const active = Boolean(id && !paused);
+  useLobbyDialogFocus(active, '[data-testid="wave6-activity-panel"]');
+
+  useEffect(() => {
+    if (!active) return;
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('keydown', key);
+      stopVira();
+    };
+  }, [active, close]);
+
+  useEffect(() => {
+    if (muted || paused) stopVira();
+  }, [muted, paused]);
+
+  if (!id) return null;
+  return <ActivityPanel key={id} id={id} draft={drafts[id]} paused={paused} muted={muted} close={close}
+    begin={variant => {
+      if (paused) return;
+      const current = startPractice(id, variant, crypto.randomUUID());
+      setDrafts(existing => ({
+        ...existing,
+        [id]: {
+          current,
+          previous: existing[id]?.current.phase === 'complete' ? existing[id]?.current : existing[id]?.previous,
+        },
+      }));
+    }}
+    update={transform => setDrafts(existing => {
+      const draft = existing[id];
+      if (paused || !draft) return existing;
+      return { ...existing, [id]: { ...draft, current: transform(draft.current) } };
+    })}
+  />;
+}

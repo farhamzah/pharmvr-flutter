@@ -1,0 +1,32 @@
+@extends('layouts.admin')
+@section('header', __('modules_ux.materials_title'))
+@section('content')
+@include('admin.education.ux-style')
+@php
+ $content=$content??null;
+ $kind=old('type',$content?(strtolower($content->type)==='video'?'Video':(strtolower($content->type)==='document'?'Document':'Interactive')):'Video');
+ $values=['title'=>$content?->title,'category'=>$content?->category??'CPOB','video_url'=>$content?->video_id?'https://www.youtube.com/watch?v='.$content->video_id:'','material_url'=>$content&&$content->source_type==='external'?$content->file_url:''];
+@endphp
+<div class="emu emu-editor emd"><a class="emu-back" href="{{ route('admin.education.show',$module) }}">&larr; {{ __('modules_ux.back_to_materials') }}</a>
+<div class="emu-form-heading"><h2>{{ $content?__('modules_ux.edit_material'):__('modules_ux.add_material') }}</h2><p>{{ $module->title }} · {{ __('modules_ux.material_form_help') }}</p></div>
+@if($errors->any())<div class="emu-errors" role="alert"><h3>{{ __('modules_ux.error_title') }}</h3><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+<form class="emu-form" action="{{ route('admin.education.store-content',$module) }}" method="POST">@csrf<input type="hidden" name="_action" value="save">
+@if($content)<input type="hidden" name="content_id" value="{{ $content->id }}"><input type="hidden" name="content_stamp" value="{{ old('content_stamp',$contentStamp) }}">@endif
+<p class="emu-required-note">{{ __('modules_ux.required_note') }}</p>
+<section class="emu-section"><h3>{{ __('modules_ux.basic') }}</h3>
+@foreach(['title'=>['material_name','text',255,true],'category'=>['material_category','text',255,true],'video_url'=>['youtube_url','url',2000,false],'material_url'=>['material_url','url',255,false]] as $field=>[$label,$inputType,$limit,$required])
+<div class="emu-field"><label for="{{ $field }}">{{ __('modules_ux.'.$label) }} @if($required)*@endif</label><input id="{{ $field }}" name="{{ $field }}" type="{{ $inputType }}" maxlength="{{ $limit }}" value="{{ old($field,$values[$field]) }}" @if($required) required @endif @error($field) aria-invalid="true" @enderror>
+@if($field==='video_url')<p class="emu-help">{{ __('modules_ux.video_link_help') }}</p>@endif
+@if($field==='material_url')<p class="emu-help">{{ $content?->file_url?__('modules_ux.existing_file_help'):__('modules_ux.material_link_help') }}</p>@endif</div>
+@endforeach
+<div class="emu-field"><label for="description">{{ __('modules_ux.description') }} *</label><textarea id="description" name="description" required maxlength="20000" rows="4" @error('description') aria-invalid="true" @enderror>{{ old('description',$content?->description) }}</textarea></div>
+</section>
+<section class="emu-section"><h3>{{ __('modules_ux.learning_settings') }}</h3>
+<div class="emu-fields-row"><div class="emu-field"><label for="type">{{ __('modules_ux.material_kind') }}</label><select id="type" name="type" required>@foreach($content && in_array(strtolower((string)$content->type),['module','interactive'],true)?['Video','Document','Interactive']:['Video','Document'] as $type)<option value="{{ $type }}" @selected($kind===$type)>{{ __('modules_ux.kind_'.$type) }}</option>@endforeach</select></div>
+<div class="emu-field"><label for="level">{{ __('modules_ux.difficulty') }}</label><select id="level" name="level">@foreach(['Beginner','Intermediate','Advanced'] as $level)<option value="{{ $level }}" @selected(strcasecmp(trim((string)old('level',$content?->level??'Beginner')),$level)===0)>{{ __('modules_ux.'.$level) }}</option>@endforeach</select></div></div>
+<div class="emu-field"><label for="duration_minutes">{{ __('modules_ux.duration_in_minutes') }} <small>{{ __('modules_ux.optional') }}</small></label><input id="duration_minutes" type="number" name="duration_minutes" min="0" max="100000" value="{{ old('duration_minutes',$content?->duration_minutes) }}"></div>
+<input type="hidden" name="is_active" value="0"><label class="emu-checkbox"><input type="checkbox" name="is_active" value="1" @checked((bool)old('is_active',$content?->is_active??true))><span><strong>{{ __('modules_ux.material_active') }}</strong><span>{{ __('modules_ux.material_active_help') }}</span></span></label>
+</section>
+<div class="emu-form-actions"><a class="emu-link" href="{{ route('admin.education.show',$module) }}">{{ __('modules_ux.cancel') }}</a><button class="emu-button primary" type="submit">{{ __('modules_ux.save_material') }}</button></div>
+</form></div>
+@endsection

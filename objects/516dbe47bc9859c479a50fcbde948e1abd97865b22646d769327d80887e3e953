@@ -1,0 +1,8 @@
+# Bukti Student Wave 3
+
+- **Build Flutter Student Web lokal lulus.** Entry `lib/main_web.dart` dikompilasi ke `build/wave3-student-demo` dengan flag presentasi QA nonaktif. Artefak memuat panel R&D, tombol daftar, dan kontrak riwayat belajar lama. Alamat origin dan API dikunci ke loopback untuk pengujian lokal. [Manifest dan cakupan](STUDENT-WAVE3.json)
+- **Student Web memuat hasil dari Laravel dan MariaDB lokal.** Setelah login biasa, uji klik menu Progres, isi ID percobaan, dan tekan **Tampilkan hasil**. GET mengembalikan HTTP 200 untuk percobaan sintetis `4f61514b-6008-468b-8ff0-73a7325d2c20`. Parser Dart memverifikasi sepuluh kriteria, termasuk draf S06-R05 bernilai 0 dari 15, nilai S06-R02 yang masih kosong, serta nilai resmi nonaktif. [Respons HTTP](STUDENT-MARIADB-WEB-OWN-WIRE.json)
+- **Kartu hasil terlihat di tangkapan layar Chrome.** ID, label data sintetis, lot, sampel, pesan nilai final belum diterbitkan, dan kriteria awal yang belum dinilai tampil. Pencocokan teks otomatis Flutter Canvas habis waktu meskipun hasil ini terlihat. Baris 0/15 berada di bawah area tangkapan dan belum diverifikasi secara visual di browser. Kartu progres modul umum menampilkan keadaan tidak tersedia untuk akun sintetis uji. [Tangkapan layar](STUDENT-MARIADB-DIAGNOSTIC.png) · [Log otomatis](STUDENT-MARIADB-BROWSER.json)
+- **Android lolos pemeriksaan source.** Lima file perubahan memakai preimage build12 yang terverifikasi dan tetap memuat kartu aktivitas VR lama. Analisis Dart bersih. APK dan uji fisik belum dijalankan. Daftar ADB kosong saat diperiksa. [Manifest Android](ANDROID-SOURCE-WAVE3.json)
+
+Staging dan Production berstatus **HOLD**. Paket Web ini ditujukan untuk loopback.

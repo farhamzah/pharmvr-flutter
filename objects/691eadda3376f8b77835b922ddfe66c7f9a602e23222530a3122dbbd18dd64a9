@@ -1,0 +1,11 @@
+<?php
+
+use App\Http\Controllers\Api\V1\Progress\TabletTrainingBatchController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('tablet-batch')->middleware('throttle:90,1')->group(function (): void {
+    Route::get('/', [TabletTrainingBatchController::class, 'index']);
+    Route::get('/{batch}', [TabletTrainingBatchController::class, 'show'])->whereUuid('batch');
+    Route::post('/{batch}/bpr', [TabletTrainingBatchController::class, 'publish'])->whereUuid('batch');
+    Route::post('/{batch}/commands', [TabletTrainingBatchController::class, 'command'])->whereUuid('batch');
+});

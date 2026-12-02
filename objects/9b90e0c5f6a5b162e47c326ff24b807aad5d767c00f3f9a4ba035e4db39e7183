@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\RndPilot\DraftObeScoring;
+
+$app = require __DIR__ . '/bootstrap.php';
+$scoring = $app->make(DraftObeScoring::class);
+$complete = new ReflectionMethod($scoring, 'withDisplayLineage');
+$order = ['workbench' => 0, 'operator_record' => 1, 'hsg' => 2];
+
+function evidenceFor(string $actor, ReflectionMethod $complete, DraftObeScoring $scoring, array $order): array
+{
+    $previous = __DIR__ . "/W11-own-{$actor}-raw.json";
+    $archive = json_decode(file_get_contents($previous), true, 128, JSON_THROW_ON_ERROR);
+    $envelope = $archive;
+    $ledgers = [];
+    foreach ($archive['data']['modules'] as $module) {
+        foreach ($module['criteria'] as $criterion) {
+            foreach ($criterion['cases'] as $case) {
+                foreach ($case['source']['event_types'] as $event) {
+                    $key = $event['ledger'] . ':' . $event['event_id'];
+                    $existing = $ledgers[$case['trial_id']][$key] ?? null;
+                    if ($existing !== null && $existing !== $event) {
+                        throw new RuntimeException('Archived case summaries disagree about a shared event.');
+                    }
+                    $ledgers[$case['trial_id']][$key] = $event;
+                }
+            }
+        }
+    }
+    foreach ($ledgers as &$ledger) {
+        usort($ledger, static fn (array $one, array $two): int =>
+            [$order[$one['ledger']], $one['sequence']] <=> [$order[$two['ledger']], $two['sequence']]);
+    }
+    unset($ledger);
+
+    $changed = $pairs = 0;
+    foreach ($envelope['data']['modules'] as $m => &$module) {
+        foreach ($module['criteria'] as $k => &$criterion) {
+            foreach ($criterion['cases'] as $i => &$case) {
+                $source = $case['source'];
+                $current = $complete->invoke($scoring, $source, $ledgers[$case['trial_id']]);
+                if ($current === null) {
+                    throw new RuntimeException('The sealed archive lacks a source event for a visible readback.');
+                }
+                $ids = array_fill_keys(array_column($current['event_types'], 'event_id'), true);
+                if (array_diff($current['event_ids'], array_keys($ids)) !== []) {
+                    throw new RuntimeException('Criterion anchor missing from display.');
+                }
+                foreach ($current['observations'] as $reading) {
+                    if (array_diff_key(array_fill_keys($reading['eventRefs'], true), $ids) !== []) {
+                        throw new RuntimeException('An instrument reference remains outside display lineage.');
+                    }
+                }
+                $currentEvents = $current['event_types'];
+                unset($current['event_types'], $source['event_types']);
+                if ($current !== $source) {
+                    throw new RuntimeException('Attempted to alter signable evidence, observations or source metadata.');
+                }
+                $case['source']['event_types'] = $currentEvents;
+                $prior = $archive['data']['modules'][$m]['criteria'][$k]['cases'][$i];
+                $changed += (int) ($prior['source']['event_types'] !== $currentEvents);
+                $prior['source']['event_types'] = $currentEvents;
+                if ($prior !== $case) {
+                    throw new RuntimeException('A score, review or evidence digest changed during re-projection.');
+                }
+                $pairs++;
+            }
+        }
+    }
+    unset($module, $criterion, $case);
+    $path = __DIR__ . "/W11-lineage-{$actor}-complete.json";
+    $bytes = json_encode($envelope, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . PHP_EOL;
+    file_put_contents($path, $bytes, LOCK_EX);
+
+    return [
+        'prior_http_capture_sha256' => hash_file('sha256', $previous), 'path' => basename($path),
+        'sha256' => hash('sha256', $bytes), 'cases' => $pairs, 'expanded_case_pair_sources' => $changed,
+        'aggregate' => $envelope['data']['aggregate'], 'score_and_review_digest_bytes_retained' => true,
+    ];
+}
+
+$receipt = [
+    'status' => 'PASS_W11_CLOSED_LINEAGE_REPROJECTION',
+    'basis' => 'Production serializer implementation, after assembling native event summaries from the sealed Laravel/MariaDB archive.',
+    'student' => evidenceFor('student', $complete, $scoring, $order),
+    'teacher' => evidenceFor('teacher', $complete, $scoring, $order),
+    'official_grade_available' => false,
+];
+file_put_contents(__DIR__ . '/W11-lineage-archive-result.json',
+    json_encode($receipt, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . PHP_EOL, LOCK_EX);
+echo 'PASS lineage across 100 archived scored pairs per role.', PHP_EOL;

@@ -1,0 +1,127 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { chromium } = require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const workspace = path.dirname(__dirname);
+const xr = path.join(workspace, 'xr');
+const port = process.env.P1_FOCUS_PORT ?? '8794';
+const origin = 'http://127.0.0.1:' + port;
+const chrome = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', port, '--strictPort'], {
+  cwd: xr, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true,
+  env: { ...process.env, VITE_DEPLOYMENT_PROFILE: 'LOCAL_DEVELOPMENT', VITE_RND_P1_LOCAL: 'true',
+    VITE_API_BASE_URL: 'http://127.0.0.1:8766/api/v1', VITE_MAIN_APP_BASE_URL: origin },
+});
+
+async function ready() {
+  const until = Date.now() + 55000;
+  while (Date.now() < until) {
+    if (server.exitCode !== null) throw Error('Vite stopped before the focus check');
+    try {
+      if ((await fetch(origin + '/p1-local.html', { signal: AbortSignal.timeout(2000) })).ok) return;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw Error('Vite did not start');
+}
+
+const read = page => page.evaluate(() => {
+  const { camera, scene } = window.rdRuntime;
+  const part = scene.getObjectByName('S11-FBC-machine')?.getObjectByName('air-distributor');
+  const world = camera.position.toArray();
+  return { world, layer: Boolean(part?.layers.mask & (1 << 12)), canvasCount: document.querySelectorAll('canvas').length };
+});
+
+async function open(browser, id, mode, checks) {
+  const context = await browser.newContext({ viewport: { width: 960, height: 640 }, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  const requests = [];
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error)));
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    requests.push(url.pathname);
+    return url.origin === origin && !url.pathname.startsWith('/api/') ? route.continue() : route.abort();
+  });
+  await page.goto(origin + '/p1-local.html?learning=wave4', { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('machine-guest').click();
+  await page.locator('button[data-scene-action="menu"]').click({ timeout: 45000 });
+  await page.locator('button[data-scene-action="room:wave3-machine-' + id + '"]').click({ timeout: 35000 });
+  const panel = page.locator('[data-wave3-machine="' + id + '"]');
+  await panel.getByRole('combobox', { name: 'Mode', exact: true }).selectOption(mode);
+  await panel.getByRole('button', { name: 'Mulai percobaan', exact: true }).click();
+  checks.push('Existing machine menu opens ' + id + ' in ' + mode + ' mode');
+  return { context, page, panel, requests, errors };
+}
+
+async function run() {
+  await ready();
+  const browser = await chromium.launch({
+    executablePath: chrome, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  const checks = [];
+  try {
+    const learning = await open(browser, 'S11-FBC', 'training', checks);
+    const choose = learning.panel.getByRole('button', { name: 'Distributor udara', exact: true });
+    await choose.click();
+    await learning.panel.locator('summary').getByText('Mekanisme dan referensi').click();
+    await learning.panel.getByText('Pelat distributor · Air distribution plate', { exact: true }).waitFor();
+    assert.ok(learning.requests.some(url => url.endsWith('/s11-s13-machine-explorer.v1.json')));
+    const canvas = await learning.page.locator('canvas').elementHandle();
+    const before = await read(learning.page);
+    await learning.panel.getByRole('button', { name: 'Fokus 3D', exact: true }).click();
+    await learning.page.waitForFunction(() => Boolean(window.rdRuntime.scene.getObjectByName('S11-FBC-machine')
+      .getObjectByName('air-distributor').layers.mask & (1 << 12)));
+    const detail = await read(learning.page);
+    assert.equal(detail.canvasCount, 1);
+    assert.deepEqual(detail.world, before.world);
+    assert.equal(await canvas.evaluate(node => node === document.querySelector('canvas')), true);
+    await learning.page.screenshot({ path: path.join(__dirname, 's11-part-same-canvas-focus.png') });
+    await learning.panel.getByRole('button', { name: 'Kembali ke alat', exact: true }).click();
+    await learning.page.waitForFunction(() => !(window.rdRuntime.scene.getObjectByName('S11-FBC-machine')
+      .getObjectByName('air-distributor').layers.mask & (1 << 12)));
+    assert.deepEqual((await read(learning.page)).world, before.world);
+    assert.equal(await choose.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(learning.errors, []);
+    assert.ok(!learning.requests.some(url => url.startsWith('/api/')));
+    checks.push('Localized instructional packet loads on training part selection and yields the bilingual distributor name');
+    checks.push('Close-up adds and removes the render layer on the actual distributor, keeps one Canvas, player pose and part state');
+    await learning.context.close();
+
+    const assessment = await open(browser, 'S11-SD', 'assessment', checks);
+    await assessment.panel.getByRole('button', { name: 'Atomizer', exact: true }).click();
+    await assessment.panel.getByRole('button', { name: 'Atomizer', pressed: true, exact: true }).waitFor();
+    await assessment.page.waitForTimeout(400);
+    assert.equal(await assessment.panel.locator('summary').count(), 0);
+    assert.equal(assessment.requests.some(url => url.endsWith('/s11-s13-machine-explorer.v1.json')), false);
+    assert.deepEqual(assessment.errors, []);
+    checks.push('Separate local assessment shell renders only operational part labels without the instructional packet');
+    await assessment.context.close();
+  } finally {
+    await browser.close();
+  }
+  const file = 's11-s13-machine-explorer.v1.json';
+  const packet = await fs.readFile(path.join(xr, 'src/features/rd-wave3-machines', file));
+  assert.deepEqual(packet, await fs.readFile(path.join(workspace, 'content', file)));
+  const parsed = JSON.parse(packet);
+  const typescript = require(path.join(xr, 'node_modules', 'typescript'));
+  const guideSource = await fs.readFile(path.join(xr, 'src/features/rd-wave3-machines/partGuide.ts'), 'utf8');
+  const guideModule = { exports: {} };
+  new Function('module', 'exports', typescript.transpileModule(guideSource, {
+    compilerOptions: { module: typescript.ModuleKind.CommonJS, target: typescript.ScriptTarget.ES2022 },
+  }).outputText)(guideModule, guideModule.exports);
+  const { wavePartGuide } = guideModule.exports;
+  assert.equal(wavePartGuide(parsed, 'S13-SUP', 'mold-10').part.nameEn, 'Ten-cavity suppository mold');
+  assert.equal(wavePartGuide(parsed, 'S13-OVU', 'mold-10').part.nameEn, 'Ten-cavity ovule mold');
+  assert.equal(wavePartGuide(parsed, 'S13-SUP', 'vessel').part.nameEn, 'Base preparation vessel');
+  assert.equal(wavePartGuide(parsed, 'S13-OVU', 'chiller').part.nameEn, 'Mold chiller');
+  checks.push('The backed academic packet retains distinct S13 mold identities and resolves vessel and chiller to their linked guide entries');
+  await fs.writeFile(path.join(__dirname, 'S11-S13-FOCUS-PROOF.json'), JSON.stringify({ status: 'PASS',
+    scope: 'Local Chrome S11 UI of the shared close-up and content design. S13 fixture identities checked without re-running its Wave 3 operating cycle.',
+    checks,
+  }, null, 2) + '\n');
+  console.log('PASS');
+}
+
+run().catch(error => { console.error(error.stack); process.exitCode = 1; }).finally(() => server.kill());

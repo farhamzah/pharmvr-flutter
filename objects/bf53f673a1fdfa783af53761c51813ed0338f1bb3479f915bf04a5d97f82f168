@@ -1,0 +1,150 @@
+<?php
+
+namespace App\Services\Obe;
+
+use App\Models\Scene;
+use App\Models\User;
+use App\Models\VrSession;
+use Illuminate\Http\Exceptions\HttpResponseException;
+
+/** Class/RPS metadata only. Never a VR admission, completion, or scoring rule. */
+class VrLearningContextService
+{
+    public const KEY = 'obe_learning_context';
+    public const CONTRACT = 'PHVR_OBE_VR_CONTEXT_1';
+
+    public function enabled(): bool
+    {
+        return (bool) config('obe_builder.runtime_context_enabled', false)
+            && (bool) config('obe_builder.vr_context_enabled', false);
+    }
+
+    private function fail(string $code, int $status): never
+    {
+        throw new HttpResponseException(response()->json([
+            'success' => false, 'code' => $code, 'meta' => ['contract_version' => self::CONTRACT],
+        ], $status));
+    }
+
+    public function selector(mixed $value, bool $present): ?array
+    {
+        if (!$this->enabled()) {
+            if ($present) $this->fail('CONTEXT_DISABLED', 409);
+            return null;
+        }
+        return app(LearningContextService::class)->selector($value, $present);
+    }
+
+    public function assertActor(User $actor, ?array $selector): void
+    {
+        if ($selector !== null && (!$this->enabled() || !$actor->isActive() || !$actor->isStudent())) {
+            $this->fail('CONTEXT_NOT_OWNED', 403);
+        }
+    }
+
+    public function assertResume(VrSession $session, ?array $selector): void
+    {
+        if ($selector === null) return;
+        $payload = $this->saved($session);
+        $saved = $payload['context'] ?? null;
+        if (!$saved
+            || ($saved['cohort']['id'] ?? null) !== $selector['cohort_id']
+            || ($saved['course']['id'] ?? null) !== $selector['course_id']
+            || ($saved['assignment_revision'] ?? null) !== $selector['expected_assignment_revision']
+            || ($saved['rps_version']['document_hash'] ?? $saved['rps_version']['approved_hash'] ?? null) !== $selector['expected_version_hash']) {
+            $this->fail('CONTEXT_CHANGED', 409);
+        }
+    }
+
+    /** Called only for a new row inside START's existing transaction and actor lock. */
+    public function capture(User $actor, Scene $scene, array $rule, ?array $selector): ?array
+    {
+        if (!$this->enabled()) return null;
+        $this->assertActor($actor, $selector);
+        if (!$actor->isStudent()) return null;
+        if (!$actor->isActive()) $this->fail('CONTEXT_NOT_OWNED', 403);
+        $context = app(LearningContextService::class)->capture($actor, $selector);
+        // Do not call AssessmentAttempt::seal or imply an academic question release.
+        $context['instrument'] = [
+            'runtime_capture' => 'immutable_vr_rule_snapshot',
+            'academic_release' => null, 'binding_state' => 'unbound',
+        ];
+        return [
+            'schema_version' => 1, 'activity_kind' => 'vr_session',
+            'scene_id' => (int) $scene->id, 'module_id' => (int) $scene->training_module_id,
+            'rule_version' => $rule['completion_rule_snapshot']['version'],
+            'rule_hash' => $rule['completion_rule_hash'], 'context' => $context,
+        ];
+    }
+
+    /** Never expose the internal reserved payload through legacy summary fields. */
+    public function summary(VrSession $session): ?array
+    {
+        if ($session->summary_json === null) return null;
+        $summary = is_array($session->summary_json) ? $session->summary_json : [];
+        unset($summary[self::KEY], $summary[\App\Services\RndPilot\RndPilotLearning::KEY]);
+        return $summary;
+    }
+
+    private function saved(VrSession $session): ?array
+    {
+        $summary = $session->summary_json;
+        $saved = is_array($summary) ? ($summary[self::KEY] ?? null) : null;
+        if (!is_array($saved) || ($saved['schema_version'] ?? null) !== 1
+            || ($saved['activity_kind'] ?? null) !== 'vr_session'
+            || ($saved['scene_id'] ?? null) !== (int) $session->scene_id
+            || ($saved['module_id'] ?? null) !== (int) $session->training_module_id
+            || ($saved['rule_version'] ?? null) !== ($session->completion_rule_snapshot['version'] ?? null)
+            || !is_string($saved['rule_hash'] ?? null)
+            || !hash_equals((string) $session->completion_rule_hash, $saved['rule_hash'])
+            || !is_array($saved['context'] ?? null)
+            || ($saved['context']['schema_version'] ?? null) !== 2
+            || !in_array($saved['context']['state'] ?? null, ['class_assigned_instrument_unbound', 'unbound', 'technical_fixture'], true)
+            || !in_array($saved['context']['purpose'] ?? null, ['technical_fixture', 'ordinary_learning'], true)) {
+            return null;
+        }
+        return $saved;
+    }
+
+    public function projection(VrSession $session): array
+    {
+        if (!$this->enabled()) return [];
+        $payload = $this->saved($session);
+        $saved = $payload['context'] ?? null;
+        $summary = $session->summary_json;
+        $exists = is_array($summary) && array_key_exists(self::KEY, $summary);
+        $context = [
+            'schema_version' => 1,
+            'state' => $saved ? $saved['state'] : ($exists ? 'context_unavailable' : 'legacy_unbound'),
+            'data_purpose' => $saved['purpose'] ?? 'unknown',
+            'cohort' => null, 'course' => null, 'assignment_revision' => null, 'rps_version' => null,
+            'rubric_refs' => [], 'working_mode' => $saved && ($saved['working_mode'] ?? false) === true,
+            'captured_at' => $saved['captured_at'] ?? null,
+            'instrument' => ['runtime_capture' => $saved ? 'immutable_vr_rule_snapshot' : 'unavailable',
+                'academic_release' => null, 'binding_state' => 'unbound'],
+            'vr_rule' => $payload ? ['scene_id' => $payload['scene_id'], 'module_id' => $payload['module_id'],
+                'version' => $payload['rule_version'], 'hash' => $payload['rule_hash']] : null,
+        ];
+        if ($saved) {
+            foreach (['cohort' => ['id', 'name'], 'course' => ['id', 'code', 'title'],
+                'rps_version' => ['id', 'number', 'state', 'document_hash', 'approved_hash']] as $key => $fields) {
+                if (is_array($saved[$key] ?? null)) $context[$key] = array_intersect_key($saved[$key], array_flip($fields));
+            }
+            $context['assignment_revision'] = $saved['assignment_revision'] ?? null;
+            foreach (is_array($saved['rubric_refs'] ?? null) ? $saved['rubric_refs'] : [] as $ref) {
+                if (!is_array($ref) || !is_string($ref['id'] ?? null) || !preg_match('/\A[0-9a-f-]{36}\z/D', $ref['id'])
+                    || !is_string($ref['version_hash'] ?? null) || !preg_match('/\A[a-f0-9]{64}\z/D', $ref['version_hash'])
+                    || !in_array($ref['review_status'] ?? null, ['working_unreviewed', 'version_approved'], true)) continue;
+                $context['rubric_refs'][] = array_intersect_key($ref, array_flip(['id', 'version_hash', 'review_status']));
+            }
+        }
+        $allowed = ['ACADEMIC_BINDING_UNAVAILABLE', 'RUBRIC_UNBOUND', 'WEIGHT_REVIEW_REQUIRED', 'WORKING_NOT_ACADEMICALLY_APPROVED'];
+        return [
+            'learning_context_contract_version' => self::CONTRACT, 'learning_context' => $context,
+            'official_grade_available' => false,
+            'official_grade_block_reasons' => $saved && is_array($saved['official_grade_block_reasons'] ?? null)
+                ? array_values(array_intersect($allowed, $saved['official_grade_block_reasons'])) : ['ACADEMIC_BINDING_UNAVAILABLE'],
+            'attainment' => ['state' => 'not_assessed', 'value' => null, 'label_id' => 'Belum dinilai'],
+        ];
+    }
+}

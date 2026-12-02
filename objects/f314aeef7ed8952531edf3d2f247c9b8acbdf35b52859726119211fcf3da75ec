@@ -1,0 +1,21 @@
+<?php
+namespace App\Services;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+final class LearningDataPurpose {
+ private function ready():void {try{$ready=Schema::hasTable('learning_data_purposes')&&Schema::hasColumns('learning_data_purposes',['user_id','purpose','run_id']);}catch(\Throwable $e){abort(503,'Purpose registry unavailable.');}abort_unless($ready,503,'Purpose registry unavailable.');}
+ private function column(string $column):void {if(!preg_match('/\A[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*\z/D',$column))throw new \InvalidArgumentException('Static qualified column required.');}
+ public function exclude($query,string $column){$this->ready();$this->column($column);return $query->whereNotExists(function($sub)use($column){$sub->selectRaw('1')->from('learning_data_purposes as ldp')->whereColumn('ldp.user_id',$column)->where('ldp.purpose','technical_fixture');});}
+ public function answers($query,string $column){$this->ready();$this->column($column);return $query->whereNotExists(function($sub)use($column){$sub->selectRaw('1')->from('learning_data_purposes as ldp')->join('assessment_attempts as ldp_attempt','ldp_attempt.user_id','=','ldp.user_id')->whereColumn('ldp_attempt.id',$column)->where('ldp.purpose','technical_fixture');});}
+ public function analytics($query,string $column){$this->ready();$this->column($column);return $query->whereNotExists(function($sub)use($column){$sub->selectRaw('1')->from('learning_data_purposes as ldp')->join('vr_sessions as ldp_session','ldp_session.user_id','=','ldp.user_id')->whereColumn('ldp_session.id',$column)->where('ldp.purpose','technical_fixture');});}
+ public function isTechnical(int $userId):bool {$this->ready();return DB::table('learning_data_purposes')->where('user_id',$userId)->where('purpose','technical_fixture')->exists();}
+ public function onlyTechnical($query, string $column)
+ {
+  $this->ready();
+  $this->column($column);
+  return $query->whereExists(function ($sub) use ($column) {
+   $sub->selectRaw('1')->from('learning_data_purposes as ldp')
+    ->whereColumn('ldp.user_id', $column)->where('ldp.purpose', 'technical_fixture');
+  });
+ }
+}

@@ -1,0 +1,35 @@
+<?php
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+return new class extends Migration {
+ public function up():void {
+  Schema::create('learning_activity_results',function(Blueprint $t){
+   $t->bigIncrements('id');
+   $t->foreignId('user_id')->constrained('users')->restrictOnDelete();
+   $t->foreignId('cohort_id')->constrained('cohorts')->restrictOnDelete();
+   $t->foreignId('vr_session_id')->constrained('vr_sessions')->restrictOnDelete();
+   $t->foreignId('vr_step_completion_id')->constrained('vr_step_completions')->restrictOnDelete();
+   $t->foreignId('scene_step_id')->constrained('scene_steps')->restrictOnDelete();
+   $t->unsignedBigInteger('obe_version_id');
+   $t->foreign('obe_version_id','lar_version_fk')->references('id')->on('obe_course_versions')->restrictOnDelete();
+   $t->uuid('activity_id');$t->char('version_hash',64);$t->char('policy_hash',64);
+   $t->json('policy_snapshot');$t->json('source_snapshot');
+   $t->string('method',40);$t->decimal('score',12,4);$t->decimal('max_score',12,4);
+   $t->unsignedInteger('revision');$t->unsignedBigInteger('supersedes_id')->nullable();
+   $t->foreign('supersedes_id','lar_supersedes_fk')->references('id')->on('learning_activity_results')->restrictOnDelete();
+   $t->foreignId('assessor_id')->constrained('users')->restrictOnDelete();
+   $t->uuid('idempotency_key');$t->char('request_hash',64);$t->text('reason');
+   $t->string('data_purpose',32);$t->dateTime('assessed_at');
+   $t->unique(['vr_step_completion_id','activity_id','revision'],'lar_source_revision_uq');
+   $t->unique(['assessor_id','idempotency_key'],'lar_assessor_request_uq');
+   $t->index(['user_id','cohort_id','obe_version_id','activity_id'],'lar_context_idx');
+  });
+ }
+ public function down():void {
+  // Never erase a grade/evidence history through rollback.
+  if(Schema::hasTable('learning_activity_results')&&\Illuminate\Support\Facades\DB::table('learning_activity_results')->exists())
+   throw new \RuntimeException('Activity result history exists; rollback is refused.');
+  Schema::dropIfExists('learning_activity_results');
+ }
+};

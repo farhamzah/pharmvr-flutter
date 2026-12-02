@@ -1,0 +1,58 @@
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+// Local desktop preview only. A notification never supplies a requested window
+// state: read that from the browser's real fullscreenElement in the main document.
+async function keepPreviewWindowInSync(page){
+  const accepted=new URL(page.url());
+  const eligible=url=>{try{const u=new URL(url);return u.origin===accepted.origin&&u.pathname===accepted.pathname;}catch{return false;}};
+  const cdp=await page.context().newCDPSession(page);
+  const {windowId}=await cdp.send('Browser.getWindowForTarget');
+  const get=async()=>(await cdp.send('Browser.getWindowBounds',{windowId})).bounds;
+  const set=bounds=>cdp.send('Browser.setWindowBounds',{windowId,bounds});
+  let restoreTo=null,tail=Promise.resolve();
+  const events=[];
+  function note(item){events.push(item);if(events.length>12)events.shift();}
+  const inspectDocument=async()=>eligible(page.url())&&await page.evaluate(()=>document.fullscreenElement===document.documentElement);
+  async function reconcile(){
+    if(page.isClosed())return;
+    if(await inspectDocument()){
+      if(restoreTo)return;
+      const before=await get();
+      if(!['normal','maximized'].includes(before.windowState))return;
+      // Allow Chrome's own transition to settle before assisting this preview window.
+      await delay(650);
+      if(!await inspectDocument()||(await get()).windowState==='fullscreen')return;
+      restoreTo=before;
+      try{await set({windowState:'fullscreen'});note({action:'enter',previous:before.windowState});}
+      catch(error){restoreTo=null;throw error;}
+    }else if(restoreTo){
+      const destination=restoreTo;
+      let current=await get();
+      if(current.windowState==='fullscreen'){
+        await set({windowState:'normal'});current=await get();
+      }
+      if(destination.windowState==='maximized'&&current.windowState!=='maximized')await set({windowState:'maximized'});
+      if(destination.windowState==='normal'){
+        if(current.windowState!=='normal')await set({windowState:'normal'});
+        const {left,top,width,height}=destination;await set({left,top,width,height});
+      }
+      restoreTo=null;note({action:'exit',restored:destination.windowState});
+    }
+  }
+  function notify(){tail=tail.then(reconcile).catch(e=>{if(!page.isClosed())note({action:'synchronization_error',message:e.message.split('\n')[0]});});return tail;}
+  await page.exposeBinding('__pharmvrPreviewDisplayChanged',source=>{
+    if(source.frame===page.mainFrame()&&eligible(source.frame.url()))return notify();
+  });
+  function observe({origin,pathname}){
+    if(window!==window.top||location.origin!==origin||location.pathname!==pathname)return;
+    document.addEventListener('fullscreenchange',event=>{
+      if(event.isTrusted)void window.__pharmvrPreviewDisplayChanged().catch(()=>{});
+    });
+  }
+  const route={origin:accepted.origin,pathname:accepted.pathname};
+  await page.addInitScript(observe,route);
+  await page.evaluate(observe,route);
+  page.on('domcontentloaded',()=>{if(restoreTo)void notify();});
+  return {events};
+}
+module.exports={keepPreviewWindowInSync};

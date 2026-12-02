@@ -1,0 +1,237 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/network/dio_provider.dart';
+import '../core/network/session_task.dart';
+import '../features/auth/presentation/providers/auth_provider.dart';
+
+const _module = 'produksi-tablet-non-steril';
+const _scene = 'training_room';
+const _poster = 'view_cpob_poster';
+const _required = [
+  _poster,
+  'watch_safety_video',
+  'complete_safety_checklist',
+  'sign_attendance',
+];
+
+/// Read-only evidence for the separately approved observe activity.
+/// Not a journey scene, score, completion decision or START/RESUME grant.
+class StudentObserveRecord {
+  const StudentObserveRecord({
+    required this.sessionId,
+    required this.completionId,
+  });
+  final int sessionId;
+  final int completionId;
+}
+
+int? _positiveId(Object? value) => value is int && value > 0 ? value : null;
+String? _actor(Object? value) {
+  if (value is int && value > 0) return '$value';
+  if (value is String && RegExp(r'^[1-9][0-9]*$').hasMatch(value)) return value;
+  return null;
+}
+
+bool _partialCurrent(Map<String, dynamic> data) {
+  final scene = data['scene'];
+  final completed = data['completed_steps'];
+  if (_positiveId(data['session_id']) == null ||
+      scene is! Map ||
+      scene['slug'] != _scene ||
+      data['status'] != 'playing' ||
+      data['completion_verified'] != false ||
+      data['resumable'] != true ||
+      completed is! List ||
+      !completed.contains(_poster) ||
+      completed.length >= _required.length ||
+      completed.toSet().length != completed.length ||
+      completed.any((step) => !_required.contains(step))) {
+    return false;
+  }
+  return true;
+}
+
+final studentObserveReadbackProvider =
+    FutureProvider.autoDispose<StudentObserveRecord?>((ref) async {
+      final auth = ref.watch(
+        authProvider.select(
+          (a) => (a.isAuthenticated, a.sessionGeneration, a.user?.id),
+        ),
+      );
+      final actor = _actor(auth.$3);
+      if (!auth.$1 || actor == null) {
+        return null;
+      }
+      final task = SessionTask(ref);
+      final cancel = CancelToken();
+      ref.onDispose(() => cancel.cancel());
+      final dio = ref.read(dioProvider);
+      Future<Map<String, dynamic>?> get(String path) async {
+        final response = await dio.get(
+          path,
+          cancelToken: cancel,
+          options: Options(headers: {'Cache-Control': 'no-cache'}),
+        );
+        if (!task.isCurrent ||
+            !ref.read(authProvider).isAuthenticated ||
+            _actor(ref.read(authProvider).user?.id) != actor) {
+          throw const FormatException('Observe context changed');
+        }
+        final body = response.data;
+        if (response.statusCode != 200 ||
+            body is! Map ||
+            body['success'] != true ||
+            !body.containsKey('data')) {
+          throw const FormatException('Observe readback unavailable');
+        }
+        if (body['data'] == null) {
+          return null;
+        }
+        if (body['data'] is! Map) {
+          throw const FormatException('Observe data invalid');
+        }
+        return Map<String, dynamic>.from(body['data']);
+      }
+
+      final me = await get('/auth/me');
+      if (me == null || _actor(me['id']) != actor) {
+        return null;
+      }
+      final current = await get('/vr/webxr/sessions/current');
+      if (current == null || !_partialCurrent(current)) {
+        return null;
+      }
+      final module = await get('/vr/modules/$_module/launch-readiness');
+      final identity = module?['module'];
+      if (module == null ||
+          identity is! Map ||
+          identity['slug'] != _module ||
+          module['module_slug'] != _module ||
+          module['scene_slug'] != _scene ||
+          module['is_unlocked'] != true ||
+          _positiveId(identity['id']) == null) {
+        return null;
+      }
+      final sessionId = current['session_id'] as int;
+      final detail = await get('/vr/webxr/sessions/$sessionId');
+      if (detail == null ||
+          detail['session_id'] != sessionId ||
+          detail['scene'] != _scene ||
+          detail['status'] != 'playing' ||
+          detail['completion_verified'] != false ||
+          detail['completed_at'] != null ||
+          detail['step_completions'] is! List) {
+        return null;
+      }
+      final rows = detail['step_completions'] as List;
+      if (rows.any((row) => row is! Map || !_required.contains(row['step']))) {
+        return null;
+      }
+      final detailSteps = rows.map((row) => (row as Map)['step']).toList();
+      final currentSteps = current['completed_steps'] as List;
+      if (detailSteps.toSet().length != detailSteps.length ||
+          detailSteps.length != currentSteps.length ||
+          !detailSteps.toSet().containsAll(currentSteps)) {
+        return null;
+      }
+      final matches = rows
+          .where((item) => item is Map && item['step'] == _poster)
+          .toList();
+      if (matches.length != 1) {
+        return null;
+      }
+      final completionId = _positiveId(
+        (matches.single as Map)['completion_id'],
+      );
+      // Old backend without the approved additive ID remains unavailable.
+      if (completionId == null) {
+        return null;
+      }
+      final renewed = await get('/vr/webxr/sessions/current');
+      if (renewed == null ||
+          !_partialCurrent(renewed) ||
+          renewed['session_id'] != sessionId ||
+          (renewed['completed_steps'] as List).length != detailSteps.length ||
+          !detailSteps.toSet().containsAll(
+            renewed['completed_steps'] as List,
+          )) {
+        return null;
+      }
+      return StudentObserveRecord(
+        sessionId: sessionId,
+        completionId: completionId,
+      );
+    }, retry: (_, _) => null);
+
+class StudentObserveReadback extends ConsumerWidget {
+  const StudentObserveReadback({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authenticated = ref.watch(
+      authProvider.select((a) => a.isAuthenticated),
+    );
+    if (!authenticated) return const SizedBox.shrink();
+    final readback = ref.watch(studentObserveReadbackProvider);
+    return Semantics(
+      container: true,
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Pengenalan CPOB',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              const Text('Baca Poster CPOB · Produksi tablet nonsteril'),
+              const SizedBox(height: 12),
+              readback.when(
+                skipLoadingOnRefresh: false,
+                skipLoadingOnReload: false,
+                loading: () => const Text('Memeriksa catatan pembacaan…'),
+                error: (_, _) => const Text(
+                  'Catatan pembacaan belum dapat diperiksa. Silakan coba lagi.',
+                ),
+                data: (record) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      record == null
+                          ? 'Status pembacaan belum tersedia'
+                          : 'Pembacaan poster tercatat',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      record == null
+                          ? 'Konfirmasi catatan pembacaan belum tersedia. Status sesi aktif bukan bukti bahwa pembacaan poster telah tercatat.'
+                          : 'Catatan aktivitas parsial berdasarkan konfirmasi membaca Anda. Ini bukan nilai, kelulusan, atau penyelesaian modul.',
+                    ),
+                    if (record != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Catatan #${record.completionId} · Sesi #${record.sessionId}',
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: readback.isLoading
+                    ? null
+                    : () => ref.invalidate(studentObserveReadbackProvider),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Periksa ulang catatan'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

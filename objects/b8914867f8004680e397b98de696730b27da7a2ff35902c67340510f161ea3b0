@@ -1,0 +1,81 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const output=__dirname;
+const targets=[
+ ['hsg','High-shear granulator','Meja trial partikel'],['fbd','Fluid-bed dryer','Meja trial partikel'],
+ ['hw','Hammer mill','Meja trial partikel'],['cw','Conical mill','Meja trial partikel'],
+ ['as','Analytical sieve shaker','Meja trial partikel'],['bt','Roller compactor','Meja trial partikel'],
+ ['lm','Laboratory blender','Meja pengembangan tablet'],['xl','Tablet press','Meja pengembangan tablet'],
+ ['sa','Capsule filler semiotomatis','Meja pengembangan kapsul'],['aft','Capsule filler otomatis','Meja pengembangan kapsul'],
+ ['film','Film coater','Pengembangan salut tablet'],['sugar','Sugar coating pan','Pengembangan salut tablet'],
+ ['wurster','Fluid bed Wurster','Rekayasa partikel'],['spray','Spray dryer','Rekayasa partikel']
+];
+async function exercise(page,results){
+ const journal=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('pharmvr.rnd.b03.local.v1')||'null'));
+ const button=(scope,name)=>scope.getByRole('button',{name,exact:true});
+ async function open(id,mode){
+  const [,label,title]=targets.find(t=>t[0]===id);
+  await button(page,'Proyek dan zona').click();
+  const rec=page.getByRole('dialog',{name:'Proyek Pilot Plant',exact:true});
+  await button(rec,'Proyek').click();
+  await rec.getByLabel('Mode pembelajaran').selectOption(mode);
+  await button(rec,'Semua zona').click();
+  const group=rec.locator('.b07-zone').filter({has:rec.page().locator('details button',{hasText:label})}).first();
+  const summary=group.locator('summary');
+  if(!await group.locator('details').evaluate(el=>el.open))await summary.click();
+  await button(group,label).click();
+  const dlg=page.getByRole('dialog',{name:title,exact:true});await dlg.waitFor();
+  return dlg;
+ }
+ const close=async d=>{await d.locator('header button').first().click();await d.waitFor({state:'hidden'});};
+ const aftOnly=process.argv.includes('--aft');
+ if(aftOnly){const prior=JSON.parse(fs.readFileSync(path.join(output,'B07-BROWSER-14-PLUS-HSG.json')));assert.equal(prior.results.length,15);results.push(...prior.results);}
+ for(const [id] of (aftOnly?[]:targets)){
+  const d=await open(id,'Explorer');
+  const machine=d.getByRole('combobox');
+  assert((await machine.all()).length>0);
+  const selector=d.locator('select').filter({has:d.page().locator('option[value="'+id+'"]')}).first();
+  if(!await selector.count())throw Error('Stasiun '+id+': '+(await d.innerText()).slice(0,1200));
+  assert.equal(await selector.inputValue(),id);
+  const cover=d.getByRole('button',{name:/^(Tutup pelindung|Lihat bagian dalam|Cutaway|Cutaway virtual|Tampilan utuh)$/}).first();
+  const before=await cover.innerText();await cover.click();
+  await d.getByRole('button',{name:before,exact:true}).waitFor({state:'hidden'});
+  assert.equal(await journal(),null);
+  console.log('EXPLORER',id);results.push({station:id,mode:'Explorer',action:'pilih melalui Reception, identitas cocok, ubah akses visual, jurnal tetap kosong'});
+  await close(d);
+ }
+ let d=await open('hsg','Training');
+ await button(d,'Buka lot percobaan').click();
+ await button(d,'Jalankan').waitFor();
+ if(!aftOnly){
+ await button(d,'Jalankan').click();
+ await d.locator('output').filter({hasText:'Tutup pelindung'}).waitFor();
+ await button(d,'Tutup pelindung').click();
+ await button(d,'Jalankan').click();await button(d,'Tampung & timbang').click();
+ await page.waitForFunction(()=>JSON.parse(localStorage.getItem('pharmvr.rnd.b03.local.v1')||'null')?.events?.length===1);
+ assert.equal((await journal()).events[0].localContext.mode,'Training');results.push({station:'hsg',mode:'Training',action:'interlock lalu tampung alikuot dengan sumber di ledger'});}
+ await close(d);d=await open('aft','Practice');
+ await button(d,'Siapkan siklus indeks').click();await d.locator('output').filter({hasText:'pelindung'}).waitFor();
+ for(const name of ['Identitas lot diperiksa','Pelindung tertutup']){const box=d.getByLabel(name);await box.click();await d.getByRole('checkbox',{name,checked:true}).waitFor();}await button(d,'Siapkan siklus indeks').click();await button(d,'Majukan satu indeks').waitFor();
+ for(let i=1;i<=8;i++){await button(d,'Majukan satu indeks').click();await d.getByText(new RegExp('posisi '+i+'/8')).waitFor();}
+ results.push({station:'aft',mode:'Practice',action:'delapan posisi indeks dan interlock persiapan'});
+ await close(d);d=await open('aft','Assessment');
+ const n=(await journal()).events.length;
+ await button(d,'Simpan pengamatan').click();await d.locator('output').filter({hasText:'tulis pengamatan'}).waitFor();assert.equal((await journal()).events.length,n);
+ await d.getByLabel('Pengamatan indeks').fill('Segmen bergerak melalui delapan posisi dalam siklus latihan.');
+ await button(d,'Simpan pengamatan').click();
+ await page.waitForFunction(count=>JSON.parse(localStorage.getItem('pharmvr.rnd.b03.local.v1')).events.length===count+1,n);
+ const event=(await journal()).events.at(-1);assert.equal(event.request.act,'inspect');assert.equal(event.localContext.mode,'Assessment');assert.equal(event.localContext.academic,false);
+ results.push({station:'aft',mode:'Assessment',action:'observasi kosong ditolak; observasi yang diketik tersimpan pada checkpoint lot sama'});
+}
+module.exports=exercise;
+if(require.main===module)(async()=>{
+ const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--enable-unsafe-swiftshader','--disable-renderer-backgrounding']});
+ const results=[],errors=[];let page;
+ try{page=await browser.newPage({viewport:{width:1366,height:800}});page.setDefaultTimeout(30000);
+ page.on('pageerror',error=>errors.push(error.message));
+ await page.goto('http://127.0.0.1:9007/');await exercise(page,results);assert.deepEqual(errors,[]);
+ fs.writeFileSync(path.join(output,'B07-SCIENCE-BROWSER.json'),JSON.stringify({status:'PASS',bridged:process.argv.includes('--aft'),device:'Chrome desktop otomatis, WebGL SwiftShader',results,errors},null,2));
+ }catch(e){if(page)await page.screenshot({path:path.join(output,'B07-BROWSER-STOP.png'),timeout:6000}).catch(()=>{});fs.writeFileSync(path.join(output,'B07-SCIENCE-BROWSER-STOP.json'),JSON.stringify({status:'STOP',results,errors,reason:String(e)},null,2));throw e;}
+ finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

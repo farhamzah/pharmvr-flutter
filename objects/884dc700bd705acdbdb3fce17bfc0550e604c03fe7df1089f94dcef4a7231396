@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="{{ app()->getLocale() }}"><head><meta name="referrer" content="no-referrer"></head><body>
+<h1>{{ __('onboarding.mail_subject') }}</h1>
+<p>{{ __('onboarding.mail_intro') }}</p>
+<p><a href="{{ $actionUrl }}" rel="noreferrer">{{ __('onboarding.verify_email') }}</a></p>
+@if ($deadline)
+    <p>{{ __('onboarding.mail_deadline', ['deadline' => $deadline]) }}</p>
+@endif
+<p>{{ __('onboarding.mail_footer') }}</p>
+</body></html>

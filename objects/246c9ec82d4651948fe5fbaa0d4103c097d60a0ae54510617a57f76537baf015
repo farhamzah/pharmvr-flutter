@@ -1,0 +1,25 @@
+# Masukan WebXR P1 untuk R&D PharmVR
+
+**29 November 2026 · Draf untuk review Owner**
+
+Prioritaskan satu kasus granulasi basah yang berjalan dari Pilot Plant & Scale-Up (04) ke Prototype Testing & Dissolution (05). P0 menunjukkan kedua ruang, satu Canvas Factory, dan lintasan skenario lokal dengan fixture. Hubungan lot dan bukti antara operasi S05 dan evaluasi S06 masih menjadi pekerjaan P1. S11 dan S13 pada tahap ini berupa kebutuhan model dan interaksi untuk cakupan produk. [Laporan P0](../PharmVR-P0-RnD-20261128/P0_REPORT.md) · [Bukti P0 E04–E06](../PharmVR-P0-RnD-20261128/P0_EVIDENCE.md) · [Draf S11/S13](P1_S11_S13_STARTER.md)
+
+## S05 → S06 di ruang 04 dan 05
+
+1. **04 · Pilih rute, proses, dan ambil sampel.** Tampilkan alasan memilih jalur basah dengan pembanding granulasi kering dan kempa langsung. Untuk kasus yang dijalankan, pakai kembali model, HMI, inspeksi komponen, dan pengunci dari latihan HSG, pengayak basah, FBD, dan pengayak kering. Adapter Pilot membawa aksi ke state skenario R&D. Cocokkan nama `wet/dry mill` pada draf Pilot dengan mekanisme aset pengayak sebelum penamaan dibekukan. Akhiri kasus saat alikuot diberi label dan diserahkan ke 05. [Matriks gap S04–S06](../PharmVR-P0-RnD-20261128/P0_GAP_MATRIX.md)
+2. **05 · Terima dan evaluasi.** Pakai ulang meja kerja, neraca, wadah, dan pola penerimaan sampel. Tambahkan stasiun uji alir, densitas curah/ketuk, ukuran partikel, dan kadar air sesuai metode kasus. UI menampilkan ID pada label, bacaan mentah dan satuan, pengulangan, kalkulasi, validitas, serta keputusan dengan alasannya. Gunakan ID sampel berbeda untuk serbuk pembanding. Validator menentukan tahap material sesuai setiap metode dan memperjelas istilah “granul basah” pada master. [Desain R&D](../PharmVR-P0-RnD-20261128/input/RND_DESIGN.md) · [Indikator OP05–OP06](P1_MATRIKS_AKADEMIK.md)
+3. **Serah terima dan HOLD.** Bawa ID sesi, versi kasus, ID lot, ID sampel/alikuot, tahap material, asal pengambilan, status, dan referensi bukti S05. Di 05, pilih dari sampel yang diserahkan dan cocokkan label sebelum uji. Label berbeda atau status HOLD mengarahkan peserta ke pemeriksaan identitas dan koreksi. Bukti koreksi merujuk bukti awal. Perpindahan, jeda, dan perubahan orientasi memakai state sesi yang sama. Penerimaan pertama mencakup satu alur selesai dan satu alur salah label dengan HOLD serta pengambilan ulang yang dapat ditelusuri.
+
+## Kebutuhan aset dan interaksi S11 dan S13
+
+| Alat | Komponen yang perlu terlihat atau dapat difokuskan | Latihan dan bukti |
+| --- | --- | --- |
+| **S11 · Fluid-bed coater, 04** | Pakai ulang rangka dan pola aliran udara FBD. Tambah mangkuk produk, pelat distributor, jalur cairan dari pompa ke nosel, filter, dan port sampel. Penampang memperlihatkan partikel berinti dan jangkauan semprotan. | Cek bahan dan konfigurasi, stabilkan bed, aktifkan semprot saat kondisi simulasi siap, ambil sampel berlabel ke 05. Variasi bed tidak stabil memicu penghentian semprot dan keputusan HOLD. |
+| **S11 · Spray dryer, 04** | Jalur umpan cair dan pompa, atomizer, ruang pengering dan jalur udara, cyclone/pemisah, serta wadah penampung. Penampang menelusuri umpan cair, droplet, dan hasil serbuk. | Cek kesiapan ruang pengering dan kolektor sebelum umpan. Amati atomisasi dan pengumpulan hasil. Pada variasi gangguan atomisasi, simpan gejala, keputusan HOLD, dan hasil koreksi sebagai bukti yang saling terhubung. |
+| **S13 · Bench mold 10 rongga dan mini chiller, 03** | Gunakan bench, neraca, spatel, dan pelabelan yang ada. Tambah pemanas dan pengaduk, sisipan cetakan untuk masing-masing bentuk, rongga C01–C10, rak, pintu serta panel status mini chiller, dan meja pelepasan. | Catat pengisian, kesiapan pendinginan, dan pelepasan per rongga. Kasus kurang isi atau pelepasan dini menahan unit terkait. Sampel ke 05 membawa ID lot, bentuk, dan rongga asal untuk evaluasi. |
+
+Keempat kasus S11/S13 dimulai dengan fixture sintetis. Ahli menentukan konfigurasi nosel/atomizer, bahan atau basis, profil termal, atribut hasil, metode, satuan, dan aturan keputusan. Gunakan satu aksi WebXR untuk tombol layar, sentuh, dan controller. Saat jeda, fase dan tindakan yang tersedia mengikuti state yang sama. Vira memberi demonstrasi di Training, petunjuk atas permintaan di Practice, dan instruksi netral di Assessment. [Draf kebutuhan dan validasi](P1_S11_S13_STARTER.md)
+
+## Tanggung jawab Agent E
+
+Agent E menjadi penulis tunggal source WebXR untuk host R&D, pemasangan aset, tampilan alat, interaksi lintas perangkat, dan pengiriman event dari UI menurut kontrak bersama. Pemilik backend menetapkan otoritas sesi, validasi dan penyimpanan bukti, penanganan pengiriman ulang, penilaian, serta hak baca. Pengampu dan validator menetapkan metode, kriteria, dan rubrik. Root mengintegrasikan rilis atas keputusan Owner. Luaran saat ini adalah catatan desain P1. [Kontrak kerja PharmVR](../../docs/AGENT-WORK-CONTRACT.md)

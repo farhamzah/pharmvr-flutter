@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Services\Onboarding;
+
+use App\Models\{User, Cohort};
+use App\Models\Onboarding\ClassRequest;
+use App\Services\AdminAuditLogService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
+
+final class ClassRequestService
+{
+    public function requireFeature(): void
+    {
+        IdentityWriter::requireReady();
+        if (!config('onboarding.class_requests_enabled')) IdentityWriter::fail('ONBOARDING_UNAVAILABLE', 404);
+    }
+
+    public function student(User $principal): User
+    {
+        $user = User::whereKey($principal->id)->lockForUpdate()->first();
+        if (!$user || !$user->isActive() || !$user->email_verified_at || !$user->isStudent()) IdentityWriter::fail('ACCOUNT_UNAVAILABLE', 403);
+        return $user;
+    }
+
+    public function request(User $principal, string $code): array
+    {
+        $this->requireFeature();
+        return DB::transaction(function () use ($principal, $code) {
+            $user = $this->student($principal);
+            $cohort = Cohort::where('code', $code)->lockForUpdate()->first();
+            if (!$cohort || $cohort->status !== Cohort::STATUS_ACTIVE) IdentityWriter::fail('CLASS_UNAVAILABLE', 404);
+            $row = ClassRequest::where('user_id', $user->id)->where('cohort_id', $cohort->id)->lockForUpdate()->first();
+            $pivot = DB::table('cohort_user')->where('cohort_id', $cohort->id)->where('user_id', $user->id)->lockForUpdate()->first();
+            if ($pivot && (!$row || $row->status !== 'approved' || $pivot->role_in_cohort !== 'student')) IdentityWriter::fail('REQUEST_STATE_CONFLICT', 409);
+            if ($row && (($row->status === 'approved') !== (bool)$pivot)) IdentityWriter::fail('REQUEST_STATE_CONFLICT', 409);
+            $created = !$row;
+            if (!$row) $row = ClassRequest::create(['user_id' => $user->id, 'cohort_id' => $cohort->id, 'status' => 'pending', 'version' => 1]);
+            elseif ($row->status === 'withdrawn') $row->update(['status' => 'pending', 'version' => $row->version + 1,
+                'decision_actor_id' => null, 'decision_at' => null, 'reason' => null]);
+            return ['data' => $this->wire($row), 'created' => $created];
+        }, 3);
+    }
+
+    public function withdraw(User $principal, int $id, int $version): array
+    {
+        $this->requireFeature();
+        return DB::transaction(function () use ($principal, $id, $version) {
+            $user = $this->student($principal);
+            $pointer = ClassRequest::whereKey($id)->where('user_id', $user->id)->first();
+            if (!$pointer) IdentityWriter::fail('REQUEST_UNAVAILABLE', 404);
+            Cohort::whereKey($pointer->cohort_id)->lockForUpdate()->first();
+            $row = ClassRequest::whereKey($id)->where('user_id', $user->id)->lockForUpdate()->first();
+            if (!$row || $row->status !== 'pending' || (int)$row->version !== $version) IdentityWriter::fail('REQUEST_VERSION_CONFLICT', 409);
+            if (DB::table('cohort_user')->where('cohort_id', $row->cohort_id)->where('user_id', $user->id)->exists()) IdentityWriter::fail('REQUEST_STATE_CONFLICT', 409);
+            $row->update(['status' => 'withdrawn', 'version' => $row->version + 1]);
+            return $this->wire($row);
+        }, 3);
+    }
+
+    public function decision(User $principal, int $id, array $input, ?Request $http = null): array
+    {
+        $this->requireFeature();
+        return DB::transaction(function () use ($principal, $id, $input, $http) {
+            $pointer = ClassRequest::find($id);
+            if (!$pointer) IdentityWriter::fail('REQUEST_UNAVAILABLE', 404);
+            $users = User::whereIn('id', [$principal->id, $pointer->user_id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $actor = $users->get($principal->id);
+            $student = $users->get($pointer->user_id);
+            if (!$actor || !$actor->isActive() || !$actor->isAdmin() || !$actor->can('manage-users')
+                || (int)$actor->id === (int)$pointer->user_id) IdentityWriter::fail('ADMIN_REQUIRED', 403);
+            $cohort = Cohort::whereKey($pointer->cohort_id)->lockForUpdate()->first();
+            $row = ClassRequest::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ((int)$row->version !== (int)$input['expected_version']) IdentityWriter::fail('REQUEST_VERSION_CONFLICT', 409);
+            $pivot = DB::table('cohort_user')->where('cohort_id', $row->cohort_id)->where('user_id', $row->user_id)->lockForUpdate()->first();
+            $before = $this->wire($row);
+            switch ($input['decision']) {
+                case 'approve':
+                    if ($row->status !== 'pending') IdentityWriter::fail('REQUEST_VERSION_CONFLICT', 409);
+                    if (!$student || !$student->isActive() || !$student->isStudent() || !$student->email_verified_at
+                        || !$cohort || $cohort->status !== Cohort::STATUS_ACTIVE) IdentityWriter::fail('ACCOUNT_UNAVAILABLE', 403);
+                    if ($pivot) IdentityWriter::fail('REQUEST_STATE_CONFLICT', 409);
+                    DB::table('cohort_user')->insert(['cohort_id' => $row->cohort_id, 'user_id' => $row->user_id,
+                        'role_in_cohort' => 'student', 'created_at' => now(), 'updated_at' => now()]);
+                    $status = 'approved'; break;
+                case 'reject':
+                    if ($row->status !== 'pending') IdentityWriter::fail('REQUEST_VERSION_CONFLICT', 409);
+                    if ($pivot) IdentityWriter::fail('REQUEST_STATE_CONFLICT', 409);
+                    $status = 'rejected'; break;
+                case 'revoke':
+                    if ($row->status !== 'approved') IdentityWriter::fail('REQUEST_VERSION_CONFLICT', 409);
+                    if (!$pivot || $pivot->role_in_cohort !== 'student') IdentityWriter::fail('REQUEST_STATE_CONFLICT', 409);
+                    DB::table('cohort_user')->where('cohort_id', $row->cohort_id)->where('user_id', $row->user_id)->delete();
+                    $status = 'revoked'; break;
+                default: IdentityWriter::fail('VALIDATION_FAILED', 422);
+            }
+            $row->update(['status' => $status, 'version' => $row->version + 1,
+                'decision_actor_id' => $actor->id, 'decision_at' => now(), 'reason' => $input['reason'] ?? null]);
+            app(AdminAuditLogService::class)->record($http, $actor, 'Student class '.$status,
+                ClassRequest::class, $row->id, null, $before, $this->wire($row));
+            return $this->wire($row);
+        }, 3);
+    }
+
+    public function wire(ClassRequest $row): array
+    {
+        return ['request_id' => (int)$row->id, 'cohort_id' => (int)$row->cohort_id,
+            'status' => $row->status, 'version' => (int)$row->version, 'refresh_onboarding_status' => true];
+    }
+
+    public function placeByAdmin(User $principal, int $reviewId, int $cohortId, int $instructorId, Request $request): void
+    {
+        $this->requireFeature();
+        DB::transaction(function () use ($principal, $reviewId, $cohortId, $instructorId, $request) {
+            $review = \App\Models\Onboarding\AccountReview::findOrFail($reviewId);
+            $users = User::whereIn('id', [$principal->id, $review->user_id, $instructorId])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $actor = $users->get($principal->id);
+            $student = $users->get($review->user_id);
+            $instructor = $users->get($instructorId);
+            abort_unless($actor && $actor->isActive() && $actor->isAdmin() && $actor->can('manage-users'), 403);
+            $review = \App\Models\Onboarding\AccountReview::whereKey($reviewId)->lockForUpdate()->firstOrFail();
+            abort_unless($review->status === 'approved' && $student && $student->isStudent() && $student->isActive() && $student->email_verified_at, 409);
+            $cohort = Cohort::whereKey($cohortId)->lockForUpdate()->first();
+            abort_unless($cohort && $cohort->status === Cohort::STATUS_ACTIVE && $instructor && $instructor->isInstructor() && $instructor->isActive(), 422);
+
+            $enrollment = ClassRequest::firstOrCreate(['cohort_id' => $cohortId, 'user_id' => $student->id], ['status' => 'pending', 'version' => 1]);
+            if ($enrollment->status === 'pending') {
+                $this->decision($actor, $enrollment->id, ['decision' => 'approve', 'expected_version' => $enrollment->version], $request);
+            } else {
+                abort_unless($enrollment->status === 'approved' && $cohort->students()->whereKey($student->id)->exists(), 409);
+            }
+
+            $membership = DB::table('cohort_user')->where('cohort_id', $cohortId)->where('user_id', $instructorId)->lockForUpdate()->first();
+            if ($membership) {
+                abort_unless($membership->role_in_cohort === Cohort::MEMBER_ROLE_INSTRUCTOR, 409);
+                return;
+            }
+            $cohort->instructors()->attach($instructorId, ['role_in_cohort' => Cohort::MEMBER_ROLE_INSTRUCTOR]);
+            app(AdminAuditLogService::class)->record($request, $actor, 'cohort.member.added', 'cohort', $cohortId, $cohort->name, null,
+                ['cohort_id' => $cohortId, 'user_id' => $instructorId, 'role_in_cohort' => Cohort::MEMBER_ROLE_INSTRUCTOR]);
+        }, 3);
+    }
+}

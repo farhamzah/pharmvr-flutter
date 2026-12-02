@@ -1,0 +1,285 @@
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const {spawn} = require('node:child_process');
+const {chromium} = require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+
+const cwd=path.join(__dirname,'../xr');
+const origin='http://127.0.0.1:8810';
+const address=origin+'/review-wave5.html';
+const verified=[];
+const errors=[];
+const writes=[];
+const exact=(region,name)=>region.getByRole('button',{name,exact:true});
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const save=(name,result)=>fs.writeFileSync(path.join(__dirname,name+'.json'),JSON.stringify(result,null,2)+'\n');
+const state=(panel,phase)=>panel.locator('[data-testid="w5-candidate-state"][data-phase="'+phase+'"]').waitFor({timeout:48000});
+const shot=(page,name)=>page.screenshot({path:path.join(__dirname,'W6-SIX-'+name+'.png'),timeout:30000});
+const row=(panel,label)=>panel.getByText(label,{exact:true}).and(panel.locator('dt')).locator('xpath=following-sibling::dd[1]');
+
+async function waitForServer() {
+  for(let i=0;i<70;i++){
+    try{if((await fetch(address,{signal:AbortSignal.timeout(1000)})).ok)return;}catch{}
+    await sleep(200);
+  }
+  throw Error('No response from the Wave6 Vite candidate.');
+}
+
+async function open(page,id) {
+  await page.locator('button[data-scene-action="menu"]').click();
+  await page.locator('button[data-scene-action="room:wave5-'+id+'"]').click();
+  const panel=page.locator('[data-machine="'+id+'"]');
+  await panel.getByLabel('Bagian mesin').waitFor({timeout:12000});
+  await exact(panel,'Practice').click();
+  assert.equal(await page.locator('canvas').count(),1);
+  return panel;
+}
+
+async function walk(page,key,predicate,args) {
+  const deadline=Date.now()+33000;
+  while(Date.now()<deadline){
+    await page.keyboard.down(key);
+    try{await page.waitForFunction(predicate,args,{timeout:650});return;}
+    catch(error){if(error.name!=='TimeoutError')throw error;}
+    finally{await page.keyboard.up(key);}
+  }
+  throw Error('Physical route did not reach its target.');
+}
+const step=(page,key,axis,value,sign)=>walk(page,key,({axis,value,sign})=>{
+  const head=window.rdRuntime?.camera;
+  return head&&sign*(head.position[axis]-value)>=0;
+},{axis,value,sign});
+async function door(page,id) {
+  await page.waitForFunction(id=>JSON.parse(document.body.dataset.rdProbe??'{}')?.doors?.[id],id);
+  await page.keyboard.press('e');
+  await page.waitForFunction(id=>JSON.parse(document.body.dataset.rdProbe??'{}').doors?.[id]?.progress>=.94,id,{timeout:9000});
+}
+
+const controls={
+  roller_compactor:['Muat hopper','Tutup pelindung rol','Mulai pemadatan'],
+  sugar_pan:['Muat inti model','Tutup pelindung pan','Aplikasikan lapisan segel'],
+  analytical_sieve:['Timbang dan muat contoh','Kunci klem tutup','Mulai pengayakan'],
+  powder_flow:['Muat corong','Posisikan penerima','Buka shutter dan catat waktu'],
+  bulk_tap_density:['Isi silinder','Catat volume curah dan kunci silinder','Rekam curah dan mulai ketukan'],
+  moisture_loss:['Letakkan contoh dan catat massa awal','Tutup penutup pemanas','Mulai pemanasan'],
+};
+async function run(panel,id) {
+  const [load,secure,start]=controls[id];
+  assert.equal(await exact(panel,start).isDisabled(),true);
+  await exact(panel,load).click();
+  await state(panel,'loaded');
+  assert.equal(await exact(panel,start).isDisabled(),true);
+  await exact(panel,secure).click();
+  await state(panel,'ready');
+  await exact(panel,start).click();
+  await state(panel,'running');
+}
+async function pause(panel) {
+  await panel.getByTestId('w5-candidate-state').filter({hasText:/· [1-9]/}).waitFor();
+  await exact(panel,'Jeda').click();
+  await state(panel,'paused');
+  const stopped=await panel.getByTestId('w5-candidate-state').textContent();
+  await sleep(650);
+  assert.equal(await panel.getByTestId('w5-candidate-state').textContent(),stopped);
+  await exact(panel,'Lanjut').click();
+  await state(panel,'running');
+}
+async function focus(panel,key) {
+  await panel.getByLabel('Bagian mesin').selectOption(key);
+  await panel.locator('select[aria-label="Bagian mesin"] option[value="'+key+'"]:checked').waitFor({state:'attached'});
+  await exact(panel,'Orbit kanan').click();
+  await exact(panel,'Perbesar').click();
+}
+const value=async(panel,label)=>Number.parseFloat(await row(panel,label).innerText());
+
+async function compactor(page) {
+  const id='roller_compactor';
+  const panel=await open(page,id);
+  await panel.getByLabel('Massa dalam hopper').fill('20');
+  await panel.getByLabel('Putaran ulir').fill('20');
+  await run(panel,id);
+  await pause(panel);
+  await focus(panel,'roll_pair');
+  await sleep(2400);
+  assert.ok(await value(panel,'Pita yang telah terbentuk')>0);
+  await row(panel,'Pita yang telah terbentuk').scrollIntoViewIfNeeded();
+  await shot(page,'roller-running');
+  await state(panel,'complete');
+  assert.equal(await value(panel,'Granul terkumpul'),20);
+  assert.equal(await value(panel,'Total neraca massa'),20);
+  await exact(panel,'Tutup').click();
+  verified.push('compactor_observed_ribbon_guard_pause_granules_mass_balance');
+}
+
+async function pan(page) {
+  const id='sugar_pan';
+  const panel=await open(page,id);
+  await panel.getByLabel('Laju sirup').fill('0');
+  await exact(panel,controls[id][0]).click();
+  await exact(panel,controls[id][1]).click();
+  assert.equal(await exact(panel,controls[id][2]).isDisabled(),true);
+  await panel.getByLabel('Laju sirup').fill('12');
+  await exact(panel,controls[id][2]).click();
+  await state(panel,'running');
+  await focus(panel,'pan');
+  await shot(page,'sugar-pan-application');
+  for(const action of ['Aplikasikan lapisan pembentuk','Ratakan permukaan','Aplikasikan warna','Putar untuk pemolesan']){
+    await state(panel,'inspection');
+    assert.equal(await exact(panel,action).count(),0);
+    await exact(panel,'Periksa lapisan dan lanjut tahap').click();
+    await exact(panel,action).click();
+  }
+  await state(panel,'inspection');
+  await exact(panel,'Catat hasil pemolesan').click();
+  await state(panel,'complete');
+  assert.equal(await value(panel,'Tahap diperiksa'),5);
+  assert.ok(await value(panel,'Kenaikan massa kering model')>0);
+  await exact(panel,'Tutup').click();
+  verified.push('sugar_pan_no_syrup_interlock_five_inspected_stages');
+}
+
+async function labRoute(page) {
+  await step(page,'d','x',-2.48,1);
+  await step(page,'s','z',-17.24,1);
+  await walk(page,'ArrowRight',()=>window.rdRuntime?.camera.rotation.y<=-Math.PI/2+.025);
+  await door(page,'pilot');
+  await step(page,'w','x',.09,1);
+  await step(page,'d','z',-7.25,1);
+  await door(page,'testing');
+  await step(page,'w','x',5.6,1);
+  assert.equal(await page.evaluate(()=>JSON.parse(document.body.dataset.rdProbe).area),'testing');
+  assert.equal(await page.locator('canvas').count(),1);
+  verified.push('actual_Pilot_and_Testing_doors_one_canvas');
+}
+
+async function sieve(page) {
+  const id='analytical_sieve';
+  const panel=await open(page,id);
+  await panel.getByLabel('Massa contoh').fill('50');
+  await panel.getByLabel('Waktu').fill('4');
+  await run(panel,id);
+  await focus(panel,'sieve_stack');
+  await state(panel,'complete');
+  const values=await Promise.all(['Tertahan di ayakan 500 µm','Fraksi 280–500 µm','Lolos ke pan'].map(label=>value(panel,label)));
+  assert.ok(values.every(value=>value>0));
+  assert.equal(values.reduce((sum,value)=>sum+Math.round(100*value),0),5000);
+  assert.equal(await value(panel,'Selisih neraca massa'),0);
+  await row(panel,'Lolos ke pan').scrollIntoViewIfNeeded();
+  await shot(page,'sieve-fractions');
+  await exact(panel,'Tutup').click();
+  verified.push('sieve_three_fractions_exact_mass_balance');
+}
+
+async function powder(page) {
+  const id='powder_flow';
+  const panel=await open(page,id);
+  await panel.getByLabel('Diameter orifis').fill('6');
+  await run(panel,id);
+  await state(panel,'complete');
+  assert.equal(await row(panel,'Laju terukur').innerText(),'—');
+  assert.equal(await value(panel,'Massa terkumpul'),0);
+  await exact(panel,'Ulang').click();
+  await panel.getByLabel('Metode pengamatan').selectOption('repose');
+  await panel.getByLabel('Massa contoh').fill('20');
+  await exact(panel,'Muat corong').click();
+  await exact(panel,'Posisikan penerima').click();
+  await exact(panel,'Bentuk timbunan').click();
+  await focus(panel,'receiver');
+  await state(panel,'complete');
+  const height=await value(panel,'Tinggi timbunan');
+  const radius=await value(panel,'Jari-jari timbunan');
+  const angle=await value(panel,'Sudut diam');
+  assert.ok(Math.abs(angle-Math.atan2(height,radius)*180/Math.PI)<.03);
+  await row(panel,'Sudut diam').scrollIntoViewIfNeeded();
+  await shot(page,'powder-repose');
+  await exact(panel,'Tutup').click();
+  verified.push('powder_null_stalled_flow_distinct_angle_geometry');
+}
+
+async function tapped(page) {
+  const id='bulk_tap_density';
+  const panel=await open(page,id);
+  await panel.getByLabel('Target ketukan').fill('9');
+  await panel.getByLabel('Laju ketukan').fill('100');
+  await run(panel,id);
+  await focus(panel,'graduated_cylinder');
+  await state(panel,'complete');
+  const bulk=await value(panel,'Volume curah');
+  const tap=await value(panel,'Volume teramati setelah ketukan');
+  assert.equal(await value(panel,'Ketukan'),9);
+  assert.ok(tap<bulk);
+  assert.ok(Math.abs((bulk-tap)/bulk*100-await value(panel,'Indeks Carr'))<.03);
+  assert.ok(Math.abs(bulk/tap-await value(panel,'Rasio Hausner'))<.003);
+  await row(panel,'Rasio Hausner').scrollIntoViewIfNeeded();
+  await shot(page,'tap-density');
+  await exact(panel,'Tutup').click();
+  verified.push('tap_counts_consolidation_carr_hausner');
+}
+
+async function moisture(page) {
+  const id='moisture_loss';
+  const panel=await open(page,id);
+  assert.equal(await exact(panel,controls[id][0]).isDisabled(),true);
+  await panel.getByLabel('Massa awal').fill('2');
+  await panel.getByLabel('Setelan pemanas').fill('90');
+  await exact(panel,'Tara pan kosong').click();
+  await state(panel,'prepared');
+  await run(panel,id);
+  await panel.getByRole('img',{name:'Massa turun dan suhu naik selama pemanasan'}).waitFor({timeout:8000});
+  assert.equal(await row(panel,'Susut pengeringan (LOD)').innerText(),'—');
+  await panel.getByRole('img',{name:'Massa turun dan suhu naik selama pemanasan'}).scrollIntoViewIfNeeded();
+  await shot(page,'moisture-trend');
+  await state(panel,'complete');
+  assert.equal(await row(panel,'Status titik akhir').innerText(),'Laju perubahan stabil');
+  assert.ok(await value(panel,'Massa teramati')<2);
+  assert.ok(await value(panel,'Susut pengeringan (LOD)')>0);
+  await exact(panel,'Tutup').click();
+  verified.push('moisture_tare_closed_lid_trend_endpoint_LOD');
+}
+
+async function main() {
+  const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port','8810','--strictPort'],{
+    cwd,windowsHide:true,stdio:['ignore','inherit','inherit'],
+    env:{...process.env,VITE_RND_P1_LOCAL:'true',VITE_DEPLOYMENT_PROFILE:'LOCAL_DEVELOPMENT',
+      VITE_API_BASE_URL:'http://127.0.0.1:8801/api/v1',RND_P1_LOCAL_API_PORT:'8801',VITE_MAIN_APP_BASE_URL:origin,
+      PHVR_W5_REVIEW_TICKET:crypto.randomBytes(32).toString('hex')},
+  });
+  let browser,page;
+  try {
+    await waitForServer();
+    browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',
+      args:['--enable-gpu','--use-angle=d3d11']});
+    const context=await browser.newContext({viewport:{width:1365,height:820}});
+    await context.route('**/*',route=>{
+      const address=route.request().url();
+      if(!address.startsWith(origin+'/'))return route.abort();
+      const material=/^\/__phvr\/wave5\/teaching\/candidates\/(explorer|training|practice)$/.exec(new URL(address).pathname);
+      if(material)return route.fulfill({status:200,contentType:'application/json',body:fs.readFileSync(
+        path.join(__dirname,'../baseline-content/candidate-machine-'+material[1]+'.v1.json'),'utf8').replace(/^\uFEFF/,'')});
+      return route.continue();
+    });
+    page=await context.newPage();
+    page.setDefaultTimeout(14000);
+    page.on('pageerror',error=>errors.push(error.message));
+    page.on('request',request=>{if(!['GET','HEAD','OPTIONS'].includes(request.method()))writes.push(new URL(request.url()).pathname);});
+    await page.goto(address);
+    await page.getByTestId('machine-guest').click();
+    for(const scenario of [compactor,pan,labRoute,sieve,powder,tapped,moisture]){
+      await scenario(page);
+      console.log(verified[verified.length-1]);
+    }
+    assert.deepEqual(writes,[]);
+    assert.deepEqual(errors,[]);
+    save('W6-SIX-browser-result',{status:'PASS',verified,writes,errors,scope:'Desktop Chrome, actual local Vite and existing R&D canvas with six synthetic exercises. Dev teaching responses served from the exact approved baseline-content JSON through the browser harness. No physical device or staging.'});
+  } catch(error) {
+    console.error(error.stack);
+    if(page)await shot(page,'browser-stop').catch(()=>{});
+    save('W6-SIX-browser-result',{status:'STOP',verified,writes,errors,reason:error.message});
+    process.exitCode=1;
+  } finally {
+    if(browser)await browser.close();
+    server.kill();
+  }
+}
+void main();

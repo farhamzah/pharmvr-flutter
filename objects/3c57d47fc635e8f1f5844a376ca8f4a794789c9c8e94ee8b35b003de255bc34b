@@ -1,0 +1,54 @@
+import copy,hashlib,json,runpy,subprocess,sys
+from pathlib import Path
+H=Path(__file__).resolve().parent;ns=runpy.run_path(str(H/'W12-COLLECTOR.py'),run_name='offline_http_mock');v=runpy.run_path(str(H/'validate_receipt.py'),run_name='offline_validator')
+calls=[]
+class SignalMock:
+ SIGALRM=14;ITIMER_REAL=0
+ def signal(self,*a):return None
+ def setitimer(self,*a):pass
+class Response:
+ status=401
+ def getheader(self,n):return 'Basic realm="NEVER_EXPORT_REALM"'if n=='WWW-Authenticate'else'text/html'
+ def read(self,*a):raise AssertionError('BODY_MUST_NOT_BE_READ')
+class Connection:
+ def __init__(self,*args,**kwargs):pass
+ def request(self,method,path,body,headers):
+  assert method=='GET'and path in ns['ROUTES']and '?'not in path and body is None and not any(k.lower()in('authorization','cookie')for k in headers);calls.append((method,path))
+ def getresponse(self):return Response()
+ def close(self):pass
+ns['anonymous_header_observation'].__globals__['signal']=SignalMock();ns['http'].client.HTTPSConnection=Connection;ns['http'].client.HTTPConnection=Connection
+receipts=[ns['anonymous_header_observation'](i,p,l)for i,p in enumerate(ns['ROUTES'],1)for l in ('EDGE_HTTPS_443','DIRECT_LOOPBACK_18288')]
+assert len(calls)==6 and 'NEVER_EXPORT_REALM'not in json.dumps(receipts)
+class FailedConnection(Connection):
+ def request(self,*a,**k):raise ConnectionRefusedError()
+ns['http'].client.HTTPSConnection=FailedConnection
+failed=ns['anonymous_header_observation'](1,ns['ROUTES'][0],'EDGE_HTTPS_443')
+assert failed['request_sent']is False and failed['status']is None and failed['error_class']=='ConnectionRefusedError'
+md={'status':'STG01_FOLLOWUP_UNRESOLVED','observed_utc':'2026-11-30T00:00:00+00:00','scope':'THREE_GET_ROUTES_AUTH_PROXY_AND_LOG_METADATA_ONLY','routes':[],'configs':[],'gaps':['SYNTHETIC_ONLY'],'network_probes':0,'remote_writes':0,'log_content_bytes_read':0,'credentials_read':0,'nginx_test_reload_or_cutover':0,'STG02':'HOLD','STG03':'HOLD','production':'HOLD','official_score':'OFF','historical_request_status':'NOT_READ_NO_PROVEN_ATTEMPT_TIMESTAMP','root_cause':'NOT_ESTABLISHED_BY_METADATA_ALONE'}
+md['configs']=[{'path':p,'sha256':h,'bytes':1,'uid':0,'mode':'0o644','symlink':False}for p,h in ns['PINS'].items()]
+row={'schema':ns['W12_SCHEMA'],'status':'W12_DIAGNOSIS_OBSERVED_UNPROVEN_CAUSE','observed_utc':'2026-11-30T00:00:00+00:00','config_pins_match':True,'metadata':md,'http_receipts':receipts,'limits':{'max_requests':6,'connect_timeout_seconds':3,'request_deadline_seconds':7,'log_content_bytes_read':0,'request_or_response_body_read':False,'auth_credentials_sent':False,'redirects_followed':False,'remote_config_writes':0,'STG01_activation':'HOLD','STG02':'HOLD','STG03':'HOLD','production':'HOLD','official_score':'OFF'},'historical_authenticated_failure':'NOT_RECONSTRUCTED_CURRENT_ROLLBACK_ANONYMOUS_ONLY'}
+v['validate'](row);(H/'W12-MOCK-RECEIPT.json').write_bytes((json.dumps(row,separators=(',',':'))+'\n').encode())
+drift=copy.deepcopy(md);drift['configs'].pop()
+ns['collect_w12'].__globals__['collect']=lambda:drift
+calls_before=len(calls);drift_result=ns['collect_w12']();v['validate'](drift_result)
+assert drift_result['status']=='W12_DIAGNOSIS_STOP_CONFIG_PINS'and drift_result['http_receipts']==[]and len(calls)==calls_before
+bad=[]
+for case in ['unknown_key','raw_authorization','wrong_route','body_read','wrong_request_count','wrong_schema','status_bool','unexpected_layer','false_limits_type','config_pin_missing']:
+ r=copy.deepcopy(row)
+ if case=='unknown_key':r['extra']='x'
+ elif case=='raw_authorization':r['http_receipts'][0]['Authorization']='NEVER_EXPORT'
+ elif case=='wrong_route':r['http_receipts'][0]['path']='/other'
+ elif case=='body_read':r['http_receipts'][0]['body_read']=True
+ elif case=='wrong_request_count':r['http_receipts'].pop()
+ elif case=='wrong_schema':r['schema']='other'
+ elif case=='status_bool':r['http_receipts'][0]['status']=True
+ elif case=='unexpected_layer':r['http_receipts'][0]['layer']='OTHER'
+ elif case=='false_limits_type':r['limits']['remote_config_writes']=False
+ elif case=='config_pin_missing':r['metadata']['configs'].pop()
+ try:v['validate'](r);raise AssertionError('SHOULD_REJECT_'+case)
+ except v['Invalid']:bad.append(case)
+raw=json.dumps(row,separators=(',',':')).encode();good=subprocess.run([sys.executable,'-IB',str(H/'validate_receipt.py')],input=raw,capture_output=True);assert good.returncode==0
+for corrupt in [b'not-json',b'{"schema":"x","schema":"y"}',raw+b'\nsecret',b'x'*262145]:
+ p=subprocess.run([sys.executable,'-IB',str(H/'validate_receipt.py')],input=corrupt,capture_output=True);assert p.returncode==2 and p.stdout.strip()==b'{"validator_status":"REJECTED_NO_RAW_OUTPUT"}'
+out={'status':'ANONYMOUS_HTTP_AND_RECEIPT_OFFLINE_MOCK_PASS','mock_headers_only_requests':6,'actual_network_or_body_reads':0,'failed_connection_not_claimed_sent':True,'config_drift_zero_HTTP_calls':True,'challenge_realm_not_exported':True,'negative_schema_cases':bad,'negative_wire_cases':4,'positive_schema_cases':2,'validator_sha256':hashlib.sha256((H/'validate_receipt.py').read_bytes()).hexdigest(),'historical_W11_failure_or_current_HTTP_proven':False}
+(H/'RECEIPT-TEST-RESULT.json').write_bytes((json.dumps(out,indent=2)+'\n').encode());print(json.dumps(out))

@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Middleware;
+
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+final class RequireRndPilotFixture
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        abort_unless(
+            config('rnd_pilot.enabled')
+                && app()->environment('local')
+                && in_array($request->server('REMOTE_ADDR'), ['127.0.0.1', '::1'], true)
+                && in_array($request->getHost(), ['127.0.0.1', 'localhost', '[::1]'], true),
+            404
+        );
+
+        return $next($request);
+    }
+}

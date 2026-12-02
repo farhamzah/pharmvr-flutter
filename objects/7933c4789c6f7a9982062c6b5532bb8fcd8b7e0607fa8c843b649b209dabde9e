@@ -1,0 +1,70 @@
+// Execute the actual spatial panel and keyboard callbacks with a controlled renderer.
+// Geometry, gaze selection and physical devices are evaluated separately.
+const fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),assert=require('node:assert/strict');
+const es=require('../../xr/node_modules/esbuild'),base=path.resolve(__dirname,'../../xr/src/features');
+const scoped=(f)=>JSON.parse(fs.readFileSync(path.join(__dirname,f),'utf8'));
+const mocks={
+ 'react':"export const useState=(...v)=>global.h.state(...v),useMemo=(fn)=>fn(),useRef=v=>({current:v}),useEffect=(...v)=>global.h.effect(...v),useCallback=fn=>fn,useSyncExternalStore=(sub,read)=>read();",
+ 'react/jsx-runtime':"export const Fragment=Symbol.for('fragment'),jsx=(type,props)=>({type,props}),jsxs=jsx;",
+ '@react-three/fiber':"export const useThree=()=>({camera:{getWorldPosition:v=>v,getWorldQuaternion:q=>q},gl:{domElement:{}}}),useFrame=()=>{};",
+ '@react-three/drei':"export const Html='html';",
+ '@react-three/xr':"export const useXR=()=>({isPresenting:false});",
+ store:"export const rdCanInput=()=>true,useRd=fn=>fn({panel:'engineering',paused:false,hudOpen:false});useRd.getState=()=>({open(){}});",
+ app:"export const useAppStore=fn=>fn({platform:'cardboard'});",
+ signs:"export const CanvasSign='sign';",target:"export default 'target';",
+ instruments:"export const InstrumentFace='hmi';",
+ models:"export const labels={wurster:{vessel:'vessel'},spray:{vessel:'vessel'}},sites={wurster:[1,1],spray:[2,2],desk:[3,3]},machine=()=>({root:{traverse(){}},flow:{material:{dispose(){}}}}),workstation=()=>({traverse(){}});",
+ css:"export {};"
+};
+const plug={name:'controlled-spatial-renderer',setup(b){
+ b.onResolve({filter:/.*/},a=>{
+ let k=Object.hasOwn(mocks,a.path)?a.path:null;
+ if(a.path.endsWith('/rd-complex-r01/store'))k='store';
+ if(a.path.endsWith('/useAppStore'))k='app';
+ if(a.path.endsWith('/AtriumPrimitives'))k='signs';
+ if(a.path.endsWith('/PremiumTouchTarget'))k='target';
+ if(a.path==='./InstrumentFace')k='instruments';
+ if(a.path==='./models'&&a.importer.endsWith('EngineeringBay.tsx'))k='models';
+ if(a.path.endsWith('.css'))k='css';
+ return k?{path:k,namespace:'controlled'}:null;
+ });
+ b.onLoad({filter:/.*/,namespace:'controlled'},a=>({contents:mocks[a.path]}));
+}};
+const hooks=()=>{const state=[],effects=[];let i=0,j=0;return{
+ reset(){i=0;j=0;},
+ state(init){const n=i++;if(!(n in state))state[n]=typeof init==='function'?init():init;return [state[n],v=>{state[n]=typeof v==='function'?v(state[n]):v;}];},
+ effect(fn,deps){const n=j++,old=effects[n];if(!old||deps?.some((v,i)=>v!==old.deps?.[i])){old?.stop?.();effects[n]={deps,stop:fn()};}}
+};};
+function find(node,label){if(!node||typeof node!=='object')return undefined;if(Array.isArray(node)){for(const child of node){const v=find(child,label);if(v)return v;}return;}
+ if(node.props?.label===label&&typeof node.props.onSelect==='function')return node.props.onSelect;return find(node.props?.children,label);}
+function hit(node,label){const action=find(node,label);assert(action,'target missing: '+label);return action();}
+async function run(){
+ const c=await es.build({stdin:{contents:"export {default as Panel} from './particle-b06/EngineeringBay';export {SpatialNotebook} from './particle-b02/SpatialNotebook';export * as air from './particle-b06/study';export {replay} from './tablet-b03/trial';",resolveDir:base},plugins:[plug],bundle:true,write:false,format:'cjs',platform:'node',jsx:'automatic'});
+ const mod=new Module(__filename);mod._compile(c.outputFiles[0].text,__filename);const {Panel,SpatialNotebook,air,replay}=mod.exports;
+ const truth=replay(scoped('TRIAL-langsung.json'));
+ let state=truth,mode='Assessment';const sent=[],rejected=[];
+ const push=a=>state=air.advance(state,a);
+ push({act:'weigh',plan:{method:'wurster',config:air.configurations.wurster,lot:'STUDI-ALIKUOT',objective:'Investigasi independen',raw:'PLACEBO',fluid:'CAIR-LATIHAN',coreG:1000,feedG:200,solidsPct:20,density:.55,b02:'',qualified:true,clean:true}});
+ push({act:'prepare',id:'STUDI-ALIKUOT',checked:true});
+ push({act:'operate',id:'STUDI-ALIKUOT',settings:air.standard,hypothesis:'',correction:''});push({act:'collect',id:'STUDI-ALIKUOT'});
+ const a=hooks(),b=hooks();const listeners=new Map();
+ global.window={addEventListener(k,fn){if(!listeners.has(k))listeners.set(k,new Set());listeners.get(k).add(fn);},removeEventListener(k,fn){listeners.get(k)?.delete(fn);},dispatchEvent(evt){for(const fn of listeners.get(evt.type)??[])fn(evt);}};
+ const panel=()=>{global.h=a;a.reset();return Panel({state,mode,busy:false,onMode(){},dispatch:async cmd=>{try{push(cmd);sent.push(cmd);}catch(e){rejected.push(e.message);throw e;}}});};
+ const keys=()=>{global.h=b;b.reset();return SpatialNotebook();};
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ keys();let tree=panel();
+ assert(!find(tree,'Dugaan sebaran'));assert(!find(tree,'Refleksi hasil'));
+ await hit(tree,'Jalankan alikuot B');await tick();assert.equal(sent.length,0);assert.equal(rejected.length,1);
+ const fields=[['Tulis dugaan','d','u','g','a'],['Tulis perubahan','u','b','a','h']];
+ for(const [label,...letters] of fields){
+  tree=panel();await hit(tree,label);let keyboard=keys();assert(keyboard);hit(keyboard,'Simpan');assert(keys(),'Simpan kosong tidak menutup papan atau mengisi jawaban');
+  for(const letter of letters){hit(keys(),letter);}
+  hit(keys(),'Simpan');assert.equal(keys(),null);
+ }
+ tree=panel();hit(tree,'air sedang');tree=panel();await hit(tree,'Jalankan alikuot B');await tick();assert.equal(sent.at(-1).hypothesis,'duga');assert.equal(sent.at(-1).correction,'ubah');
+ tree=panel();await hit(tree,'Tampung hasil');await tick();tree=panel();await hit(tree,'Simpan perbandingan');await tick();assert.equal(rejected.length,2);
+ hit(panel(),'Tulis refleksi');for(const c of 'berubah')hit(keys(),c);hit(keys(),'Simpan');await hit(panel(),'Simpan perbandingan');await tick();assert.equal(state.engineering.runs[0].reflection,'berubah');keys();assert.equal(listeners.get('keydown')?.size??0,0);
+ mode='Explorer';assert(!find(panel(),'Jalankan alikuot B'));assert(!find(panel(),'Tulis dugaan'));
+ const result={status:'PASS',scope:'Callback kontrol spatial dan tombol papan ketik produk; renderer kontrol tersubstitusi, tanpa GPU/headset atau pelacakan fisik',guesses:sent.find(x=>x.act==='operate').hypothesis,changes:sent.find(x=>x.act==='operate').correction,reflection:state.engineering.runs[0].reflection,actualRejections:rejected};
+ fs.writeFileSync(path.join(__dirname,'B07-ASSESSMENT-SPATIAL.json'),JSON.stringify(result,null,2));console.log(result.status+' spatial authored responses and two domain rejections');
+}run().catch(e=>{console.error(e);process.exitCode=1;});

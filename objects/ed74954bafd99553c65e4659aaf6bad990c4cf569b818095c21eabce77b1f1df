@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Services\Onboarding;
+
+use App\Models\Onboarding\{EmailAction, SignupIntent};
+use Illuminate\Support\Facades\DB;
+
+final class EmailActionService
+{
+    public function issue(SignupIntent $intent, string $purpose, ?int $parent = null): array
+    {
+        $selector = bin2hex(random_bytes(16));
+        $verifier = bin2hex(random_bytes(32));
+        $expiresAt = now()->addMinutes(config($purpose === 'verify_signup'
+            ? 'onboarding.verification_minutes' : 'onboarding.setup_minutes'));
+        if ($intent->expires_at->lt($expiresAt)) {
+            $expiresAt = $intent->expires_at;
+        }
+        $action = EmailAction::create([
+            'selector' => $selector, 'verifier_digest' => hash('sha256', $verifier),
+            'intent_id' => $intent->id, 'purpose' => $purpose,
+            'email_identity_key' => $intent->email_identity_key, 'subject_version' => $intent->version,
+            'expires_at' => $expiresAt,
+            'parent_action_id' => $parent,
+        ]);
+        return [$action, $selector, $verifier];
+    }
+
+    /** Caller holds intent lock before action lock in every consume path. */
+    public function lock(string $selector, string $verifier, string $purpose): array
+    {
+        $code = $purpose === 'verify_signup' ? 'EMAIL_ACTION_INVALID' : 'SETUP_ACTION_INVALID';
+        $pointer = EmailAction::where('selector', $selector)->first(['id', 'intent_id']);
+        if (!$pointer) IdentityWriter::fail($code, 410);
+        $intent = SignupIntent::whereKey($pointer->intent_id)->lockForUpdate()->first();
+        $action = EmailAction::whereKey($pointer->id)->lockForUpdate()->first();
+        if (!$intent || !$action || $action->purpose !== $purpose || $action->consumed_at || $action->revoked_at
+            || $action->expires_at->lte(now()) || $intent->expires_at->lte(now())
+            || (int)$action->subject_version !== (int)$intent->version
+            || $action->email_identity_key !== $intent->email_identity_key
+            || !hash_equals($action->verifier_digest, hash('sha256', $verifier))) {
+            IdentityWriter::fail($code, 410);
+        }
+        return [$intent, $action];
+    }
+
+    public function consume(string $selector, string $verifier): array
+    {
+        IdentityWriter::requireReady();
+        return DB::transaction(function () use ($selector, $verifier) {
+            [$intent, $action] = $this->lock($selector, $verifier, 'verify_signup');
+            if ($intent->state !== 'pending') IdentityWriter::fail('EMAIL_ACTION_INVALID', 410);
+            $action->update(['consumed_at' => now()]);
+            EmailAction::where('intent_id', $intent->id)->whereNull('consumed_at')->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
+            $intent->update(['state' => 'proved', 'expires_at' => now()->addMinutes(config('onboarding.setup_minutes'))]);
+            [$setup, $setupSelector, $setupVerifier] = $this->issue($intent, 'setup_signup', $action->id);
+            return ['state' => 'EMAIL_PROVED_SETUP_REQUIRED', 'setup_selector' => $setupSelector,
+                'setup_verifier' => $setupVerifier, 'expires_at' => $setup->expires_at->toIso8601ZuluString()];
+        }, 3);
+    }
+}

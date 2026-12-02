@@ -1,0 +1,282 @@
+<?php
+namespace App\Http\Controllers\Teaching;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Profile\{ChangePasswordRequest,UpdateProfileRequest};
+use App\Models\{User,Cohort,AssessmentAttempt,VrSession};
+use App\Services\{InstructorScopeService,TechnicalLearningAccess,LearningDataPurpose,ProfileService};
+use App\Services\Obe\{LearningContextService,VrLearningContextService,ObeDocument,ObeBuilder};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Auth,DB,RateLimiter};
+use Illuminate\Validation\ValidationException;
+
+/** Assigned-class workspace with self-service account settings for instructors. */
+final class TeachingController extends Controller {
+ private function available():void{abort_unless(app(TechnicalLearningAccess::class)->enabled(),404);}
+ private function signature(User $user):string{return hash_hmac('sha256',$user->getAuthPassword().':'.$user->role,(string)config('app.key'));}
+ private function actor(Request $request, bool $lock = false):User{
+  $this->available();
+  $actor = $request->user();
+  $user = $lock && $actor
+      ? $actor->newModelQuery()->whereKey($actor->getKey())->lockForUpdate()->first()
+      : $actor?->fresh();
+  abort_unless($user&&$user->isActive()&&$user->isInstructor()&&$request->hasSession()
+   &&hash_equals($this->signature($user),(string)$request->session()->get('teaching.password_signature','')),403);
+  return $user;
+ }
+ public function loginForm(Request $request){$this->available();return response()->view('teaching.login')->header('Cache-Control','no-store');}
+ public function login(Request $request){
+  $this->available();
+  $data = $request->validate(['email' => 'required|email', 'password' => 'required|string'], [
+      'email.required' => 'Masukkan alamat email akun dosen.',
+      'email.email' => 'Masukkan alamat email yang valid.',
+      'password.required' => 'Masukkan kata sandi.',
+      'password.string' => 'Masukkan kata sandi yang valid.',
+  ]);
+  $key='teaching-login:'.hash_hmac('sha256',strtolower(trim($data['email'])).'|'.$request->ip(),(string)config('app.key'));
+  abort_if(RateLimiter::tooManyAttempts($key,5),429,'Terlalu banyak percobaan.',['Retry-After'=>RateLimiter::availableIn($key)]);RateLimiter::hit($key,60);
+  $provider=Auth::guard('web')->getProvider();$user=$provider->retrieveByCredentials($data);
+  if(!$user||!$provider->validateCredentials($user,$data)||!$user->isActive()||!$user->isInstructor())
+   return back()->withErrors(['email'=>'Akun dosen atau kata sandi tidak sesuai.'])->onlyInput('email');
+  Auth::guard('web')->logout();$request->session()->invalidate();$request->session()->regenerateToken();
+  Auth::guard('web')->login($user,false);$request->session()->regenerate();
+  $request->session()->put('teaching.password_signature',$this->signature($user));RateLimiter::clear($key);
+  return redirect()->route('teaching.index');
+ }
+ public function logout(Request $request){
+  Auth::guard('web')->logout();$request->session()->invalidate();$request->session()->regenerateToken();
+  return redirect()->route('teaching.login');
+ }
+ public function profile(Request $request)
+ {
+  $this->available();
+  if (!$request->user()) {
+   return redirect()->route('teaching.login');
+  }
+
+  $actor = $this->actor($request)->loadMissing('profile');
+
+  return response()->view('teaching.profile', compact('actor'))->header('Cache-Control', 'private, no-store');
+ }
+
+ public function updateProfile(Request $request, ProfileService $profiles)
+ {
+  $actor = $this->actor($request);
+  $fields = array_flip(['full_name', 'university', 'phone_number', 'avatar']);
+  if (array_diff_key($request->except('_token'), $fields)) {
+   throw ValidationException::withMessages(['profile' => 'Isian tersebut tidak dapat diubah dari profil dosen.']);
+  }
+
+  $rules = array_intersect_key(UpdateProfileRequest::profileRules($actor), $fields);
+  $rules['full_name'] = 'required|string|max:191';
+  $rules['university'] = 'nullable|string|max:191';
+  $data = $request->validate($rules, [
+   'full_name.required' => 'Isi nama lengkap.',
+   'full_name.max' => 'Nama lengkap maksimal 191 karakter.',
+   'university.max' => 'Nama institusi maksimal 191 karakter.',
+   'phone_number.max' => 'Nomor telepon maksimal 30 karakter.',
+   'avatar.file' => 'Pilih sebuah berkas foto.',
+   'avatar.image' => 'Foto harus berupa gambar JPEG atau PNG.',
+   'avatar.mimes' => 'Foto harus berupa gambar JPEG atau PNG.',
+   'avatar.max' => 'Ukuran foto maksimal 1 MB.',
+  ]);
+
+  DB::transaction(fn () => $profiles->updateProfile($this->actor($request, true), $data));
+
+  return redirect()->route('teaching.profile')->with('profile_status', 'Profil berhasil diperbarui.');
+ }
+
+ public function changeProfilePassword(Request $request, ProfileService $profiles)
+ {
+  $this->actor($request);
+  $rules = (new ChangePasswordRequest())->rules();
+  $rules['password'] = ['bail', ...explode('|', $rules['password']), static function ($attribute, $value, $fail) {
+   if (strlen($value) > 72) {
+    $fail('Kata sandi baru terlalu panjang. Kurangi panjangnya.');
+   }
+  }];
+  $data = $request->validate($rules, [
+   'current_password.required' => 'Isi kata sandi saat ini.',
+   'password.required' => 'Isi kata sandi baru.',
+   'password.min' => 'Kata sandi baru minimal 8 karakter.',
+   'password.different' => 'Pilih kata sandi yang berbeda dari kata sandi saat ini.',
+   'password.confirmed' => 'Konfirmasi belum sama dengan kata sandi baru.',
+  ]);
+
+  $signature = DB::transaction(function () use ($request, $profiles, $data) {
+   $actor = $this->actor($request, true);
+   $profiles->changePassword($actor, $data);
+
+   return $this->signature($actor);
+  });
+
+  $request->session()->regenerate(true);
+  $request->session()->put('teaching.password_signature', $signature);
+
+  return redirect()->route('teaching.profile')->with('profile_status', 'Kata sandi berhasil diperbarui.');
+ }
+
+ private function choice(Request $request,string $name):?int {
+  $v=$request->query($name);if($v===null||$v==='')return null;
+  abort_unless((is_int($v)&&$v>0)||(is_string($v)&&preg_match('/\A[1-9][0-9]{0,17}\z/D',$v)),422);return (int)$v;
+ }
+ private function offerings($cohorts){
+  if(!config('obe_builder.schema_ready',false)||$cohorts->isEmpty())return collect();
+  return DB::table('obe_course_assignments as a')->join('obe_courses as c','c.id','=','a.course_id')
+   ->join('obe_course_versions as v',function($j){$j->on('v.id','=','a.version_id')->on('v.course_id','=','a.course_id');})
+   ->whereIn('a.cohort_id',$cohorts->pluck('id'))->where('a.status','active')->whereNull('c.archived_at')
+   ->whereIn('v.status',['working','active','approved'])->orderBy('c.title')->orderBy('a.cohort_id')
+   ->get(['c.id as course_id','c.code','c.title','a.cohort_id','a.revision as assignment_revision','v.id as version_id','v.number as version_number','v.status as version_status']);
+ }
+ private function rpsView(?object $version,?int $moduleId=null,?string $expectedHash=null):?array {
+  if(!$version)return null;
+  try{
+   $d=json_decode($version->document,true,64,JSON_THROW_ON_ERROR);$documents=app(ObeDocument::class);$documents->assertDraft($d);$hash=$documents->hash($d);
+   $working=app(ObeBuilder::class)->workingHash($version);
+   $approved=in_array($version->status,['approved','active','archived'],true)&&$version->approved_by&&$version->approved_at&&is_string($version->approved_hash)&&hash_equals($version->approved_hash,$hash);
+   if(($expectedHash!==null&&!hash_equals($expectedHash,$hash))||($working===null&&!$approved))return null;
+   $nodes=[];$counts=[];foreach($d['nodes']as$kind=>$rows){$counts[$kind]=0;foreach($rows as$n)if(!($n['archived']??false)){$nodes[$n['id']]=['kind'=>$kind]+$n;$counts[$kind]++;}}
+   $linked=function(array $n,string $kind)use($nodes){$out=[];foreach($n['refs']??[]as$id)if(isset($nodes[$id])&&$nodes[$id]['kind']===$kind)$out[]=$nodes[$id];return$out;};
+   $mapping=[];foreach($d['nodes']['assessment_binding']??[]as$a){
+    if($a['archived']??false)continue;
+    if($moduleId!==null&&!(($a['binding']['target_kind']??null)==='module'&&($a['binding']['target_id']??null)===$moduleId)&&($a['activity_policy']['module_id']??null)!==$moduleId)continue;
+    $branches=[];$links=['indicator'=>[],'sub_cpmk'=>[],'cpmk'=>[],'cpl'=>[]];
+    foreach($linked($a,'indicator')as$i){$links['indicator'][$i['id']]=$i;foreach($linked($i,'sub_cpmk')as$sub){$links['sub_cpmk'][$sub['id']]=$sub;$cp=[];foreach($linked($sub,'cpmk')as$c){$links['cpmk'][$c['id']]=$c;$cpls=$linked($c,'cpl');foreach($cpls as$cpl)$links['cpl'][$cpl['id']]=$cpl;$cp[]=['node'=>$c,'cpl'=>$cpls];}$branches[]=['indicator'=>$i,'sub'=>$sub,'cpmk'=>$cp];}}
+    $children=fn($kind)=>array_values(array_filter($nodes,fn($n)=>$n['kind']===$kind&&in_array($a['id'],$n['refs']??[],true)));
+    $mapping[]=['assessment'=>$a,'branches'=>$branches,'links'=>$links,'rubrics'=>$children('rubric'),'evidence'=>$children('evidence_rule')];
+   }
+   return ['course_id'=>(int)$version->course_id,'id'=>(int)$version->id,'number'=>(int)$version->number,'hash'=>$hash,'status'=>$version->status,'course'=>$d['course'],'mapping'=>$mapping,'counts'=>$counts,'other_assessments'=>max(0,($counts['assessment_binding']??0)-count($mapping)),'attainment'=>['state'=>'not_assessed','value'=>null]];
+  }catch(\JsonException|\InvalidArgumentException|\TypeError $e){return null;}
+ }
+ public function index(Request $request){
+  $this->available();if(!$request->user())return redirect()->route('teaching.login');$actor=$this->actor($request)->loadMissing('profile');
+  $cohorts=Cohort::whereIn('id',app(InstructorScopeService::class)->assignedCohortIds($actor))->where('status','active')->orderBy('name')->orderBy('id')->get(['id','name']);
+  $offerings=$this->offerings($cohorts);$courseFilter=$this->choice($request,'mk');$filter=$this->choice($request,'kelas');
+  abort_unless($filter===null||$cohorts->contains('id',$filter),404);abort_unless($courseFilter===null||$offerings->contains('course_id',$courseFilter),404);
+  if($courseFilter!==null&&$filter!==null)abort_unless($offerings->contains(fn($o)=>(int)$o->course_id===$courseFilter&&(int)$o->cohort_id===$filter),404);
+  $search=$request->query('cari','');abort_unless(is_string($search)&&mb_strlen($search)<=100,422);$search=trim($search);
+  $courses=$offerings->groupBy('course_id')->map(fn($rows)=>(object)['id'=>(int)$rows->first()->course_id,'code'=>$rows->first()->code,'title'=>$rows->first()->title,'class_count'=>$rows->pluck('cohort_id')->unique()->count()])->values();
+  $course=$courseFilter?$courses->firstWhere('id',$courseFilter):null;
+  $classRows=$courseFilter?$offerings->where('course_id',$courseFilter):collect();
+  $studentCounts=DB::table('cohort_user as m')->join('users as u','u.id','=','m.user_id')->whereIn('m.cohort_id',$cohorts->pluck('id'))->where('m.role_in_cohort','student')->where('u.role','student')->where('u.status','active')->selectRaw('m.cohort_id,count(distinct m.user_id) as total')->groupBy('m.cohort_id')->pluck('total','cohort_id');
+  $unassignedClasses=$cohorts->whereNotIn('id',$offerings->pluck('cohort_id'));$selectedClass=$filter?$cohorts->firstWhere('id',$filter):null;$classRps=null;
+  if($course&&$selectedClass){$assignment=$classRows->firstWhere('cohort_id',$filter);$classRps=$this->rpsView(DB::table('obe_course_versions')->where('id',$assignment->version_id)->where('course_id',$courseFilter)->first());}
+  $roster=$filter?DB::table('cohort_user as m')->join('users as u','u.id','=','m.user_id')->where('m.cohort_id',$filter)->where('m.role_in_cohort','student')->where('u.status','active')->where('u.role','student')->when($search!=='',fn($q)=>$q->where('u.name','like','%'.$search.'%'))->orderBy('u.name')->orderBy('u.id')->paginate(20,['u.id as user_id','u.name'],'page',max(1,$request->integer('page',1)))->withPath(route('teaching.index'))->appends(['mk'=>$courseFilter,'kelas'=>$filter,'cari'=>$search]):null;
+  $rosterUsers=$roster?User::with('profile')->whereIn('id',$roster->pluck('user_id'))->get(['id','name','avatar_url'])->keyBy('id'):collect();
+  app()->setLocale('id');
+  return response()->view('teaching.report',compact('actor','cohorts','courses','course','courseFilter','classRows','studentCounts','unassignedClasses','selectedClass','classRps','filter','search','roster','rosterUsers'))->header('Cache-Control','private, no-store');
+ }
+ public function report(Request $request,Cohort $cohort,User $student){
+  $actor=$this->actor($request);$scope=app(InstructorScopeService::class);
+  abort_unless($cohort->status==='active'&&$student->isStudent()&&$student->isActive()&&$scope->canAccessCohort($actor,$cohort)
+   &&$student->cohorts()->whereKey($cohort->id)->where('cohort_user.role_in_cohort','student')->exists(),403);
+  $courseFilter=$this->choice($request,'mk');$student->loadMissing('profile');
+  $currentOffering=$courseFilter?$this->offerings(collect([$cohort]))->firstWhere('course_id',$courseFilter):null;
+  $purpose = app(LearningDataPurpose::class)->isTechnical((int)$student->id)
+      ? 'technical_fixture' : 'ordinary_learning';
+  $allAttempts = AssessmentAttempt::where('user_id', $student->id)->orderBy('id')->get();
+  $allSessions = VrSession::where('user_id', $student->id)
+      ->where(fn ($query) => $query->whereNull('platform')->orWhere('platform','<>',\App\Services\RndPilot\RndPilotLearning::PLATFORM))
+      ->orderBy('id')->get();
+  $contexts = [];
+  $remember = function ($saved, $moduleId) use (&$contexts, $cohort, $purpose, $courseFilter) {
+      if (!is_array($saved) || ($courseFilter!==null&&($saved['course']['id']??null)!==$courseFilter) || ($saved['purpose'] ?? null) !== $purpose
+          || ($saved['cohort']['id'] ?? null) !== (int)$cohort->id
+          || !is_int($saved['rps_version']['id'] ?? null) || $saved['rps_version']['id'] < 1
+          || !is_string($saved['rps_version']['document_hash'] ?? null)
+          || !preg_match('/^[a-f0-9]{64}$/D', $saved['rps_version']['document_hash'])
+          || !$moduleId) return;
+      $binding = ['rps_version_id'=>$saved['rps_version']['id'],
+          'rps_document_hash'=>$saved['rps_version']['document_hash'], 'module_id'=>(int)$moduleId];
+      $key = hash('sha256', json_encode($binding));
+      $contexts[$key] = (object) ($binding + [
+          'course_title' => $saved['course']['title'] ?? null,
+          'rps_number' => $saved['rps_version']['number'] ?? null,
+      ]);
+  };
+  foreach ($allAttempts as $attempt) $remember($attempt->scoring_config_json['obe_context'] ?? null, $attempt->context_module_id);
+  foreach ($allSessions as $session) $remember($session->summary_json[VrLearningContextService::KEY]['context'] ?? null, $session->training_module_id);
+  abort_unless($courseFilter===null||$currentOffering||$contexts!==[],404);
+  $selection = $request->query('konteks');
+  abort_unless($selection === null || (is_string($selection) && isset($contexts[$selection])), 404);
+  $grant = $selection !== null ? $contexts[$selection] : (empty($contexts) ? null : end($contexts));
+  if (!$grant && $purpose === 'technical_fixture') {
+      $grant = DB::table('technical_learning_grants')->where('user_id', $student->id)
+          ->where('cohort_id', $cohort->id)->first();
+  }
+  if($grant&&$courseFilter!==null&&!DB::table('obe_course_versions')->where('id',$grant->rps_version_id)->where('course_id',$courseFilter)->exists())$grant=null;
+  $technical = $purpose === 'technical_fixture';
+  $rpsOrigin=$contexts!==[]?'captured':($grant?'trial_plan':'none');
+  $matches = fn($saved) => $grant && is_array($saved) && ($courseFilter===null||($saved['course']['id']??null)===$courseFilter) && ($saved['purpose'] ?? null) === $purpose
+      && ($saved['cohort']['id'] ?? null) === (int)$cohort->id
+      && ($saved['rps_version']['id'] ?? null) === (int)$grant->rps_version_id
+      && ($saved['rps_version']['document_hash'] ?? null) === $grant->rps_document_hash;
+  $attempts = $allAttempts->filter(fn($a) =>
+      $grant && (int)$a->context_module_id === (int)$grant->module_id
+      && $matches($a->scoring_config_json['obe_context'] ?? null))->map(fn($a) => [
+          'id'=>$a->id, 'type'=>$a->context_assessment_type, 'status'=>$a->status,
+          'score'=>$a->hasIntegritySnapshot() && $a->completed_at ? $a->score : null,
+          'passed'=>$a->hasIntegritySnapshot() && $a->completed_at ? $a->passed : null,
+      ])->values();
+  $sessions = $allSessions->filter(fn($s) =>
+      $grant && (int)$s->training_module_id === (int)$grant->module_id
+      && $matches($s->summary_json[VrLearningContextService::KEY]['context'] ?? null))->map(fn($s) => [
+          'id'=>$s->id, 'verified'=>$s->session_status==='completed' && $s->completion_verified_at !== null
+              && ($s->completion_facts_json['completion_verified'] ?? null) === true,
+          'facts'=>$s->completion_verified_at ? $s->completion_facts_json : null,
+      ])->values();
+  // Saved evidence never falls back to the current class assignment.
+  $version=$grant?DB::table('obe_course_versions')->where('id',$grant->rps_version_id)->first():null;
+  $rps=$this->rpsView($version,$grant?(int)$grant->module_id:null,$grant? $grant->rps_document_hash:null);
+  $classRps=$currentOffering?$this->rpsView(DB::table('obe_course_versions')->where('id',$currentOffering->version_id)->where('course_id',$courseFilter)->first()):null;
+  $activityResults=[];
+  if(config('obe_builder.activity_assessment_enabled',false)){
+   $format=$request->query('format','html');abort_unless(in_array($format,['html','activity_results'],true),422);
+   foreach($sessions as $stored){
+    try{$activityResults[]=app(\App\Services\LearningActivityAssessmentService::class)->read((int)$actor->id,(string)$request->session()->get('teaching.password_signature'),(int)$cohort->id,(int)$student->id,(int)$stored['id']);}
+    catch(\Illuminate\Http\Exceptions\HttpResponseException $e){
+     if(!in_array($e->getResponse()->getStatusCode(),[409,503],true))throw $e;
+     $activityResults[]=['session_id'=>$stored['id'],'activities'=>[],'availability'=>'unavailable'];
+    }
+   }
+   if($format==='activity_results')return response()->json(['contract_version'=>\App\Services\LearningActivityAssessmentService::CONTRACT,'sessions'=>$activityResults])->header('Cache-Control','private, no-store');
+  }
+  $actor->loadMissing('profile');
+  app()->setLocale('id');
+  $rndPilot=null;
+  try{
+   $rndPilot=app(\App\Services\RndPilot\RndPilotLearning::class)->latestForInstructor($actor,$cohort,$student);
+  }catch(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface|\Illuminate\Http\Exceptions\HttpResponseException $e){
+   $status=$e instanceof \Illuminate\Http\Exceptions\HttpResponseException?$e->getResponse()->getStatusCode():$e->getStatusCode();
+   if(!in_array($status,[403,404,409,503],true))throw $e;
+  }
+  if($courseFilter!==null&&($rndPilot['learning_context']['course']['id']??null)!==$courseFilter)$rndPilot=null;
+  return response()->view('teaching.report',compact('actor','cohort','student','grant','attempts','sessions','rps','technical','contexts','selection','activityResults','courseFilter','classRps','rpsOrigin','rndPilot'))->header('Cache-Control','no-store')->header('X-Content-Type-Options','nosniff');
+ } public function reviewRndPilot(Request $request,Cohort $cohort,User $student,string $id){
+  $actor=$this->actor($request);
+  $pilot=app(\App\Services\RndPilot\RndPilotLearning::class);
+  abort_unless(($pilot->latestForInstructor($actor,$cohort,$student)['id']??null)===$id,404);
+  $data=$request->validate(['review_id'=>['required','uuid'],'expected_revision'=>['required','integer','min:0'],
+   'level'=>['required','integer','between:0,4'],'note'=>['required','string','max:1000']]);
+  $data['expected_revision']=(int)$data['expected_revision'];$data['level']=(int)$data['level'];
+  $pilot->review($actor,$id,$data);
+  return redirect()->route('teaching.report',['cohort'=>$cohort,'student'=>$student])->with('status','Tinjauan draf R&D tersimpan.');
+ }
+ public function assessActivity(\App\Http\Requests\AssessLearningActivityRequest $request,Cohort $cohort,User $student){
+  $actor=$this->actor($request);
+  try{$result=app(\App\Services\LearningActivityAssessmentService::class)->assess((int)$actor->id,(string)$request->session()->get('teaching.password_signature'),(int)$cohort->id,(int)$student->id,$request->validated());}
+  catch(\Illuminate\Http\Exceptions\HttpResponseException $e){
+   if($request->expectsJson()||!in_array($e->getResponse()->getStatusCode(),[409,422,503],true))throw $e;
+   $code=$e->getResponse()->getData(true)['code']??null;
+   $messages=['ACTIVITY_REVISION_CHANGED'=>'Catatan penilaian sudah berubah. Muat ulang sebelum membuat koreksi.',
+    'ACTIVITY_IDEMPOTENCY_CONFLICT'=>'Permintaan ini berbeda dari penyimpanan sebelumnya. Muat ulang halaman.',
+    'OBSERVED_PERFORMANCE_UNAVAILABLE'=>'Bukti performa teramati belum tersedia. Penyelesaian tidak dinilai sebagai kualitas.',
+    'ACTIVITY_GRADED_ATTEMPT_LIMIT'=>'Batas percobaan yang dapat dinilai sudah tercapai.'];
+   throw \Illuminate\Validation\ValidationException::withMessages(['activity'=>$messages[$code]??'Penilaian belum dapat disimpan. Muat ulang dan periksa kebijakan serta bukti kegiatan.']);
+  }
+  if($request->expectsJson())return response()->json(['contract_version'=>\App\Services\LearningActivityAssessmentService::CONTRACT,'result'=>$result])->header('Cache-Control','private, no-store');
+  $saved=\App\Models\LearningActivityResult::findOrFail($result['id']);$session=VrSession::findOrFail($saved->vr_session_id);
+  $context=hash('sha256',json_encode(['rps_version_id'=>(int)$saved->obe_version_id,'rps_document_hash'=>$saved->version_hash,'module_id'=>(int)$session->training_module_id]));
+  return redirect()->route('teaching.report',[$cohort->id,$student->id,'konteks'=>$context])->with('activity_saved','Penilaian kegiatan tersimpan. Riwayat sebelumnya tetap disimpan.');
+ }
+
+}

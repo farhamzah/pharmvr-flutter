@@ -1,0 +1,162 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+
+const base = path.resolve(__dirname, '..');
+const sources = {};
+function read(id, relativePath) {
+  const bytes = fs.readFileSync(path.join(base, relativePath));
+  sources[id] = { path: relativePath, sha256: createHash('sha256').update(bytes).digest('hex') };
+  return JSON.parse(bytes.toString('utf8').replace(/^\uFEFF/, ''));
+}
+
+const historical = read('W8_QUALITY_TRACKER', 'content/W8-TRACKER-41-ALAT.json');
+const education8 = read('W8_EDUCATION', 'content/W8-MACHINE-EDUCATION.json');
+const education10 = read('W10_EDUCATION', 'content/W10-MACHINE-EDUCATION.json');
+const w9Cases = read('W9_CASE_BROWSER', 'qa/prior-equipment/W9-XR-activity-object-browser-result.json');
+const w9Stations = read('W9_FBD_CARDBOARD', 'qa/prior-equipment/W9-XR-DEVICE-RESULT-STATIONS.json');
+const w9Density = read('W9_DENSITY_CARDBOARD', 'qa/prior-equipment/W9-XR-DEVICE-RESULT-DENSITY.json');
+const w10Cases = read('W10_INDUSTRIAL_BROWSER', 'qa/prior-equipment/W10-XR-industrial-browser.json');
+const w10Followup = read('W10_INDUSTRIAL_FOLLOWUP', 'qa/prior-equipment/W10-XR-industrial-browser-followup.json');
+const w10Devices = read('W10_ADAPTERS', 'qa/prior-equipment/W10-XR-DEVICE-EQUIPMENT.json');
+const w10Direct = read('W10_DIRECT_PRESS', 'qa/prior-equipment/W10-DIRECT-COMPRESSION-RESULT.json');
+const w11Browser = read('W11_MECHANISMS', 'qa/W11-XR-MECHANISMS.json');
+const w11Devices = read('W11_ADAPTERS', 'qa/W11-XR-DEVICE-MECHANISMS.json');
+const cards = { ...education8.machines, ...education10.machines };
+const machineIds = Object.keys(historical.machineRecords);
+
+assert.equal(machineIds.length, 41);
+assert.deepEqual(Object.keys(cards).sort(), machineIds.slice().sort());
+assert.equal(Object.keys(historical.gateDefinitions).length, 15);
+assert.equal(w9Cases.status, 'PASS_ALL_LOCAL_PRACTICE');
+assert.equal(w10Cases.status, 'PASS_S08_S14_LOCAL_PRACTICE');
+assert.equal(w10Followup.status, 'PASS_W10_CHANGED_PRACTICE_CONTROLS');
+assert.equal(w11Browser.status, 'PASS_W11_MACHINE_INSPECTION_AND_QBD');
+
+const scopedOperations = new Map();
+const focusedComponents = new Map();
+const deviceChecks = new Map();
+function add(map, tool, row) {
+  assert.ok(machineIds.includes(tool), tool);
+  map.set(tool, [...(map.get(tool) ?? []), row]);
+}
+
+function actions(source, rows, scope, tool, requested, detail, completesCycle = false) {
+  const match = rows.filter(item => item.case === scope && requested.every(id => item.order.includes(id)));
+  assert.ok(match.length, `${source} ${tool} ${scope}`);
+  for (const row of match) add(scopedOperations, tool, {
+    source, scenario:scope, learningMode:'practice', device:row.contexts, actions:requested, detail, completesCycle,
+  });
+}
+
+const w9Scope = [
+  ['S01-FORM','balance_analytical',['tare','weigh'],'Tara wadah dan pembacaan massa saat transfer bahan.'],
+  ['S02-COMPAT','stability_chamber',['storage','hold'],'Pindah vial ke chamber dan selesaikan penahanan pada kondisi latihan.'],
+  ['S03-POWDER','balance_precision',['measure'],'Timbang serbuk pada meja latihan.'],
+  ['S03-POWDER','mixer_ibc',['method','load','mix','pair'],'Jalur IBC pada receipt, mulai dari muatan hingga dua titik sampling.',true],
+  ['S04-PSD','mill',['screen','guard','grind'],'Pasang ayakan dan penampung, lalu jalankan mill.'],
+];
+assert.ok(w9Cases.desktop.find(item=>item.case==='S03-POWDER').enhancements.includes('W9.Mixer.IBC'));
+for (const [scenario,tool,ops,detail,cycle] of w9Scope) actions('W9_CASE_BROWSER', w9Cases.desktop, scenario, tool, ops, detail, cycle);
+
+const w10Scope = [
+  ['S08-CAPSULE','capsule_filler',['shell','split','fill','lock','inspect'],'Pengisi semiotomatis sampai IPC, turret otomatis sebagai demonstrasi terpisah.',true],
+  ['S09-QC-PAIR','hardness',['hardness'],'Ketebalan dan gaya pecah. Gaya yang dihentikan sebelum pecah diblok.'],
+  ['S09-QC-PAIR','friability',['friability'],'Putaran drum, pembacaan massa sebelum/sesudah dan susut massa.'],
+  ['S09-QC-PAIR','disintegration',['disintegration'],'Dua basket dan pembacaan waktu menurut jenis sediaan.'],
+  ['S10-FILM','coating_pan',['load','air','spray','dry','inspect'],'Siklus film dari inti hingga pemeriksaan permukaan.',true],
+  ['S10-SUGAR','sugar_pan',['prepare','seal','build','smooth','colour','polish'],'Siklus lapis gula bertahap dan penilaian contoh poles.',true],
+  ['S11-FBC','fluid_bed_coater',['load','fluidize','spray','dry','collect'],'Unggun Wurster dari muatan hingga koleksi, dengan kontrol jeda.',true],
+  ['S11-SD','spray_dryer',['setup','air','atomize','stop','weigh'],'Umpan, atomisasi, penghentian dan rekonsiliasi hasil siklon.',true],
+  ['S12-PROFILE','dissolution',['method','load','first','second','compare'],'Tiga bejana, dua titik alikuot dan perhitungan profil latihan.',true],
+  ['S13-SUP','s13_basis_mixer',['condition','mix','fill'],'Leleh, pencampuran dan transfer basis ke cetakan suppositoria.'],
+  ['S13-OVU','s13_basis_mixer',['condition','mix','fill'],'Leleh, pencampuran dan transfer basis ke cetakan ovula.'],
+  ['S13-SUP','s13_mold_supp',['mold','fill','cool','inspect'],'Kalibrasi, pengisian sepuluh rongga dan pelepasan torpedo.',true],
+  ['S13-OVU','s13_mold_ovu',['mold','fill','cool','inspect'],'Kalibrasi, pengisian sepuluh rongga, penahanan, pemulihan dan pelepasan ovula.',true],
+  ['S13-SUP','mini_chiller',['cool','inspect'],'Penggunaan pendingin model sebelum inspeksi torpedo.'],
+  ['S13-OVU','mini_chiller',['cool','inspect'],'Siklus pendingin model pada praktik ovula.'],
+];
+for (const [scenario,tool,ops,detail,cycle] of w10Scope) actions('W10_INDUSTRIAL_BROWSER',w10Cases.cases,scenario,tool,ops,detail,cycle);
+for (const [scenario,tool,ops,detail,cycle] of w10Scope.filter(([scenario])=>['S10-FILM','S10-SUGAR','S12-PROFILE','S13-SUP','S13-OVU'].includes(scenario))) {
+  actions('W10_INDUSTRIAL_FOLLOWUP',w10Followup.cases,scenario,tool,ops,detail,cycle);
+}
+
+for (const row of w10Direct.cases) add(scopedOperations,'tablet_press',{
+  source:'W10_DIRECT_PRESS',scenario:'S05-DRY-DIRECT',learningMode:'practice',device:row.mode,
+  actions:['kempa langsung','perpindahan lot','IPC tiga sampel'],detail:'Siklus kempa langsung mandiri dengan jeda dan jejak lot lokal.',completesCycle:true,
+});
+
+function adapterEvidence(receipt, source, machine, tool, actionsObserved, full=false) {
+  const observed = receipt.evidence.find(row=>row.machine===machine);
+  assert.ok(observed, source);
+  add(scopedOperations,tool,{source,scenario:machine,learningMode:'practice',device:observed.mode,actions:actionsObserved,completesCycle:full});
+}
+adapterEvidence(w9Stations,'W9_FBD_CARDBOARD','fbd','fluid_bed_dryer',['part_focus','HMI_mode','power','load','start','stop']);
+adapterEvidence(w9Density,'W9_DENSITY_CARDBOARD','bulk_tap_density','bulk_tap_density',['load','secure','start','pause','resume','density_reads'],true);
+
+for (const [source,receipt] of [['W10_ADAPTERS',w10Devices],['W11_ADAPTERS',w11Devices]]) {
+  for (const row of receipt.evidence) {
+    if (row.scenario === 'S13-OVU') {
+      add(deviceChecks,'s13_mold_ovu',{source,scenario:row.scenario,learningMode:'practice',device:row.mode,checks:row.checks,physical:false});
+      if (source==='W11_ADAPTERS'&&row.checks.includes('direct_component_focus_on_ovula_cavity')) add(focusedComponents,'s13_mold_ovu',{
+        source,scenario:row.scenario,learningMode:'practice',device:row.mode,parts:['cavity'],rotated:false,physical:false,
+      });
+    }
+    if (row.scenario === 'S08-CAPSULE') {
+      add(deviceChecks,'capsule_filler',{source,scenario:row.scenario,learningMode:'practice',device:row.mode,checks:row.checks,physical:false});
+      if (source==='W11_ADAPTERS'&&row.checks.includes('direct_component_focus_on_automatic_turret')) add(focusedComponents,'capsule_filler',{
+        source,scenario:row.scenario,learningMode:'practice',device:row.mode,parts:['turret'],rotated:false,physical:false,
+      });
+    }
+  }
+}
+
+const scopeToMachine = {
+  'S07-PRESS/press':'tablet_press', 'S08-CAPSULE/filler':'capsule_filler', 'S08-CAPSULE/filler-auto':'capsule_filler',
+  'S10-FILM/pan':'coating_pan', 'S10-SUGAR/pan':'sugar_pan', 'S11-FBC/bed':'fluid_bed_coater', 'S11-SD/dryer':'spray_dryer',
+  'S12-PROFILE/vessels':'dissolution','S13-SUP/bowl':'s13_basis_mixer','S13-SUP/mold':'s13_mold_supp',
+  'S13-SUP/chiller':'mini_chiller','S13-OVU/mold':'s13_mold_ovu',
+};
+for(const row of w11Browser.tools){
+  const tool=scopeToMachine[`${row.case}/${row.tool}`];
+  assert.ok(tool, `${row.case}/${row.tool}`);
+  assert.equal(row.canonicalActionsCreated,0);
+  add(focusedComponents,tool,{source:'W11_MECHANISMS',scenario:row.case,workbenchObject:row.tool,learningMode:'practice',device:row.mode,
+    parts:row.directParts,rotated:row.rotated,replay:row.replay,physical:false});
+}
+
+const machineRecords=Object.fromEntries(machineIds.map(id=>{
+  const original=historical.machineRecords[id];
+  const previousGate=original.wave7OriginalGateRecords.full_operation;
+  const operationEvidence=scopedOperations.get(id)??[];
+  const focusEvidence=focusedComponents.get(id)??[];
+  const additionalDeviceChecks=deviceChecks.get(id)??[];
+  const historicalTechnical=previousGate.status==='TECH';
+  return [id,{
+    ...original,
+    wave11Coverage:{
+      operations:operationEvidence.some(item=>item.completesCycle)?'TECH_SCOPED_CYCLE':operationEvidence.length?'TECH_SCOPED_SUBTEST':historicalTechnical?'TECH_HISTORICAL':'NOT_RUN',
+      operationEvidence,partFocus:focusEvidence.length?'TECH_SCOPED':'NO_ADDITIONAL_PROOF',focusEvidence,additionalDeviceChecks,
+      educationSource:id in education10.machines?'W10_EDUCATION':'W8_EDUCATION',
+      fullFourModesVerified:false,physicalDevices:'NOT_RUN',scientificValidation:'PENDING',oemFitValidation:'PENDING',ownerAcceptance:'PENDING',
+    },
+  }];
+}));
+const covered=Object.values(machineRecords).map(record=>record.wave11Coverage);
+const counts={machines:machineIds.length,gateDefinitions:Object.keys(historical.gateDefinitions).length,educationCards:Object.keys(cards).length,
+  legacyOperationTech:machineIds.filter(id=>historical.machineRecords[id].wave7OriginalGateRecords.full_operation.status==='TECH').length,
+  operationalEvidenceTools:covered.filter(row=>row.operations!=='NOT_RUN').length,
+  operationalNoMatchingReceipt:covered.filter(row=>row.operations==='NOT_RUN').length,
+  toolsWithWave11DirectFocus:covered.filter(row=>row.partFocus==='TECH_SCOPED').length,
+  exactBrowserConfigurations:new Set(w11Browser.tools.map(row=>`${row.case}/${row.tool}`)).size,
+  fullFourModesVerified:0,physicalValidated:0,scientificallyValidated:0,ownerAccepted:0,
+};
+
+const tracker={schema:'PHVR_W11_MACHINE_QUALITY_TRACKER_1',standard:historical.standard,status:'LOCAL_SCOPES_RECONCILED',counts,
+  statusPolicy:{TECH_SCOPED_CYCLE:'Siklus dalam satu skenario dan perangkat yang dicatat',TECH_SCOPED_SUBTEST:'Aksi teramati pada sebagian operasi alat',
+    TECH_HISTORICAL:'Bukti teknis historis dengan batas original',NOT_RUN:'Belum ada bukti operasi langsung yang cocok dalam paket ini',
+    TECH_SCOPED:'Komponen yang dipilih langsung pada mode dan perangkat di bukti',NO_ADDITIONAL_PROOF:'Tidak ada bukti fokus tambahan Wave 11'},
+  sources,gateDefinitions:historical.gateDefinitions,deviceAdapterStatus:w11Devices.status,machineRecords};
+fs.writeFileSync(path.join(base,'content/W11-TRACKER-41-ALAT.json'),JSON.stringify(tracker,null,2)+'\n');
+console.log(JSON.stringify(counts));

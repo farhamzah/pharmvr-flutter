@@ -1,0 +1,41 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const root=path.dirname(__dirname),dir=path.join(root,'review','operations');fs.mkdirSync(dir,{recursive:true});
+const base=process.env.C_QA_URL||'http://127.0.0.1:9008/',key='pharmvr.rnd.analytical.c.v1';
+const file=path.join(__dirname,'C-BROWSER-OPERATIONS.json'),R={status:'IN PROGRESS',cases:[],errors:[],method:'Chrome lokal, interaksi melalui kontrol yang ditampilkan, pembacaan jurnal sesudah setiap transaksi.',hardware:'Automated Chrome desktop; physical headsets not run.'};const flush=()=>fs.writeFileSync(file,JSON.stringify(R,null,2));
+const pairs=[['flow','powder'],['density','powder'],['sieve','powder'],['lod','powder'],['balance','tablet'],['dimensions','tablet'],['breaking','tablet'],['friability','tablet'],['capsule','capsule'],['disintegration','tablet'],['dissolution','tablet'],['hplc','dispersion'],['uv','dispersion'],['dissolution','capsule'],['flow','granule'],['density','granule'],['sieve','granule'],['lod','granule']];
+const methods=fs.readFileSync(path.join(root,'xr/src/features/analytical-c/instruments.ts'),'utf8');
+async function test(){
+ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--enable-unsafe-swiftshader']});
+ const p=await browser.newPage({viewport:{width:1366,height:800},deviceScaleFactor:1});p.on('pageerror',e=>R.errors.push(e.message));p.on('console',m=>{if(m.type()==='error'||m.text().includes('lost')){(R.console??=[]).push(m.text().slice(0,1500));}});p.setDefaultTimeout(11000);
+ try{
+ await p.goto(base+'?lab=intake');const shortcut=p.getByRole('button',{name:'Ruang 05 · Buku kerja',exact:true});await shortcut.waitFor({timeout:85000});
+ R.entry=await p.locator('script[type=module]').getAttribute('src');assert.equal(await p.locator('canvas').count(),1);await shortcut.click();
+ const dlg=p.getByRole('dialog',{name:'Buku kerja Ruang 05'}),btn=name=>dlg.getByRole('button',{name,exact:true}),label=name=>dlg.getByLabel(name,{exact:true});
+ await label('Mode pembelajaran').selectOption('Training');await btn('Penerimaan sampel').click();
+ for(const [station,form] of pairs){
+  const line=methods.split('\n').find(l=>l.startsWith(' '+station+':'));const actions=[...line.matchAll(/part\('[^']*','[^']*','([^']+)'\)/g)].map(m=>m[1]);assert.equal(actions.length,3);
+  R.at=station+'-'+form+' registrasi';flush();
+  await label('Metode yang dituju').selectOption(station);await label('Wadah dialokasikan').selectOption('SIM-C/'+form.toUpperCase()+'/'+station.toUpperCase());await btn('Pindai label wadah').click();
+  if(!R.cases.length){await label('Lot induk pada wadah').fill('SALAH-LOT');await btn('Periksa dan terima').click();await dlg.locator('output').filter({hasText:'DITAHAN'}).waitFor();await btn('Pindai label wadah').click();R.hold=true;}
+  await btn('Periksa dan terima').click();await dlg.locator('output').filter({hasText:'Diterima'}).waitFor();await btn('Ke instrumen').click();R.at=station+' buka alat';flush();
+  await label('Lembar kerja').selectOption('Komponen');await btn('Lihat bagian dalam').click();if(!['granule'].includes(form)&&!(station==='dissolution'&&form==='capsule')){await p.screenshot({path:path.join(dir,station+'-parts.jpg'),type:'jpeg',quality:82});}
+  await label('Lembar kerja').selectOption('Sampel dan kontrol');await label('Alikuot diterima').selectOption('SIM-C/'+form.toUpperCase()+'/'+station.toUpperCase());
+  if(!R.cases.length){await btn(actions[2]).click();await dlg.locator('output').filter({hasText:'Keluarkan alikuot'}).waitFor();}
+  await btn('Keluarkan untuk pengujian').click();await dlg.locator('output').filter({hasText:'Alikuot dikeluarkan'}).waitFor();R.at=station+' operasi';
+  if(station==='dissolution')await btn('Terapkan setelan lembar metode').click();
+  if(!R.cases.length){await btn(actions[2]).click();await dlg.locator('output').filter({hasText:'Urutan belum sesuai'}).waitFor();R.interlock=true;}
+  for(const act of actions)await btn(act).click();
+  await btn('Baca instrumen').click();await btn('Lihat lembar akuisisi').click();await btn('Transfer pembacaan instrumen').click();
+  await label('Interpretasi dan alasan').fill('Catatan trial '+form+' pada '+station+'. Bandingkan data per unit atau fraksi dalam metode ini.');
+  await btn('Catat hasil pengujian').click();await dlg.locator('output').filter({hasText:'Pengujian tercatat'}).waitFor();
+  const recorded=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)).tests.at(-1),key);assert.equal(recorded.station,station);assert.ok(recorded.result.values.length);
+  R.cases.push({station,form,method:recorded.methodVersion,source:recorded.sourceId,values:recorded.result.values,points:recorded.result.series?.length||0,status:recorded.status});flush();
+  if(['dissolution','hplc','uv'].includes(station))await p.screenshot({path:path.join(dir,station+'-'+form+'-hasil.jpg'),type:'jpeg',quality:82});
+  if(R.cases.length===1){await btn('Ke LIMS').click();await label('Catatan telaah lokal').fill('Telaah latihan: periksa identitas sampel dan unit pembacaan.');await btn('Tandai sudah ditinjau').click();await dlg.locator('output').filter({hasText:'Telaah lokal tercatat'}).waitFor();R.review=true;}
+  await btn('Semua zona').click();await btn('Penerimaan sampel').click();
+ }
+ await p.reload();await shortcut.click();await btn('Telaah hasil').click();const book=await p.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);R.persistence={tests:book.tests.length,holds:book.holds.length,reviewed:book.tests.filter(t=>t.status==='ditinjau').length};assert.equal(R.persistence.tests,pairs.length);assert.deepEqual(R.errors,[]);R.status='PASS';delete R.at;
+ }catch(e){R.status='STOP';R.reason=e.message;R.text=(await p.locator('body').innerText()).slice(-1100);throw e;}finally{flush();await browser.close();}
+}
+test().catch(e=>{console.error(R.at,e.message);process.exitCode=1;});

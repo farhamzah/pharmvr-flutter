@@ -1,0 +1,44 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:pharmvrpro/features/learning_results/domain/models/rnd_pilot_result.dart';
+
+Map<String, Object?> _read(String path) =>
+    jsonDecode(File(path).readAsStringSync()) as Map<String, Object?>;
+
+void main(List<String> args) {
+  if (args.length != 3) {
+    throw ArgumentError('Supply the Student response, trial ID and HSG sample.');
+  }
+  final envelope = _read(args[0]);
+  final trialId = args[1];
+  final hsg = _read(args[2])['stopped'];
+  final result = RndPilotResult.fromWire(envelope, trialId: trialId);
+  final projection = envelope['data'] as Map<String, Object?>;
+  final operating = result.criteria.singleWhere((row) => row.id == 'S05-R04');
+  final interpretation = result.criteria.singleWhere((row) => row.id == 'S06-R05');
+
+  if (result.criteria.length != 10 ||
+      operating.points != 25 ||
+      operating.grade != RndPilotGrade.draft ||
+      operating.evidence != RndPilotEvidence.valid ||
+      interpretation.points != null ||
+      interpretation.grade != RndPilotGrade.notGraded ||
+      projection['official_grade_available'] != false ||
+      projection.containsKey('hsg_assessment') ||
+      projection.containsKey('hmi') ||
+      projection.containsKey('faculty_review')) {
+    throw StateError('Unexpected legacy grade or HSG projection.');
+  }
+
+  try {
+    RndPilotResult.fromWire({'success': true, 'data': hsg}, trialId: trialId);
+  } on FormatException {
+    stdout.writeln(
+      'PASS: 10 legacy criteria, S05 operation 25/draft, S06 interpretation '
+      'pending, official grade off, HSG operational wire rejected.',
+    );
+    return;
+  }
+  throw StateError('The HSG operations contract was accepted by the grade parser.');
+}

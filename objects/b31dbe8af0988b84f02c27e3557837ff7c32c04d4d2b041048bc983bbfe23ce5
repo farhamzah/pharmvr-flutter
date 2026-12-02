@@ -1,0 +1,411 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+use App\Services\Obe\ObeDocument;
+use Illuminate\Support\Str;
+
+/** Scores only valid, scoped snapshots on the separate Wave 11 draft read model. */
+final class DraftObeScoring
+{
+    public const NOT_ASSESSED = 'not_assessed';
+    public const INSUFFICIENT = 'insufficient_evidence';
+    public const INVALID = 'invalid_evidence';
+    public const TECHNICAL = 'technical_failure';
+    public const REVIEW = 'pending_review';
+    public const SCORED = 'scored_draft';
+
+    private const CORRECTION_ACTIONS = [
+        'S01-R02' => ['scan', 'function'],
+        'S03-R03' => ['measure', 'load', 'mix', 'pair', 'report'],
+        'S03-R04' => ['load', 'mix', 'pair'],
+        'S04-R03' => ['screen', 'guard'], 'S04-R04' => ['screen', 'guard', 'grind', 'classify'],
+        'S05-R04' => ['lock', 'compact', 'mill', 'transfer', 'verify_readiness', 'dose_binder'],
+        'S06-R03' => ['receive', 'receive_sample', 'correct_label'], 'S06-R04' => ['run_test', 'flow', 'tap', 'sieve', 'dry'],
+        'S07-R02' => ['mix', 'clear'], 'S07-R03' => ['guard', 'compress'], 'S07-R04' => ['guard', 'compress', 'ipc'],
+        'S08-R03' => ['shell', 'fill'], 'S08-R04' => ['shell', 'split', 'fill', 'lock', 'inspect'],
+        'S10-R03' => ['air', 'spray', 'build'], 'S10-R04' => ['load', 'air', 'spray', 'dry', 'inspect',
+            'prepare', 'seal', 'build', 'smooth', 'colour', 'polish'],
+        'S11-R03' => ['fluidize', 'spray', 'dry', 'collect', 'air', 'atomize', 'stop', 'weigh'],
+        'S12-R03' => ['load', 'first', 'second'],
+        'S13-R02' => ['weigh', 'condition'], 'S13-R03' => ['condition', 'mix', 'fill'],
+        'S13-R04' => ['mold', 'fill'], 'S13-R05' => ['cool', 'inspect'],
+    ];
+
+    public function __construct(
+        private readonly CriterionDraftCatalog $catalog,
+        private readonly DraftRubricPolicy $policy,
+        private readonly DraftRubricChecks $checks,
+        private readonly ObeDocument $documents,
+    ) {}
+
+    public function score(string $id, string $case, string $revision, ?array $bundle, bool $reviewer): array
+    {
+        $base = [
+            'scenario_id' => $case, 'scenario_version' => $revision, 'trial_id' => $bundle['trial']['id'] ?? null,
+            'assessment_status' => self::NOT_ASSESSED, 'evidence_status' => null, 'draft_points' => null,
+            'objective_level' => null, 'objective_points' => null, 'review_level' => null, 'review_points' => null,
+            'review_revision' => 0, 'evidence_sha256' => null, 'review_allowed' => false, 'source' => null, 'review_history' => [],
+        ];
+        if ($bundle === null) {
+            return $base;
+        }
+        $definition = $this->policy->definition($id);
+        $rule = $this->policy->rule($id);
+        $trial = $bundle['trial'];
+        if (($bundle['technical_failure'] ?? false) || !is_string($trial['id'] ?? null) || !Str::isUuid($trial['id'])
+            || ($trial['scenario_id'] ?? null) !== $case
+            || ($trial['scenario_version'] ?? null) !== $revision || ($trial['mode'] ?? null) !== 'assessment'
+            || ($trial['dataset_kind'] ?? null) !== 'SYNTHETIC' || ($trial['validation_status'] ?? null) !== 'TECHNICAL_ONLY'
+            || ($trial['rubric_version'] ?? null) !== $this->policy->rubricVersion()) {
+            return array_replace($base, ['assessment_status' => self::TECHNICAL]);
+        }
+        $row = $trial['criteria'][$id] ?? [];
+        $base['evidence_status'] = $row['evidence_status'] ?? null;
+        $context = $this->context($bundle, $row);
+        $facts = $row['typed_evidence'] ?? [];
+        $scoringSource = $this->source($trial, $context, $facts);
+        $base['source'] = $this->withDisplayLineage($scoringSource, $context['ledger']);
+        if ($base['source'] === null) {
+            return array_replace($base, ['assessment_status' => self::TECHNICAL]);
+        }
+        $history = $this->history($bundle['review_records'] ?? [], $id);
+        if ($history === null) {
+            return array_replace($base, ['assessment_status' => self::TECHNICAL]);
+        }
+        $base['review_history'] = $history;
+        $latest = $base['review_history'][count($base['review_history']) - 1] ?? null;
+        $base['review_revision'] = $latest['revision'] ?? 0;
+        $status = $this->status($trial, $row, $context);
+        if ($status !== self::SCORED) {
+            return array_replace($base, ['assessment_status' => $status]);
+        }
+        if (($row['max_points'] ?? null) !== $definition['maximum_points_locked']
+            || !$context['ledger_valid'] || !$this->validFacts($definition, $facts, $context)) {
+            return array_replace($base, ['assessment_status' => self::TECHNICAL]);
+        }
+        $basis = [
+            'policy_version' => DraftRubricPolicy::VERSION, 'rubric_version' => $trial['rubric_version'],
+            'trial_id' => $trial['id'], 'criterion_id' => $id, 'scenario_id' => $case,
+            'scenario_version' => $revision, 'engine_version' => $trial['assessment_engine_version'],
+            'rps' => $trial['learning_context']['rps_version'] ?? null,
+            'assignment_revision' => $trial['learning_context']['assignment_revision'] ?? null,
+            'source' => $scoringSource, 'checks' => $rule['checks'],
+        ];
+        $digest = $this->documents->hash($basis);
+        $max = $definition['maximum_points_locked'];
+        $objective = $rule['objective_percent'];
+        if ($objective > 0) {
+            $meets = array_map(fn (array $test): bool => $this->checks->evaluate($test, $facts, $context), $rule['checks']);
+            foreach ($rule['critical_check_indexes'] as $critical) {
+                if (!$meets[$critical]) {
+                    return array_replace($base, ['assessment_status' => self::INVALID]);
+                }
+            }
+            $level = count(array_filter($meets));
+            if (array_intersect($context['corrected_actions'], self::CORRECTION_ACTIONS[$id] ?? []) !== []) {
+                $level = min($level, 3);
+            }
+            if ($id === AnalyticDraftPolicy::CRITERION && $case === RndPilotLearning::SCENARIO && is_int($row['level'] ?? null)) {
+                $level = min($level, $row['level']);
+            }
+            $base['objective_level'] = $level;
+            $base['objective_points'] = $max * $objective * $level / 400;
+        }
+        $base['evidence_sha256'] = $digest;
+        if ($objective === 100) {
+            return array_replace($base, ['assessment_status' => self::SCORED, 'draft_points' => $base['objective_points']]);
+        }
+        $base['review_allowed'] = $reviewer;
+        if ($latest === null || !hash_equals($digest, $latest['evidence_sha256'])) {
+            return array_replace($base, ['assessment_status' => self::REVIEW]);
+        }
+        $reviewPoints = $max * (100 - $objective) * $latest['level'] / 400;
+
+        return array_replace($base, [
+            'assessment_status' => self::SCORED, 'review_level' => $latest['level'], 'review_points' => $reviewPoints,
+            'draft_points' => ($base['objective_points'] ?? 0) + $reviewPoints,
+        ]);
+    }
+
+    private function status(array $trial, array $row, array $context): string
+    {
+        if ($context['critical_operator_error']) {
+            return self::INVALID;
+        }
+        if (($trial['hold'] ?? false) && $context['protective_hold'] && $trial['stage'] !== 'complete') {
+            return self::INSUFFICIENT;
+        }
+
+        return match ($row['evidence_status'] ?? null) {
+            'valid' => $trial['stage'] === 'complete' ? self::SCORED : self::INSUFFICIENT,
+            'invalid' => self::INVALID,
+            'unavailable_technical' => self::TECHNICAL,
+            'pending' => self::INSUFFICIENT,
+            default => self::TECHNICAL,
+        };
+    }
+
+    private function validFacts(array $definition, array $facts, array $context): bool
+    {
+        if ($context['event_ids'] === [] || array_diff(array_keys($facts), $definition['evidence_keys']) !== []) {
+            return false;
+        }
+        foreach ($definition['evidence_keys'] as $key) {
+            if ($key === 'repeat_trace' && !isset($facts[$key])
+                && ($facts['receipt_trace'][0]['value']['labelMatched'] ?? null) === true) {
+                continue;
+            }
+            if (!isset($facts[$key]) || !is_array($facts[$key]) || !array_is_list($facts[$key]) || $facts[$key] === []) {
+                return false;
+            }
+            foreach ($facts[$key] as $fact) {
+                if (!is_array($fact) || !$this->catalog->validObservation($key, $fact)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    private function context(array $bundle, array $criterion): array
+    {
+        $trial = $bundle['trial'];
+        $ids = $criterion['evidence_event_ids'] ?? [];
+        $linked = array_fill_keys($ids, true);
+        $ledger = $this->ledger($trial['events'] ?? [], $bundle['operator_records'] ?? [], $bundle['hsg_records'] ?? []);
+        $scope = [];
+        $acceptedInputs = [];
+        $selected = [];
+        $references = $samples = [];
+        foreach ($ledger as $event) {
+            $references[$event['event_id']] = true;
+            if ($event['outcome'] === 'accepted') {
+                $acceptedInputs[$event['action']] = $event['value'];
+            }
+            if (isset($linked[$event['event_id']])) {
+                $scope[$event['action']] = true;
+            }
+        }
+        $scopedFault = [];
+        foreach ($ledger as $event) {
+            if (isset($scope[$event['action']]) && $event['outcome'] === 'hold') {
+                $scopedFault[$event['event_id']] = true;
+            }
+        }
+        foreach ($ledger as $event) {
+            if (isset($linked[$event['event_id']]) || isset($scopedFault[$event['correction_ref'] ?? ''])
+                || ($event['outcome'] !== 'accepted' && isset($scope[$event['action']]))
+                || ($ids === [] && $trial['stage'] !== 'complete')) {
+                $selected[$event['ledger'] . ':' . $event['event_id']] = $event;
+            }
+        }
+        foreach ([$trial['sample_id'] ?? null, $trial['comparison_sample_id'] ?? null] as $sample) {
+            if (is_string($sample)) {
+                $samples[$sample] = $references[$sample] = true;
+            }
+        }
+        $faults = $this->faults($selected);
+        $readbacks = [];
+        foreach ($trial['technical_readbacks'] ?? [] as $readback) {
+            if (!is_string($readback['resultRef'] ?? null) || !is_string($readback['sampleId'] ?? null)) {
+                continue;
+            }
+            $readbacks[$readback['resultRef']] = $readback;
+            $samples[$readback['sampleId']] = $references[$readback['sampleId']] = true;
+            $references[$readback['resultRef']] = true;
+            foreach ($readback['results']['points'] ?? [] as $point) {
+                $references[$point['resultRef']] = true;
+            }
+        }
+        foreach ($bundle['worksheet_observations'] ?? [] as $item) {
+            $references[$item['id']] = true;
+            if ($item['kind'] === 'sample') {
+                $samples[$item['id']] = true;
+            }
+        }
+        $knownIds = array_column($ledger, 'event_id');
+
+        return [
+            'case' => $trial['scenario_id'], 'revision' => $trial['scenario_version'], 'lot' => $trial['lot_id'],
+            'event_ids' => $ids, 'events' => array_values($selected), 'ledger' => $ledger, 'readbacks' => $readbacks,
+            'accepted_inputs' => $acceptedInputs, 'references' => $references, 'samples' => $samples,
+            'worksheet' => $bundle['worksheet_observations'] ?? [],
+            'ledger_valid' => count($ids) === count(array_unique($ids)) && array_diff($ids, $knownIds) === []
+                && $this->validLedgerIdentities($ledger, $trial['scenario_id']),
+        ] + $faults;
+    }
+
+    private function validLedgerIdentities(array $ledger, string $case): bool
+    {
+        $ledgerUses = [];
+        foreach ($ledger as $event) {
+            if (!Str::isUuid($event['event_id'])) {
+                return false;
+            }
+            $ledgerUses[$event['event_id']][] = $event['ledger'] . ':' . $event['action'];
+        }
+        foreach ($ledgerUses as $uses) {
+            if (count($uses) !== 1 && ($case !== RndPilotLearning::SCENARIO
+                || $uses !== ['workbench:operate_wet', 'hsg:discharge'])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private function ledger(array $events, array $operatorRecords, array $hsgRecords): array
+    {
+        $ledger = [];
+        foreach ($events as $event) {
+            $data = $event['evidence'] ?? [];
+            $ledger[] = [
+                'event_id' => $event['event_id'] ?? '', 'action' => $data['operation_id'] ?? $event['action'],
+                'outcome' => $event['outcome'], 'sequence' => $event['sequence'],
+                'correction_ref' => $event['correction_ref'] ?? null, 'reason_code' => $data['reason_code'] ?? null,
+                'cause' => $data['cause'] ?? (($event['action'] ?? null) === 'receive_sample' && $event['outcome'] === 'hold'
+                    ? 'operator_response' : null),
+                'value' => data_get($event, 'input.value'), 'ledger' => 'workbench',
+            ];
+        }
+        foreach ($operatorRecords as $entry) {
+            $ledger[] = [
+                'event_id' => $entry['event_id'], 'action' => $entry['record_id'], 'outcome' => 'accepted',
+                'sequence' => $entry['revision'], 'correction_ref' => null, 'reason_code' => null,
+                'cause' => null, 'value' => null, 'ledger' => 'operator_record',
+            ];
+        }
+        foreach ($hsgRecords as $entry) {
+            $alarm = $entry['alarm'] ?? null;
+            $safe = $entry['observed_action'] === 'stop' || ($entry['observed_action'] === 'record_decision'
+                && ($entry['decision'] ?? null) === 'hold');
+            $ledger[] = [
+                'event_id' => $entry['event_id'], 'action' => $entry['observed_action'],
+                'outcome' => $alarm === null ? 'accepted' : 'hold',
+                'sequence' => $entry['revision'], 'correction_ref' => $entry['cleared_alarm_event_id'] ?? null,
+                'reason_code' => $alarm ?? ($safe ? 'protective_stop' : null),
+                'cause' => $entry['alarm_origin'] ?? null, 'value' => null, 'ledger' => 'hsg',
+            ];
+        }
+
+        return $ledger;
+    }
+
+    private function faults(array $events): array
+    {
+        $protected = $critical = false;
+        $rejected = $corrected = [];
+        foreach ($events as $event) {
+            $protected = $protected || ($event['cause'] === 'scenario' && $event['outcome'] === 'hold')
+                || $event['reason_code'] === 'protective_stop';
+            $critical = $critical || (($event['reason_code'] === 'critical_unsafe_bypass' || $event['outcome'] === 'unsafe')
+                && $event['cause'] === 'operator_response');
+            if ($event['outcome'] === 'blocked' && $event['cause'] === 'operator_response') {
+                $rejected[$event['action']] = true;
+            }
+            if ($event['outcome'] === 'accepted' && isset($rejected[$event['action']])) {
+                $corrected[$event['action']] = true;
+            }
+        }
+
+        return ['protective_hold' => $protected, 'corrected_operator_error' => $corrected !== [],
+            'corrected_actions' => array_keys($corrected),
+            'critical_operator_error' => $critical];
+    }
+
+    private function source(array $trial, array $context, array $facts): array
+    {
+        $source = [
+            'scenario_version' => $trial['scenario_version'], 'assessment_engine_version' => $trial['assessment_engine_version'],
+            'event_ids' => $context['event_ids'],
+            'event_types' => $context['events'],
+            'observations' => [], 'worksheet_observations' => [],
+            'actor_responses' => [], 'server_derivations' => [], 'server_facts' => [],
+            'protective_hold' => $context['protective_hold'], 'corrected_operator_error' => $context['corrected_operator_error'],
+        ];
+        $relevant = array_fill_keys([...$context['event_ids'], ...array_column($context['events'], 'event_id')], true);
+        foreach ($context['readbacks'] as $readback) {
+            if (array_intersect_key($relevant, array_fill_keys($readback['eventRefs'], true)) !== []) {
+                $source['observations'][] = $readback;
+            }
+        }
+        foreach ($context['worksheet'] as $item) {
+            if ($item['kind'] !== 'reading' || isset($relevant[$item['id']])) {
+                $source['worksheet_observations'][] = $item;
+            }
+        }
+        foreach ($facts as $key => $items) {
+            foreach ($items as $fact) {
+                $type = match ($fact['source'] ?? null) {
+                    'ACTOR_RESPONSE' => 'actor_responses',
+                    'SERVER_DERIVATION' => 'server_derivations',
+                    default => 'server_facts',
+                };
+                $source[$type][] = ['evidence_key' => $key, 'value' => $fact['value'] ?? null];
+            }
+        }
+
+        return $source;
+    }
+
+    /** Complete visible readback/correction links without changing the evidence a reviewer signed. */
+    private function withDisplayLineage(array $source, array $ledger): ?array
+    {
+        $eventsById = [];
+        foreach ($ledger as $event) {
+            $eventsById[$event['event_id']][] = $event;
+        }
+        $links = [];
+        foreach ($source['observations'] as $observation) {
+            $links = [...$links, ...$observation['eventRefs']];
+        }
+        $pending = array_values(array_unique([...array_column($source['event_types'], 'event_id'), ...$links]));
+        $display = array_fill_keys($pending, true);
+        for ($index = 0; $index < count($pending); $index++) {
+            $id = $pending[$index];
+            if (!isset($eventsById[$id])) {
+                return null;
+            }
+            foreach ($eventsById[$id] as $event) {
+                $original = $event['correction_ref'];
+                if ($original !== null && !isset($display[$original])) {
+                    $display[$original] = true;
+                    $pending[] = $original;
+                }
+            }
+        }
+        // Each source ledger keeps its native sequence; the wet discharge may have two views of one event.
+        $source['event_types'] = array_values(array_filter($ledger, static fn (array $event): bool =>
+            isset($display[$event['event_id']])));
+
+        return $source;
+    }
+
+    private function history(array $reviews, string $id): ?array
+    {
+        $history = [];
+        $prior = null;
+        foreach ($reviews as $review) {
+            if (($review['criterion_id'] ?? null) !== $id) {
+                continue;
+            }
+            if (($review['revision'] ?? null) !== count($history) + 1
+                || ($review['supersedes_review_id'] ?? null) !== $prior || !Str::isUuid($review['review_id'] ?? '')
+                || !is_string($review['evidence_sha256'] ?? null) || preg_match('/^[a-f0-9]{64}$/D', $review['evidence_sha256']) !== 1
+                || !is_int($review['level'] ?? null) || $review['level'] < 0 || $review['level'] > 4) {
+                // A corrupted revision cannot be superseded silently or contribute a score.
+                return null;
+            }
+            $history[] = array_intersect_key($review, array_flip([
+                'review_id', 'revision', 'reviewer_id', 'level', 'note', 'evidence_sha256', 'reviewed_at', 'supersedes_review_id',
+            ]));
+            $prior = $review['review_id'];
+        }
+
+        return $history;
+    }
+}

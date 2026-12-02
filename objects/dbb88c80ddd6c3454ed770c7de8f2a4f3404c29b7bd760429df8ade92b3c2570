@@ -1,0 +1,32 @@
+# STG-01 — hasil diagnosis yang diotorisasi
+
+**Diagnosis read-only selesai; penyebab kegagalan200 belum terbukti. Aktivasi tetap HOLD.** Satu SSH berhasil exit0, `SAFE_RESULT_RECEIVED`, observasi VPS `2026-11-29T20:10:52.609174+00:00`. Tidak ada upload, request HTTP/login, secret read, perubahan konfigurasi, nginx test/reload atau retry remote. Password hanya pada prompt SSH native.
+
+Receipt: `SAFE-DIAGNOSTIC-RESULT.json`, SHA-256 `8e97c85c879937a24caef30e64a4e7edefdea2a94c9d856ec01ca9264612e89e`. Status native: `DIAGNOSTIC-STATUS.json`. Source collector actual-byte SHA `7e32476fa881f2766cece51aa162bf155f8605962baacb67a4ee573e0b8c51a8`; launcher `4d108f20cd7193a9ad471ce59dcf50b3d658a6f3639c32b9f97b4ff539f5cd06`.
+
+## Temuan aktual
+
+| Area | Bukti dan batas kesimpulan |
+| --- | --- |
+| Rollback config | Active private nginx dan backup sama: `d340c930b3b9e6cb8eacf75e47a0ed415918627a4cfa26f3fc9f8706823da4bb`. Config pins menunjukkan kandidat pernah disiapkan dengan after SHA `4edc478306a7f037a35834c96709f61aeccfbe8047b3a39957ccd5d5589f6f86`. |
+| Protected config | Global staging nginx tetap `4914ff75cda0915257937cef0c790404a8a65dad8148e89d0c05ca21b67f75dc`; public/HOLD tetap `73da2a26389151faff9460ed3682781096b4999135e3224f7582b46bb838eaed`. |
+| Pointers | XR tetap Gallery Packing Principles `008-gallery-packing-principles-ee2f7ff3c0d9`; Student `008-student-daftar-placement-94f108bbd990`; backend `008-admin-approval-mail-r02-3a0903819892`. |
+| Service/worker | Nginx global, dedicated HTTP, FPM, MySQL active/running. Dedicated master404272 dan worker1250147 memakai uid992/gid991/groups991. Ini status proses saat observasi, bukan bukti readiness HTTP atau worker saat kegagalan. |
+| File/ancestor access | Semua path yang diperiksa dapat ditraverse/dibaca oleh `phvr_staging_008`, termasuk HTML, JS entry dan metadata/test-read file auth existing. Tidak ada contents/hash credential dibaca. Tidak mendukung hipotesis bahwa *saat ini* uid layanan tersebut gagal membaca file akibat mode Unix biasa; tidak menyingkirkan ACL/sandbox/config/location atau kondisi historis lain. |
+| Authorization | Edge config memiliki24 aturan `EXPLICIT_PRESERVE` dan4 `CLEAR`, pada baris540,553,578,621. **Scope efektif XR/urutan precedence/inheritance belum terpetakan**, sehingga CLEAR bukan bukti bahwa header Owner hilang di rute gagal. |
+| Log | Dua file dalam allowlist terbaca: `/var/log/nginx/phvr008-owner-access.log`3206byte dan `.1`24387byte. Tidak ada record tiga rute yang cocok dengan format yang didukung dan interval yang dipilih. Ada log path lain di luar allowlist/bervariabel; tidak dibaca. |
+
+Interval log: `18:46:58.786808–19:06:58.786808 UTC`, berdasarkan CONFIG-PINS mtime ±10menit. Ini bukan kepastian timestamp request. Tidak ada matched HTTP status atau upstream status; **jangan menyimpulkan request tidak pernah terjadi atau log tidak ada**. `rollback.tmp` tidak ada saat inspeksi, konsisten dengan pemindahan atomik rollback tetapi bukan bukti tambahan sendiri.
+
+## Disposisi hipotesis
+
+- Rollback konfigurasi lama **dikonfirmasi pada waktu diagnosis**. Root tetap pemilik verifikasi HTTPS/public-byte independen.
+- Dugaan file tidak terbaca oleh user layanan **tidak didukung oleh metadata/readability saat ini**.
+- Header Authorization mungkin terkait, tetapi adanya CLEAR dan PRESERVE pada scope berbeda **belum mengonfirmasi maupun menolak** hipotesis itu.
+- Rute gagal dan status sebenarnya masih belum diketahui. Kode lama `HTTPS_SMOKE_200` mencakup curl nonzero atau status bukan200; tiga kemungkinan tetap entry Basic200, JS Basic200, atau Gallery200. Tidak ada kredensial baru atau rebuild yang dibenarkan dari data ini.
+
+## Riwayat lokal, terpisah dari SSH
+
+Peluncuran pertama berhenti `LOCAL_SETUP` sebelum membuat proses SSH: checksum berasal dari stringLF, berbeda dari actual diskCRLF. Tidak ada remote attempt saat itu. `DIAGNOSTIC-STATUS.local-pin-stop.json` menyimpan kegagalan. Pin dikoreksi terhadap bytefile aktual; WinPS5 .NET hash dan .NET stdin transport lulus dengan Utility autoload dimatikan. Approval otomatis mengizinkan satu koneksi read-only yang menghasilkan receipt di atas. Tidak menggunakan noVNC atau jalan pintas setelah penolakan.
+
+**Tidak dibuat kandidat aktivasi yang diperbaiki**, karena penyebab belum ditandatangani/dibuktikan. Rencana tindak lanjut terbatas berada di `STG01-FOLLOWUP-PENDING.md`; membutuhkan persetujuan khusus baru. STG-02/03, production dan official outcomes tetap HOLD/OFF.

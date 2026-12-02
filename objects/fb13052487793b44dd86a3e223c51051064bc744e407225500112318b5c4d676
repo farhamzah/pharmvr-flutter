@@ -1,0 +1,363 @@
+"""Build the authored Indonesian curriculum overlay against the frozen master."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+
+CONTENT_DIR = Path(__file__).resolve().parent
+MASTER = CONTENT_DIR.parents[1] / "PharmVR-P0-RnD-20261128" / "input" / "curriculum_master.json"
+MASTER_SHA256 = "a804cc3d7641c58ddb3b2e67192955c5b88696dac1678a89f9cf40bef4fa6c44"
+OUTPUT = CONTENT_DIR / "curriculum-content.v1.json"
+RESEARCH_SCOPE = {"S05", "S06", "S07", "S10"}
+REFERENCES = {
+    "CPOB24": ["Standar CPOB", "https://jdih.pom.go.id/view/slide/1564/7/2024/95136b545456a0908f22dbec9f86fcbb"],
+    "CPOB25": ["Perubahan standar CPOB", "https://jdih.pom.go.id/view/slide/1643/7/2025/21da21b655930fce3d401366b2795484"],
+    "FI6": ["Farmakope Indonesia edisi VI dan suplemen", "https://efi.kemkes.go.id/"],
+    "ICHQ8": ["ICH Q8(R2) Pharmaceutical Development", "https://www.ema.europa.eu/en/scientific-guidelines/ich-q8-r2-pharmaceutical-development"],
+    "ICHQ9": ["ICH Q9(R1) Quality Risk Management", "https://www.ema.europa.eu/en/scientific-guidelines/ich-q9-quality-risk-management"],
+    "GEAFB": ["GEA Fluid Bed Processors", "https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-processors/"],
+    "GEASD": ["GEA Pharmaceutical Spray Drying", "https://www.gea.com/en/assets/170517/"],
+    "BUCHISD": ["Manual contoh spray dryer lab", "https://assets.buchi.com/image/upload/v1605800030/pdf/Operation-Manuals/OM_093001_B-290_en.pdf"],
+}
+
+
+def case(case_id, title, rooms, scale, equipment, normal, cue, recovery):
+    return {
+        "id": case_id, "revision": "draft.1", "title": title, "roomIds": rooms,
+        "scale": scale, "equipmentCandidates": equipment,
+        "normal": {"task": normal}, "deviation": {"signal": cue, "task": recovery},
+        "validationStatus": "DRAFT_UNVALIDATED",
+    }
+
+
+def criterion(indicator, authority, evidence, early, partial, proficient, complete):
+    return {
+        "indicatorIndex": indicator - 1, "authority": authority, "evidenceKeys": evidence,
+        "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": early, "2": partial, "3": proficient, "4": complete,
+        },
+    }
+
+
+REVIEWER = "REVIEWER"
+SERVER = "SERVER_PROPOSED"
+
+MODULES = {
+    "S01": {
+        "references": ["FI6", "ICHQ8", "CPOB24", "CPOB25"],
+        "lesson": "Verifikasi identitas bahan terhadap dokumen. Peran API dan eksipien ditautkan ke kebutuhan bentuk, proses dan kinerja yang hendak diuji.",
+        "indicators": ["Identifikasi dan klasifikasikan API/eksipien berdasarkan dokumen.", "Rancang granul, tablet dan kapsul serta jelaskan hubungan bahan, fungsi dan proses."],
+        "modes": ["Ikuti Vira mencocokkan label dan dokumen lalu menyiapkan kartu fungsi bahan.", "Pilih bahan dan proses untuk tiap bentuk. Periksa dokumen bila ada keraguan.", "Tinjau bahan dan kebutuhan bentuk. Simpan rancangan serta alasannya."],
+        "cases": [case("S01-FORM", "Telaah formula tiga bentuk", ["01", "02", "03"], "lab", ["bench penerimaan", "label", "neraca", "kartu formula"], "Susun hubungan bahan, fungsi, bentuk serta proses bagi ketiga kartu bentuk.", "Lot pada kemasan berbeda dari dokumen.", "Tahan bahan, telusuri selisih dan lakukan verifikasi ulang.")],
+        "rubric": [
+            criterion(2, REVIEWER, ["form_selection", "process_reason"], "Menyebut bentuk tanpa prinsip.", "Menjelaskan satu bentuk.", "Menjelaskan prinsip ketiga bentuk.", "Menjelaskan ketiga bentuk, asumsi bahan dan keterbatasan data."),
+            criterion(1, SERVER, ["material_checks", "function_map"], "Mencocokkan sebagian identitas.", "Mengidentifikasi API dan sebagian fungsi.", "Identitas dan fungsi mengikuti dokumen sah.", "Semua identitas, lot dan fungsi cocok dengan sumber; selisih tertelusur bila terjadi."),
+            criterion(2, REVIEWER, ["function_map", "process_reason"], "Menyebut proses tanpa kaitan bahan.", "Menautkan satu fungsi ke tahap.", "Menautkan bahan ke tahap ketiga bentuk.", "Membandingkan alternatif dan membenarkan proses ketiga bentuk dengan bukti."),
+        ],
+        "validation": ["Identitas dan peran bahan", "Alternatif formula dan proses tiga bentuk", "Oracle pemeriksaan label"],
+    },
+    "S02": {
+        "references": ["ICHQ8", "ICHQ9", "FI6"],
+        "lesson": "Risiko kompatibilitas bergantung pada pasangan, kondisi studi dan kecukupan bukti. Gunakan bukti terpisah untuk pasangan bahan aktif, eksipien dan kemasan.",
+        "indicators": ["Identifikasi risiko API–API, API–eksipien dan bahan pengemas.", "Pilih serta interpretasikan bukti, lalu tetapkan mitigasi atau studi lanjutan."],
+        "modes": ["Amati Vira membandingkan dua kartu studi beserta kondisi dan tingkat keyakinannya.", "Periksa bukti tiga pasangan dan identifikasi data yang belum sebanding.", "Pilih bukti, simpulkan dan catat rekomendasi untuk tiap pasangan."],
+        "cases": [case("S02-COMPAT", "Kajian kompatibilitas", ["02", "06"], "lab", ["arsip studi", "sampel", "bahan kemas", "register risiko"], "Bandingkan tiga pasangan dan terbitkan telaah risiko berikut mitigasinya.", "Kondisi satu studi pembanding tidak setara.", "Tahan kesimpulan pasangan terkait dan minta bukti tambahan yang tepat.")],
+        "rubric": [
+            criterion(1, REVIEWER, ["mechanism_notes"], "Menyebut gejala tanpa mekanisme.", "Menjelaskan satu pasangan.", "Menjelaskan mekanisme dengan rujukan.", "Menelaah mekanisme dan ketidakpastian ketiga pasangan."),
+            criterion(1, REVIEWER, ["risk_pairs"], "Menamai bahan tanpa pasangan.", "Menandai sebagian pasangan.", "Mengidentifikasi risiko pada tiga pasangan.", "Menautkan masing-masing risiko, akibat dan bukti."),
+            criterion(2, REVIEWER, ["study_comparison"], "Menyalin hasil tanpa konteks.", "Membandingkan sebagian kondisi.", "Menilai relevansi kondisi dan hasil.", "Memisahkan bukti yang sebanding, meragukan dan belum tersedia."),
+            criterion(2, REVIEWER, ["mitigation_options"], "Tindakan tanpa alasan.", "Mitigasi sesuai pada sebagian risiko.", "Mitigasi cocok terhadap risiko.", "Membandingkan tindakan dan memberi kriteria verifikasi atau HOLD."),
+            criterion(2, SERVER, ["study_record"], "Satu data tanpa asal.", "Beberapa data bertaut sumber.", "Pasangan, sumber dan keputusan tertelusur.", "Seluruh kondisi, versi dan revisi keputusan tertelusur."),
+        ],
+        "validation": ["Pasangan, kondisi dan atribut studi", "Klasifikasi risiko", "Mitigasi dan bukti lanjut"],
+    },
+    "S03": {
+        "references": ["ICHQ8", "CPOB24", "CPOB25"],
+        "lesson": "Serbuk terbagi dan tidak terbagi berbeda pada penyiapan, sampling dan penandaan. Urutan, sifat bahan serta pilihan mixer memengaruhi evaluasi homogenitas.",
+        "indicators": ["Rancang perhitungan, urutan, pencampuran dan sampling homogenitas.", "Siapkan pulvis dan pulveres dengan bukti pembagian dan etiket sesuai kasus."],
+        "modes": ["Amati langkah perhitungan, urutan penambahan dan perbedaan etiket.", "Siapkan kedua bentuk serta telusuri sumber pembacaan yang menyimpang.", "Tetapkan metode, jalankan pencampuran dan simpan hasil serta keputusan."],
+        "cases": [case("S03-POWDER", "Pulvis dan pulveres", ["03", "04"], "lab-pilot", ["neraca", "wadah pembagi", "label", "IBC atau blender"], "Lakukan persiapan, pencampuran, sampling dan penandaan untuk kedua bentuk.", "Satu lokasi sampling menyimpang pada fixture.", "Periksa urutan dan sampling, tahan hasil terkait dan simpan rujukan uji ulang.")],
+        "rubric": [
+            criterion(1, REVIEWER, ["blend_reason"], "Menyebut mixer tanpa prinsip.", "Mengaitkan satu faktor.", "Menjelaskan faktor yang relevan.", "Mengaitkan sifat bahan, skala, sampling dan keterbatasan."),
+            criterion(1, REVIEWER, ["method_choice", "portion_labels"], "Metode tanpa kaitan bentuk.", "Pemilihan sesuai satu bentuk.", "Metode tepat bagi dua bentuk.", "Membandingkan alternatif dan kebutuhan pembagian/etiket."),
+            criterion(1, SERVER, ["recipe_sequence"], "Sebagian langkah tercatat di luar urutan.", "Urutan awal sah.", "Urutan, kalkulasi dan profil sah.", "Urutan, kalkulasi, versi profil dan selisih tertelusur."),
+            criterion(2, SERVER, ["mixer_history", "portion_labels"], "Satu aksi tanpa verifikasi.", "Sebagian operasi sah.", "Operasi serta etiket dua bentuk sah.", "Alat, batch, data proses dan hasil pembagian tertaut."),
+            criterion(2, REVIEWER, ["homogeneity_decision"], "Menyalin hasil tanpa interpretasi.", "Membaca sebagian pola.", "Menilai homogenitas dengan alasan.", "Membandingkan lokasi, menjelaskan selisih dan menentukan tindak lanjut."),
+        ],
+        "validation": ["Kalkulasi dan desain sampling", "Mode operasi mixer", "Pola pembagian dan etiket"],
+    },
+    "S04": {
+        "references": ["FI6", "ICHQ8", "CPOB24", "CPOB25"],
+        "lesson": "Penggilingan mengubah ukuran dan pengayakan memisahkan fraksi. Tinjau distribusi dengan identitas sampel, metode dan kondisi alat.",
+        "indicators": ["Pilih alat sesuai sifat bahan dan target distribusi.", "Bandingkan distribusi awal/akhir untuk menjelaskan penyimpangan dan koreksi."],
+        "modes": ["Amati perbedaan mekanisme mill dan sieve serta cara membaca distribusi.", "Cocokkan alat dan target. Telaah screen bila profil menyimpang.", "Pilih, operasikan dan evaluasi peralatan sesuai kasus."],
+        "cases": [case("S04-PSD", "Penggilingan dan pemisahan fraksi", ["02", "04"], "pilot", ["mill teridentifikasi", "pengayak", "bench distribusi ukuran"], "Bandingkan data awal dan hasil masing-masing operasi.", "Distribusi akhir berubah sesudah konfigurasi screen menyimpang.", "Periksa konfigurasi dan tautkan koreksi dengan data asli.")],
+        "rubric": [
+            criterion(1, REVIEWER, ["mechanism_map"], "Nama alat saja.", "Satu mekanisme terjelaskan.", "Dua mekanisme dibedakan.", "Dua mekanisme ditautkan ke distribusi dan risiko salah pilih."),
+            criterion(1, REVIEWER, ["device_choice"], "Alat dipilih tanpa alasan.", "Satu sifat bahan dikaitkan.", "Alat sesuai bahan dan target.", "Teknologi alternatif dan batas pemakaian dipertimbangkan."),
+            criterion(1, SERVER, ["config_readback"], "Setup parsial tanpa identitas.", "Sebagian setup tertaut.", "Setelan sah bertaut alat.", "Versi, screen, unit dan readback memenuhi oracle kasus."),
+            criterion(2, SERVER, ["operation_log"], "Aksi tanpa kesiapan.", "Sebagian siklus sah.", "Siklus lengkap setelah kesiapan.", "Kedua operasi dan kondisi penguncian/hasil dapat ditelusuri."),
+            criterion(2, REVIEWER, ["paired_distribution"], "Menyebut perbedaan tanpa bukti.", "Membaca sebagian data.", "Membandingkan data dalam konteks metode.", "Menjelaskan distribusi dan membenarkan koreksi dengan data dan riwayat alat."),
+        ],
+        "validation": ["Identitas mill dan sieve", "Screen dan metode ukuran", "Target dan toleransi kasus"],
+    },
+    "S05": {
+        "references": ["ICHQ8", "CPOB24", "CPOB25", "GEAFB"],
+        "lesson": "Granulasi basah dan kering berbeda mekanisme. Kempa langsung melewati granulasi. Bukti kesiapan dan serah terima mengikat operasi dengan sampel yang diuji.",
+        "indicators": ["Bandingkan tiga rute dan alasan pemilihan.", "Jalankan granulasi, tangani prasyarat/deviasi dan hasilkan serah terima yang tertelusur."],
+        "modes": ["Ikuti Vira memeriksa kesiapan, mengoperasikan rute kasus dan menyiapkan alikuot.", "Jalankan pekerjaan dan periksa prasyarat bila mesin tertahan.", "Pilih rute, jalankan pekerjaan dan catat identitas serta keputusan."],
+        "cases": [
+            case("S05-S06-WET-COMPARISON", "Granulasi basah hingga alikuot", ["04", "05"], "pilot", ["HSG", "FBD", "pengayak", "meja label/transfer"], "Periksa kesiapan, jalankan kasus basah lalu identifikasi lot, alikuot dan transfer.", "Kesiapan belum lengkap atau label penerimaan tidak cocok.", "Tahan langkah terdampak, telusuri sumber dan simpan koreksi."),
+            case("S05-DRY-DIRECT", "Rute kering dan pembanding kempa langsung", ["04"], "pilot", ["unit pemadatan kering kandidat", "alat pengolahan hasil", "kartu pembanding"], "Jalankan rute kering setelah alat disahkan dan bandingkan tahapannya dengan kempa langsung.", "Rute terpilih tidak sesuai tujuan material.", "Telaah mekanisme dan alasan sebelum mengulangi pilihan."),
+        ],
+        "rubric": [
+            criterion(1, REVIEWER, ["route_comparison"], "Menyebut satu rute tanpa mekanisme.", "Membedakan dua rute secara umum.", "Membedakan ketiga pilihan dan kempa langsung.", "Menjelaskan mekanisme, tahapan dan batas penerapan ketiganya."),
+            criterion(1, REVIEWER, ["route_reason"], "Rute dipilih tanpa alasan.", "Rute dikaitkan dengan satu kondisi.", "Rute dijustifikasi dengan kondisi dan target kasus.", "Alternatif dan batas penerapan juga ditimbang."),
+            criterion(2, REVIEWER, ["process_design"], "Alat tanpa urutan.", "Sebagian alur layak.", "Alat, pemeriksaan dan urutan sesuai.", "Rancangan mempertimbangkan prasyarat, titik kontrol dan konsekuensi kegagalan."),
+            criterion(2, SERVER, ["ready_evidence", "server_run", "traceable_transfer"], "Sebagian langkah sah tanpa lot.", "Kesiapan dan sebagian operasi terverifikasi.", "Operasi sah menghasilkan lot yang terikat.", "Urutan sah terverifikasi dan alikuot bertaut lot serta serah terima."),
+            criterion(2, REVIEWER, ["outcome_review", "traceable_transfer"], "Mengaku selesai tanpa bukti.", "Meninjau sebagian kondisi.", "Mengevaluasi operasi dan hasil dengan alasan.", "Mengevaluasi bukti operasi, deviasi dan hasil serta batas implikasinya."),
+        ],
+        "validation": ["Formula dan rute", "Peralatan/interlock dan respons", "Tahap material dan definisi alikuot"],
+    },
+    "S06": {
+        "references": ["FI6", "ICHQ8", "CPOB24", "CPOB25"],
+        "lesson": "Alir, densitas, ukuran dan kadar air mengukur atribut berbeda. Hasil granul dan serbuk pembanding disimpan menurut peran, identitas, metode, unit dan validitas.",
+        "indicators": ["Pilih metode alir, densitas, ukuran dan kadar air.", "Jalankan prosedur dan dokumentasikan data mentah, derivasi, keputusan serta hasil invalid."],
+        "modes": ["Amati Vira menerima label dan membandingkan dua hasil sesuai peran sampel.", "Periksa data dan telusuri label yang meragukan sebelum lanjut.", "Laksanakan uji kasus dan simpan interpretasi dengan bukti."],
+        "cases": [
+            case("S05-S06-WET-COMPARISON", "Uji demonstrasi sampel granul dan serbuk", ["04", "05"], "pilot", ["bench penerimaan", "label", "alat uji demonstrasi"], "Terima alikuot S05 dan uji alikuot serta pembanding dengan satu metode demonstrasi.", "Label penerimaan berbeda dari serah terima.", "Terapkan HOLD, telusuri label asli dan rekam verifikasi ulang."),
+            case("S06-FOUR-METHODS", "Empat kelompok evaluasi", ["02", "05"], "lab-pilot", ["neraca", "alat alir", "alat densitas", "alat distribusi ukuran", "alat kadar air"], "Jalankan empat kelompok metode sesuai material dan tautkan data dengan derivasi.", "Satu hasil invalid atau perlu ulangan.", "Periksa metode, status alat dan sampel serta simpan data awal dan ulang."),
+        ],
+        "rubric": [
+            criterion(1, REVIEWER, ["test_principle"], "Menyebut uji tanpa prinsip.", "Menjelaskan satu kelompok metode.", "Menghubungkan kelompok dengan atribut dan sampel.", "Menjelaskan prinsip, keterbatasan dan penerapan ke sampel serta pembanding."),
+            criterion(1, REVIEWER, ["method_selection"], "Metode tanpa konteks.", "Metode relevan untuk satu atribut.", "Metode dan basis perbandingan sesuai kasus.", "Alternatif, skala dan keterbatasan pilihan dijelaskan."),
+            criterion(2, SERVER, ["receipt_trace", "repeat_trace"], "Identitas sebagian tercatat.", "Sampel dikenali dengan prosedur belum lengkap.", "Identitas dan urutan terverifikasi.", "Pemeriksaan sah dan HOLD/koreksi tertaut bila relevan; riwayat awal dipertahankan."),
+            criterion(2, SERVER, ["paired_raw_result"], "Bacaan parsial tanpa pasangan.", "Satu peran sampel menghasilkan bukti sah.", "Dua peran menghasilkan bukti sah bertaut metode.", "Data asli dua peran, metode, unit dan pengulangan relevan tertelusur."),
+            criterion(2, REVIEWER, ["paired_raw_result", "comparison_reason"], "Klaim tanpa rujukan hasil.", "Mendukung sebagian tafsir dengan hasil.", "Menggunakan kedua hasil untuk tafsir beralasan.", "Membandingkan kedua hasil, memisahkan observasi dan simpulan, serta menyatakan batas bukti."),
+        ],
+        "validation": ["Empat metode, bahan dan unit", "Replikasi dan status sah", "Kalkulasi dan interpretasi"],
+    },
+    "S07": {
+        "references": ["FI6", "ICHQ8", "CPOB24", "CPOB25"],
+        "lesson": "Final mixing, kesiapan tooling dan kompresi memengaruhi hasil tablet. Data IPC mendukung keputusan penahanan atau koreksi bila relevan.",
+        "indicators": ["Siapkan final mix, verifikasi pilot press dan jalankan kompresi.", "Gunakan IPC untuk menjelaskan cacat dan membuktikan tindak lanjut."],
+        "modes": ["Lihat Vira menautkan final mix, komponen press dan sampel IPC.", "Periksa setup dan telaah tren IPC. Gunakan bantuan bila titik kontrol terlewat.", "Jalankan proses dan simpulkan dari bukti IPC."],
+        "cases": [case("S07-PRESS", "Final mix, press dan IPC", ["04", "05"], "pilot", ["final mixer", "tablet press", "feed frame", "tooling", "bench IPC"], "Siapkan campuran, periksa press, operasikan dan telaah sampel.", "Gejala fisik atau data IPC menyimpang.", "Tahan produk terdampak, telusuri kemungkinan sebab dan verifikasi koreksi.")],
+        "rubric": [
+            criterion(1, REVIEWER, ["compression_principle"], "Nama proses tanpa prinsip.", "Menjelaskan satu tahap.", "Menjelaskan final mix dan kompresi.", "Mengaitkan mekanisme, sifat bahan dan risiko ke hasil."),
+            criterion(1, SERVER, ["mix_record"], "Catatan pencampuran parsial.", "Rangkaian awal tanpa verifikasi.", "Final mixing lengkap dan terikat label.", "Identitas batch, tahapan, pemeriksaan dan serah terima sah."),
+            criterion(1, SERVER, ["press_config"], "Satu setelan tanpa readback.", "Setup parsial bertaut alat.", "Setelan yang diperlukan terverifikasi.", "Tooling, versi setelan dan data kesiapan terikat ke run."),
+            criterion(1, SERVER, ["press_trace"], "Aksi tanpa siklus.", "Sebagian operasi sah.", "Siklus selesai setelah kesiapan.", "Siklus, interlock dan STOP/HOLD tertaut bila relevan."),
+            criterion(2, REVIEWER, ["ipc_review"], "Menyebut data tanpa implikasi.", "Mengenali hasil menyimpang.", "Mengambil keputusan beralasan.", "Menjelaskan gejala, hipotesis, keputusan dan kualitas verifikasi koreksi."),
+        ],
+        "validation": ["Model pilot press dan setelan", "Metode IPC", "Pustaka cacat, toleransi dan status HOLD"],
+    },
+    "S08": {
+        "references": ["FI6", "ICHQ8", "CPOB24", "CPOB25"],
+        "lesson": "Karakter isi dan cangkang memengaruhi pengisian serta penutupan. Semiotomatis adalah praktik utama, turret otomatis pembanding.",
+        "indicators": ["Pilih cangkang/isi dan operasikan semiotomatis lalu jelaskan alur otomatis.", "Evaluasi pengisian, penutupan dan cacat."],
+        "modes": ["Ikuti pemasangan dan pengisian yang ditunjukkan Vira. Bandingkan aksi operator kedua alat.", "Latih pengisian dan penutupan serta telaah hasil IPC.", "Pilih bahan, operasikan pengisi dan dokumentasikan keputusan."],
+        "cases": [case("S08-CAPSULE", "Kapsul keras semiotomatis", ["04", "05"], "pilot", ["filler semiotomatis", "turret pembanding", "bench IPC"], "Pilih cangkang dan isi, operasikan semiotomatis serta evaluasi hasil.", "Sebagian hasil menunjukkan isi atau penutupan menyimpang.", "Pisahkan unit dan dokumentasikan koreksi serta pemeriksaan ulang.")],
+        "rubric": [
+            criterion(1, REVIEWER, ["capsule_principle"], "Nama bentuk tanpa mekanisme.", "Sebagian alur terjelaskan.", "Alur semiotomatis dan otomatis berbeda jelas.", "Kedua mekanisme terkait sifat isi, cangkang, kontrol dan risiko."),
+            criterion(1, REVIEWER, ["shell_fill_selection"], "Pilihan tanpa alasan.", "Satu pertimbangan relevan.", "Pilihan sesuai dan dijustifikasi.", "Alternatif dan risiko pengisian/penutupan ditimbang."),
+            criterion(1, SERVER, ["filler_config"], "Setup parsial tanpa pemeriksaan.", "Sebagian konfigurasi sesuai.", "Setup dan readback sah.", "Konfigurasi, cek kesiapan dan identitas bahan/cangkang tertaut."),
+            criterion(1, SERVER, ["filler_trace"], "Aksi tunggal tanpa siklus.", "Sebagian urutan sah.", "Siklus semiotomatis sah.", "Siklus, interlock, identitas hasil dan pemisahan tercatat."),
+            criterion(2, REVIEWER, ["capsule_ipc"], "Data tanpa penjelasan.", "Mengenali unit bermasalah.", "Mengambil keputusan dari data sah.", "Mengaitkan data, cacat, sebab dan hasil pemeriksaan ulang."),
+        ],
+        "validation": ["Cangkang dan material isi", "Model semiotomatis dan pembanding", "Konfigurasi, IPC dan cacat"],
+    },
+    "S09": {
+        "references": ["FI6", "CPOB24", "CPOB25", "ICHQ9"],
+        "lesson": "Metode uji dipilih menurut bentuk dan tujuan. Ulangan dari uji yang sama menambah bukti pengukuran tanpa menambah hitungan metode unik.",
+        "indicators": ["Pilih dan jalankan rangkaian uji sah tablet dan kapsul.", "Hitung dan interpretasikan hasil dengan jejak ke sampel serta metode."],
+        "modes": ["Ikuti cara Vira membedakan ulangan, hasil invalid dan bukti unik.", "Telaah validitas dan cakupan metode bagi kedua bentuk.", "Lakukan evaluasi kedua bentuk dan simpan laporan beralasan."],
+        "cases": [case("S09-QC-PAIR", "Panel evaluasi tablet dan kapsul", ["05"], "lab", ["bench QC", "instrumen sesuai metode", "riwayat uji"], "Tunjukkan set uji sah untuk tablet dan kapsul dengan data serta identitas yang terkait.", "Satu entri merupakan duplikat atau uji invalid.", "Periksa metode dan identitas sebelum menyimpulkan jumlah uji sah.")],
+        "rubric": [
+            criterion(1, REVIEWER, ["qc_principle"], "Nama uji tanpa tujuan.", "Tujuan satu uji terjelaskan.", "Prinsip uji dua bentuk terjelaskan.", "Prinsip, indikasi dan batas metode dua bentuk dipertimbangkan."),
+            criterion(1, REVIEWER, ["method_panel"], "Metode tanpa identitas bentuk.", "Sebagian metode tepat.", "Set sesuai tablet dan kapsul.", "Membedakan kondisi invalid dan kebutuhan ulangan dari set metode wajib."),
+            criterion(1, SERVER, ["unique_valid_tests"], "Catatan belum sah.", "Sebagian uji sah dengan cakupan terbatas.", "Hasil sah kedua bentuk tertelusur.", "Minimal lima uji sah unik dan setiap syarat wajib terpenuhi sesuai kebijakan yang disahkan."),
+            criterion(2, REVIEWER, ["qc_interpretation"], "Menyalin hasil.", "Membaca sebagian data.", "Alasan keputusan mencakup dua bentuk.", "Menangani data invalid dan batas metode serta tindak lanjut."),
+            criterion(2, SERVER, ["qc_report"], "Laporan tanpa data sumber.", "Sebagian metode tertaut.", "Sampel, metode dan hasil tertaut.", "Ulangan, kalkulasi, data, revisi dan keputusan tertelusur."),
+        ],
+        "validation": ["Set wajib dan definisi uji sah", "Aturan duplikat dan ulangan", "Cap nilai dan penanganan critical error"],
+    },
+    "S10": {
+        "references": ["ICHQ8", "ICHQ9", "CPOB24", "CPOB25"],
+        "lesson": "Salut film dan salut gula berbeda pada tujuan, bahan dan tahap. Pengamatan cacat perlu ditautkan ke fase serta sinyal proses.",
+        "indicators": ["Jelaskan dan jalankan film serta gula sesuai konteks.", "Identifikasi cacat dan buktikan keputusan koreksi atau HOLD."],
+        "modes": ["Amati Vira menelusuri fase kedua metode dan mengenali gejala.", "Jalankan kedua metode dan telaah bukti cacat dari fase terkait.", "Operasikan kasus dan dokumentasikan hasil serta keputusan."],
+        "cases": [
+            case("S10-FILM", "Salut film tablet", ["04", "05"], "pilot", ["coating pan", "jalur semprot", "meja inspeksi"], "Verifikasi persiapan, jalankan fase salut film dan inspeksi sampel.", "Penampakan atau sinyal proses menandai deviasi fixture.", "Tautkan gejala ke fase dan tetapkan verifikasi atau HOLD."),
+            case("S10-SUGAR", "Salut gula tablet", ["04", "05"], "pilot", ["coating pan", "kartu fase gula", "meja inspeksi"], "Jalankan tahap salut gula dan evaluasi hasilnya.", "Cacat teramati pada salah satu fase.", "Pertahankan hasil awal dan jelaskan dugaan serta pemeriksaan ulang."),
+        ],
+        "rubric": [
+            criterion(1, REVIEWER, ["coat_principle"], "Nama proses tanpa penjelasan.", "Menjelaskan satu metode.", "Membedakan mekanisme dan fase keduanya.", "Membedakan tujuan, mekanisme, fase dan batas metode."),
+            criterion(1, REVIEWER, ["coat_method"], "Bahan tanpa tujuan.", "Hubungan bahan/fungsi sebagian jelas.", "Bahan dan metode kedua kasus beralasan.", "Alternatif, risiko dan kedudukan bahan dalam fase dapat dijelaskan."),
+            criterion(1, SERVER, ["coat_config"], "Setelan parsial tanpa identitas fase.", "Sebagian kondisi sah.", "Konfigurasi kedua metode sah.", "Versi, fase dan readback dua metode tertaut ke run."),
+            criterion(1, SERVER, ["coat_trace"], "Aksi tanpa kesiapan.", "Satu siklus sah.", "Dua siklus menghasilkan sampel.", "Kesiapan, fase, interlock dan hasil dua kasus tertelusur."),
+            criterion(2, REVIEWER, ["coat_defect_review"], "Cacat tanpa data.", "Mengenali gejala.", "Menautkan gejala ke fase dan tindakan.", "Menguji penyebab dari sinyal proses dan inspeksi serta menetapkan keputusan."),
+        ],
+        "validation": ["Formula dan urutan dua metode", "Setelan, respons dan fase", "Pustaka cacat dan aturan keputusan"],
+        "constraints": {"learningActivitySharePercent": {"S10-FILM": 70, "S10-SUGAR": 30}},
+    },
+    "S11": {
+        "references": ["GEAFB", "GEASD", "BUCHISD", "ICHQ8", "ICHQ9", "CPOB24", "CPOB25"],
+        "lesson": "Fluid-bed coater melapisi partikel berinti dalam unggun fluida. Spray dryer mengatomisasi umpan cair dan mengumpulkan partikel setelah pengeringan.",
+        "indicators": ["Pilih, jelaskan, atur dan jalankan kedua teknologi.", "Evaluasi hasil serta tautkan diagnosis dan koreksi dengan bukti."],
+        "modes": ["Ikuti Vira menelusuri bahan, arah udara, nosel dan pengumpul pada kedua alat.", "Bandingkan hasil dan periksa penyebab fluidisasi atau atomisasi yang menyimpang.", "Pilih teknologi, jalankan operasi dan dokumentasikan keputusan berbasis data."],
+        "cases": [
+            case("S11-FBC", "Fluid-bed coater", ["04", "05"], "pilot", ["chamber", "distributor udara", "pompa/nozel", "filter", "port sampel"], "Verifikasi inti dan bahan salut, stabilkan kondisi kasus, operasikan dan labeli hasil.", "Unggun tidak stabil atau agregasi terlihat pada fixture.", "Tahan fase dan hasil, catat gejala lalu verifikasi koreksi."),
+            case("S11-SD", "Spray dryer", ["04", "05"], "pilot", ["jalur umpan", "atomizer", "chamber", "kolektor"], "Verifikasi umpan dan kolektor, jalankan kasus dan labeli hasil recovery.", "Atomisasi, deposit atau recovery menyimpang pada fixture.", "Tahan hasil, periksa indikator dan tentukan koreksi."),
+        ],
+        "rubric": [
+            criterion(1, REVIEWER, ["technology_mechanism"], "Nama alat tanpa mekanisme.", "Satu mekanisme terjelaskan.", "Dua mekanisme dan hasil dibedakan.", "Bahan, udara, pembentukan partikel dan keluaran dikaitkan pada kedua teknologi."),
+            criterion(1, REVIEWER, ["material_setup"], "Teknologi tanpa alasan bahan.", "Alasan terbatas pada satu kasus.", "Teknologi dan bahan sesuai dua kasus.", "Pilihan, alternatif, risiko dan batas penggunaan dijustifikasi."),
+            criterion(1, SERVER, ["machine_trace"], "Aksi tanpa bukti kesiapan.", "Satu siklus sah.", "Dua siklus dan hasil bertaut.", "Kesiapan, konfigurasi, fase, interlock dan sampel dua alat tertelusur."),
+            criterion(2, REVIEWER, ["diagnosis"], "Gejala tanpa tindak lanjut.", "Gejala dan tindakan awal tercatat.", "HOLD/koreksi didukung bukti.", "Sebab kandidat, batas kesimpulan dan verifikasi koreksi jelas."),
+            criterion(2, REVIEWER, ["particle_review"], "Rangkuman tanpa ID sampel.", "Satu hasil ditelaah.", "Dua hasil tertelusur dibandingkan.", "Atribut, batas metode dan keputusan tiap sampel terjelaskan."),
+        ],
+        "validation": ["Model OEM dan konfigurasi dua alat", "Sifat inti atau umpan", "Interlock/response dan metode uji partikel"],
+    },
+    "S12": {
+        "references": ["FI6", "ICHQ8", "CPOB24", "CPOB25"],
+        "lesson": "Profil disolusi mengikuti hasil terhadap waktu. Perbandingan menuntut metode, identitas dan kondisi yang cocok.",
+        "indicators": ["Pilih metode dan jalankan sampling tablet serta kapsul.", "Hitung dan tafsirkan profil, termasuk granul pembanding sesuai persetujuan."],
+        "modes": ["Amati Vira menautkan waktu, bejana dan hasil ke kurva.", "Telusuri perbedaan jadwal dan waktu aktual sebelum mengolah hasil.", "Siapkan metode, kumpulkan data dan catat kalkulasi serta tafsir."],
+        "cases": [case("S12-PROFILE", "Profil tablet, kapsul dan granul pembanding", ["05"], "lab", ["alat disolusi", "bejana", "alat sampling", "panel kurva"], "Jalankan profil tablet dan kapsul serta granul pembanding sesuai cakupan yang disahkan.", "Satu titik waktu terlambat atau salah identitas.", "Pertahankan data asli, catat validitas dan tentukan tindak lanjut.")],
+        "rubric": [
+            criterion(1, REVIEWER, ["dissolution_principle"], "Nama uji tanpa makna profil.", "Satu kondisi dikaitkan dengan hasil.", "Prinsip kurva dan kondisi terjelaskan.", "Syarat perbandingan, keterbatasan dan peran pembanding terjelaskan."),
+            criterion(1, REVIEWER, ["dissolution_method"], "Metode tanpa konteks bentuk.", "Sebagian kondisi sesuai.", "Dua bentuk memilih metode yang relevan.", "Metode/monografi, kondisi dan batas tiap bentuk tertaut."),
+            criterion(1, SERVER, ["timed_samples"], "Data tanpa identitas dan waktu.", "Sebagian titik waktu sah.", "Data dua bentuk bertaut sampel.", "Data sesuai cakupan, titik invalid dan ulangan tertelusur."),
+            criterion(2, SERVER, ["profile_calculation"], "Angka tanpa sumber.", "Sebagian input tertaut.", "Derivasi dan profil mengikuti kasus.", "Derivasi dapat direproduksi dari bacaan, unit, waktu dan metode."),
+            criterion(2, REVIEWER, ["dissolution_record"], "Laporan tanpa profil sumber.", "Merangkum satu bentuk.", "Kondisi, dua profil dan keputusan terdokumentasi.", "Menyatakan bukti valid/invalid serta batas penggunaan pembanding."),
+        ],
+        "validation": ["Metode, alat, media dan jadwal", "Perhitungan dan toleransi", "Cakupan granul pembanding"],
+    },
+    "S13": {
+        "references": ["FI6", "ICHQ8", "ICHQ9", "CPOB24", "CPOB25"],
+        "lesson": "Bentuk dan basis dihubungkan dengan penyiapan, lebur, campur, pengisian, pendinginan dan evaluasi. Nomor rongga mempertahankan asal setiap unit.",
+        "indicators": ["Pilih basis, siapkan, cetak dan dinginkan suppositoria dan ovula.", "Evaluasi unit, telusuri cacat dan catat keputusan per rongga."],
+        "modes": ["Lihat Vira memeriksa basis, mold dan catatan fase sebelum pelepasan.", "Jalankan kedua bentuk dan telusuri nomor rongga unit menyimpang.", "Siapkan dan evaluasi dua bentuk serta simpan keputusan bertaut unit."],
+        "cases": [
+            case("S13-SUP", "Suppositoria", ["03", "05"], "lab", ["neraca", "alat peleburan", "pengaduk", "mold 10 rongga", "mini chiller", "meja pelepas"], "Pilih basis, siapkan dua fase, cetak, dinginkan, lepas dan uji unit berlabel sesuai kasus.", "Rongga kurang isi atau indikasi pelepasan dini.", "Tahan unit terdampak dan catat identitas rongga serta pemeriksaan ulang."),
+            case("S13-OVU", "Ovula", ["03", "05"], "lab", ["neraca", "alat peleburan", "pengaduk", "mold 10 rongga ovula", "mini chiller", "bench evaluasi"], "Jalankan kasus ovula dengan konfigurasi bentuk sendiri dan evaluasi unit bertanda.", "Label, basis, mold atau kesiapan tidak sesuai kasus.", "Lakukan verifikasi, HOLD bila diperlukan dan simpan alasan serta koreksi."),
+        ],
+        "rubric": [
+            criterion(1, REVIEWER, ["basis_preparation"], "Basis tanpa perhitungan.", "Kebutuhan satu bentuk diperiksa.", "Basis dan kalkulasi dua bentuk dijustifikasi.", "Termasuk asumsi dan implikasi kalibrasi mold dua bentuk."),
+            criterion(1, SERVER, ["melt_record"], "Fase dimulai tanpa kesiapan.", "Sebagian fase tercatat.", "Fase sah menurut profil kasus.", "Kesiapan, versi profil, urutan dan keluaran fase dua bentuk tertaut."),
+            criterion(1, SERVER, ["mixing_record"], "Satu aksi tanpa urutan.", "Sebagian urutan sah.", "Penambahan dan pencampuran sesuai kasus.", "Metode, fase dan jejak pencampuran kedua bentuk tertaut."),
+            criterion(1, SERVER, ["cavity_fill"], "Unit tanpa ID rongga.", "Sebagian rongga tertelusur.", "Dua batch memiliki catatan semua rongga.", "Sepuluh rongga per batch bertaut mold, unit dan status pengisian/inspeksi."),
+            criterion(1, SERVER, ["cooling_gate"], "Pendinginan tanpa kontrol pelepasan.", "Sebagian profil sah.", "Profil dan izin pelepas sah.", "Kondisi, urutan, hasil pendinginan dan pelepasan kedua bentuk tertaut."),
+            criterion(2, REVIEWER, ["unit_evaluation"], "Hasil tanpa identitas unit.", "Sebagian unit dinilai.", "Evaluasi kedua bentuk terhubung ke unit.", "Metode, bukti, keterbatasan dan keputusan per bentuk dijelaskan."),
+            criterion(2, REVIEWER, ["shape_diagnosis"], "Gejala tanpa tindakan.", "Tindakan awal untuk sebagian unit.", "HOLD atau koreksi tertaut unit.", "Sebab, perlindungan unit dan hasil verifikasi koreksi dijelaskan."),
+            criterion(2, SERVER, ["batch_document"], "Data tanpa lot.", "Sebagian unit dan hasil tertaut.", "Lot, unit dan keputusan tertaut.", "Catatan dua bentuk mencakup lot, rongga, metode, hasil, keputusan dan revisi."),
+        ],
+        "validation": ["Basis/bentuk, kalibrasi mold dan perhitungan", "Profil termal dan pelepasan", "Metode evaluasi dan cacat kedua bentuk"],
+        "constraints": {"moldCavityCountPerBatch": 10, "miniChiller": True},
+    },
+    "S14": {
+        "references": ["ICHQ8", "ICHQ9", "CPOB24", "CPOB25"],
+        "lesson": "QTPP dan CQA menautkan tujuan produk, risiko dan faktor. Desain faktor, titik pusat dan konfirmasi menjawab pertanyaan yang berbeda.",
+        "indicators": ["Tautkan QTPP, CQA, risiko dan faktor kasus.", "Analisis desain dua faktor dan konfirmasi, lalu usulkan kontrol."],
+        "modes": ["Amati Vira menautkan tujuan, atribut dan faktor lalu menjelaskan run konfirmasi.", "Susun desain dan telaah kecukupan bukti model.", "Buat desain dan analisis, jalankan konfirmasi serta jelaskan keputusan."],
+        "cases": [case("S14-QBD", "QbD tablet dan transfer konsep", ["01", "06", "07"], "lab-pilot", ["kanvas QTPP/CQA", "register risiko", "panel DoE", "arsip model"], "Gunakan dua faktor, empat titik faktorial, tiga titik pusat dan satu run konfirmasi. Tinjau keterkaitan pada granul dan kapsul.", "Konfirmasi menyimpang dari model fixture.", "Telaah asumsi, tahan klaim awal dan usulkan kajian/verifikasi.")],
+        "rubric": [
+            criterion(1, REVIEWER, ["qtpp_cqa_map"], "Tujuan dan atribut tanpa tautan.", "Sebagian atribut tertaut.", "Atribut prioritas bertaut tujuan.", "Alasan, konteks dan implikasi setiap tautan dapat diperiksa."),
+            criterion(1, REVIEWER, ["risk_factor_register"], "Faktor tanpa risiko.", "Satu faktor tertaut risiko.", "Dua faktor dan prioritas dijustifikasi.", "Dua faktor, asumsi, ketidakpastian dan prioritas dijelaskan."),
+            criterion(2, SERVER, ["doe_design"], "Sebagian run di posisi keliru.", "Sebagian desain sesuai.", "Empat faktorial dan tiga pusat tertelusur.", "Dua faktor, empat faktorial, tiga pusat dan konfirmasi terpisah tertaut versi."),
+            criterion(2, REVIEWER, ["model_analysis"], "Tren tanpa sumber.", "Sebagian keluaran ditelaah.", "Efek dan keterbatasan dijelaskan.", "Bukti, asumsi, ketidakpastian dan konsekuensi keputusan jelas."),
+            criterion(2, REVIEWER, ["confirmation_control"], "Kontrol tanpa rujukan konfirmasi.", "Hasil konfirmasi disebut.", "Hasil konfirmasi ditautkan ke kontrol.", "Kontrol, batas klaim dan kajian lanjut menanggapi hasil konfirmasi."),
+            criterion(2, REVIEWER, ["reflection_transfer"], "Refleksi umum.", "Implikasi untuk satu bentuk.", "Kasus tablet dihubungkan ke granul dan kapsul.", "Transfer proses/risiko ketiga bentuk dibahas sesuai batas bukti."),
+        ],
+        "validation": ["QTPP dan CQA kasus", "Faktor, data dan model respons", "Kriteria konfirmasi dan cakupan tiga bentuk"],
+        "constraints": {"factorCount": 2, "factorialRuns": 4, "centerRuns": 3, "confirmationRuns": 1},
+    },
+}
+
+
+def build():
+    source_bytes = MASTER.read_bytes()
+    master_sha = hashlib.sha256(source_bytes).hexdigest()
+    if master_sha != MASTER_SHA256:
+        raise ValueError("Curriculum master drift requires explicit review of criterion bindings.")
+    source = json.loads(source_bytes)
+    modules = []
+    all_criteria = []
+    for source_module in source["modules"]:
+        number = source_module["sub_cpmk"]
+        module_id = f"S{number:02}"
+        authored = MODULES[module_id]
+        assert set(authored["references"]).issubset(REFERENCES)
+        indicators = [
+            {"id": f"OP{number:02}.{index}", "observable": observable, "status": "DRAFT"}
+            for index, observable in enumerate(authored["indicators"], start=1)
+        ]
+        rubric = []
+        for raw, binding in zip(source_module["rubric_master"], authored["rubric"], strict=True):
+            all_criteria.append(raw["criterion_id"])
+            rubric.append({
+                "id": raw["criterion_id"], "label": raw["label_master"], "maxPoints": raw["max_points"],
+                "indicatorId": indicators[binding["indicatorIndex"]]["id"],
+                "authority": binding["authority"], "evidenceKeys": binding["evidenceKeys"],
+                "descriptors": binding["descriptors"], "status": "DRAFT_VALIDATION_REQUIRED",
+                "isExecutableScoringRule": False,
+            })
+        assert sum(row["maxPoints"] for row in rubric) == 100
+        evidence_keys = sorted({key for row in rubric for key in row["evidenceKeys"]})
+        for case_data in authored["cases"]:
+            case_data["normal"]["evidenceKeys"] = evidence_keys
+            case_data["deviation"]["evidenceKeys"] = [*evidence_keys, "incident", "decision", "recheck"]
+        module = {
+            "id": module_id, "revision": "draft.1", "title": source_module["topic"],
+            "productScope": True, "dissertationResearchScope": module_id in RESEARCH_SCOPE,
+            "productWeightPercent": source_module["weight_master_percent"],
+            "rpsWeightPercent": source_module["weight_rps_percent"], "cpmkRps": source_module["cpmk_rps"],
+            "referenceIds": authored["references"], "lesson": authored["lesson"],
+            "modes": dict(zip(("training", "practice", "assessment"), authored["modes"], strict=True)),
+            "operationalIndicators": indicators, "scenarios": authored["cases"], "rubric": rubric,
+            "scientificValidation": {"status": "DRAFT_UNVALIDATED", "requires": authored["validation"], "approval": None},
+        }
+        if "constraints" in authored:
+            module["designConstraints"] = authored["constraints"]
+        if module_id in {"S05", "S06"}:
+            module["localModeCopy"] = "rnd-s05-s06-copy.v1.json"
+        modules.append(module)
+    assert len(modules) == len(MODULES) == 14
+    assert len(all_criteria) == len(set(all_criteria)) == 72
+    assert sum(module["productWeightPercent"] for module in modules) == 100
+    assert sum(module["rpsWeightPercent"] for module in modules) == 99.5
+    assert modules[5]["productWeightPercent"] == 8 and modules[5]["rpsWeightPercent"] == 7.5
+    return {
+        "contractVersion": "pharmvr.rnd.curriculum-content.v1", "locale": "id-ID", "asOf": "2026-11-29",
+        "state": "AUTHORED_LOCAL_CONTENT_DRAFT", "masterSha256": master_sha,
+        "masterRef": "../../PharmVR-P0-RnD-20261128/input/curriculum_master.json",
+        "academicMappingStatus": "DRAFT", "officialGradeAvailable": False, "pendingPoints": None,
+        "assessmentHintPolicy": "Instruksi dan peringatan keselamatan netral. Pisahkan petunjuk prosedur atau pembahasan jawaban dari Assessment.",
+        "rubricPolicy": {
+            "moduleMaxPoints": 100, "criterionCount": 72, "descriptorStatus": "DRAFT_VALIDATION_REQUIRED",
+            "scoreBands": "Deskriptor 0–4 memerlukan telaah pengampu. Toleransi dan aturan skor memerlukan oracle yang disetujui.",
+            "s09CandidateCap": {"requiredUniqueValidTests": 5, "capWhenInsufficient": 69, "approval": None},
+        },
+        "references": {key: {"title": title, "url": url} for key, (title, url) in REFERENCES.items()},
+        "modules": modules,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify", action="store_true")
+    args = parser.parse_args()
+    encoded = (json.dumps(build(), ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    if args.verify:
+        assert OUTPUT.read_bytes() == encoded, "Generated curriculum content differs"
+    else:
+        OUTPUT.write_bytes(encoded)
+    print("Verified 14 modules, 72 unique criteria, 100 points per module, 100% product and 99.5% RPS.")
+
+
+if __name__ == "__main__":
+    main()

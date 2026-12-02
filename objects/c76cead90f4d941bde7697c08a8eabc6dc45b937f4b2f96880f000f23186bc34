@@ -1,0 +1,163 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+/** Neutral work forms. Labels and choices identify observable case objects. */
+final class OperatorRecordCatalog
+{
+    public const WET = 'S05-S06-WET-COMPARISON';
+    public const CASES = [
+        'S01-FORM', 'S02-COMPAT', 'S03-POWDER', 'S04-PSD', self::WET, 'S05-DRY-DIRECT', 'S06-FOUR-METHODS', 'S07-PRESS',
+    ];
+    public const METHODS = [
+        'flow' => 'Sifat alir', 'density' => 'Densitas curah dan ketuk', 'sieve' => 'Distribusi ukuran',
+        'lod' => 'Susut pengeringan',
+    ];
+    private const DECISIONS = [
+        'HOLD' => 'Tahan', 'RECHECK' => 'Periksa kembali', 'CONTINUE' => 'Lanjutkan', 'REJECT' => 'Tolak',
+        'REPEAT' => 'Ulangi', 'INSUFFICIENT_DATA' => 'Data belum cukup', 'REVIEW' => 'Tinjau',
+    ];
+    private const FORMS = ['tablet' => 'Tablet', 'kapsul' => 'Kapsul', 'serbuk' => 'Serbuk'];
+    private const PAIRS = [
+        'api_api' => 'API A dan API B', 'api_excipient' => 'API A dan eksipien F', 'packaging' => 'API A dan kemasan P',
+    ];
+    private const ROUTES = ['wet' => 'Granulasi basah', 'dry' => 'Granulasi kering', 'direct' => 'Kempa langsung'];
+
+    public function __construct(private readonly Wave10OperatorForms $wave10) {}
+
+    public static function supports(string $case): bool
+    {
+        return in_array($case, self::CASES, true) || Wave10OperatorForms::supports($case);
+    }
+
+    public function forms(string $case, array $view): array
+    {
+        if (Wave10OperatorForms::supports($case)) {
+            return $this->wave10->forms($case, $view);
+        }
+        $decision = fn (): array => $this->options('decision', 'Keputusan', self::DECISIONS);
+        $reason = fn (string $id = 'reason'): array => $this->text($id, 'Alasan berdasarkan catatan kerja');
+        $pair = fn (): array => $this->options('pairId', 'Pasangan uji', self::PAIRS);
+        $route = fn (): array => $this->options('routeId', 'Rute', self::ROUTES);
+        $method = fn (): array => $this->options('methodId', 'Metode', self::METHODS);
+        $forms = match ($case) {
+            'S01-FORM' => [
+                $this->form('form_selection', 'S01-R01', 'Pilihan bentuk dan dasar formulasi', [
+                    $this->options('formId', 'Bentuk sediaan', self::FORMS), $reason('statement'),
+                ]),
+                $this->form('function_map', 'S01-R02', 'Identifikasi fungsi bahan', [
+                    $this->options('materialId', 'Wadah / bahan', ['filler' => 'Eksipien F', 'api' => 'API A']),
+                    $this->options('functionId', 'Fungsi', ['fill' => 'Pengisi', 'bind' => 'Pengikat', 'coat' => 'Penyalut', 'active' => 'Zat aktif']),
+                ]),
+            ],
+            'S02-COMPAT' => [
+                $this->form('mechanism_notes', 'S02-R01', 'Mekanisme yang diduga', [$pair(), $this->options('mechanismId', 'Mekanisme', [
+                    'physical' => 'Fisik', 'chemical' => 'Kimia', 'interface' => 'Interaksi permukaan', 'unknown' => 'Belum diketahui',
+                ]), $reason('explanation')]),
+                $this->form('risk_pairs', 'S02-R02', 'Identifikasi risiko', [$pair(), $this->options('riskId', 'Risiko', [
+                    'physical_change' => 'Perubahan fisik', 'chemical_change' => 'Perubahan kimia', 'packaging_contact' => 'Kontak kemasan',
+                    'undetermined' => 'Belum ditentukan',
+                ]), $this->options('conditionRef', 'Kondisi yang dibandingkan', ['reference' => 'Pembanding', 'challenge' => 'Kondisi uji'])]),
+                $this->form('study_comparison', 'S02-R03', 'Keterbandingan data', [
+                    ['id' => 'comparable', 'label' => 'Data dapat dibandingkan', 'type' => 'boolean'], $reason(),
+                ]),
+                $this->form('mitigation_options', 'S02-R04', 'Keputusan mitigasi', [$pair(), $this->options('optionId', 'Tindakan', [
+                    'reference_check' => 'Periksa data pembanding', 'isolate' => 'Pisahkan bahan', 'alternative_material' => 'Telaah alternatif bahan',
+                    'study' => 'Studi lanjutan',
+                ]), $decision(), $reason('explanation')]),
+            ],
+            'S03-POWDER' => [
+                $this->form('blend_reason', 'S03-R01', 'Alasan strategi pencampuran', [$reason('rationale')]),
+                $this->form('method_choice', 'S03-R02', 'Bentuk serbuk dan tujuan', [
+                    $this->options('formId', 'Bentuk', ['pulvis' => 'Pulvis', 'pulveres' => 'Pulveres']),
+                    $this->options('objectiveId', 'Tujuan kerja', ['bulk' => 'Catatan serbuk curah', 'divided' => 'Porsi terpisah', 'blend' => 'Telaah pencampuran']),
+                ]),
+                $this->form('homogeneity_decision', 'S03-R05', 'Evaluasi dua contoh campuran', [$decision(), $reason()]),
+            ],
+            'S04-PSD' => [
+                $this->form('mechanism_map', 'S04-R01', 'Prinsip dan efek mesin', [
+                    $this->options('machineId', 'Peralatan', ['mill' => 'Mill', 'sieve' => 'Sieve']),
+                    $this->options('mechanismId', 'Mekanisme', ['impact' => 'Tumbukan', 'shear' => 'Geser', 'screen_aperture' => 'Bukaan ayakan']),
+                    $this->options('effectId', 'Efek', ['size_reduction' => 'Pengecilan ukuran', 'classification' => 'Klasifikasi fraksi']),
+                ]),
+                $this->form('device_choice', 'S04-R02', 'Keputusan pemilihan teknologi', [
+                    $this->options('machineId', 'Peralatan', ['mill' => 'Mill', 'sieve' => 'Sieve']),
+                    $this->options('objectiveId', 'Tujuan', ['size_reduction' => 'Pengecilan ukuran', 'classification' => 'Klasifikasi fraksi']), $reason(),
+                ]),
+            ],
+            'S07-PRESS' => [
+                $this->form('compression_principle', 'S07-R01', 'Prinsip kompresi', [
+                    $this->options('materialId', 'Bahan pengamatan', ['blend' => 'Campuran akhir', 'granule' => 'Granul', 'powder' => 'Serbuk']),
+                    $this->options('toolingId', 'Komponen', ['punch_die' => 'Punch dan die', 'feeder' => 'Feeder', 'roller' => 'Roller', 'ejection' => 'Bagian ejeksi']),
+                    $this->options('mechanismId', 'Tahap kerja', ['fill' => 'Pengisian', 'compaction' => 'Kompresi', 'eject' => 'Ejeksi']), $reason('explanation'),
+                ]),
+                $this->form('ipc_review', 'S07-R05', 'Evaluasi IPC dan penyimpangan', [$decision(), $reason('rationale')]),
+            ],
+            default => [],
+        };
+        if (in_array($case, [self::WET, 'S05-DRY-DIRECT'], true)) {
+            $forms = [...$forms,
+                $this->form('route_comparison', 'S05-R01', 'Perbandingan rute', [
+                    $route(), $this->options('operationClassId', 'Kelas operasi', ['granulation' => 'Granulasi', 'direct_compaction' => 'Kempa langsung']),
+                    $this->options('mechanismId', 'Mekanisme', ['binder' => 'Penambahan larutan', 'compaction' => 'Kompaksi kering', 'compression' => 'Kompresi']),
+                    $this->options('nextStepId', 'Langkah berikutnya', ['dry' => 'Pengeringan', 'mill' => 'Milling', 'sieve' => 'Pengayakan', 'press' => 'Kompresi']),
+                ]),
+                $this->form('route_reason', 'S05-R02', 'Alasan pemilihan rute', [$route(), $this->options('objectiveId', 'Tujuan', [
+                    'flow' => 'Perilaku alir', 'handling' => 'Penanganan bahan', 'avoid_liquid' => 'Pembatasan paparan cairan',
+                ]), $reason()]),
+                $this->form('process_design', 'S05-R03', 'Rancangan dan titik risiko', [
+                    $route(), $this->options('proposedSteps', 'Urutan yang diusulkan', [
+                        'mix' => 'Pencampuran', 'bind' => 'Penambahan pengikat', 'dry' => 'Pengeringan', 'mill' => 'Milling',
+                        'sieve' => 'Pengayakan', 'compact' => 'Kompaksi', 'press' => 'Kompresi',
+                    ], 'multi'), $this->options('riskRef', 'Titik risiko', ['material' => 'Bahan', 'process' => 'Proses', 'transfer' => 'Serah terima']), $reason(),
+                ]),
+            ];
+        }
+        if ($case === 'S05-DRY-DIRECT') {
+            $forms[] = $this->form('outcome_review', 'S05-R05', 'Evaluasi hasil dan pembanding', [$decision(), $reason()]);
+        }
+        if (in_array($case, [self::WET, 'S06-FOUR-METHODS'], true)) {
+            if ($case === self::WET) {
+                $method = fn (): array => $this->options('methodId', 'Metode', ['wet_pair' => 'Perbandingan granul–serbuk'] + self::METHODS);
+            }
+            $forms = [...$forms,
+                $this->form('test_principle', 'S06-R01', 'Prinsip pengujian', [
+                    $method(), $this->options('attributeId', 'Atribut', self::METHODS),
+                    $this->options('sampleClassId', 'Kelas bahan', ['granule' => 'Granul', 'comparison' => 'Serbuk']), $reason('explanation'),
+                ]),
+                $this->form('method_selection', 'S06-R02', 'Pemilihan metode dan sampel', [
+                    $method(), $this->options('sampleId', 'Sampel', $view['samples'] ?? []), $reason(),
+                ]),
+            ];
+        }
+        if ($case === 'S06-FOUR-METHODS') {
+            $forms = [...$forms,
+                $this->form('check_receipt', 'S06-R03', 'Cocokkan label penerimaan', [
+                    $this->options('submittedLabel', 'Label penerimaan', $view['samples'] ?? []),
+                ]),
+                $this->form('comparison_reason', 'S06-R05', 'Interpretasi perbandingan', [$reason('explanation')]),
+            ];
+        }
+
+        return array_column($forms, null, 'id');
+    }
+
+    private function options(string $id, string $label, array $options, string $type = 'select'): array
+    {
+        return ['id' => $id, 'label' => $label, 'type' => $type, 'options' => array_map(
+            static fn (string $key, string $name): array => ['id' => $key, 'label' => $name], array_keys($options), $options,
+        )];
+    }
+
+    private function text(string $id, string $label): array
+    {
+        return ['id' => $id, 'label' => $label, 'type' => 'text'];
+    }
+
+    private function form(string $id, string $criterion, string $title, array $fields): array
+    {
+        return ['id' => $id, 'criterion_id' => $criterion, 'title' => $title, 'fields' => $fields];
+    }
+}

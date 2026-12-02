@@ -1,0 +1,350 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+import 'package:flutter/widgets.dart';
+import 'student_profile_camera.dart';
+
+@JS('window')
+external JSObject get _window;
+@JS('document')
+external JSObject get _document;
+@JS('navigator')
+external JSObject get _navigator;
+StudentProfileCameraBroker createCameraBroker() => _Broker();
+
+class _Broker implements StudentProfileCameraBroker {
+  bool disposed = false;
+  final permission = ProfileCameraPermissionGate<JSObject>();
+  _Driver? active;
+  final drivers = <_Driver>{};
+  @override
+  StudentProfileCameraDriver createDriver() {
+    final driver = _Driver(this);
+    drivers.add(driver);
+    return driver;
+  }
+
+  @override
+  void dispose() {
+    disposed = true;
+    permission.dispose();
+    for (final d in drivers.toList()) {
+      d.dispose();
+    }
+  }
+}
+
+void _stopTracks(JSObject stream) {
+  final tracks = stream.callMethod<JSArray<JSObject>>('getTracks'.toJS).toDart;
+  for (final track in tracks) {
+    track.callMethod<JSAny?>('stop'.toJS);
+  }
+}
+
+ProfileCameraFailure _failure(Object error) {
+  String? name;
+  try {
+    name = (error as JSObject).getProperty<JSString?>('name'.toJS)?.toDart;
+  } catch (_) {}
+  return ProfileCameraFailure(switch (name) {
+    'NotAllowedError' || 'SecurityError' => ProfileCameraFailureKind.denied,
+    'NotFoundError' ||
+    'DevicesNotFoundError' => ProfileCameraFailureKind.noDevice,
+    'NotReadableError' ||
+    'TrackStartError' => ProfileCameraFailureKind.unreadable,
+    _ => ProfileCameraFailureKind.unavailable,
+  });
+}
+
+class _Driver implements StudentProfileCameraDriver {
+  _Driver(this.broker) {
+    _visibility = (() {
+      if (_document.getProperty<JSBoolean?>('hidden'.toJS)?.toDart ?? false) {
+        _interrupt();
+      }
+    }).toJS;
+    _pageHide = (() => _interrupt()).toJS;
+    _document.callMethod<JSAny?>(
+      'addEventListener'.toJS,
+      'visibilitychange'.toJS,
+      _visibility,
+    );
+    _window.callMethod<JSAny?>(
+      'addEventListener'.toJS,
+      'pagehide'.toJS,
+      _pageHide,
+    );
+  }
+  final _Broker broker;
+  late final JSFunction _visibility, _pageHide;
+  JSObject? _stream, _video;
+  Completer<JSObject?> _videoReady = Completer<JSObject?>();
+  VoidCallback? _onInterrupted;
+  final _endListeners = <(JSObject, String, JSFunction)>[];
+  int _epoch = 0, _viewEpoch = 0;
+  bool _disposed = false;
+  @override
+  set onInterrupted(VoidCallback? value) => _onInterrupted = value;
+  @override
+  bool get supported =>
+      (_window.getProperty<JSBoolean?>('isSecureContext'.toJS)?.toDart ??
+          false) &&
+      _navigator.getProperty<JSObject?>('mediaDevices'.toJS) != null;
+  bool _current(int epoch) => !_disposed && !broker.disposed && epoch == _epoch;
+  @override
+  Widget buildPreview() {
+    final view = ++_viewEpoch;
+    return HtmlElementView.fromTagName(
+      tagName: 'video',
+      onElementCreated: (element) {
+        if (_disposed || view != _viewEpoch) {
+          return;
+        }
+        final video = element as JSObject;
+        video.setProperty('muted'.toJS, true.toJS);
+        video.setProperty('autoplay'.toJS, true.toJS);
+        video.setProperty('playsInline'.toJS, true.toJS);
+        video.callMethod<JSAny?>(
+          'setAttribute'.toJS,
+          'aria-label'.toJS,
+          'Pratinjau kamera'.toJS,
+        );
+        final style = video.getProperty<JSObject>('style'.toJS);
+        style.setProperty('width'.toJS, '100%'.toJS);
+        style.setProperty('height'.toJS, '100%'.toJS);
+        style.setProperty('objectFit'.toJS, 'cover'.toJS);
+        _video = video;
+        if (!_videoReady.isCompleted) {
+          _videoReady.complete(video);
+        }
+      },
+    );
+  }
+
+  bool _liveVideo(JSObject stream) {
+    if (!(stream.getProperty<JSBoolean?>('active'.toJS)?.toDart ?? false)) {
+      return false;
+    }
+    final tracks = stream
+        .callMethod<JSArray<JSObject>>('getVideoTracks'.toJS)
+        .toDart;
+    final audio = stream
+        .callMethod<JSArray<JSObject>>('getAudioTracks'.toJS)
+        .toDart;
+    return audio.isEmpty &&
+        tracks.isNotEmpty &&
+        tracks.every(
+          (t) => t.getProperty<JSString?>('readyState'.toJS)?.toDart == 'live',
+        );
+  }
+
+  void _watchStream(JSObject stream, int epoch) {
+    final ended = (() {
+      if (_current(epoch) && _stream != null) {
+        _interrupt();
+      }
+    }).toJS;
+    void listen(JSObject target, String event) {
+      target.callMethod<JSAny?>('addEventListener'.toJS, event.toJS, ended);
+      _endListeners.add((target, event, ended));
+    }
+
+    listen(stream, 'inactive');
+    for (final track
+        in stream.callMethod<JSArray<JSObject>>('getVideoTracks'.toJS).toDart) {
+      listen(track, 'ended');
+    }
+  }
+
+  void _removeStreamListeners() {
+    for (final (target, event, callback) in _endListeners) {
+      target.callMethod<JSAny?>(
+        'removeEventListener'.toJS,
+        event.toJS,
+        callback,
+      );
+    }
+    _endListeners.clear();
+  }
+
+  @override
+  Future<void> start() async {
+    if (!supported) {
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.unsupported);
+    }
+    if (_disposed || broker.disposed) {
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.cancelled);
+    }
+    if (broker.permission.pending ||
+        (broker.active != null && broker.active != this)) {
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.pending);
+    }
+    final epoch = ++_epoch;
+    JSObject stream;
+    try {
+      final media = _navigator.getProperty<JSObject>('mediaDevices'.toJS);
+      stream = await broker.permission.request(
+        () => media
+            .callMethod<JSPromise<JSObject>>(
+              'getUserMedia'.toJS,
+              {
+                'audio': false,
+                'video': {
+                  'facingMode': {'ideal': 'user'},
+                  'width': {'ideal': 1280},
+                  'height': {'ideal': 720},
+                },
+              }.jsify(),
+            )
+            .toDart,
+        isCurrent: () => _current(epoch),
+        stop: _stopTracks,
+      );
+    } catch (e) {
+      if (!_current(epoch)) {
+        throw const ProfileCameraFailure(ProfileCameraFailureKind.cancelled);
+      }
+      if (e is ProfileCameraFailure) {
+        rethrow;
+      }
+      throw _failure(e);
+    }
+    if (!_current(epoch)) {
+      _stopTracks(stream);
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.cancelled);
+    }
+    _stream = stream;
+    broker.active = this;
+    _watchStream(stream, epoch);
+    try {
+      if (!_liveVideo(stream)) {
+        throw const ProfileCameraFailure(ProfileCameraFailureKind.unavailable);
+      }
+      final video =
+          _video ??
+          await _videoReady.future.timeout(const Duration(seconds: 5));
+      if (!_current(epoch) || video == null) {
+        throw const ProfileCameraFailure(ProfileCameraFailureKind.cancelled);
+      }
+      video.setProperty('srcObject'.toJS, stream);
+      await video
+          .callMethod<JSPromise<JSAny?>>('play'.toJS)
+          .toDart
+          .timeout(const Duration(seconds: 5));
+      if (!_current(epoch)) {
+        throw const ProfileCameraFailure(ProfileCameraFailureKind.cancelled);
+      }
+      if (!_liveVideo(stream) ||
+          video.getProperty<JSNumber>('videoWidth'.toJS).toDartInt <= 0 ||
+          video.getProperty<JSNumber>('videoHeight'.toJS).toDartInt <= 0) {
+        throw const ProfileCameraFailure(ProfileCameraFailureKind.unavailable);
+      }
+    } catch (e) {
+      if (!_current(epoch)) {
+        throw const ProfileCameraFailure(ProfileCameraFailureKind.cancelled);
+      }
+      stop();
+      if (e is ProfileCameraFailure) {
+        rethrow;
+      }
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.unavailable);
+    }
+  }
+
+  @override
+  Future<ProfileCameraPhoto> capture() async {
+    final video = _video;
+    if (_disposed || _stream == null || video == null) {
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.unavailable);
+    }
+    if (!_liveVideo(_stream!)) {
+      _interrupt();
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.unavailable);
+    }
+    final width = video.getProperty<JSNumber>('videoWidth'.toJS).toDartInt;
+    final height = video.getProperty<JSNumber>('videoHeight'.toJS).toDartInt;
+    if (width <= 0 || height <= 0) {
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.unavailable);
+    }
+    final scale = 1024 / (width > height ? width : height);
+    final w = (width * (scale < 1 ? scale : 1)).round(),
+        h = (height * (scale < 1 ? scale : 1)).round();
+    final canvas = _document.callMethod<JSObject>(
+      'createElement'.toJS,
+      'canvas'.toJS,
+    );
+    canvas.setProperty('width'.toJS, w.toJS);
+    canvas.setProperty('height'.toJS, h.toJS);
+    final context = canvas.callMethod<JSObject?>('getContext'.toJS, '2d'.toJS);
+    if (context == null) {
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.unavailable);
+    }
+    context.callMethodVarArgs<JSAny?>('drawImage'.toJS, [
+      video,
+      0.toJS,
+      0.toJS,
+      w.toJS,
+      h.toJS,
+    ]);
+    final encoded = canvas
+        .callMethod<JSString>('toDataURL'.toJS, 'image/jpeg'.toJS, 0.88.toJS)
+        .toDart;
+    if (!encoded.startsWith('data:image/jpeg;base64,')) {
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.unavailable);
+    }
+    return ProfileCameraPhoto(
+      base64Decode(encoded.substring(encoded.indexOf(',') + 1)),
+    );
+  }
+
+  void _interrupt() {
+    if (_disposed) {
+      return;
+    }
+    stop();
+    _onInterrupted?.call();
+  }
+
+  @override
+  void stop() {
+    ++_epoch;
+    ++_viewEpoch;
+    _removeStreamListeners();
+    final stream = _stream;
+    _stream = null;
+    if (stream != null) {
+      _stopTracks(stream);
+    }
+    _video?.setProperty('srcObject'.toJS, null);
+    _video = null;
+    if (!_videoReady.isCompleted) {
+      _videoReady.complete(null);
+    }
+    _videoReady = Completer<JSObject?>();
+    if (broker.active == this) {
+      broker.active = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) {
+      return;
+    }
+    stop();
+    _disposed = true;
+    _onInterrupted = null;
+    _document.callMethod<JSAny?>(
+      'removeEventListener'.toJS,
+      'visibilitychange'.toJS,
+      _visibility,
+    );
+    _window.callMethod<JSAny?>(
+      'removeEventListener'.toJS,
+      'pagehide'.toJS,
+      _pageHide,
+    );
+    broker.drivers.remove(this);
+  }
+}

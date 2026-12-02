@@ -1,0 +1,85 @@
+const fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..'),es=require(path.join(root,'xr/node_modules/esbuild'));
+function readPlan(){
+ const text=es.buildSync({absWorkingDir:root,stdin:{contents:"export * from './xr/src/features/rd-complex-r01/developmentPlan'; export {areaAt,blocked,doors,frames} from './xr/src/features/rd-complex-r01/layout'; export {analyticalLayout} from './xr/src/features/rd-complex-r01/analyticalPlan'; export {particleLayout} from './xr/src/features/rd-complex-r01/wetBayPlan';",resolveDir:root,loader:'ts'},bundle:true,platform:'node',format:'cjs',nodePaths:[path.join(root,'xr/node_modules')],write:false}).outputFiles[0].text;
+ const m=new Module('dev-geometry');m._compile(text,path.join(__dirname,'d-geometry-compiled.cjs'));return m.exports;
+}
+function journey(api,out){
+ const {devZones,blocked,doors,frames,analyticalLayout}=api;analyticalLayout.active=true;
+ const project=[...devZones.slice(0,3).map(z=>({id:z.number,position:z.position})),{id:'04',position:[-17.48,1.60,-20.48]},{id:'05',position:[4.72,1.60,-7.37]},{id:'07',position:devZones[3].position}];
+ const footprints=[...devZones.map(z=>({name:z.number,b:z.bounds})),{name:'04',b:[-31,-11,-29,-14]},{name:'04',b:[-11,-2,-25,-14]},{name:'05',b:[2,26,-14,-4]},{name:'06',b:[2,11,-24,-14]},{name:'',b:[-2,2,-25,6]}];
+ for(const gate of doors)frames[gate.id].progress=1;
+ api.particleLayout.active=true;
+ const step=.25,key=(i,j)=>i+','+j,point=(i,j)=>({x:-31+i*step,z:-34+j*step}),index=(x,z)=>[Math.round((x+31)/step),Math.round((z+34)/step)];
+ const walkable=p=>footprints.some(f=>f.b[0]<=p.x&&p.x<=f.b[1]&&f.b[2]<=p.z&&p.z<=f.b[3])&&!blocked(p);
+ const legs=[];
+ for(let n=1;n<project.length;n++){
+  const a=project[n-1].position,b=project[n].position,start=index(a[0],a[2]),end=index(b[0],b[2]),endKey=key(...end);
+  const todo=[start],back=new Map([[key(...start),null]]);
+  for(let t=0;t<todo.length&&!back.has(endKey);t++)for(const [di,dj] of [[1,0],[0,1],[0,-1],[-1,0]]){
+   const [i,j]=todo[t],ni=i+di,nj=j+dj,k=key(ni,nj),p=point(ni,nj);if(back.has(k)||!walkable(p))continue;
+   back.set(k,key(i,j));todo.push([ni,nj]);}
+  assert.ok(back.has(endKey),'walkability '+project[n-1].id+' -> '+project[n].id);let p=endKey,route=[];while(p){route.push(point(...p.split(',').map(Number)));p=back.get(p);}route.reverse();
+  const corners=route.filter((p,i)=>i===0||i===route.length-1||(route[i-1].x===p.x)!==(route[i+1].x===p.x));
+  legs.push({from:project[n-1].id,to:project[n].id,gridMeters:step,pathMeters:(route.length-1)*step,corners});
+ }
+ const X=x=>48+(x+31)*13.1,Z=z=>73+(z+34)*13.1,colors=['#536879','#527865','#aa7044','#716384','#357580'];
+ let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1110" height="670" viewBox="0 0 1110 670" font-family="Arial,sans-serif"><title>Alur D04 dalam ruang R&amp;D</title><rect width="1110" height="670" fill="#faf9f2"/><g fill="#25433f"><text x="33" y="38" font-size="25">D04  /  Integrasi pengembangan formula</text></g>';
+ for(const f of footprints){const [x0,x1,z0,z1]=f.b;svg+='<rect x="'+X(x0)+'" y="'+Z(z0)+'" width="'+(x1-x0)*13.1+'" height="'+(z1-z0)*13.1+'" fill="'+(f.name==='06'?'#d5d7cc':f.name?'#e9eee2':'#e7ddc5')+'" stroke="#526d63" stroke-width="1"/>';if(f.name)svg+='<text x="'+(X(x0)+7)+'" y="'+(Z(z0)+16)+'" fill="#294c48">'+f.name+'</text>';}
+ for(const [i,l] of legs.entries()){svg+='<polyline points="'+l.corners.map(p=>X(p.x)+','+Z(p.z)).join(' ')+'" fill="none" stroke="'+colors[i]+'" stroke-width="3" opacity=".82"/><text x="845" y="'+(112+i*33)+'" fill="'+colors[i]+'" font-size="16">'+l.from+' → '+l.to+'    '+l.pathMeters.toLocaleString('id')+' m</text>';}
+ const notes=['04 · Ruang pilot 399 m²','05 · Laboratorium 24 × 10 m','Koridor utama 4 m','Pintu 01–05 2,2 m','Pintu 07 2,4 m'];
+ notes.forEach((t,i)=>{svg+='<text x="845" y="'+(368+i*30)+'" fill="#28443f" font-size="15">'+t+'</text>';});
+ svg+='<text x="845" y="78" fill="#28443f" font-size="19">Lintasan model</text><text x="48" y="633" fill="#28443f" font-size="14">Pemeriksaan geometri pada kisi 0,25 m dengan pintu terbuka. Panjang lintasan dapat berbeda saat mahasiswa berjalan sendiri.</text></svg>';
+ fs.writeFileSync(path.join(out,'denah-integrasi.svg'),svg);return legs;
+}
+function review(){
+ const {devZones,devSurfaces,devSeats,devInstruments,devView,areaAt,blocked,doors,frames,analyticalLayout}=readPlan();
+ analyticalLayout.active=true;const out=path.join(root,'review/ruang');fs.mkdirSync(out,{recursive:true});
+ const data={zones:devZones,equipment:devInstruments,surfaces:devSurfaces,approaches:[]};
+ for(const zone of devZones){
+  const gate=doors.find(d=>d.id===zone.area),p={x:zone.position[0],z:zone.position[2]};assert.equal(areaAt(p),zone.area);assert.equal(blocked(p),false);
+  const before=blocked({x:gate.x,z:gate.z});frames[gate.id].progress=1;assert.ok(before&&!blocked({x:gate.x,z:gate.z}));
+  const [x0,x1,z0,z1]=zone.bounds,step=.18;
+  const key=(i,j)=>i+','+j,quant=(x,z)=>[Math.round((x-x0)/step),Math.round((z-z0)/step)],seen=new Set();
+  let pending=[quant(p.x,p.z)];for(let n=0;n<pending.length;n++){const [i,j]=pending[n];const token=key(i,j);if(seen.has(token))continue;
+   const x=x0+i*step,z=z0+j*step;if(x<x0+.20||x>x1-.20||z<z0+.20||z>z1-.20||blocked({x,z}))continue;
+   seen.add(token);for(const [di,dj] of [[0,1],[1,0],[-1,0],[0,-1]]){const ni=i+di,nj=j+dj;if(!seen.has(key(ni,nj)))pending.push([ni,nj]);}
+  }
+  for(const item of devInstruments.filter(i=>i.room===zone.id)){
+   const b=devSurfaces.find(v=>v.room===zone.id&&v.kind!=='cabinet'&&Math.abs(item.x-v.x)<v.w/2&&Math.abs(item.z-v.z)<v.d/2);assert.ok(b&&Math.abs(b.h-item.y)<.0001,item.id+' must sit on a bench');
+   const view=devView(zone.id,item.id),[x,,z]=view.position,reachable=!blocked({x,z})&&seen.has(key(...quant(x,z)));assert.ok(reachable,'approach '+item.id);
+   data.approaches.push({id:item.id,bench:b.id,top:b.h,position:view.position,reachable});
+  }
+  const sg=gate.vertical?(zone.area==='pre'?1:-1):0,required=gate.vertical?{x:gate.x+sg*.48,z:gate.z}:{x:gate.x,z:gate.z-.48};assert.ok(seen.has(key(...quant(required.x,required.z))),'door to zone '+zone.id);
+  frames[gate.id].progress=0;
+ }
+ data.journey=journey(readPlan(),out);
+ fs.writeFileSync(path.join(__dirname,'D-ROOM-ROUTES.json'),JSON.stringify(data,null,2));
+ const colors=['#356862','#94703c','#48677a','#725d73'],panels=[];
+ const tx=(x,y,t,sz=14,fill='#274541')=>'<text x="'+x+'" y="'+y+'" font-size="'+sz+'" fill="'+fill+'">'+String(t).replace(/&/g,'&amp;')+'</text>';
+ devZones.forEach((z,zi)=>{
+  const [x0,x1,z0,z1]=z.bounds,W=x1-x0,D=z1-z0,scale=z.id==='review'?25:49,ox=75,oz=95;
+  const X=x=>ox+(x-x0)*scale,Z=n=>oz+(n-z0)*scale;
+  const rect=(cx,cz,w,d,fill,stroke='#647875')=>'<rect x="'+X(cx-w/2)+'" y="'+Z(cz-d/2)+'" width="'+w*scale+'" height="'+d*scale+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="1.2"/>';
+  const g=doors.find(d=>d.id===z.area),things=devInstruments.filter(i=>i.room===z.id),surfaces=devSurfaces.filter(i=>i.room===z.id);
+  let svg='<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="680" viewBox="0 0 1040 680" font-family="Arial,sans-serif" role="img"><title>'+z.name.replace(/&/g,'&amp;')+'</title><rect width="1040" height="680" fill="#faf9f2"/>'+tx(27,35,z.number+'  /  '+z.name,25)+tx(27,60,'Panjang dan lebar dalam meter. Koordinat dunia VR; utara grafik = −Z.',14);
+  svg+=rect((x0+x1)/2,(z0+z1)/2,W,D,'#edf1e6')+tx(ox+W*scale/2-16,oz-9,W+' m')+tx(13,oz+D*scale/2,D+' m');
+  for(const s of surfaces)svg+=rect(s.x,s.z,s.w,s.d,s.kind==='cabinet'?'#aaa899':s.kind==='desk'||s.kind==='island'?'#d5be93':'#a8bcb0');
+  for(const c of devSeats.filter(i=>i.room===z.id))svg+=rect(c.x,c.z,.44,.46,'#b5b5a5');
+  svg+=g.vertical?rect(g.x,g.z,.08,g.width,'#f2c66e','#af7c2f'):rect(g.x,g.z,g.width,.08,'#f2c66e','#af7c2f');
+  svg+='<circle cx="'+X(z.position[0])+'" cy="'+Z(z.position[2])+'" r="6" fill="#d07551"/>';
+  for(const [i,item] of things.entries()){
+   const cx=X(item.x),cz=Z(item.z);svg+='<circle cx="'+cx+'" cy="'+cz+'" r="9" fill="'+colors[zi]+'"/>'+tx(cx-3.5,cz+4,i+1,11,'#fff')+tx(650,113+i*33,(i+1)+'. '+item.name,14);
+  }
+  svg+=tx(650,83,'Stasiun fisik',18)+tx(650,383,'Pintu  '+g.width.toLocaleString('id')+' m',15)+tx(650,410,'Titik jingga  /  posisi awal preview',14)+tx(650,440,'Luas denah  '+W*D+' m²',15)+tx(650,468,'X  '+x0+' s.d. '+x1+' m',14)+tx(650,492,'Z  '+z0+' s.d. '+z1+' m',14)+tx(27,641,'Setiap stasiun ditautkan ke permukaan dan pendekatan jalan yang diperiksa. Dimensi menggambarkan dunia VR.',14)+'</svg>';
+  fs.writeFileSync(path.join(out,'denah-'+z.id+'.svg'),svg);panels.push('<section><h2>'+z.number+' · '+z.name+'</h2><img src="denah-'+z.id+'.svg" alt="Denah '+z.name+'"></section>');
+ });
+ panels.push('<section><h2>D04 · Penghubung antarruang</h2><img src="denah-integrasi.svg" alt="Jalur berkisi dari 01 ke 02, 03, Pilot Plant, pengujian dan Development Review"></section>');
+ const sheet='body{font:16px/1.5 Segoe UI,Arial,sans-serif;margin:2rem auto;max-width:1060px;padding:0 1rem;color:#253f3c;background:#faf9f3}h1,h2{font-family:Georgia,serif}section{border-top:1px solid #b2c3b2;margin:2.2rem 0}img{width:100%}a{color:#216357}';
+ const use='<h2>Meninjau ruang</h2><p>Klik monitor, instrumen atau tray yang ingin dipelajari. Pintu koridor dapat dibuka dari jarak dekat. Pilih tombol buku kerja jika ingin berpindah kegiatan langsung. Pilih <em>Explorer</em> untuk mengenali fungsi tiap stasiun sebelum mulai mencatat hasil trial.</p><table><thead><tr><th>Ruang</th><th>Objek yang dapat dipilih</th></tr></thead><tbody>'+devZones.map(z=>'<tr><td>'+z.number+' · '+z.name+'</td><td>'+devInstruments.filter(i=>i.room===z.id).map(i=>i.name).join(' · ')+'</td></tr>').join('')+'</tbody></table><p>Meja, lemari bahan, rak, kursi, alat tulis dan utilitas membantu mengenali fungsi ruang. Aksi pada alat percobaan tersambung ke buku kerja. Bentuk mesin, tinggi meja dan jarak kerja pada denah ini merupakan rancangan model virtual. Penerimaan desain serta kesesuaian ilmiah memerlukan telaah pengampu dan Owner.</p>';
+ fs.writeFileSync(path.join(out,'DENAH-R03-D.html'),'<!DOCTYPE html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+sheet+'table{width:100%;border-collapse:collapse}td,th{padding:.55rem;text-align:left;border-bottom:1px solid #cbd3c5}</style><title>Denah pengembangan formula</title><h1>Ruang pengembangan formula</h1><p>D01–D03 masing-masing memakai 90 m². Tiga denah membedakan area kerja ilmuwan, meja karakterisasi dan preparasi prototipe. D04 menghubungkan ketiganya melalui koridor R&amp;D, Pilot Plant 04 dan pengujian 05 sebelum penelaahan di ruang 07 seluas 198 m².</p>'+use+panels.join('')+'<p><a href="SEBELUM-SESUDAH.html">Lihat foto pembanding.</a> · <a href="../../academic/ACUAN-FASILITAS-D.html">Lihat acuan fasilitas dan mekanisme alat.</a></p></html>');
+ console.log('Geometry PASS',data.zones.length,'rooms',data.approaches.length,'accessible instrument positions');
+}
+if(require.main===module)review();
+module.exports={readPlan};
+

@@ -1,0 +1,141 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+
+const origin = 'http://127.0.0.1:8802';
+const guestUrl = 'http://127.0.0.1:8800/review-wave5.html';
+const root = path.join(__dirname, 'web-source', 'build', 'wave5-student-web');
+const evidence = path.join(__dirname, '..', 'backend-main', 'qa', 'WAVE5-HSG-OWN-WIRE-SYNTHETIC.json');
+const browserExe = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const user = { id: 2, name: 'Student fixture', email: 'student@example.invalid', role: 'student' };
+const fakeToken = 'wave5-local-browser-fixture';
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json',
+  '.wasm': 'application/wasm', '.woff': 'font/woff', '.ttf': 'font/ttf', '.png': 'image/png' };
+
+const phases = [];
+const ownReads = [];
+const json = (res, status, value) => res.writeHead(status, {'Content-Type': 'application/json'}).end(JSON.stringify(value));
+
+async function semantics(page) {
+  const placeholder = page.locator('flt-semantics-placeholder');
+  if (await placeholder.count()) await placeholder.first().dispatchEvent('click');
+}
+
+async function action(page, label, fallback) {
+  const control = page.getByRole('button', {name: label, exact: true})
+    .or(page.getByRole('link', {name: label, exact: true}))
+    .or(page.getByText(label, {exact: true})).first();
+  try {
+    await control.click({timeout: 3600});
+  } catch (error) {
+    if (!fallback) throw error;
+    await page.mouse.click(...fallback);
+  }
+}
+
+async function main() {
+  const wireBytes = await fs.readFile(evidence);
+  const wire = JSON.parse(wireBytes);
+  const trialId = wire.data.id;
+  const ownPath = `/api/v1/me/learning-results/rnd-pilot/${trialId}`;
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, origin);
+      if (url.pathname === '/api/v1/auth/login' && req.method === 'POST') {
+        req.resume();
+        return json(res, 200, {success: true, data: {user, token: fakeToken}});
+      }
+      if (url.pathname === '/api/v1/auth/me' && req.method === 'GET') {
+        return json(res, 200, {success: true, data: user});
+      }
+      if (url.pathname === ownPath && req.method === 'GET' && !url.search) {
+        const signed = req.headers.authorization === `Bearer ${fakeToken}`;
+        ownReads.push(signed);
+        if (!signed) return json(res, 401, {success: false});
+        return res.writeHead(200, {'Content-Type': 'application/json'}).end(wireBytes);
+      }
+      if (url.pathname.startsWith('/api/')) return json(res, 404, {success: false});
+      if (!['GET', 'HEAD'].includes(req.method)) return res.writeHead(405).end();
+      const relative = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
+      const file = path.resolve(root, '.' + relative);
+      if (!file.startsWith(root + path.sep)) return res.writeHead(403).end();
+      const bytes = await fs.readFile(file);
+      return res.writeHead(200, {'Content-Type': mime[path.extname(file)] || 'application/octet-stream',
+        'Cache-Control': 'no-store'}).end(req.method === 'HEAD' ? undefined : bytes);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+
+  let browser;
+  let page;
+  try {
+    await new Promise((resolve, reject) => server.on('error', reject).listen(8802, '127.0.0.1', resolve));
+    browser = await chromium.launch({executablePath: browserExe, headless: true});
+    const context = await browser.newContext({viewport: {width: 1365, height: 950}, serviceWorkers: 'block'});
+    let guestRequest;
+    await context.route('**/*', route => {
+      const request = route.request();
+      if (request.url() === guestUrl) {
+        guestRequest = request;
+        return route.fulfill({status: 200, contentType: 'text/html', body: '<title>Guest target fixture</title>'});
+      }
+      return request.url().startsWith(origin + '/') ? route.continue() : route.abort();
+    });
+    page = await context.newPage();
+    await page.goto(origin + '/#/login');
+    await page.locator('flt-glass-pane').waitFor({state: 'attached', timeout: 20000});
+    await semantics(page);
+    const email = page.getByRole('textbox', {name: /alamat email/i}).first();
+    await email.click();
+    await page.keyboard.insertText(user.email);
+    await page.getByRole('textbox', {name: /kata sandi/i}).first().click();
+    await page.keyboard.insertText('synthetic-fixture-pass');
+    const login = page.waitForResponse(response => response.url() === origin + '/api/v1/auth/login');
+    await action(page, 'Masuk');
+    assert.equal((await login).status(), 200);
+    await page.waitForURL(/#\/dashboard$/, {timeout: 12000});
+    phases.push('compiled_web_fixture_login');
+
+    await action(page, 'Progres', [95, 398]);
+    await page.waitForURL(/#\/progress$/, {timeout: 12000});
+    const id = page.getByRole('textbox', {name: /ID percobaan/i}).first();
+    await id.click({timeout: 10000});
+    await page.keyboard.insertText(trialId);
+    const own = page.waitForResponse(response => response.url() === origin + ownPath);
+    await action(page, 'Tampilkan hasil');
+    assert.equal((await own).status(), 200);
+    assert.deepEqual(ownReads, [true]);
+    phases.push('compiled_progress_reads_exact_mariadb_fixture');
+    const displayed = page.getByText(wire.data.lot_id, {exact: false}).first();
+    await displayed.waitFor({state: 'attached', timeout: 6000}).catch(() => null);
+    await page.screenshot({path: path.join(__dirname, 'STUDENT-WAVE5-PROGRES.png')});
+
+    await action(page, 'Simulasi', [95, 282]);
+    await page.waitForURL(/#\/simulation$/, {timeout: 12000});
+    await page.screenshot({path: path.join(__dirname, 'STUDENT-WAVE5-SIMULASI.png')});
+    await action(page, 'Buka Machine Explorer HSG');
+    await page.waitForURL(guestUrl);
+    assert.equal(guestRequest.method(), 'GET');
+    assert.equal((await guestRequest.allHeaders()).authorization, undefined);
+    assert.equal(new URL(guestRequest.url()).search, '');
+    assert.equal(new URL(guestRequest.url()).hash, '');
+    phases.push('compiled_guest_navigation_exact_url_without_authorization');
+    await fs.writeFile(path.join(__dirname, 'STUDENT-WAVE5-BROWSER.json'), JSON.stringify({
+      status: 'PASS', phases, scope: 'compiled Web Chrome, local login and navigation interception, exact archived MariaDB payload without a live backend',
+    }, null, 2) + '\n');
+  } catch (error) {
+    if (page) await page.screenshot({path: path.join(__dirname, 'STUDENT-WAVE5-ATTEMPT.png')}).catch(() => null);
+    await fs.writeFile(path.join(__dirname, 'STUDENT-WAVE5-BROWSER.json'), JSON.stringify({
+      status: 'PARTIAL', phases, reason: error.name, detail: error.message.split('\n')[0],
+    }, null, 2) + '\n');
+    throw error;
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+}
+
+main().catch(error => { console.error(error.message); process.exitCode = 1; });

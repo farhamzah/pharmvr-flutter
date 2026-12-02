@@ -1,0 +1,13 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+where node >nul 2>nul
+if errorlevel 1 (
+  echo Preview ini memerlukan Node.js pada komputer.
+  pause
+  exit /b 1
+)
+echo PharmVR R03-B03. Buka http://127.0.0.1:9003/ pada komputer ini.
+echo Biarkan jendela ini terbuka selama menggunakan preview.
+node preview.cjs
+if errorlevel 1 pause

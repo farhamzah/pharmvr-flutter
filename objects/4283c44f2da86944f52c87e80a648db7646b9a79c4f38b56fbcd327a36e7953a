@@ -1,0 +1,32 @@
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.join(__dirname,'..');
+const base=path.resolve(root,'../../PharmVR-P1-Wave13-20261130/xr');
+const ts=require(path.join(base,'node_modules/typescript'));
+const overlay=[
+  'src/features/tablet-batch-r01/batch.ts',
+  'src/features/secondary-factory-r01/SecondarySharedHost.tsx',
+  'src/features/warehouse-complex-r01/WarehouseHostLeaf.tsx',
+];
+const norm=file=>path.normalize(file).toLowerCase();
+const files=new Map(overlay.map(file=>[norm(path.resolve(base,file)),path.join(root,'overlay/xr',file)]));
+const dirs=new Set([...files.keys()].map(file=>path.dirname(file)));
+const config=ts.readConfigFile(path.join(base,'tsconfig.wave4.qa.json'),ts.sys.readFile);
+if(config.error)throw Error(ts.flattenDiagnosticMessageText(config.error.messageText,'\n'));
+const parsed=ts.parseJsonConfigFileContent(config.config,ts.sys,base);
+parsed.options.typeRoots=[path.join(base,'node_modules','@types')];
+const host=ts.createCompilerHost(parsed.options);
+host.getCurrentDirectory=()=>base;
+const {readFile,fileExists,directoryExists}=host;
+host.readFile=file=>files.has(norm(file))?fs.readFileSync(files.get(norm(file)),'utf8'):readFile(file);
+host.fileExists=file=>files.has(norm(file))||fileExists(file);
+host.directoryExists=dir=>dirs.has(norm(dir))||directoryExists(dir);
+const program=ts.createProgram({rootNames:parsed.fileNames, options:parsed.options, host});
+const diagnostics=[...parsed.errors,...ts.getPreEmitDiagnostics(program)];
+const report=ts.formatDiagnosticsWithColorAndContext(diagnostics, {getCurrentDirectory:()=>base,getCanonicalFileName:norm,getNewLine:()=>'\n'});
+if(diagnostics.length){process.stderr.write(report);process.exitCode=1;}
+else {
+  const proof={status:'PASS_W13_XR_TYPES_WITH_W14_BATCH_OVERLAY',files:overlay};
+  fs.writeFileSync(path.join(__dirname,'W14-BATCH-XR-TYPECHECK.json'),JSON.stringify(proof,null,2)+'\n');
+  console.log(proof.status);
+}

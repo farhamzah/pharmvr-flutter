@@ -1,0 +1,579 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+use App\Models\Cohort;
+use App\Models\Scene;
+use App\Models\User;
+use App\Models\VrSession;
+use App\Services\InstructorScopeService;
+use App\Services\LearningActivityAssessmentService;
+use App\Services\Obe\ObeDocument;
+use App\Services\Obe\VrLearningContextService;
+use App\Services\TechnicalLearningAccess;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Draft evidence channel on the main VR session and evidence models.
+ * The official VR rule, completion result and activity result tables are untouched.
+ */
+final class RndPilotLearning
+{
+    public const SCENARIO = 'S05-S06-WET-COMPARISON';
+    public const CONTRACT = 'PHVR_RND_PILOT_DRAFT_1';
+    public const PLATFORM = 'rnd_technical_draft';
+    public const KEY = 'rnd_pilot_draft';
+
+    public function __construct(
+        private readonly TechnicalLearningAccess $access,
+        private readonly VrLearningContextService $context,
+        private readonly InstructorScopeService $instructors,
+        private readonly LearningActivityAssessmentService $assessment,
+        private readonly ObeDocument $documents,
+        private readonly TrialTransition $transition,
+        private readonly HsgAssessment $hsg,
+        private readonly ObjectAssessment $objects,
+        private readonly OperatorCapture $operatorCapture,
+    ) {}
+
+    public function enabled(): bool
+    {
+        return RndPilotAdmission::enabled();
+    }
+
+    public function start(User $actor, string $mode, ?string $scenarioId = null): array
+    {
+        abort_unless($this->enabled(), 404);
+        abort_unless($actor->isStudent(), 403);
+        abort_unless(in_array($mode, ['training', 'practice', 'assessment'], true), 422);
+        abort_if($scenarioId !== null && $mode !== 'assessment', 422);
+
+        return DB::transaction(function () use ($actor, $mode, $scenarioId): array {
+            $grant = $this->requireGrant($actor, true);
+            $scene = $this->scene($grant);
+            $scenario = $scenarioId ?? self::SCENARIO;
+            $objectStart = $scenario === self::SCENARIO ? null : $this->objects->start($scenario);
+            if ($objectStart !== null && app()->environment('staging')) {
+                RndPilotAdmission::assertPrivateObjectReviewer($actor);
+                $objectStart['fixture_snapshot'][RndPilotAdmission::PRIVATE_SNAPSHOT_KEY] = true;
+            }
+            $rule = ['version' => 1, 'scenario_id' => $scenario, 'steps' => []];
+            $hash = $this->documents->hash($rule);
+            $captured = $this->context->capture($actor, $scene, [
+                'completion_rule_snapshot' => $rule,
+                'completion_rule_hash' => $hash,
+            ], null);
+            $this->assertGrantContext($grant, $captured);
+
+            $workflow = $objectStart === null && $mode === 'assessment' && $this->hsgWorkflowEnabled();
+            $analytic = $workflow && config('rnd_pilot.analytic_draft_enabled') === true;
+            $contextual = $analytic && config('rnd_pilot.contextual_draft_enabled') === true;
+            $id = (string) Str::uuid();
+            $state = [
+                'id' => $id,
+                'mode' => $mode,
+                'sequence' => 0,
+                'stage' => $objectStart === null ? 'route' : 'object_workbench',
+                'hold' => false,
+                'hold_event_id' => null,
+                'lot_id' => $objectStart === null ? null : 'SIM-LOT-' . $id,
+                'sample_id' => null,
+                'comparison_sample_id' => null,
+                'label' => null,
+                'selected_route' => null,
+                'readiness_verified' => false,
+                'measurements' => [],
+                'review_revision' => 0,
+                'fixture_snapshot' => $objectStart['fixture_snapshot'] ?? PilotFixture::snapshot(
+                    $analytic, $contextual, $contextual && config('rnd_pilot.simulated_flow_deviation_enabled') === true,
+                    $contextual && config('rnd_pilot.method_aware_repeat_enabled') === true,
+                ),
+            ];
+            if ($objectStart !== null) {
+                $state[ObjectAssessment::KEY] = $objectStart[ObjectAssessment::KEY];
+            }
+            if ($workflow) {
+                $state[HsgWorkflow::VERSION_KEY] = HsgWorkflow::CONTRACT;
+            }
+            if (OperatorCapture::enabled() && $mode === 'assessment' && OperatorRecordCatalog::supports($scenario)
+                && ($objectStart !== null || ($contextual && !app()->environment('staging')))) {
+                $state['fixture_snapshot'][OperatorCapture::VERSION_KEY] = OperatorCapture::CONTRACT;
+                if (Wave10OperatorForms::supports($scenario)) {
+                    $state['fixture_snapshot'][Wave10Evidence::SNAPSHOT_KEY] = Wave10Evidence::VERSION;
+                }
+            }
+            $session = VrSession::create([
+                'user_id' => $actor->id,
+                'scene_id' => $scene->id,
+                'training_module_id' => $scene->training_module_id,
+                'platform' => self::PLATFORM,
+                // Draft progress lives in the protected channel, never in legacy active-session inventory.
+                'session_status' => 'interrupted',
+                'started_at' => now('UTC'),
+                'last_activity_at' => now('UTC'),
+                'completion_rule_snapshot' => $rule,
+                'completion_rule_hash' => $hash,
+                'completion_rule_captured_at' => now('UTC'),
+                'summary_json' => [self::KEY => $state, VrLearningContextService::KEY => $captured],
+            ]);
+
+            return $this->project($actor, $session, $state);
+        });
+    }
+
+    public function read(User $actor, string $id, bool $assessmentOnly = false): array
+    {
+        abort_unless($this->enabled(), 404);
+
+        return DB::transaction(function () use ($actor, $id, $assessmentOnly): array {
+            $session = $this->find($id);
+            $this->authorize($actor, $session, false);
+
+            $state = $session->summary_json[self::KEY];
+            abort_if($assessmentOnly && $state['mode'] !== 'assessment', 404);
+            return $this->project($actor, $session, $state);
+        });
+    }
+
+    public function readHsgAssessment(User $actor, string $id): array
+    {
+        $this->assertHsgActor($actor);
+
+        return DB::transaction(function () use ($actor, $id): array {
+            $session = $this->find($id);
+            $this->assertHsgActor($this->authorize($actor, $session, false));
+            $state = $session->summary_json[self::KEY];
+            $this->assertHsgScenario($session);
+            $this->assertHsgWorkflowAvailable($state);
+
+            return $this->hsg->projection($state);
+        });
+    }
+
+    public function readOperatorRecords(User $actor, string $id): array
+    {
+        $this->assertOperatorActor($actor);
+
+        return DB::transaction(function () use ($actor, $id): array {
+            $session = $this->find($id);
+            $this->assertOperatorActor($this->authorize($actor, $session, false));
+
+            return $this->operatorProjection($session, $session->summary_json[self::KEY]);
+        });
+    }
+
+    public function recordOperatorResponse(User $actor, string $id, mixed $payload): array
+    {
+        $this->assertOperatorActor($actor);
+        $operation = $this->operatorCapture->parse($payload);
+
+        return $this->mutate($actor, $id, function (VrSession $session, array &$state, User $actor) use ($operation): void {
+            $this->assertOperatorActor($actor);
+            abort_unless(OperatorCapture::captured($state), 404);
+            if (!$this->isReplay($session, 'operator', $operation['event_id'], $operation)) {
+                abort_if($this->hasEventId($session, 'event', $operation['event_id'])
+                    || $this->hasEventId($session, 'hsg', $operation['event_id']), 409);
+                $case = (string) ($session->completion_rule_snapshot['scenario_id'] ?? '');
+                $entry = $this->operatorCapture->apply(
+                    $state, $case, $this->records($session, 'event'), $this->records($session, 'operator'), $operation,
+                );
+                $this->append($session, $actor, 'operator', $operation['event_id'], $operation, $entry);
+            }
+        }, fn (array $state, VrSession $session): array => $this->operatorProjection($session, $state));
+    }
+
+    private function operatorProjection(VrSession $session, array $state): array
+    {
+        return $this->operatorCapture->projection(
+            $state, (string) ($session->completion_rule_snapshot['scenario_id'] ?? ''),
+            $this->records($session, 'event'), $this->records($session, 'operator'),
+        );
+    }
+
+    private function assertOperatorActor(User $actor): void
+    {
+        abort_unless($this->enabled() && OperatorCapture::enabled(), 404);
+        abort_unless($actor->isStudent(), 403);
+    }
+
+    public function recordHsgAssessment(User $actor, string $id, mixed $payload): array
+    {
+        $this->assertHsgActor($actor);
+        $operation = $this->hsg->parseOperation($payload);
+
+        return $this->mutate($actor, $id, function (VrSession $session, array &$state, User $actor) use ($operation): void {
+            $this->assertHsgActor($actor);
+            $this->assertHsgScenario($session);
+            $this->hsg->assertPhase($state);
+            $this->assertHsgWorkflowAvailable($state);
+            if ($this->isReplay($session, 'hsg', $operation['event_id'], $operation)) {
+                return;
+            }
+
+            $versioned = HsgWorkflow::captured($state);
+            if ($versioned) {
+                abort_if($this->hasEventId($session, 'event', $operation['event_id']), 409);
+            }
+            $observation = $this->hsg->apply($state, $operation);
+            if ($versioned && $operation['action'] === 'discharge') {
+                $refs = $state[HsgAssessment::SESSION_KEY]['process']['completed_run_refs'];
+                $transition = [
+                    'event_id' => $operation['event_id'],
+                    'sequence' => $state['sequence'] + 1,
+                    'action' => 'operate_wet',
+                    'input' => [],
+                ];
+                $this->recordTrialEvent($session, $actor, $state, $transition, [
+                    'hsg_validation' => HsgWorkflow::VALIDATION,
+                    'hsg_run_refs' => $refs,
+                ]);
+                $observation['lot_id'] = $state['lot_id'];
+            }
+            $this->append($session, $actor, 'hsg', $operation['event_id'], $operation, $observation);
+        }, fn (array $state): array => $this->hsg->projection($state));
+    }
+
+    private function assertHsgActor(User $actor): void
+    {
+        abort_unless($this->enabled() && config('rnd_pilot.hsg_assessment_enabled') === true, 404);
+        abort_unless($actor->isStudent(), 403);
+    }
+
+    private function assertHsgScenario(VrSession $session): void
+    {
+        abort_unless(($session->completion_rule_snapshot['scenario_id'] ?? null) === self::SCENARIO, 404);
+    }
+
+    private function hsgWorkflowEnabled(): bool
+    {
+        return config('rnd_pilot.hsg_assessment_enabled') === true && config('rnd_pilot.hsg_workflow_enabled') === true;
+    }
+
+    private function assertHsgWorkflowAvailable(array $state): void
+    {
+        abort_if(HsgWorkflow::captured($state) && !$this->hsgWorkflowEnabled(), 404);
+    }
+
+    public function latestForInstructor(User $actor, Cohort $cohort, User $student, bool $objects = false): ?array
+    {
+        if (!$this->enabled() || !$this->access->subject($student)) {
+            return null;
+        }
+
+        $query = VrSession::query()->where('platform', self::PLATFORM)
+            ->where('user_id', $student->id)
+            ->where('summary_json->obe_learning_context->context->cohort->id', (int) $cohort->id);
+        if ($objects) {
+            $query->whereNotNull('summary_json->rnd_pilot_draft->object_run');
+        } else {
+            $query->whereNull('summary_json->rnd_pilot_draft->object_run');
+        }
+        $session = $query->latest('id')->first();
+
+        return $session ? $this->read($actor, $session->summary_json[self::KEY]['id']) : null;
+    }
+
+    public function event(User $actor, string $id, array $operation, bool $assessmentOnly = false): array
+    {
+        abort_unless($actor->isStudent(), 403);
+
+        return $this->mutate($actor, $id, function (VrSession $session, array &$state, User $actor) use ($operation, $assessmentOnly): void {
+            abort_unless($actor->isStudent(), 403);
+            abort_if($assessmentOnly && $state['mode'] !== 'assessment', 404);
+            if (ObjectAssessment::captured($state) || $operation['action'] === ObjectAssessment::ACTION) {
+                $this->recordObjectEvent($session, $actor, $state, $operation);
+
+                return;
+            }
+            $versioned = HsgWorkflow::captured($state);
+            abort_if($versioned && $operation['action'] === 'operate_wet', 409, 'Gunakan konsol HSG untuk mengeluarkan lot.');
+            if ($this->isReplay($session, 'event', $operation['event_id'], $operation)) {
+                return;
+            }
+            if ($versioned) {
+                abort_if($this->hasEventId($session, 'hsg', $operation['event_id']), 409);
+            }
+
+            if ($operation['action'] === 'operate_wet' && config('rnd_pilot.hsg_assessment_enabled') === true) {
+                $this->hsg->assertStationary($state);
+            }
+            $this->recordTrialEvent($session, $actor, $state, $operation);
+        });
+    }
+
+    private function recordObjectEvent(VrSession $session, User $actor, array &$state, array $operation): void
+    {
+        abort_unless(ObjectAssessment::enabled() && ObjectAssessment::captured($state)
+            && $operation['action'] === ObjectAssessment::ACTION
+            && ($session->completion_rule_snapshot['scenario_id'] ?? null) === $state[ObjectAssessment::KEY]['case'], 404);
+        if ($this->isReplay($session, 'event', $operation['event_id'], $operation)) {
+            return;
+        }
+        abort_unless($operation['sequence'] === $state['sequence'] + 1, 409, 'Urutan bukti sudah berubah.');
+        $record = $this->objects->apply($state, $operation);
+        $this->append($session, $actor, 'event', $operation['event_id'], $operation, [
+            ...$operation,
+            ...$record,
+            'received_at' => now('UTC')->toISOString(),
+        ]);
+        $state['sequence'] = $operation['sequence'];
+    }
+
+    private function recordTrialEvent(
+        VrSession $session, User $actor, array &$state, array $operation, array $evidence = [],
+    ): void {
+        abort_unless($operation['sequence'] === $state['sequence'] + 1, 409, 'Urutan bukti sudah berubah.');
+        abort_unless(isset(TrialTransition::ACTION_STAGES[$operation['action']]), 422);
+        $result = $this->transition->apply($state, $operation['action'], $operation['input'], $operation['event_id']);
+        $result['evidence'] += $evidence;
+        $this->append($session, $actor, 'event', $operation['event_id'], $operation, [
+            ...$operation,
+            ...$result,
+            'received_at' => now('UTC')->toISOString(),
+        ]);
+        $state['sequence'] = $operation['sequence'];
+    }
+
+    public function review(User $actor, string $id, array $decision): array
+    {
+        abort_unless($actor->isInstructor(), 403);
+
+        return $this->mutate($actor, $id, function (VrSession $session, array &$state, User $actor) use ($decision): void {
+            abort_unless($actor->isInstructor(), 403);
+            abort_if(ObjectAssessment::captured($state), 409, 'Tinjauan nilai objek masih menunggu kebijakan yang disahkan.');
+            if ($this->isReplay($session, 'review', $decision['review_id'], $decision)) {
+                return;
+            }
+
+            $entry = $this->assessment->prepareRndDraftReview(
+                $state, $this->records($session, 'event'), $decision
+            );
+            $this->append($session, $actor, 'review', $decision['review_id'], $decision, $entry);
+            $state['review_revision'] = $entry['revision'];
+        });
+    }
+
+    private function mutate(User $actor, string $id, callable $operation, ?callable $projection = null): array
+    {
+        abort_unless($this->enabled(), 404);
+
+        return DB::transaction(function () use ($actor, $id, $operation, $projection): array {
+            $subjectId = config('technical_learning.subject_user_id');
+            abort_unless(is_int($subjectId), 404);
+            $actorIds = array_unique([$subjectId, (int) $actor->id]);
+            // On local SQLite, obtain its write lock before any evidence snapshot reads.
+            if (DB::getDriverName() === 'sqlite') {
+                DB::table('users')->where('id', $subjectId)->update(['id' => DB::raw('id')]);
+            }
+            User::whereIn('id', $actorIds)->orderBy('id')->lockForUpdate()->get();
+            $grant = $this->requireGrant(User::findOrFail($subjectId), true);
+            $session = $this->find($id, true);
+            $actor = $this->authorize($actor, $session, true, $grant);
+            $summary = $session->summary_json;
+            $state = $summary[self::KEY];
+            $operation($session, $state, $actor);
+
+            if ($state !== $summary[self::KEY]) {
+                $summary[self::KEY] = $state;
+                $session->summary_json = $summary;
+                $session->last_activity_at = now('UTC');
+                $session->save();
+            }
+
+            return $projection ? $projection($state, $session) : $this->project($actor, $session, $state);
+        });
+    }
+
+    private function requireGrant(User $student, bool $lock): object
+    {
+        abort_unless($student->isStudent() && $student->isActive() && $this->access->subject($student), 404);
+        $grant = $this->access->grant($student, $lock);
+        abort_if($grant === null, 404);
+
+        return $grant;
+    }
+
+    private function scene(object $grant): Scene
+    {
+        $scene = Scene::query()->with('trainingModule')->find($grant->scene_id);
+        abort_unless($scene
+            && $scene->slug === config('rnd_pilot.scene_slug')
+            && $scene->trainingModule?->slug === config('rnd_pilot.module_slug')
+            && (int) $scene->training_module_id === (int) $grant->module_id, 404);
+
+        return $scene;
+    }
+
+    private function find(string $id, bool $lock = false): VrSession
+    {
+        abort_unless(Str::isUuid($id), 404);
+        $query = VrSession::query()->where('platform', self::PLATFORM)
+            ->where('user_id', config('technical_learning.subject_user_id'))
+            ->where('summary_json->rnd_pilot_draft->id', $id);
+        $session = ($lock ? $query->lockForUpdate() : $query)->firstOrFail();
+
+        return $session;
+    }
+
+    private function authorize(User $actor, VrSession $session, bool $lock, ?object $grant = null): User
+    {
+        $credential = $actor;
+        $actor = $actor->fresh();
+        abort_unless($actor && $actor->isActive(), 403);
+        if ($actor->isStudent()) {
+            abort_unless((int) $actor->id === (int) $session->user_id, 404);
+        } else {
+            abort_unless($actor->isInstructor(), 404);
+        }
+
+        $student = $session->user()->firstOrFail();
+        $grant ??= $this->requireGrant($student, $lock);
+        $cohort = Cohort::findOrFail($grant->cohort_id);
+        if ($actor->isInstructor()) {
+            abort_unless($this->instructors->canAccessCohort($actor, $cohort), 404);
+        }
+        abort_unless((int) $session->scene_id === (int) $grant->scene_id
+            && (int) $session->training_module_id === (int) $grant->module_id, 404);
+        $this->scene($grant);
+        $capture = $session->summary_json[VrLearningContextService::KEY] ?? null;
+        $this->assertGrantContext($grant, $capture);
+        $state = $session->summary_json[self::KEY];
+        $private = ($state['fixture_snapshot'][RndPilotAdmission::PRIVATE_SNAPSHOT_KEY] ?? null) === true;
+        abort_if(app()->environment('staging') && $lock && ObjectAssessment::captured($state) && !$private, 404);
+        if ($private) {
+            abort_unless(self::isPrivateStagingDraft($state), 404);
+            if ($actor->isStudent()) {
+                RndPilotAdmission::assertPrivateObjectReviewer($credential);
+            }
+        }
+
+        return $actor;
+    }
+
+    private static function isPrivateStagingDraft(array $state): bool
+    {
+        return RndPilotAdmission::privateObjectStaging() && ObjectAssessment::captured($state)
+            && $state['mode'] === 'assessment'
+            && ($state['fixture_snapshot']['dataset_kind'] ?? null) === 'SYNTHETIC'
+            && ($state['fixture_snapshot']['validation_status'] ?? null) === 'TECHNICAL_ONLY';
+    }
+
+    private function assertGrantContext(object $grant, ?array $capture): void
+    {
+        abort_unless(($capture['scene_id'] ?? null) === (int) $grant->scene_id
+            && ($capture['module_id'] ?? null) === (int) $grant->module_id, 409);
+        $this->access->context($grant, $capture['context'] ?? null);
+    }
+
+    private function isReplay(VrSession $session, string $kind, string $id, array $request): bool
+    {
+        $record = $session->events()->where('event_type', $this->eventType($kind))
+            ->where('event_payload->idempotency_key', $id)->first();
+        if (!$record) {
+            return false;
+        }
+
+        abort_unless(hash_equals($record->event_payload['request_hash'] ?? '', $this->documents->hash($request)), 409);
+
+        return true;
+    }
+
+    private function hasEventId(VrSession $session, string $kind, string $id): bool
+    {
+        return $session->events()->where('event_type', $this->eventType($kind))
+            ->where('event_payload->idempotency_key', $id)->exists();
+    }
+
+    private function append(VrSession $session, User $actor, string $kind, string $id, array $request, array $record): void
+    {
+        $session->events()->create([
+            'user_id' => $session->user_id,
+            'training_module_id' => $session->training_module_id,
+            'event_type' => $this->eventType($kind),
+            'event_category' => 'system',
+            'event_timestamp' => now('UTC'),
+            'event_payload' => [
+                'scenario_id' => $session->completion_rule_snapshot['scenario_id'] ?? self::SCENARIO,
+                'actor_id' => (int) $actor->id,
+                'idempotency_key' => $id,
+                'request_hash' => $this->documents->hash($request),
+                'draft_record' => $record,
+            ],
+        ]);
+    }
+
+    private function records(VrSession $session, string $kind): array
+    {
+        return $session->events()->where('event_type', $this->eventType($kind))->orderBy('id')
+            ->get()->map(function ($event) use ($kind): array {
+                $row = $event->event_payload['draft_record'];
+                if ($kind === 'event') {
+                    $row['input'] = (object) $row['input'];
+                }
+
+                return $row;
+            })->all();
+    }
+
+    private function eventType(string $kind): string
+    {
+        return 'rnd_pilot_' . $kind;
+    }
+
+    private function project(User $actor, VrSession $session, array $state): array
+    {
+        $events = $this->records($session, 'event');
+        $reviews = $this->records($session, 'review');
+        $snapshot = $state['fixture_snapshot'];
+        $object = ObjectAssessment::captured($state);
+        $observations = AnalyticDraftPolicy::captured($state) && $state['stage'] === 'complete'
+            ? $this->records($session, 'hsg') : [];
+        $state['criteria'] = $this->assessment->projectRndDraftEvidence($state, $events, $reviews, $observations);
+        if (OperatorCapture::captured($state) && $state['stage'] === 'complete') {
+            $readbacks = null;
+            $state['criteria'] = $this->operatorCapture->projectCriteria(
+                $state['criteria'], $state, (string) ($session->completion_rule_snapshot['scenario_id'] ?? ''),
+                $events, $this->records($session, 'operator'), $readbacks,
+            );
+            if ($readbacks !== null) {
+                $state['technical_readbacks'] = $readbacks;
+            }
+        }
+        $canReview = !$object && $actor->isInstructor() && $state['mode'] === 'assessment'
+            && $state['stage'] === 'complete' && !$state['hold']
+            && (!AnalyticDraftPolicy::contextual($state)
+                || $state['criteria'][PilotDraftEvidence::INTERPRETATION]['evidence_status'] === 'valid');
+        $state['events'] = $events;
+        $state['reviews'] = $reviews;
+        $state['measurements'] = (object) $state['measurements'];
+        if ($object) {
+            $state['object_assessment'] = $this->objects->projection($state);
+        }
+        unset($state['fixture_snapshot'], $state['readiness_verified'], $state['hold_event_id'], $state[OperatorCapture::REVISION_KEY],
+            $state[HsgAssessment::SESSION_KEY], $state[HsgWorkflow::VERSION_KEY], $state[ObjectAssessment::KEY]);
+
+        $projection = $state + [
+            'contract_version' => self::CONTRACT,
+            'scenario_id' => $session->completion_rule_snapshot['scenario_id'] ?? self::SCENARIO,
+            'scenario_version' => $snapshot['scenario_version'],
+            'rubric_version' => $snapshot['rubric_version'],
+            'assessment_engine_version' => $snapshot['engine_version'],
+            'dataset_kind' => $snapshot['dataset_kind'],
+            'validation_status' => $snapshot['validation_status'],
+            'learning_context' => $this->context->projection($session)['learning_context'] ?? null,
+            'viewer_role' => $actor->role,
+            'can_review' => $canReview,
+            'official_grade_available' => false,
+            'attainment' => ['state' => 'not_assessed', 'value' => null],
+        ];
+
+        if ($actor->isInstructor() && !$object) {
+            $projection['faculty_review'] = $this->assessment->rndFacultyReviewSummary($projection);
+        }
+
+        return $projection;
+    }
+}

@@ -1,0 +1,76 @@
+import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const packageRoot = new URL('../', import.meta.url);
+const childHandles = [];
+const launch = (command, args, directory, env = {}, visibleLogs = false) => {
+  const child = spawn(command, args, {
+    cwd: fileURLToPath(new URL(directory, packageRoot)),
+    env: { ...process.env, ...env },
+    windowsHide: true,
+    stdio: visibleLogs ? 'inherit' : 'ignore',
+  });
+  childHandles.push(child);
+  return child;
+};
+
+async function ready(url, child, expected) {
+  let lastError;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    if (child.exitCode !== null) throw new Error(`Local service exited before ready: ${url}`);
+    try {
+      const result = await fetch(url, {
+        headers: expected === 401 ? { Accept: 'application/json' } : {},
+        signal: AbortSignal.timeout(20000), redirect: 'manual',
+      });
+      if (result.status === expected) return;
+      lastError = new Error(`Unexpected readiness status ${result.status}`);
+    } catch (error) { lastError = error; }
+    await delay(800);
+  }
+  throw new Error(`Local service not ready: ${url}: ${lastError?.message}`);
+}
+
+function run(child) {
+  return new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('exit', code => code === 0 ? resolve() : reject(new Error(`Acceptance process exit ${code}`)));
+  });
+}
+
+try {
+  const backend = launch('php', ['-S', '127.0.0.1:8766', '-t', 'public', 'public/index.php'], 'backend/', {
+    APP_ENV: 'local', APP_DEBUG: 'false', PHARMVR_P1_LOCAL: '1',
+  });
+  const readback = launch('php', ['-S', '127.0.0.1:8767', '-t', '.'], 'readback/');
+  await Promise.all([
+    ready('http://127.0.0.1:8766/api/v1/rnd-pilot/trials/00000000-0000-4000-8000-000000000000', backend, 401),
+    ready('http://127.0.0.1:8767/', readback, 200),
+  ]);
+  if (process.argv.includes('--xr')) {
+    const xr = launch(process.execPath,
+      ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '8765', '--strictPort'],
+      'xr/', {
+        VITE_DEPLOYMENT_PROFILE: 'LOCAL_DEVELOPMENT',
+        VITE_API_BASE_URL: 'http://127.0.0.1:8766/api/v1',
+        VITE_MAIN_APP_BASE_URL: 'http://127.0.0.1:8765',
+        VITE_RND_P1_LOCAL: 'true',
+      });
+    await ready('http://127.0.0.1:8765/p1-local.html', xr, 200);
+    await run(launch(process.execPath, ['qa/xr-smoke.cjs', 'real'], './', {
+      P1_XR_REUSE: '1', P1_BACKEND_OWN: '0', P1_NAVIGATE: '1',
+    }, true));
+    const receipt = JSON.parse(await readFile(new URL('./xr-real-completed-trial.json', import.meta.url), 'utf8'));
+    await run(launch(process.execPath, ['qa/accept-readback.mjs'], './', {
+      PHVR_P1_QA_TRIAL: receipt.trialId,
+    }, true));
+  } else {
+    await run(launch(process.execPath, ['qa/accept-readback.mjs'], './', {}, true));
+  }
+} finally {
+  for (const child of childHandles.reverse()) {
+    if (child.exitCode === null) child.kill();
+  }
+}

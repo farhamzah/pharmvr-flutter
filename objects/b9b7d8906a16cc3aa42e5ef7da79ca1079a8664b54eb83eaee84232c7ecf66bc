@@ -1,0 +1,32 @@
+from pathlib import Path
+from urllib.request import Request,urlopen
+from urllib.parse import urljoin
+from html.parser import HTMLParser
+class Tags(HTMLParser):
+ def __init__(self):super().__init__();self.tags=[]
+ def handle_starttag(self,k,attrs):
+  if k in ('img','source','meta'):self.tags.append((k,dict(attrs)))
+
+import json,re,sys,io
+from PIL import Image
+base=Path(__file__).resolve().parents[1]/'ref'
+urls={'Glatt':'https://processtechnologypharma.glatt.com/products/fluidized-bed-systems/fluid-bed-system-gpcg-lab/','GEA':'https://www.gea.com/en/products/dryers-particle-processing/spray-dryers/pilot-small-scale-spray-dryers/mobile-minor/','Buchi':'https://www.buchi.com/en/products/instruments/spray-dryer-s300'}
+def get(u):
+ with urlopen(Request(u,headers={'User-Agent':'Mozilla/5.0'}),timeout=14) as r:return r.read()
+if len(sys.argv)==1:
+ from concurrent.futures import ThreadPoolExecutor
+ def read(kv):
+  key,url=kv;s=Tags();s.feed(get(url).decode('utf8','replace'));meta=next((v for k,v in s.tags if k=='meta' and v.get('property')=='og:image'),None);out=[]
+  if meta:out.append((urljoin(url,meta.get('content','')),'OG'))
+  for k,el in s.tags:
+   if k=='meta':continue
+   src=el.get('data-src') or el.get('src') or el.get('srcset','').split(' ')[0]
+   if src and not src.startswith('data:') and re.search('gpcg|multilab|minor|s-?300|wurster',str(el),re.I):out.append((urljoin(url,src),el.get('alt','')[:90]))
+  return key,list(dict.fromkeys(out))[:18]
+ out=dict(ThreadPoolExecutor(3).map(read,urls.items()));(base/'media.json').write_text(json.dumps(out));print(json.dumps(out)[:9000])
+else:
+ data=json.loads((base/'media.json').read_text());urls2={}
+ for key,index in zip(urls,map(int,sys.argv[1:])):
+  u=data[key][index][0];im=Image.open(io.BytesIO(get(u))).convert('RGBA');bg=Image.new('RGB',im.size,'white');bg.paste(im,mask=im.getchannel('A'));bg.thumbnail((820,630));bg.save(base/(key+'.jpg'),quality=90);urls2[key]={'page':urls[key],'image':u}
+ (base/'photos.json').write_text(json.dumps(urls2,indent=2))
+

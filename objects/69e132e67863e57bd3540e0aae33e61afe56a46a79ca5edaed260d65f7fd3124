@@ -1,0 +1,108 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pharmvrpro/core/config/student_web_config.dart';
+import 'package:pharmvrpro/web_student/student_machine_explorer.dart';
+
+const _origin = 'http://127.0.0.1:8783';
+const _allowedXr = 'http://127.0.0.1:8790';
+const _button = ValueKey('student-machine-explorer');
+
+StudentWebConfig _config({String xr = _allowedXr, bool allowLoopback = true}) =>
+    StudentWebConfig(
+      environment: 'staging',
+      apiBaseUrl: '$_origin/api/v1',
+      apiOrigin: _origin,
+      webOrigin: _origin,
+      xrBaseUrl: xr,
+      xrOrigin: xr,
+      allowLoopback: allowLoopback,
+    );
+
+Future<void> _show(WidgetTester tester, Widget child) =>
+    tester.pumpWidget(MaterialApp(home: Scaffold(body: child)));
+
+void main() {
+  testWidgets('preview is hidden by default', (tester) async {
+    await _show(
+      tester,
+      StudentMachineExplorerLink(
+        config: _config(),
+        currentOrigin: Uri.parse(_origin),
+        navigate: (_) async => throw StateError('unexpected navigation'),
+      ),
+    );
+    expect(find.byKey(_button), findsNothing);
+  });
+
+  testWidgets(
+    'only the configured Student fixture may use the approved XR origin',
+    (tester) async {
+      for (final (config, origin) in [
+        (_config(xr: 'https://xr-staging.pharmvr.cloud'), _origin),
+        (_config(xr: 'http://127.0.0.1:8789'), _origin),
+        (_config(xr: '$_allowedXr?launch=guest'), _origin),
+        (_config(allowLoopback: false), _origin),
+        (_config(), 'http://127.0.0.1:8784'),
+        (_config(), 'https://student-staging.pharmvr.cloud'),
+      ]) {
+        await _show(
+          tester,
+          StudentMachineExplorerLink(
+            config: config,
+            currentOrigin: Uri.parse(origin),
+            enabled: true,
+            navigate: (_) async => throw StateError('unexpected navigation'),
+          ),
+        );
+        expect(find.byKey(_button), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
+    'guest link carries no query or fragment and guards duplicate clicks',
+    (tester) async {
+      final firstNavigation = Completer<bool>();
+      final destinations = <Uri>[];
+      await _show(
+        tester,
+        StudentMachineExplorerLink(
+          config: _config(),
+          currentOrigin: Uri.parse('$_origin/#/simulation'),
+          enabled: true,
+          navigate: (uri) {
+            destinations.add(uri);
+            return destinations.length == 1
+                ? firstNavigation.future
+                : Future.value(true);
+          },
+        ),
+      );
+      final button = find.byKey(_button);
+      expect(button, findsOneWidget);
+      await tester.tap(button);
+      await tester.pump();
+      expect(tester.widget<OutlinedButton>(button).onPressed, isNull);
+      final target = destinations.single;
+      expect(target.toString(), '$_allowedXr/machine-explorer.html');
+      expect(target.hasQuery, isFalse);
+      expect(target.hasFragment, isFalse);
+      expect(target.userInfo, isEmpty);
+      firstNavigation.complete(false);
+      await tester.pump();
+      expect(
+        find.text('Explorer belum dapat dibuka. Silakan coba lagi.'),
+        findsOneWidget,
+      );
+      await tester.tap(button);
+      await tester.pump();
+      expect(destinations, [target, target]);
+      expect(
+        find.text('Explorer belum dapat dibuka. Silakan coba lagi.'),
+        findsNothing,
+      );
+    },
+  );
+}

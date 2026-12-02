@@ -1,0 +1,45 @@
+from html import escape
+from html.parser import HTMLParser
+from urllib.parse import urlsplit
+from compile_content import ROOT,read,save,sha
+
+tabs={t['name']:t for t in read(ROOT/'C-MATRIKS.json')['tabs']}
+rx=read(ROOT/'C-REKONSILIASI.json')
+master=read(ROOT/'C-MASTER-READBACK.json')
+c=rx['curriculum'];compare=rx['source_comparison']
+def esc(s):return escape(str(s))
+def link(path,label):return f'<a href="{escape(str(path),quote=True)}">{esc(label)}</a>'
+def p(s):return '<p>'+esc(s)+'</p>'
+def table(head,rows):
+    return '<div class="table"><table><thead><tr>'+''.join('<th scope="col">'+esc(x)+'</th>' for x in head)+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+x+'</td>' for x in row)+'</tr>' for row in rows)+'</tbody></table></div>'
+def section(anchor,title,content):return '<section id="'+anchor+'"><h2>'+esc(title)+'</h2>'+content+'</section>'
+views=[]
+views.append(section('tahap','C01–C06',table(['Tahap','Fokus','Tindakan ilmuwan','Pengujian kandidat'],[[esc(r[i]) for i in (0,1,3,6)] for r in tabs['C Tahap']['rows']])))
+views.append(section('metode','S06, S09 dan S12',p('S06 menggunakan empat kelompok uji pada granul dan serbuk pembanding. S09 mengukur sedikitnya lima metode kanonis yang sah, dengan tablet dan kapsul terwakili. Uji ulang tidak menambah jenis metode. S12 membutuhkan kedua bentuk tersebut. Konsentrasi analit yang berasal dari contoh kalibrasi sintetik tetap berlabel sintetik.')+
+ table(['Uji','Bacaan atau data dasar','Perhitungan','Batas'],[[esc(r[i]) for i in (0,3,4,5)] for r in tabs['C Metode']['rows']])))
+views.append(section('instrumen','Acuan instrumen dan mekanisme',p('Pilih nama konfigurasi untuk membuka foto, diagram atau manual dari produsennya. XPR dipakai sebagai pembanding neraca untuk preparasi dan evaluasi kapsul. Alat bantu sampling merupakan acuan aksesori tersendiri.')+
+ table(['Instrumen','Konfigurasi / halaman OEM','Yang diamati','Bukti dan batas'],[[esc(r[0]),link(r[5],r[1]),esc(r[3]),esc(r[4])] for r in tabs['C Instrumen']['rows']])))
+views.append(section('modul','14 Sub-CPMK',table(['ID','Kompetensi','Bobot RPS / produk','Kaitan Ruang 05'],[[esc(r[0]),esc(r[1]),esc(f'{r[3]:g}% / {r[4]:g}%'.replace('.',',')),esc(r[5])] for r in tabs['C Modul 14']['rows']])+p(f"Nilai bobot yang diwarisi berjumlah {c['original_rps_total_percent']}% pada RPS sumber dan {c['product_total_percent']}% pada Master produk. S06 memuat 7,5% dan 8%. Rekonsiliasi mempertahankan keduanya.".replace('99.5','99,5'))))
+views.append(section('otoritas','Dari alokasi ke hasil dan keputusan',p('Di kandidat C, penerimaan, HOLD, pemakaian, hasil, dan catatan tinjauan merupakan aktivitas latihan lokal. Catatan review lokal menyimpan alasan. Model otorisasi berikut diusulkan untuk integrasi server. Status tervalidasi memerlukan keputusan ahli yang memperoleh wewenang.')+table(tabs['C Kontrak']['headers'],[[esc(x) for x in row] for row in tabs['C Kontrak']['rows']])+p('Contoh validasi di dalam uji kontrak diperankan oleh validator sintetis. Keputusan ahli aktual memerlukan otorisasi dan rekaman tersendiri.')))
+views.append(section('penerapan','Lima landasan ilmiah',table(tabs['C Landasan']['headers'],[[esc(x) for x in row] for row in tabs['C Landasan']['rows']])))
+views.append(section('regresi','Integritas dan bukti',p(f"Master memuat {master['total_sheets']} lembar. Seluruh 48 lembar Owner bertahan dengan {master['master_input']['formulas_in_48_sheets']} formula dan {len(master['master_input']['protected_media'])} gambar asli. Tujuh lembar B07 disalin utuh. Basis kurikulum tetap mencakup 14 modul, 72 kriteria, 108 aktivitas Practice, 13 tugas Assessment pelengkap dan 100 hubungan kriteria–skenario.")+
+ p(f"Pembandingan yang dibatasi pada {compare['tested']} berkas sumber akademik dan HUD mencatat {compare['same']} berkas B07 identik dan {len(compare['different'])} berubah. Uji fungsi lokal, peramban kandidat, HTTP historis dan persetujuan ahli dicatat dengan lingkup masing-masing.")+
+ table(['Sumber / bukti','Lapisan','Hasil'],[[esc(r[0].split('/')[-1]),esc(r[1]),esc(r[2])] for r in tabs['C Regresi']['rows']])))
+views.append(section('temuan','Tindak lanjut temuan B07',table(['Pertanyaan','Status pada B07','Tindak lanjut ruang 05','Validasi lanjutan'],[[esc(r[1]),esc(r[2]),esc(r[7]),esc(r[4])] for r in tabs['C Temuan B07']['rows']])))
+files=[(master['workbook'],'Master lengkap'),('ACUAN-INSTRUMEN-R03-C.html','Board visual 13 stasiun dan rujukan OEM'),('C-ACUAN-OEM.json','Daftar sumber primer dan foto simulator'),('C-MASTER-READBACK.json','Pemeriksaan workbook'),('C-REKONSILIASI.json','Pemetaan dan bukti regresi'),('C-MATRIKS.json','Semua matriks'),('C-KONTRAK-PENGUKURAN.json','Kontrak data offline'),('C-KONTRAK-UJI.json','Hasil uji kontrak')]
+sections=[('tahap','Tahap'),('metode','Metode'),('instrumen','Instrumen'),('modul','Modul'),('otoritas','Data dan otoritas'),('penerapan','Landasan'),('regresi','Regresi'),('temuan','Temuan')]
+html='''<!DOCTYPE html><html lang="id"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ruang 05 · Review akademik PharmVR</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#172f37;font:16px/1.5 system-ui,sans-serif}main{max-width:1180px;margin:auto;padding:clamp(12px,3.5vw,40px)}header,section{background:white;border:1px solid #d9e1de;border-radius:10px;margin:0 0 20px;padding:clamp(17px,3vw,30px)}h1{font-size:clamp(28px,4.5vw,45px);line-height:1.08;max-width:25ch;margin:10px 0}h2{font-size:23px;margin:0 0 14px}p{max-width:90ch}a{color:#075b56;text-underline-offset:3px}nav{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:18px}small{color:#49646b}.table{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:9px 11px;border-bottom:1px solid #dce5e1;text-align:left;vertical-align:top}th{background:#e6f1ed}tr:nth-child(even){background:#f7faf9}li{margin:5px 0}@media(max-width:670px){table{min-width:650px}h2{font-size:20px}}@media print{nav{display:none}.table{overflow:visible}main{padding:0}section{border:0}tr{break-inside:avoid}}
+</style><main><header><small>PharmVR · Ruang 05 · Wave 14 R03-C</small><h1>Evaluasi prototipe dan pengembangan metode analitik</h1><p>Telusuri perjalanan alikuot dari Pilot Plant, pengukuran yang sesuai dengan tujuan formulasi, dan bukti yang dapat diajukan untuk penelaahan. Nilai resmi OFF. Produksi HOLD.</p>'''+link(master['workbook'],'Unduh Master Excel')+'<nav aria-label="Bagian">'+''.join(link('#'+a,b) for a,b in sections)+'</nav></header>'+''.join(views)+'<section><h2>Berkas pemeriksaan</h2><ul>'+''.join('<li>'+link(a,b)+'</li>' for a,b in files)+'</ul></section></main></html>'
+file=ROOT/'BUKA-AKADEMIK-R03-C.html';file.write_text(html,encoding='utf-8')
+class Ref(HTMLParser):
+    def __init__(self):super().__init__();self.href=[];self.anchors=set()
+    def handle_starttag(self,tag,attributes):
+        a=dict(attributes)
+        if 'id' in a:self.anchors.add(a['id'])
+        if tag=='a' and 'href' in a:self.href.append(a['href'])
+pcheck=Ref();pcheck.feed(html)
+for url in pcheck.href:
+    if url.startswith('#'):assert url[1:] in pcheck.anchors
+    elif not urlsplit(url).scheme:assert (ROOT/url).is_file()
+print(file.name,sha(file),len(pcheck.href),'tautan tujuan lokal/OEM dan anchor tercatat')

@@ -1,0 +1,37 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {createRequire} from 'node:module';
+const bundled=createRequire(path.resolve(path.dirname(process.execPath),'..','package.json'));
+const {SpreadsheetFile,Workbook}=await import(pathToFileURL(bundled.resolve('@oai/artifact-tool')));
+const here=path.dirname(fileURLToPath(import.meta.url));
+const {tabs}=JSON.parse(await fs.readFile(path.join(here,'C-MATRIKS.json'),'utf8'));
+const work=path.join(here,'work');await fs.mkdir(work,{recursive:true});
+const book=Workbook.create();
+const widths={
+ 'C Tahap':[13,41,41,80,67,72,64,44],'C Modul 14':[12,36,37,18,18,68,32,55,45,70],
+ 'C Instrumen':[37,46,24,72,72,85,43,29,40,23],'C Metode':[40,21,40,70,85,72],
+ 'C Landasan':[32,78,76,64],'C Temuan B07':[10,41,27,77,70,65,54,74],
+ 'C Kontrak':[30,77,74,71],'C Regresi':[40,34,26,80,64]
+};
+for(const t of tabs){
+ const s=book.worksheets.add(t.name),n=t.headers.length,w=widths[t.name];s.showGridLines=false;
+ s.getCell(1,0).values=[[t.title]];
+ s.getCell(2,0).values=[['Wave 14 R03-C · Prototype Testing & Analytical Development · Penelaahan teknis lokal']];
+ s.getRangeByIndexes(4,0,1,n).values=[t.headers];
+ if(t.rows.length)s.getRangeByIndexes(5,0,t.rows.length,n).values=t.rows;
+ const count=t.rows.length+5;
+ const all=s.getRangeByIndexes(0,0,count,n);all.format.font.name='Carlito';all.format.font.size=10;all.format.verticalAlignment='center';
+ s.getCell(1,0).format={font:{name:'Carlito',size:14,bold:true,color:'#163E4C'},rowHeight:28};
+ s.getRangeByIndexes(4,0,1,n).format={fill:'#19404D',font:{name:'Carlito',size:10,bold:true,color:'#FFFFFF'},wrapText:true,rowHeight:30,verticalAlignment:'center'};
+ const body=s.getRangeByIndexes(5,0,Math.max(t.rows.length,1),n);body.format.wrapText=true;body.format.verticalAlignment='center';
+ w.forEach((v,j)=>s.getCell(0,j).format.columnWidth=v);
+ t.rows.forEach((row,i)=>{
+  const lines=Math.max(1,...row.map((v,j)=>Math.ceil(String(v??'').length/Math.max(8,Math.floor(w[j]*.8)))));
+  s.getCell(i+5,0).format.rowHeight=Math.min(150,Math.max(31,lines*16+8));
+ });
+ s.freezePanes.freezeRows(5);
+ const pic=await book.render({sheetName:t.name,range:'A1:D8',scale:.72,format:'png'});
+ await fs.writeFile(path.join(work,t.name+'.png'),new Uint8Array(await pic.arrayBuffer()));
+}
+const out=await SpreadsheetFile.exportXlsx(book);await out.save(path.join(work,'annex.xlsx'));

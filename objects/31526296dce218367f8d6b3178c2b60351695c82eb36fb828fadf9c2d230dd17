@@ -1,0 +1,12 @@
+<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+final class LearningActivityResult extends Model {
+ public $timestamps=false;
+ protected $guarded=[];
+ protected $casts=['policy_snapshot'=>'array','source_snapshot'=>'array','score'=>'decimal:4','max_score'=>'decimal:4','revision'=>'integer','assessed_at'=>'immutable_datetime'];
+ protected static function booted():void {
+  static::updating(fn()=>throw new \LogicException('Append a correction revision; do not overwrite results.'));
+  static::deleting(fn()=>throw new \LogicException('Activity result history is retained.'));
+ }
+}

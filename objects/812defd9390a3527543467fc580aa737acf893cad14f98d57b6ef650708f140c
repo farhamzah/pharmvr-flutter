@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Models\User;
+use App\Traits\ApiResponse;
+use Closure;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+class EnsureActiveApiAccount
+{
+    use ApiResponse;
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        $user = $request->user();
+
+        if (!$user) {
+            throw new AuthenticationException();
+        }
+
+        // The persisted account is authoritative, including for a cached/session principal.
+        // Keep the authenticated instance (and its current bearer) intact for logout.
+        if (!$user instanceof User || $user->fresh()?->isActive() !== true) {
+            return $this->errorResponse('Account is not active.', 403);
+        }
+
+        $token = $user->currentAccessToken();
+        $xrBusiness = $token instanceof \Laravel\Sanctum\PersonalAccessToken
+            && app(\App\Services\WebxrTokenLineage::class)->isDerived($token)
+            && !$request->is('api/v1/auth/me', 'api/v1/auth/access');
+        // Match resolved routes, not a broad URL prefix. HEAD shares GET authority.
+        $route = $request->route()?->uri();
+        $assessmentRead = in_array($request->method(), ['GET', 'HEAD'], true)
+            && in_array($route, [
+                'api/v1/assessments/{moduleSlug}/{type}',
+                'api/v1/assessment-attempts/{attempt}',
+                'api/v1/assessment-attempts/{attempt}/result',
+                'api/v1/modules/{module}/assessments/{type}/start',
+            ], true);
+        $assessmentWrite = $request->isMethod('POST') && in_array($route, [
+            'api/v1/assessments/{assessment}/start',
+            'api/v1/assessment-attempts/{attempt}/submit',
+        ], true);
+        $technical = app(\App\Services\TechnicalLearningAccess::class);
+        // Expired/revoked learning permission must never prevent own credential cleanup.
+        if ($technical->subject($user) && $route === 'api/v1/auth/logout' && $request->isMethod('POST')) {
+            return $next($request);
+        }
+        $technicalLearning = $technical->subject($user) && ($xrBusiness || $assessmentRead || $assessmentWrite
+            || $request->is('api/v1/vr/*', 'api/v1/modules/*/readiness', 'api/v1/me/obe-contexts'));
+        if ($technicalLearning) {
+            $readOnly = in_array($request->method(), ['GET', 'HEAD'], true);
+            $authorized = function () use ($technical, $request, $user, $next, $readOnly): Response {
+                if (!$technical->authorizeRequest($request, $user, !$readOnly)) {
+                    return $this->errorResponse('Technical learning access is not available for this scope.', 403, ['code'=>'TECHNICAL_ACCESS_DENIED']);
+                }
+                return $next($request);
+            };
+            // Keep User -> grant locks until the actual controller mutation commits.
+            // Nested controller transactions use this same default connection; revoke
+            // takes the same User -> grant prefix and cannot pass between check/write.
+            return $readOnly ? $authorized() : \Illuminate\Support\Facades\DB::transaction($authorized);
+        }
+        if (($xrBusiness || $assessmentRead || $assessmentWrite
+                || $request->is('api/v1/vr/webxr/sessions', 'api/v1/vr/webxr/sessions/*'))
+            && !app(\App\Services\AuthEntitlement::class)->official($user)) {
+            return $this->errorResponse('Official learning access is required.', 403,
+                ['code' => 'OFFICIAL_ACCESS_REQUIRED']);
+        }
+
+        return $next($request);
+    }
+}

@@ -1,0 +1,368 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../features/auth/domain/models/onboarding_status.dart';
+import '../features/auth/presentation/providers/auth_provider.dart';
+import '../features/auth/presentation/providers/onboarding_provider.dart';
+import 'student_onboarding_components.dart';
+
+class StudentOnboardingPage extends ConsumerStatefulWidget {
+  const StudentOnboardingPage({this.verify = false, super.key});
+  final bool verify;
+  @override
+  ConsumerState<StudentOnboardingPage> createState() =>
+      _StudentOnboardingPageState();
+}
+
+class _StudentOnboardingPageState extends ConsumerState<StudentOnboardingPage> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController(),
+      _email = TextEditingController(),
+      _institution = TextEditingController();
+  final _password = TextEditingController(),
+      _confirmation = TextEditingController();
+  late OnboardingNotifier _controller;
+  Timer? _timer;
+  int _seconds = 0;
+  bool _sending = false, _visible = false;
+  OnboardingFailure? _localFailure;
+  @override
+  void initState() {
+    super.initState();
+    _controller = ref.read(onboardingProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    for (final c in [_name, _email, _institution, _password, _confirmation]) {
+      c.dispose();
+    }
+    scheduleMicrotask(() {
+      try {
+        _controller.cancel();
+      } catch (_) {
+        /* Parent scope already closed. */
+      }
+    });
+    super.dispose();
+  }
+
+  void _cooldown(int seconds) {
+    _timer?.cancel();
+    _seconds = seconds;
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || _seconds <= 1) {
+        timer.cancel();
+        if (mounted) setState(() => _seconds = 0);
+      } else {
+        setState(() => _seconds--);
+      }
+    });
+  }
+
+  Future<void> _submit({bool resend = false}) async {
+    if (_sending || ref.read(onboardingProvider).loading) return;
+    if (!resend && !(_form.currentState?.validate() ?? false)) return;
+    setState(() {
+      _sending = true;
+      _localFailure = null;
+    });
+    try {
+      if (resend) {
+        await _controller.resend(_email.text.trim());
+      } else if (widget.verify) {
+        await _controller.complete(password: _password.text);
+      } else {
+        await _controller.start(
+          OnboardingRegistration(
+            fullName: _name.text.trim(),
+            email: _email.text.trim(),
+            password: _password.text,
+            passwordConfirmation: _confirmation.text,
+            institution: _institution.text.trim().isEmpty
+                ? null
+                : _institution.text.trim(),
+          ),
+        );
+      }
+      if (!mounted) return;
+      final state = ref.read(onboardingProvider);
+      if (state.result case CheckEmail(:final retryAfterSeconds)) {
+        _cooldown(retryAfterSeconds);
+      } else if (state.failure?.retryAfterSeconds case final seconds?) {
+        _cooldown(seconds);
+      }
+    } on OnboardingFailure catch (failure) {
+      if (mounted) _localFailure = failure;
+    } finally {
+      if (mounted) {
+        _password.clear();
+        _confirmation.clear();
+        setState(() => _sending = false);
+      }
+    }
+  }
+
+  Widget _field(
+    String name,
+    TextEditingController controller, {
+    bool password = false,
+    bool email = false,
+    bool optional = false,
+    bool confirm = false,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 20),
+    child: TextFormField(
+      key: ValueKey(name),
+      controller: controller,
+      enabled: !_sending,
+      autofillHints: password
+          ? [widget.verify ? AutofillHints.password : AutofillHints.newPassword]
+          : email
+          ? [AutofillHints.email]
+          : name == 'Nama lengkap'
+          ? [AutofillHints.name]
+          : null,
+      keyboardType: email ? TextInputType.emailAddress : TextInputType.text,
+      obscureText: password && !_visible,
+      autocorrect: !password && !email,
+      enableSuggestions: !password,
+      decoration: InputDecoration(
+        labelText: name,
+        suffixIcon: password && !confirm
+            ? IconButton(
+                tooltip: _visible
+                    ? 'Sembunyikan kata sandi'
+                    : 'Tampilkan kata sandi',
+                onPressed: _sending
+                    ? null
+                    : () => setState(() => _visible = !_visible),
+                icon: Icon(
+                  _visible
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+              )
+            : null,
+      ),
+      validator: (value) {
+        if (optional) return null;
+        final text = value ?? '';
+        if (text.trim().isEmpty) return 'Isian ini wajib diisi';
+        if (email &&
+            (!text.contains('@') ||
+                text.length > 191 ||
+                text.codeUnits.any((c) => c > 127))) {
+          return 'Masukkan alamat email yang valid';
+        }
+        if (password && (text.runes.length < 12 || text.runes.length > 128)) {
+          return 'Gunakan 12–128 karakter';
+        }
+        if (confirm && text != _password.text) {
+          return 'Konfirmasi kata sandi belum sesuai';
+        }
+        if (!password && text.runes.length > 255) {
+          return 'Maksimal 255 karakter';
+        }
+        return null;
+      },
+    ),
+  );
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(authProvider, (previous, next) {
+      if (previous != null &&
+          previous.sessionGeneration != next.sessionGeneration) {
+        _password.clear();
+        _confirmation.clear();
+        _email.clear();
+        _name.clear();
+        _institution.clear();
+        _timer?.cancel();
+      }
+    });
+    final enabled = ref.watch(studentOnboardingEnabledProvider);
+    final auth = ref.watch(authProvider);
+    final state = ref.watch(onboardingProvider);
+    final busy = _sending || state.loading;
+    final waiting = state.result is AccountPendingAdmin;
+    final check = state.result is CheckEmail;
+    final unavailable = !enabled || auth.isAuthenticated;
+    final failure = state.failure ?? _localFailure;
+    final needsNewLink =
+        widget.verify &&
+        !unavailable &&
+        !busy &&
+        !waiting &&
+        !check &&
+        !state.hasSetupTicket &&
+        !state.emailActionReady &&
+        (failure == null || failure.kind == OnboardingFailureKind.expired);
+    final title = !enabled
+        ? 'Pendaftaran belum tersedia'
+        : auth.isAuthenticated
+        ? 'Sesi akun masih aktif'
+        : waiting
+        ? 'Menunggu persetujuan akun'
+        : check
+        ? 'Periksa email Anda'
+        : needsNewLink
+        ? 'Tautan verifikasi tidak dapat digunakan'
+        : widget.verify
+        ? state.hasSetupTicket
+              ? 'Konfirmasi pendaftaran'
+              : 'Verifikasi alamat email'
+        : 'Daftar akun PharmVR';
+    return StudentOnboardingFrame(
+      title: title,
+      description: !enabled
+          ? 'Gunakan akun yang sudah Anda miliki atau hubungi pengelola PharmVR.'
+          : auth.isAuthenticated
+          ? widget.verify
+                ? 'Buka tautan asli dari email pendaftaran di jendela privat, atau keluar dari akun ini secara sengaja lalu buka kembali tautan asli tersebut. Tautan verifikasi belum diproses.'
+                : 'Keluar dari akun Student yang sedang aktif sebelum mendaftarkan akun baru.'
+          : waiting
+          ? 'Email terverifikasi. Pengelola akan meninjau akun Anda. Setelah disetujui, silakan masuk. Email pemberitahuan dapat terlambat.'
+          : check
+          ? 'Permintaan diterima. Jika alamat dapat diproses, petunjuk akan dikirim. Periksa kotak masuk atau folder spam.'
+          : needsNewLink
+          ? 'Buka tautan asli dari email pendaftaran. Jika sudah kedaluwarsa atau pernah digunakan, pilih Daftar ulang.'
+          : widget.verify
+          ? 'Jika Anda tidak melakukan pendaftaran ini, jangan lanjutkan.'
+          : 'Verifikasi email dan persetujuan pengelola diperlukan sebelum Anda dapat masuk.',
+      children: [
+        if (!unavailable && !waiting && !check)
+          AutofillGroup(
+            child: Form(
+              key: _form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!widget.verify) ...[
+                    _field('Nama lengkap', _name),
+                    _field('Alamat email', _email, email: true),
+                    _field('Kata sandi', _password, password: true),
+                    _field(
+                      'Konfirmasi kata sandi',
+                      _confirmation,
+                      password: true,
+                      confirm: true,
+                    ),
+                    _field(
+                      'Institusi (opsional)',
+                      _institution,
+                      optional: true,
+                    ),
+                  ],
+                  if (widget.verify && state.hasSetupTicket)
+                    _field(
+                      'Kata sandi saat mendaftar',
+                      _password,
+                      password: true,
+                    ),
+                  if (!widget.verify || state.hasSetupTicket)
+                    FilledButton(
+                      onPressed: busy ? null : _submit,
+                      child: Text(
+                        busy
+                            ? 'Sedang memproses…'
+                            : widget.verify
+                            ? 'Konfirmasi pendaftaran'
+                            : 'Daftar',
+                      ),
+                    )
+                  else if (state.emailActionReady)
+                    FilledButton(
+                      onPressed: busy
+                          ? null
+                          : () async {
+                              if (_sending) return;
+                              setState(() => _sending = true);
+                              try {
+                                await _controller.consumeCapturedEmailAction();
+                              } finally {
+                                if (mounted) setState(() => _sending = false);
+                              }
+                            },
+                      child: Text(
+                        busy ? 'Sedang memproses…' : 'Verifikasi email',
+                      ),
+                    )
+                  else if (needsNewLink)
+                    FilledButton(
+                      onPressed: () {
+                        _controller.cancel();
+                        context.go('/register');
+                      },
+                      child: const Text('Daftar ulang'),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        if (!unavailable && check)
+          OutlinedButton(
+            onPressed: busy || _seconds > 0
+                ? null
+                : () => _submit(resend: true),
+            child: Text(
+              _seconds > 0
+                  ? 'Kirim ulang dalam $_seconds detik'
+                  : 'Kirim ulang petunjuk',
+            ),
+          ),
+        if (!unavailable && !needsNewLink && failure != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(onboardingFeedback(failure)),
+            ),
+          ),
+        const SizedBox(height: 18),
+        TextButton(
+          onPressed: () {
+            _controller.cancel();
+            context.go(auth.isAuthenticated ? '/profile' : '/login');
+          },
+          child: Text(
+            auth.isAuthenticated ? 'Kembali ke akun' : 'Kembali ke Masuk',
+          ),
+        ),
+        if (enabled &&
+            !auth.isAuthenticated &&
+            !waiting &&
+            widget.verify &&
+            !needsNewLink)
+          TextButton(
+            onPressed: () {
+              _controller.cancel();
+              context.go('/register');
+            },
+            child: const Text('Batal dan mulai kembali'),
+          ),
+        TextButton(
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              scrollable: true,
+              title: const Text('Bantuan akun'),
+              content: const Text(
+                'Gunakan kata sandi yang dipilih saat mendaftar. Jika Anda tidak melakukan pendaftaran atau belum dapat masuk, hubungi pengelola PharmVR. Persetujuan akun berbeda dari persetujuan kelas.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Tutup'),
+                ),
+              ],
+            ),
+          ),
+          child: const Text('Bantuan akun'),
+        ),
+      ],
+    );
+  }
+}

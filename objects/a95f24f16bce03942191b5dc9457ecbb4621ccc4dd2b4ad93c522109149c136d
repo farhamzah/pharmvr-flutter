@@ -1,0 +1,21 @@
+{
+  "standardId": "PHVR-XR-INTERACTION-R01",
+  "version": "1.0.0",
+  "date": "2026-11-20",
+  "status": "NORMATIVE_PRODUCT_GUIDANCE_NOT_RUNTIME_PASS",
+  "owner": "Agent-0",
+  "implementationOwner": "Agent E / WebXR Simulation",
+  "valuesAre": "Internal PharmVR product defaults; not universal W3C or Meta requirements",
+  "touch": {"component": "PremiumMoveStick", "baseCssPx": 94, "knobCssPx": 34, "inputRadiusCssPx": 36, "position": "bottom-left-safe-area", "look": "right-side-drag", "multiPointer": true, "minimumActionTargetCssPx": 48},
+  "desktop": {"movement": "WASD", "interact": "E-or-click", "look": "world-drag-or-opt-in-pointer-lock", "suspendWhileTyping": true},
+  "movement": {"desktopTouchSpeedMps": 2.65, "slowSpeedMps": 1.4, "normalizeDiagonal": true, "controllerDeadzone": 0.15, "resetOn": ["release", "cancel", "lost-capture", "blur", "modal", "route-change", "tracking-loss"]},
+  "headset": {"visibleEntryAction": "Masuk VR", "visibleExitAction": "Keluar VR", "defaultLocomotion": "teleport", "defaultTurn": "snap", "snapDegrees": 30, "neutralRearm": true, "optionalContinuousSpeedMps": 1.4, "heightOwnerCount": 1, "referencePreference": "local-floor-if-granted-and-valid", "fallback": "local-calibrated-once-from-valid-native-pose", "forceTrackedHead": false, "fullscreenEqualsImmersiveVR": false},
+  "gaze": {"defaultDwellMs": 1200, "accessibilityDwellChoicesMs": [1200, 2000, 3000], "progressVisible": true, "leaveToRearm": true, "nearestUnoccludedTargetOnly": true, "ordinaryFloorTriggersTeleport": false, "importantActionsRequireExplicitConfirmation": true},
+  "doors": {"sharedStateMachine": true, "approachTargetM": 2.0, "openingTargetMs": 700, "thresholdOccupancyPreventsClosing": true, "visualColliderShareState": true, "bothDirectionsRequired": true, "airlockUsesSpecialInterlock": true, "geometryOverridesRequireDeclaration": true},
+  "transition": {"referenceFadeMs": 180, "afterReachableThresholdCrossing": true, "explicitArrivalAndReturnPose": true, "preserveSessionWhereSupported": true, "crossDocumentVRExitMustBeDisclosed": true},
+  "handTracking": {"requiredForAccess": false, "capabilityGated": true, "claimOnlyWhenAdapterAndDeviceVerified": true, "fallback": ["controller", "gaze", "touch-outside-headset"]},
+  "security": {"authority": "Laravel", "sameSemanticActionAcrossInputs": true, "autoEvidenceOrScore": false, "autoSessionReplacement": false},
+  "implementation": "Reuse existing shared components; scene-specific code supplies geometry, actions and guarded adapter data. No new navigation framework required.",
+  "existingRuntimeConformance": "NOT_ASSERTED",
+  "production": "HOLD"
+}

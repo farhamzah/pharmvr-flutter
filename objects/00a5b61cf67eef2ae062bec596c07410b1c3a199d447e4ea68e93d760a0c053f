@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+Schema::create('users', function (Blueprint $table): void {
+    $table->id();
+    $table->string('name');
+    $table->string('email')->unique();
+    $table->string('password');
+    $table->string('role');
+    $table->string('status');
+    $table->timestamps();
+});
+
+Schema::create('personal_access_tokens', function (Blueprint $table): void {
+    $table->id();
+    $table->morphs('tokenable');
+    $table->string('name');
+    $table->string('token', 64)->unique();
+    $table->text('abilities')->nullable();
+    $table->timestamp('last_used_at')->nullable();
+    $table->timestamp('expires_at')->nullable();
+    $table->timestamps();
+});
+
+Schema::create('rnd_pilot_enrollments', function (Blueprint $table): void {
+    $table->foreignId('student_id')->primary()->constrained('users');
+    $table->foreignId('teacher_id')->constrained('users');
+    $table->string('class_id');
+});
+
+Schema::create('rnd_pilot_trials', function (Blueprint $table): void {
+    $table->uuid('id')->primary();
+    $table->foreignId('student_id')->constrained('users');
+    $table->foreignId('teacher_id')->constrained('users');
+    $table->string('class_id');
+    $table->unsignedBigInteger('version')->default(0);
+    $table->json('state');
+});
+
+Schema::create('rnd_pilot_records', function (Blueprint $table): void {
+    $table->id();
+    $table->foreignUuid('trial_id')->constrained('rnd_pilot_trials');
+    $table->string('kind', 20);
+    $table->uuid('idempotency_key');
+    $table->unsignedBigInteger('sequence');
+    $table->foreignId('actor_id')->constrained('users');
+    $table->string('request_hash', 64);
+    $table->json('record');
+    $table->unique(['trial_id', 'kind', 'idempotency_key'], 'rnd_pilot_record_idempotency');
+    $table->unique(['trial_id', 'kind', 'sequence'], 'rnd_pilot_record_sequence');
+});

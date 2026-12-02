@@ -1,0 +1,325 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../features/learning_results/domain/models/own_learning_results.dart';
+import '../features/learning_results/presentation/providers/own_learning_results_provider.dart';
+import 'student_web_shell.dart';
+import 'student_web_theme.dart';
+
+/// Presentation only. Inputs must come from the shared validated own-history API.
+/// This widget neither parses transport data nor grants access to a new activity.
+class StudentOwnLearningHistoryCard extends StatelessWidget {
+  const StudentOwnLearningHistoryCard({
+    required this.moduleTitle,
+    required this.courseTitle,
+    required this.rpsNumber,
+    required this.workingVersion,
+    required this.pretestScore,
+    required this.pretestPassed,
+    required this.posttestScore,
+    required this.posttestPassed,
+    required this.vrRequiredCount,
+    required this.vrCompletedCount,
+    super.key,
+  });
+  final String moduleTitle;
+  final String courseTitle;
+  final int rpsNumber;
+  final bool workingVersion;
+  final int? pretestScore, posttestScore;
+  final bool? pretestPassed, posttestPassed;
+  final int? vrRequiredCount, vrCompletedCount;
+
+  Widget _assessment(
+    BuildContext context,
+    String title,
+    int? score,
+    bool? passed,
+  ) => _HistoryFact(
+    title: title,
+    value: score == null ? 'Belum ada hasil tersimpan' : '$score / 100',
+    detail: passed == null
+        ? null
+        : passed
+        ? 'Lulus'
+        : 'Belum lulus',
+    icon: Icons.fact_check_outlined,
+  );
+
+  @override
+  Widget build(BuildContext context) => StudentPanel(
+    key: const ValueKey('student-own-learning-history'),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _HistoryTag('RIWAYAT HASIL SENDIRI'),
+            _HistoryTag('LATIHAN TEKNIS'),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text(moduleTitle, style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        Text(courseTitle, style: Theme.of(context).textTheme.bodyLarge),
+        const SizedBox(height: 6),
+        Text('RPS versi $rpsNumber${workingVersion ? ' · Versi kerja' : ''}'),
+        const SizedBox(height: 12),
+        const Text(
+          'Catatan ini berasal dari latihan teknis yang tersimpan. Melihat riwayat tidak membuka izin latihan baru.',
+        ),
+        const SizedBox(height: 20),
+        LayoutBuilder(
+          builder: (context, box) {
+            final facts = [
+              _assessment(context, 'Pretest', pretestScore, pretestPassed),
+              _HistoryFact(
+                title: 'Simulasi VR',
+                value: vrRequiredCount == null || vrCompletedCount == null
+                    ? 'Belum ada penyelesaian terverifikasi'
+                    : '$vrCompletedCount dari $vrRequiredCount langkah wajib',
+                detail: vrRequiredCount == null
+                    ? null
+                    : 'Penyelesaian terverifikasi',
+                icon: Icons.view_in_ar_outlined,
+              ),
+              _assessment(context, 'Posttest', posttestScore, posttestPassed),
+            ];
+            if (box.maxWidth < 680 ||
+                MediaQuery.textScalerOf(context).scale(1) >= 1.6) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final fact in facts) ...[
+                    fact,
+                    const SizedBox(height: 12),
+                  ],
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (i, fact) in facts.indexed) ...[
+                  if (i > 0) const SizedBox(width: 14),
+                  Expanded(child: fact),
+                ],
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        const Divider(),
+        const Text('Capaian akademik: Belum dinilai'),
+        const SizedBox(height: 6),
+        Text(
+          workingVersion
+              ? 'Versi kerja RPS belum disahkan untuk nilai akademik resmi.'
+              : 'Nilai akademik resmi belum tersedia untuk catatan latihan teknis ini.',
+        ),
+      ],
+    ),
+  );
+}
+
+class _HistoryFact extends StatelessWidget {
+  const _HistoryFact({
+    required this.title,
+    required this.value,
+    required this.icon,
+    this.detail,
+  });
+  final String title, value;
+  final String? detail;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: StudentWebTheme.canvas,
+      border: Border.all(color: StudentWebTheme.line),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, size: 20, color: StudentWebTheme.teal),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(value, style: Theme.of(context).textTheme.titleLarge),
+        if (detail != null) ...[const SizedBox(height: 6), Text(detail!)],
+      ],
+    ),
+  );
+}
+
+class _HistoryTag extends StatelessWidget {
+  const _HistoryTag(this.label);
+  final String label;
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: StudentWebTheme.paleTeal,
+      borderRadius: BorderRadius.circular(8),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      child: Text(
+        label,
+        style: Theme.of(
+          context,
+        ).textTheme.labelSmall?.copyWith(color: StudentWebTheme.teal),
+      ),
+    ),
+  );
+}
+
+/// Stored evidence is independent of the current activity's launch readiness.
+class StudentOwnLearningHistorySection extends ConsumerWidget {
+  const StudentOwnLearningHistorySection({
+    this.compact = false,
+    this.ordinaryChild,
+    super.key,
+  });
+  final bool compact;
+  final Widget? ordinaryChild;
+
+  Widget _ordinary() => ordinaryChild ?? const SizedBox.shrink();
+
+  Widget _withOrdinary(Widget status) {
+    if (ordinaryChild == null) return status;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [status, const SizedBox(height: 16), _ordinary()],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref
+      .watch(ownLearningResultsProvider)
+      .when(
+        skipLoadingOnRefresh: false,
+        skipLoadingOnReload: false,
+        loading: () => const StudentAsyncState(
+          message: 'Memuat riwayat hasil tersimpan…',
+          loading: true,
+        ),
+        error: (error, _) {
+          final status = StudentAsyncState(
+            message: switch (error) {
+              OwnLearningResultsFailure(
+                kind: OwnLearningResultsFailureKind.authentication,
+              ) =>
+                'Sesi Anda berakhir. Masuk kembali untuk melihat riwayat sendiri.',
+              OwnLearningResultsFailure(
+                kind: OwnLearningResultsFailureKind.denied,
+              ) =>
+                'Riwayat hasil ini tidak dapat diakses oleh akun Anda.',
+              OwnLearningResultsFailure(
+                kind: OwnLearningResultsFailureKind.contract,
+              ) =>
+                'Data riwayat belum dapat diverifikasi. Hasil belum dapat ditampilkan.',
+              _ => 'Riwayat hasil belum dapat dimuat. Silakan coba lagi.',
+            },
+            onRetry: () => ref.invalidate(ownLearningResultsProvider),
+          );
+          return switch (error) {
+            OwnLearningResultsFailure(
+              kind: OwnLearningResultsFailureKind.authentication ||
+                  OwnLearningResultsFailureKind.denied ||
+                  OwnLearningResultsFailureKind.cancelled,
+            ) =>
+              status,
+            _ => _withOrdinary(status),
+          };
+        },
+        data: (history) {
+          if (history.availability == OwnLearningResultsAvailability.empty) {
+            return _ordinary();
+          }
+          if (history.availability ==
+              OwnLearningResultsAvailability.unavailable) {
+            return _withOrdinary(
+              StudentAsyncState(
+                message: 'Layanan riwayat hasil tersimpan belum tersedia.',
+                onRetry: () => ref.invalidate(ownLearningResultsProvider),
+              ),
+            );
+          }
+          final record = history.records.single;
+          if (compact) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 24),
+              child: StudentPanel(
+                key: const ValueKey('student-own-history-entry'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('RIWAYAT LATIHAN TEKNIS TERSIMPAN'),
+                    const SizedBox(height: 10),
+                    Text(
+                      record.module.title,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${record.course.title} · RPS versi ${record.rpsVersion.number}${record.rpsVersion.state == 'working' ? ' · Versi kerja' : ''}',
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Riwayat ini terpisah dari modul yang sedang dipilih di bawah. Anda dapat melihat hasil tanpa memulai latihan baru.',
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      key: const ValueKey('student-own-history-link'),
+                      onPressed: () => context.go('/progress'),
+                      icon: const Icon(Icons.history),
+                      label: const Text('Lihat riwayat tersimpan'),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              StudentOwnLearningHistoryCard(
+                moduleTitle: record.module.title,
+                courseTitle: record.course.title,
+                rpsNumber: record.rpsVersion.number,
+                workingVersion: record.rpsVersion.state == 'working',
+                pretestScore: record.pretest?.score,
+                pretestPassed: record.pretest?.passed,
+                posttestScore: record.posttest?.score,
+                posttestPassed: record.posttest?.passed,
+                vrRequiredCount: record.vr?.requiredCount,
+                vrCompletedCount: record.vr?.completedRequiredCount,
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => ref.invalidate(ownLearningResultsProvider),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Perbarui riwayat hasil'),
+                ),
+              ),
+            ],
+          );
+        },
+      );
+}

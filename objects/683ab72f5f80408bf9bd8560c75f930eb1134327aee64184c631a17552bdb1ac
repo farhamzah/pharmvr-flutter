@@ -1,0 +1,37 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const root=path.resolve(__dirname,'..'),url='http://127.0.0.1:9005/',report={modes:[],steps:[],frames:[],errors:[]};let browser,page,where='';
+const button=(loc,n)=>loc.getByRole('button',{name:n,exact:true}),snap=n=>page.screenshot({path:path.join(root,'review',n+'.png')});
+async function frames(name){const r=await page.evaluate(()=>new Promise(resolve=>{const t=[];let last;function tick(now){if(last)t.push(now-last);last=now;if(t.length<45)requestAnimationFrame(tick);else{t.sort((a,b)=>a-b);resolve({median:t[22],p95:t[42],n:t.length,canvas:document.querySelectorAll('canvas').length});}}requestAnimationFrame(tick);}));report.frames.push({name,...r});}
+async function run(){
+ browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--enable-unsafe-swiftshader','--disable-renderer-backgrounding']});
+ async function check(box){if(!(await box.isChecked()))await box.click();await page.waitForFunction(el=>el.checked,await box.elementHandle());}
+ const ctx=await browser.newContext({viewport:{width:1360,height:860},acceptDownloads:true});page=await ctx.newPage();page.setDefaultTimeout(10000);page.on('pageerror',e=>report.errors.push(String(e)));
+ where='sebelum';try{await page.goto('http://127.0.0.1:9004/',{timeout:9000});await button(page,'Pengembangan kapsul').waitFor({timeout:10000});await snap('01-sebelum');}catch{fs.copyFileSync(path.join(root,'../PharmVR-P1-Wave14-R03-B04-20261201/review/B04-masuk-sesudah.png'),path.join(root,'review/01-sebelum.png'));report.before='Arsip B04';}
+ where='buka';await page.goto(url+'?profil=1');const enter=button(page,'Penyalutan tablet');await enter.waitFor({timeout:30000});await snap('02-sesudah');await page.keyboard.down('w');await frames('berjalan');await page.keyboard.up('w');await enter.click();
+ const d=page.getByRole('dialog',{name:'Pengembangan salut tablet'}),f=n=>d.locator('label').filter({hasText:new RegExp('^'+n.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&'))}).locator('select,input'),b=n=>button(d,n),phase=p=>d.getByText(new RegExp('fase '+p+'$')).waitFor();
+ await d.getByRole('heading',{name:'Bohle BFC 5'}).waitFor();await snap('03-film');await b('Cutaway').click();await f('Fokus komponen').selectOption('drum');await b('Amati gerakan').click();await frames('drum film');await snap('04-film-drum');await b('Lihat zona').click();await d.waitFor({state:'hidden'});await snap('05-zona');await enter.click();
+ for(const m of ['Explorer','Practice','Assessment','Training']){await f('Mode').selectOption(m);report.modes.push(m);}await b('Buat trial inti B03 tersendiri').click();await f('Lot tablet inti').waitFor();
+ for(const method of ['film','sugar']){
+ where=method+' load';await f('Alat').selectOption(method);await f('Identitas wadah trial').fill('QA-WADAH-'+method);await f('Tujuan percobaan').fill('Bandingkan perubahan lapisan dan neraca per tahap.');
+ for(const k of ['Identitas lot cocok','Higiene dan kebersihan alat diperiksa','Inti utuh dan layak untuk trial'])await check(f(k));
+ if(method==='sugar'){await snap('06-pan');await f('Fokus komponen').selectOption('drum');}
+ await b('Muat inti terpilih').click();await phase('loaded');const n=method==='film'?2:5;
+ for(let i=0;i<n;i++){
+ where=method+' tahap '+i;const name=await d.locator('h3').innerText();const weight=await d.getByText('Perhitungan fase untuk ditimbang').locator('b').textContent();await f('Massa fase ditimbang (mg)').fill(weight.replace(/\D/g,''));await f('Lot bahan fase').fill('SUP-'+method+i);await check(f('Bahan siap dan homogen sesuai tahap'));await b('Siapkan bahan salut').click();await phase('prepared');
+ if(method==='film')await f('Tekanan atomisasi (bar)').fill(i===0?'0.8':'1.5');
+ await b('Tambahkan fase').click();await phase('wet');if(i===0&&method==='film'){
+ const prior=await page.evaluate(()=>localStorage.getItem('pharmvr.rnd.b03.local.v1'));await page.reload();await enter.click();await f('Mode').selectOption('Training');await phase('wet');assert.equal(await page.evaluate(()=>localStorage.getItem('pharmvr.rnd.b03.local.v1')),prior);report.restored='film wet';}
+ if(method==='sugar'){if(i===0){await b('Seluruh alat').click();await f('Fokus komponen').selectOption('drum');await phase('wet');report.focusPreservedCheckpoint=true;}await snap('pan-etape-'+(i+1));}
+ await b('Distribusikan lapisan').click();await phase('distributed');const dry=b(method==='sugar'&&i===4?'Selesaikan pemolesan kering':'Selesaikan pengeringan');for(let j=0;j<15&&await dry.isVisible();j++){await dry.click();await page.waitForTimeout(80);}
+ report.steps.push(name);}
+ if(method==='film'){await b('Keluarkan tablet').click();await d.locator('output').filter({hasText:'investigasi'}).waitFor();await f('Investigasi dan koreksi').fill('Permukaan kasar pada fase awal. Atomisasi dikoreksi dan seri terdampak dipisahkan.');await b('Catat investigasi').click();}
+ await b('Keluarkan tablet').click();await d.getByText(/unloaded · gain kering/).waitFor();await snap(method+'-hasil');
+ await d.locator('summary').filter({hasText:'Alokasi sampel pengujian'}).click();
+ for(const purpose of ['Fisik','Waktu hancur','Disolusi','Retain']){await f('Tujuan pengujian').selectOption(purpose);await b('Alokasikan unit').click();await page.waitForTimeout(80);}
+ await d.locator('summary').filter({hasText:'Alokasi sampel pengujian'}).click();}
+ await d.getByRole('button',{name:'Gunakan S3',exact:true}).click();const dl=page.waitForEvent('download');await b('Unduh jurnal salut').click();await (await dl).saveAs(path.join(__dirname,'S10-UI-JURNAL.json'));const data=JSON.parse(fs.readFileSync(path.join(__dirname,'S10-UI-JURNAL.json')));assert.equal(data.runs.length,2);assert.equal(data.allocations.length,8);assert.equal(data.allocations[2].status,'digunakan');for(const r of data.runs){assert.equal(r.phase,'unloaded');const t=r.massBalance;assert.equal(t.input,t.deposited+t.evap+t.loss+t.residue);}
+ where='sentuh';const mob=await browser.newContext({isMobile:true,hasTouch:true,viewport:{width:412,height:890},deviceScaleFactor:1});const mp=await mob.newPage();await mp.goto(url);await button(mp,'Penyalutan tablet').tap();await mp.getByRole('dialog',{name:'Pengembangan salut tablet'}).waitFor();await mp.screenshot({path:path.join(root,'review/sentuh.png')});report.touch='emulasi 412 × 890';await mob.close();assert.equal(report.errors.length,0);report.status='PASS';
+}
+run().catch(async e=>{report.status='STOP';report.where=where;report.reason=String(e);console.error(where,e);if(page){await snap('diagnosis');console.error((await page.locator('body').innerText()).slice(-1300));}process.exitCode=1;}).finally(async()=>{fs.writeFileSync(path.join(__dirname,'S10-UI.json'),JSON.stringify(report,null,2));await browser?.close();});
+

@@ -1,0 +1,32 @@
+# Wave 14 — Fluid Bed Dryer di Machine Explorer
+
+Pada Wave 13, fokus **Kantong filter** menggeser kamera ke badan baja yang masih tertutup. Garis panduan menyambungkan titik label di depan mesin. Pengguna belum bisa melihat bagaimana udara masuk di bawah pelat distributor, melewati granul dan filter, lalu keluar melalui saluran belakang.
+
+## Rujukan dan perubahan pembelajaran
+
+| Komponen | Pembanding pabrikan | Penerapan pada model |
+|---|---|---|
+| Inlet, distributor, dan ruang pengering | GEA menjelaskan bahwa udara masuk melalui pelat berlubang dan membuat granul basah terfluidisasi. | Arah panah dimulai dari inlet bawah, naik melalui pelat, dan menembus ruang granul. [GEA Fluid Bed Processors](https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-processors/) |
+| Filter dan exhaust | Filter proses GEA menahan partikel. Udara yang membawa uap air keluar melalui exhaust. Glatt memperlihatkan bahwa konstruksi filter dapat berbeda menurut konfigurasi sistem. | Fokus membuka tampilan kelompok filter. Jalur sebelum dan sesudah filter dibedakan warnanya sampai exhaust belakang. [GEA Fluid Bed Processors](https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-processors/) · [Glatt Fluidized Bed Systems](https://www.glatt.com/products/fluidized-bed-systems/) |
+| Pembersihan dengan shaker | GEA membedakan pembersihan shaker tunggal, yang dapat menghentikan fluidisasi, dari konfigurasi dengan kompartemen lain. | Saat membersihkan filter pada simulasi ini, animasi aliran berhenti dan status menampilkan pembersihan filter. [GEA Fluid Bed Processors](https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-processors/) |
+| Wadah dan troli | Bukti tahap ini berasal dari model dan pengendali PharmVR. Kesesuaian desain troli dengan model OEM tertentu menunggu pemeriksaan. | Titik pelat dan ruang granul ikut bergeser dengan troli. Pengisian dan pengambilan bahan tersedia di model ketika pengendali mengizinkannya. |
+
+Ukuran, proporsi, bahan konstruksi, setelan proses, dan batas mutu masih memerlukan pemeriksaan validator sebelum dipakai sebagai acuan mesin atau penilaian resmi. Bentuk lintasan panah merupakan panduan kualitatif berdasarkan posisi komponen model. Belum ada uji alat fisik atau penerimaan visual Owner untuk perubahan ini.
+
+## Bukti penerimaan yang dicari pada kandidat terpadu
+
+1. Dari daftar Machine Explorer, buka **Pengering fluid bed** dan pilih **Kantong filter**. Pastikan kelompok filter terlihat di balik badan mesin dan **Keluaran udara** dapat dipilih sebagai fokus tersendiri.
+2. Tampilkan jalur udara. Amati lintasannya dari inlet bawah ke distributor, granul, filter dan exhaust. Panah hanya bergerak ketika pengeringan berjalan. Jeda membekukan arah panah dan lanjutkan menggerakkannya kembali.
+3. Pada Training, nyalakan daya, tarik troli, atur jumlah, muat granul basah, dan kunci troli. Pastikan **START** tersedia setelah troli terkunci. Ketika pengeringan selesai, tarik troli lalu ambil granul kering.
+4. Hentikan pengeringan di tengah siklus dan aktifkan pembersihan filter. Pastikan pengambilan granul tetap terkunci dan readout menunjukkan pembersihan. Selesaikan siklus setelah pembersihan usai.
+5. Ulangi pemilihan filter serta aksi troli di perangkat target. Pada layar kecil, cek label dan akses tombol saat kamera fokus. Pada headset, periksa target dan keterbacaan melalui kontrol tatapan atau kontroler.
+
+## Prioritas telaah tracker 41 alat
+
+Ledger Wave 12 mencatat 41 entri dengan bukti fungsi sesuai lingkup masing-masing dan sembilan entri dengan uji browser pada aplikasi terkompilasi. Semua 41 menunggu penerimaan visual terhadap referensi OEM. Uji alat atau perangkat fisik tercatat `NOT_RUN`. SHA-256 tracker `b3153c2965add9207eba2e29846972d2c8f72bae0e3523d247f5db752d3e1d0a`.
+
+- Untuk Sub-CPMK 5 dan 6, uji lebih dulu **wet screen** dari kedatangan granul sampai hasil keluar. Tracker mencatat bukti pengendali saja. **Ayakan analitis, laju alir, bulk/tap density**, dan **susut pengeringan** memiliki bukti browser dengan fixture, sehingga masih perlu siklus melalui aplikasi terkompilasi.
+- Untuk Sub-CPMK 7 dan 10, uji hubungan hasil **mesin tablet** dengan instrumen **kekerasan, friabilitas, dan disintegrasi** serta siklus **pan coating**. Tracker mencatat bukti terkompilasi untuk tablet press dan fluid-bed coater, serta fixture untuk instrumen dan pan coating. Periksa ruang lingkup mesin masing-masing sebelum menutup penerimaan.
+- Untuk lintasan pabrik lintas peran, **LIMS, penanganan gudang, dan pemeriksaan fasilitas QA** baru memiliki bukti pengendali di tracker tersebut. Uji perpindahan bahan dan jejak serah terima melalui tampilan produksi sebelum penerimaan.
+
+Sumber cakupan historis [tracker Wave 12](E:/Flutter/pharmvrpro/output/PharmVR-P1-Wave12-20261130/qa/W12-TRACKER-41-ALAT.json).

@@ -1,0 +1,36 @@
+# STG-01 — diagnosis offline setelah rollback
+
+**Hasil aktual:** SCP0/SSH1. Owner melaporkan `ROLLED_BACK_STG01_ONLY`, lalu `HTTPS_SMOKE_200;ROLLED_BACK`. Ini kegagalan smoke sesudah cutover sementara, bukan kegagalan password atau syntax. Tidak ada retry/koneksi/perubahan remote pada diagnosis ini. Wave8 artifact tidak diubah.
+
+Sumber: `Wave8/release/d/TRANSPORT-STATUS.json`, terminal Owner yang diteruskan Root, helper tersegel `resume_stg01_final.py` SHA `cc89a470ac48935a7688c80a700ee36c0290c11b5129910bf311be70c56546c3`, serta definisi `fetch`/`restore` di `Wave7/release/d/install_stg01.py` SHA `9bbb2fcea8f99036d05d02165809d1fe10b8076d18835089aad3267525bc59c3`.
+
+## Posisi kegagalan yang dapat dibuktikan
+
+Helper final baris64–66 mencatat config pins, mengganti private config, memvalidasi syntax dan mengirim SIGHUP ke dedicated master. Baris79 memanggil rollback hanya bila `changed=True`. Dengan keluaran Owner tersebut, cutover sementara memang terjadi; pesan `application_source_changed:false` tidak berarti nginx sama sekali tidak pernah berubah.
+
+`fetch` asli baris45 melempar `HTTPS_SMOKE_200` jika **curl exit bukan0 ATAU status bukan200**. Ia tidak mencatat status aktual/curl stderr/path pada exception. Karena itu tidak dapat dipastikan apakah respons401,403,404,5xx, timeout atau error TLS/transport. Tiga lokasi setelah cutover dapat menghasilkan kode persis ini:
+
+| Baris helper final | Pemeriksaan expected200 | Implikasi jika ini titik gagal |
+| --- | --- | --- |
+| 67 | `GET /scene/rnd-machine-explorer`, Basic existing | Guest401 dengan realm sudah PASS; hash HTML authenticated belum diperiksa. |
+| 69 | `GET /rnd-learning-assets/index-BDfMSMD6.js`, Basic existing | Entry authenticated200 dan hash HTML sudah PASS; guest aset401 sudah PASS. |
+| 72 | `GET /learning-gallery?room=gallery&mode=free`, tanpa Basic | Entry/aset authenticated/hash dan semua negative probes terdahulu sudah PASS. |
+
+Guest entry401 dan realm Basic **pasti sudah PASS** sebelum salah satu dari ketiga titik tersebut. Pre-cutover Gallery200 (baris47) bukan titik kegagalan ini: bila gagal di sana, `changed` masihFalse sehingga tidak akan ada rollback. Hash mismatch memiliki kode lain (`SERVED_INDEX`, `SERVED_ENTRY_JS`, `GALLERY_CHANGED`), jadi kode yang dilaporkan tidak membuktikan mismatch bytes.
+
+Rollback asli baris55–58 mengembalikan backup exact old hash `d340c930b3b9e6cb8eacf75e47a0ed415918627a4cfa26f3fc9f8706823da4bb`, mempertahankan metadata, menjalankan syntax, SIGHUP dedicated master dan memeriksa hash active config. Ia **tidak** menjalankan HTTP post-rollback atau menunggu readiness worker. Keluaran sukses ini mendukung restorasi config; Root memverifikasi keadaan HTTPS aktual secara independen.
+
+## Topologi dan hipotesis, bukan temuan
+
+Smoke meminta HTTPS `xr-staging.pharmvr.cloud:443` dengan `curl --resolve ...:127.0.0.1`, melewati edge443 kemudian private XR18288. Config yang diubah hanya private server18288; global edge nginx tetap diproteksi hash. Basic password telah cocok dengan file existing sebelum cutover.
+
+Jika titik gagal adalah entry/aset authenticated, kemungkinan yang perlu dibedakan ialah edge menghapus/mengganti Authorization, akses file/ancestor oleh worker, autentikasi nginx, atau transient/transport. **Belum ada bukti untuk memilih satu penyebab.** Sandi yang cocok secara lokal tidak membuktikan header sampai di nginx18288. Tidak perlu meminta Owner membuat sandi baru atau membangun ulang aplikasi untuk hipotesis ini.
+
+## Bukti read-only berikutnya yang tepat (belum dijalankan)
+
+1. Ambil **metadata aman** `CONFIG-PINS.json`: before/after/mode/uid/gid, actual hash config aktif serta pointer current. Jangan mengambil htpasswd, `.env`, token atau hash kredensial. File pins sekarang ada dan sibling candidate telah dipindah saat cutover; helper lama sengaja akan menolak replay (`ALREADY_RESUMED_OR_CHANGED`), sehingga jangan menjalankan ulang launcher yang sama.
+2. Dari access/error log existing, potong hanya interval percobaan terakhir dan tiga path di tabel: waktu, method/path tanpa query rahasia, status, upstream status, error class/per-file errno. Jangan menyertakan Authorization/Cookie atau dump log penuh. Ini dapat membedakan probe pertama yang gagal tanpa aktivasi baru.
+3. Tinjau **direktif terpilih** edge XR443→18288 yang mengatur forwarding Authorization serta auth/proxy/error interception; laporkan preserve/clear/replace dan nama aturan, bukan nilai header/secret. Periksa metadata worker uid/gid dan traverse/read permissions pada existing release dan file auth, tanpa membaca isi file auth.
+4. Jika log tidak cukup, nyatakan gap. Probe authenticated terhadap kandidat yang telah rollback memerlukan rancangan diagnostik terbatas dan izin baru; jangan memakai kegagalan ini sebagai izin aktivasi ulang. Tidak ada account/credential login/backend request yang diusulkan dalam tahap read-only ini.
+
+Keputusan: **STG-01 belum diterima aktif; rollback dilaporkan sukses.** STG-02/03, production dan official outcome tetap HOLD/OFF. Root memiliki pembuktian HTTPS post-rollback, Agent D belum menjalankan operasi tambahan.

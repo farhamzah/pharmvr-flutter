@@ -1,0 +1,187 @@
+"""Render the Owner report from the local Wave 13 receipts."""
+
+from pathlib import Path
+import json
+from xml.sax.saxutils import escape
+
+from PIL import Image as Raster
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+
+BASE = Path(__file__).resolve().parents[1]
+QA = BASE / 'qa'
+PDF = BASE / 'PharmVR-Laporan-Wave13-dan-Kesiapan-Wave14-2026-11-30.pdf'
+INK = colors.HexColor('#193843')
+TEAL = colors.HexColor('#08685F')
+MUTED = colors.HexColor('#4B646C')
+PALE = colors.HexColor('#EAF4F1')
+LINE = colors.HexColor('#D2DEDA')
+AMBER = colors.HexColor('#FAECD0')
+WHITE = colors.white
+FONTS = Path('C:/Windows/Fonts')
+pdfmetrics.registerFont(TTFont('PharmBody', FONTS / 'arial.ttf'))
+pdfmetrics.registerFont(TTFont('PharmBold', FONTS / 'arialbd.ttf'))
+
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+
+def p(text, kind='body'):
+    font, size, leading, tint, after = {
+        'label': ('PharmBold', 9, 12, TEAL, 8),
+        'hero': ('PharmBold', 29, 34, INK, 14),
+        'heading': ('PharmBold', 22, 26, INK, 12),
+        'body': ('PharmBody', 10, 15, INK, 9),
+        'caption': ('PharmBody', 8.6, 12.1, MUTED, 7),
+        'cell': ('PharmBody', 9, 12.5, INK, 0),
+        'first': ('PharmBold', 9, 12.5, INK, 0),
+        'col': ('PharmBold', 8.8, 12, WHITE, 0),
+        'number': ('PharmBold', 20, 23, TEAL, 1),
+    }[kind]
+    return Paragraph(escape(str(text)), ParagraphStyle(kind, fontName=font, fontSize=size,
+                     leading=leading, textColor=tint, spaceAfter=after))
+
+
+def heading(label, title):
+    return [p(label, 'label'), p(title, 'heading')]
+
+
+def table(columns, rows, widths):
+    values = [[p(item, 'col') for item in columns]]
+    values.extend([[p(item, 'first' if i == 0 else 'cell') for i, item in enumerate(row)] for row in rows])
+    out = Table(values, colWidths=widths, hAlign='LEFT', repeatRows=1)
+    out.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), INK),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [WHITE, PALE]),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 9),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 9),
+        ('TOPPADDING', (0, 0), (-1, -1), 7),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+        ('LINEBELOW', (0, -1), (-1, -1), .5, LINE),
+    ]))
+    return out
+
+
+def banner(title, text):
+    return Table([[p(title, 'first')], [p(text, 'cell')]], colWidths=[503], hAlign='LEFT',
+                 style=[('BACKGROUND', (0, 0), (-1, -1), AMBER),
+                        ('LEFTPADDING', (0, 0), (-1, -1), 12), ('RIGHTPADDING', (0, 0), (-1, -1), 12),
+                        ('TOPPADDING', (0, 0), (-1, 0), 9), ('BOTTOMPADDING', (0, -1), (-1, -1), 10)])
+
+
+def picture(name, width, height):
+    path = QA/name
+    with Raster.open(path) as raster:
+        w, h = raster.size
+    scale = min(width / w, height / h)
+    return Image(str(path), width=w*scale, height=h*scale, hAlign='LEFT')
+
+
+def footer(canvas, doc):
+    canvas.setStrokeColor(LINE)
+    canvas.line(46, 43, A4[0]-46, 43)
+    canvas.setFillColor(MUTED)
+    canvas.setFont('PharmBody', 8)
+    canvas.drawString(46, 29, 'PharmVR · R&D Industri · Wave 13')
+    canvas.drawRightString(A4[0]-46, 29, f'30 November 2026  |  {doc.page}')
+
+
+
+
+def main():
+    manifest = read(BASE / 'release/RELEASE-MANIFEST.json')
+    audit = read(QA / 'W13-ACADEMIC-RECONCILIATION.json')
+    batch = read(QA / 'W13-BATCH-TRACE.json')
+    sur = read(BASE / 'PHVR-SUR-TRACEABILITY-R01.json')
+    checks = manifest['results']
+    technical = checks['browser'] == 'PASS'
+    has_research = checks['research'] == 'PASS_W13_LOCAL_RESEARCH_SEPARATION'
+    has_report = checks['production_report'] == 'PASS_REPORT_AUTHORITY_REGRESSION'
+    research_checks = read(QA / 'W13-RESEARCH-HTTP.json')['request_checks'] if has_research else None
+    styles = {'open': 'Menunggu pemeriksaan dan penutupan temuan'}
+    doc = SimpleDocTemplate(str(PDF), pagesize=A4, rightMargin=46, leftMargin=46, topMargin=43, bottomMargin=57,
+                            title='PharmVR | Tindak lanjut seminar dan kandidat Wave 13', author='PharmVR')
+    story = [
+        p('PHARMVR · TINDAK LANJUT SEMINAR USULAN RISET', 'label'),
+        p('Wave 13 dan kesiapan Wave 14', 'hero'),
+        p('30 November 2026 · Untuk Owner dan reviewer PharmVR', 'caption'),
+        p('Masukan LS4 telah ditautkan ke kebutuhan penelitian, rancangan produk, bukti Wave 1–12, kesenjangan dan langkah penerimaan. Owner memilih proposal 19 November 2026 sebagai acuan kerja. Konfirmasi dokumen yang disahkan dan keputusan modul penelitian masih diperlukan.'),
+        table(['Cakupan', 'Hasil dan batas'], [
+            ('11 masukan tertulis', 'Ditelusuri ke LS4 halaman 2–3. Baris nomor 3 kosong pada dokumen yang diterima.'),
+            ('14 Sub-CPMK', '108 aktivitas Practice ditelaah sampai tingkat tindakan. Empat contoh perilaku afektif diajukan sebagai observasi.'),
+            ('72 kriteria', '100 hubungan kriteria–kasus. Batas skor, versi dan metode rubrik existing dipertahankan.'),
+            ('210 butir validasi', 'Salinan 191 butir Wave 12 dipertahankan dan 19 butir SUR atau pemeriksaan teknis ditambahkan.'),
+            ('Kandidat lokal', manifest['candidate_id'] + (' · ' + str(checks['browser_checks']) + ' pemeriksaan browser lintas aplikasi lulus.' if technical
+                else ' · Verifikasi browser lintas aplikasi belum lengkap.')),
+            ('Wave 14 Final RC', styles['open'] + '. Private staging dan Production berstatus HOLD. Skor akademik resmi OFF.'),
+        ], [144, 359]),
+        Spacer(1, 17),
+        banner('Temuan kritis batch', 'Secondary Packing menghasilkan 24 karton baik pada run sintetis. Fixture Warehouse mengharapkan 20 karton dan menolak penerimaan. Jalur pelepasan QA dan readback Warehouse yang terhubung belum terbukti.'),
+        Spacer(1, 12),
+        p('Mulai dari Master Akademik dan PHVR-SUR-TRACEABILITY-R01. Register validator, bukti pengujian dan manifest kandidat ada di ZIP. Preview lokal dapat dijalankan dari folder kandidat melalui MULAI-REVIEW-WAVE13.cmd.', 'caption'),
+        PageBreak(),
+    ]
+    story += heading('LS4 28 JULI 2025', 'Tindak lanjut masukan tertulis') + [
+        p('Matriks lengkap berisi kebutuhan penelitian, keputusan desain, implementasi, bukti, kesenjangan, kerja dua gelombang dan keputusan metodologis. Kolom perbaikan pada lembar LS4 yang diterima kosong. Keputusan reviewer dicatat di register Wave 13.'),
+        table(['Sumber', 'Substansi', 'Bukti atau keputusan berikutnya'], [
+            ('Sriwidodo · hlm. 2', 'Waktu studi dan percepatan riset.', 'Urutkan pekerjaan berdasarkan dependensi dan tetapkan jadwal dengan promotor.'),
+            ('Eri Amalia · hlm. 2', 'Tindak lanjuti penguji dan lengkapi metode assessment.', 'Pemetaan aktivitas selesai disusun. Metode, validitas rubrik dan kalibrasi menunggu penelaah.'),
+            ('Ida Musfiroh · hlm. 2', 'Analisis pembelajaran reguler dan tunjukkan kebaruan pada latar belakang serta metode.', 'Gunakan peta kebutuhan dan bukti lokal. Peneliti menelaah literatur primer dan menetapkan batas klaim.'),
+            ('Arry Yanuar · hlm. 2–3', 'Fokus pengembangan/pedagogi, bias Hawthorne, cakupan universitas, kedalaman kognitif dan psikomotorik.', 'Acuan kerja memakai empat kelas Unpad. Penilaian primer kognitif eksploratif. Validitas, perluasan populasi dan level prosedural dibahas bersama promotor.'),
+            ('Taofik Rusdiana · hlm. 3', 'Analisis kesenjangan materi CPOB dan indikator pengujian yang lebih rinci.', 'Peta kebutuhan CPOB dan matriks 108 aktivitas siap ditelaah. Keputusan penilaian menunggu bukti dan reviewer.'),
+        ], [121, 178, 204]),
+        Spacer(1, 12),
+        p('Baris Henderi tercantum pada LS4 halaman 2 tanpa saran tertulis. Matriks mencatat kondisi sumber tersebut.', 'caption'),
+        p('Pengukuran eksploratif pada naskah 19 November menggunakan kelas sebagai unit analisis. Dokumen kaji etik 30 September menyebut populasi lain. Sebelum penelitian, cocokkan versi yang disahkan, perubahan yang diperbolehkan dan ruang lingkup rekrutmen.'),
+        PageBreak(),
+    ]
+    story += heading('ASSESSMENT DAN DATA', 'Bukti pemahaman dan kesiapan instrumen') + [
+        p('Pada setiap aktivitas, matriks mencatat indikator, ranah kompetensi, usulan taksonomi, tindakan, bukti, benar/parsial/salah, kaitan rubrik, metode dan formula yang berlaku. Bobot master produk tetap 100 persen, dengan S06 8 persen pada master dan 7,5 persen pada RPS asli.'),
+        table(['Jalur data', 'Acuan pengukuran', 'Pemisahan'], [
+            ('Assessment internal', 'Skor draf produk dan jejak bukti yang mendasari hasil.', 'Student dan Ruang Dosen.'),
+            ('Kognitif', '25 pilihan ganda, pretest dan posttest. Total 0–25 untuk tes lengkap.', 'Instrumen dan kunci berversi.'),
+            ('CAMIL', '27 butir, 9 dimensi. Dimensi dihitung setelah tiga respons lengkap.', 'Persepsi peserta VR.'),
+            ('Prosedural', '9 indikator, level 1–4. Dua observer menilai secara independen.', 'Status tidak teramati disimpan.'),
+            ('Keterlaksanaan', 'Orientasi, durasi, mode, versi, bantuan, jeda dan kejadian teknis.', 'Catatan proses tanpa skor.'),
+        ], [107, 253, 143]),
+        Spacer(1, 12),
+        p('Periksa pemahaman dengan membedakan pilihan benar yang berasal dari penalaran tepat dan pilihan benar yang kebetulan. Kontra-contoh dalam kajian mencakup selisih benar dari sampel salah, konfigurasi tepat dengan alasan teknis yang keliru, dan penghentian yang melindungi keselamatan. Kecocokan data dan urutan dapat diperiksa secara terstruktur. Argumentasi dan sikap dinilai melalui bukti dan penelaahan manusia.'),
+        p('Level C2–C5 dan P4–P5 menyatakan target usulan kompetensi. Level penilaian produk 0–4 dan observasi penelitian 1–4 dibaca menurut deskriptor masing-masing. Transfer keterampilan ke alat fisik memerlukan pengujian yang sesuai.'),
+        p(('Pencatatan dan ekspor terpisah untuk empat jalur penelitian lulus ' + str(research_checks) +
+           ' pemeriksaan HTTP lokal sintetis dan pemeriksaan ulang basis data.' if has_research else
+           'Pencatatan dan ekspor lokal sintetis sudah disiapkan. Receipt lengkap pengujian masih menunggu.') +
+          ' Jalur tersebut nonaktif secara default. Penyambungan otomatis log dari perangkat dan penggunaan data nyata belum diterapkan.'),
+        p('Acuan · Proposal kerja §§3.5–3.7, Tabel III.3–III.4. Bab IV Wave 10 §4.2.4, Tabel IV.19–IV.22. Kajian dan matriks lengkap ada di folder academic dan research.', 'caption'),
+        PageBreak(),
+    ]
+    story += heading('PENERIMAAN DAN RELEASE', 'Bukti teknis dan syarat penutupan') + [
+        table(['Pemeriksaan', 'Disposisi'], [
+            ('Laporan produksi', 'Regresi browser lulus untuk 1 dari 12, 12 dari 12 dan laporan server yang tidak tersedia. Warehouse sendiri tidak menandai seluruh tahapan selesai.' if has_report
+             else 'Source diperbaiki agar progres tidak dianggap lengkap dari Warehouse saja atau cache lokal. Bukti browser masih terbuka.'),
+            ('Integrasi lintas aplikasi', ('Browser lulus ' + str(checks['browser_checks']) +
+             ' pemeriksaan pada inventaris build yang dicocokkan. Student, Learning dan Assessment tetap memakai artefak Wave 12 yang sama.' if technical
+             else 'Verifikasi lokal parsial. Gunakan status dan checkpoint pada receipt. Learning, Assessment serta Student dipertahankan dari Wave 12.')),
+            ('Uji satu batch', 'Controller Secondary dan aturan karantina Warehouse berfungsi pada lingkup masing-masing. Jumlah, BPR dan status QA masih harus mengalir dalam satu riwayat lintas fasilitas.'),
+            ('Empat mode perangkat', 'Desktop browser diuji sesuai receipt. Bukti Android sentuh/Cardboard dan WebXR Quest berasal dari cakupan emulasi sebelumnya. Belum ada penerimaan perangkat fisik.'),
+            ('Validasi ahli dan Owner', 'Gunakan register 210 butir untuk mesin/OEM, metode, CPOB, indikator, lima landasan, akses, interaksi, kalibrasi dan visual. Keputusan penelaah belum diisi.'),
+        ], [147, 356]),
+        Spacer(1, 13),
+        p('Untuk kandidat final, selaraskan serah terima batch dan validasi hak QA, telaah model dan instrumen, selesaikan penerimaan perangkat dan visual, lalu uji regresi dengan manifest tunggal. Skenario reviewer dan hasil akhir dicatat pada versi yang ditinjau.'),
+        p('Catatan keterlaksanaan mendukung penilaian durasi, versi, bantuan dan penyimpangan. Peneliti dan promotor menetapkan cara mengendalikan dan melaporkan efek Hawthorne, pengaruh kebaruan dan batas generalisasi.'),
+        banner('Keputusan rilis', 'Wave 14 masih terbuka. Aktivasi staging dan Production memerlukan keputusan terpisah. Kandidat lokal tetap memakai data latihan dan penilaian akademik resmi OFF.'),
+    ]
+    assert audit['register_items'] == 210 and len(sur['masukan']) == 11
+    assert batch['status'] == 'BLOCKED_FULL_BATCH_PARTIAL_CONTROLLER_PROOF'
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    print(PDF)
+
+
+if __name__ == '__main__':
+    main()

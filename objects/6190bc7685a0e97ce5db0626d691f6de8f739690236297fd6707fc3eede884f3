@@ -1,0 +1,229 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use App\Services\RndPilot\CriterionDraftCatalog;
+use App\Services\RndPilot\DraftObeScoring as Scores;
+use App\Services\RndPilot\DraftRubricChecks;
+use App\Services\RndPilot\DraftRubricPolicy;
+use App\Services\RndPilot\RndPilotLearning;
+use App\Services\TechnicalLearningAccess;
+use Illuminate\Support\Str;
+
+$app = require __DIR__ . '/bootstrap.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$catalog = $app->make(CriterionDraftCatalog::class);
+$policy = $app->make(DraftRubricPolicy::class);
+$scorer = $app->make(Scores::class);
+$checks = $app->make(DraftRubricChecks::class);
+$capture = __DIR__ . '/W12-SCORING-SYNTHETIC-INPUT.json';
+$contractPin = hash_file('sha256', resource_path('obe/rnd-draft-criteria.v1.json'));
+if (in_array('--from-capture', $argv, true)) {
+    $saved = json_decode(file_get_contents($capture), true, 96, JSON_THROW_ON_ERROR);
+    if (($saved['catalog_sha256'] ?? null) !== $contractPin || ($saved['purpose'] ?? null) !== 'technical_fixture') {
+        throw new RuntimeException('The synthetic scoring capture is not bound to this catalog.');
+    }
+    $bundles = $saved['bundles'];
+} else {
+    $teacher = User::findOrFail(1);
+    $grant = $app->make(TechnicalLearningAccess::class)->grant(User::findOrFail(2));
+    $bundles = $app->make(RndPilotLearning::class)->obeSource($teacher, $grant, array_keys($policy->cases()));
+    file_put_contents($capture, json_encode([
+        'purpose' => 'technical_fixture', 'catalog_sha256' => $contractPin, 'bundles' => $bundles,
+    ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . PHP_EOL, LOCK_EX);
+}
+$schema = json_decode(file_get_contents(resource_path('obe/rnd-draft-criteria.v1.json')), true, 64, JSON_THROW_ON_ERROR);
+
+function check(bool $value, string $case, string $test): void
+{
+    if (!$value) {
+        throw new RuntimeException($case . ' failed ' . $test);
+    }
+}
+
+function values(mixed $value, array $shape): iterable
+{
+    if (isset($shape['enum'])) {
+        foreach ($shape['enum'] as $option) {
+            if ($option !== $value) {
+                yield $option;
+            }
+        }
+        return;
+    }
+    if ($shape['type'] === 'object' || $shape['type'] === 'array') {
+        if ($shape['type'] === 'array' && count($value) > $shape['minItems']) {
+            yield array_slice($value, 1);
+        }
+        foreach ($value as $key => $child) {
+            $sub = $shape['type'] === 'object' ? $shape['properties'][$key] : $shape['items'];
+            foreach (values($child, $sub) as $changed) {
+                $copy = $value;
+                $copy[$key] = $changed;
+                yield $copy;
+            }
+        }
+        return;
+    }
+    $options = match ($shape['type']) {
+        'boolean' => [!$value],
+        'integer' => [$shape['minimum'], $value + 1],
+        'number' => [0, $value + 1],
+        'string' => ['QA-observasi-pembanding', $value . '-QA'],
+        default => [],
+    };
+    foreach ($options as $option) {
+        if ($option !== $value) {
+            yield $option;
+        }
+    }
+}
+
+function status(array $row, string $expected, string $pair, string $test): void
+{
+    check($row['assessment_status'] === $expected && $row['draft_points'] === null
+        && !$row['review_allowed'], $pair, $test);
+}
+
+$result = [];
+foreach ($catalog->definitions() as $id => $definition) {
+    $rule = $policy->rule($id);
+    $expectedCount = $rule['objective_percent'] > 0 ? 4 : 0;
+    check(count($rule['checks']) === $expectedCount && count($definition['descriptor_levels_draft']) === 5, $id, 'policy shape');
+    $criterion = [
+        'criterion' => $id, 'method' => $definition['method'], 'maximum' => $definition['maximum_points_locked'],
+        'descriptors' => array_values($definition['descriptor_levels_draft']),
+        'objective_checks' => array_map(static fn (array $rule): array => [$rule['key'], $rule['field'], $rule['test']], $rule['checks']),
+        'critical_indexes' => $rule['critical_check_indexes'], 'cases' => [],
+        'descriptor_semantics' => 'PENDING_EXPERT_CALIBRATION',
+    ];
+    foreach ($definition['linked_case_revisions'] as $case => $revision) {
+        $pair = $id . '/' . $case;
+        $source = $bundles[$case];
+        $source['review_records'] = [];
+        $run = static fn (?array $input): array => $scorer->score($id, $case, $revision, $input, true);
+        $baseline = $run($source);
+        $needsReview = $rule['objective_percent'] < 100;
+        check($baseline['assessment_status'] === ($needsReview ? Scores::REVIEW : Scores::SCORED), $pair, 'actual baseline');
+        check($baseline['evidence_sha256'] !== null, $pair, 'scoped digest');
+        $max = $definition['maximum_points_locked'];
+        status($run(null), Scores::NOT_ASSESSED, $pair, 'no attempt');
+        foreach (['pending' => Scores::INSUFFICIENT, 'invalid' => Scores::INVALID, 'unavailable_technical' => Scores::TECHNICAL] as $state => $name) {
+            $input = $source;
+            $input['trial']['criteria'][$id]['evidence_status'] = $state;
+            status($run($input), $name, $pair, $state);
+        }
+        $input = $source;
+        $input['trial']['scenario_version'] = 'QA-wrong-revision';
+        status($run($input), Scores::TECHNICAL, $pair, 'stale scenario');
+
+        $criterionRow = $source['trial']['criteria'][$id];
+        $snapshot = (new ReflectionMethod($scorer, 'context'))->invoke($scorer, $source, $criterionRow);
+        $facts = $criterionRow['typed_evidence'];
+        $pattern = static fn (array $candidate): array => array_map(
+            static fn (array $check): bool => $checks->evaluate($check, $candidate, $snapshot), $rule['checks'],
+        );
+        $original = $pattern($facts);
+        if ($expectedCount) {
+            check(abs($baseline['objective_points'] - $max * $rule['objective_percent'] * $baseline['objective_level'] / 400) < 1e-9,
+                $pair, 'independent objective scaling');
+        }
+        $alternate = [];
+        $seen = [json_encode($original) => true];
+        foreach ($expectedCount ? $facts : [] as $key => $observations) {
+            foreach ($observations as $index => $fact) {
+                foreach (values($fact['value'], $schema['evidence_definitions'][$key]['shape']) as $value) {
+                    $copy = $facts;
+                    $copy[$key][$index]['value'] = $value;
+                    if (!$catalog->validObservation($key, $copy[$key][$index])) {
+                        continue;
+                    }
+                    $actual = $pattern($copy);
+                    $signature = json_encode($actual);
+                    if (isset($seen[$signature])) {
+                        continue;
+                    }
+                    $seen[$signature] = true;
+                    $input = $source;
+                    $input['trial']['criteria'][$id]['typed_evidence'] = $copy;
+                    $outcome = $run($input);
+                    $critical = array_filter($rule['critical_check_indexes'], static fn (int $i): bool => !$actual[$i]);
+                    $missingCorrection = $id === 'S06-R03' && !isset($copy['repeat_trace'])
+                        && ($copy['receipt_trace'][0]['value']['labelMatched'] ?? null) !== true;
+                    if ($missingCorrection) {
+                        status($outcome, Scores::TECHNICAL, $pair, 'required repeat evidence missing');
+                    } elseif ($critical) {
+                        status($outcome, Scores::INVALID, $pair, 'critical failed check');
+                    } else {
+                        $level = count(array_filter($actual));
+                        check(in_array($outcome['assessment_status'], [Scores::SCORED, Scores::REVIEW], true)
+                            && $outcome['objective_level'] <= $level
+                            && abs($outcome['objective_points'] - $max * $rule['objective_percent'] * $outcome['objective_level'] / 400) < 1e-9,
+                            $pair, 'varied evidence level');
+                    }
+                    $alternate[] = ['changed_evidence' => $key, 'checks_met' => $actual,
+                        'status' => $outcome['assessment_status'], 'objective_level' => $outcome['objective_level']];
+                }
+            }
+        }
+
+        $action = $snapshot['events'][0]['action'];
+        $workbench = $source['trial']['events'];
+        $fault = [
+            'event_id' => (string) Str::uuid(), 'action' => 'object_action',
+            'sequence' => max(array_column($workbench, 'sequence')) + 1, 'outcome' => 'hold',
+            'correction_ref' => null, 'input' => (object) ['value' => null],
+            'evidence' => ['operation_id' => $action, 'cause' => 'scenario', 'reason_code' => 'protective_stop'],
+        ];
+        $held = $source;
+        $held['trial']['events'][] = $fault;
+        $held['trial']['stage'] = 'object_workbench';
+        $held['trial']['hold'] = true;
+        $stopped = $run($held);
+        status($stopped, Scores::INSUFFICIENT, $pair, 'protective stop');
+        check($stopped['source']['protective_hold'], $pair, 'system provenance');
+        $fault['outcome'] = 'unsafe';
+        $fault['evidence']['cause'] = 'operator_response';
+        $fault['evidence']['reason_code'] = 'critical_unsafe_bypass';
+        $unsafe = $source;
+        $unsafe['trial']['events'][] = $fault;
+        status($run($unsafe), Scores::INVALID, $pair, 'operator unsafe');
+
+        $reviewLevels = [];
+        if ($needsReview) {
+            for ($level = 0; $level <= 4; $level++) {
+                $input = $source;
+                $input['review_records'][] = [
+                    'review_id' => (string) Str::uuid(), 'criterion_id' => $id, 'revision' => 1,
+                    'reviewer_id' => 1, 'level' => $level, 'note' => 'Variasi sintetis deskriptor level ' . $level,
+                    'supersedes_review_id' => null, 'evidence_sha256' => $baseline['evidence_sha256'],
+                    'reviewed_at' => '2026-11-30T00:00:00Z',
+                ];
+                $review = $run($input);
+                $expected = $max * (100 - $rule['objective_percent']) * $level / 400;
+                check($review['assessment_status'] === Scores::SCORED && $review['review_revision'] === 1
+                    && $review['review_level'] === $level && abs($review['review_points'] - $expected) < 1e-9
+                    && abs($review['draft_points'] - (($baseline['objective_points'] ?? 0) + $expected)) < 1e-9,
+                    $pair, 'faculty scale and rounding');
+                $reviewLevels[] = $review['review_points'];
+            }
+        }
+        $criterion['cases'][] = [
+            'case' => $case, 'revision' => $revision, 'baseline_status' => $baseline['assessment_status'],
+            'baseline_level' => $baseline['objective_level'], 'baseline_checks_met' => $original,
+            'alternate_patterns' => $alternate, 'faculty_level_points' => $reviewLevels,
+            'null_negative_checks' => ['no_attempt', 'pending', 'invalid', 'technical', 'stale_version', 'protective_hold', 'unsafe_operator'],
+        ];
+    }
+    $result[] = $criterion;
+}
+
+check(count($result) === 72 && array_sum(array_map(static fn (array $row): int => count($row['cases']), $result)) === 100,
+    'full catalog', 'counts');
+file_put_contents(__DIR__ . '/W12-SCORING-QUALITY.json', json_encode([
+    'status' => 'PASS_SYNTHETIC_VARIATIONS_ON_LARAVEL_DB_CAPTURE',
+    'scope' => 'Real synthetic case evidence from 18 scenarios; in-memory variations; no validation of academic descriptors.',
+    'official_grade_available' => false, 'synthetic_input_sha256' => hash_file('sha256', $capture), 'criteria' => $result,
+], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . PHP_EOL, LOCK_EX);
+echo "72 criteria and 100 case links checked with read-only scoring variations.\n";

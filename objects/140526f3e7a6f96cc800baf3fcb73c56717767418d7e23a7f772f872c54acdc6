@@ -1,0 +1,32 @@
+# PharmVR P1 Wave 4 · Industrial Machine Explorer
+
+29 November 2026 · Paket tinjauan Owner
+
+## Coba HSG di ruang Pilot 04
+
+Jalankan `START-WAVE4-PREVIEW.ps1` dari folder kandidat di workspace. Buka [preview Explorer lokal](http://127.0.0.1:8790/machine-explorer.html). Pilih **Buka Explorer HSG**, lalu **Menu → Inspeksi granulator HSG** atau tombol pada posisi mesin. Explorer bebas dibuka tanpa akun latihan. Arahkan penunjuk ke bagian 3D, gunakan pilihan bagian untuk keyboard, dan gunakan seret, zoom atau tombol orbit. Menutup inspeksi mengembalikan tampilan ke posisi pemain.
+
+- **Explorer.** Pilih impeler, inlet pengikat atau panel kendali. Buka tampilan irisan, transparan, terurai dan diagram aliran serta kartu referensi. [Eksterior](qa/W4-HSG-EXTERIOR.png) · [Fokus impeler](qa/W4-HSG-EXPLODED-IMPELLER.png).
+- **Training.** Gunakan **Langkah berikutnya** untuk melihat peragaan yang menggerakkan HSG. Vira memberi makna pada langkah dan bagian yang diamati. [Peragaan di Chrome](qa/W4-HSG-TRAINING.png).
+- **Practice.** Pilih penyimpangan, mulai campur, dan coba dosis pengikat. Setelah alarm muncul, ubah setpoint, lihat perbedaan aktual dan kumulatif, lalu uji jeda dan lanjut. Catatan perbandingan tersedia sebagai file latihan lokal. [Praktik di Chrome](qa/W4-HSG-PRACTICE.png).
+- **Assessment.** Hentikan proses preview sebelumnya, lalu jalankan launcher dengan argumen `-Assessment`. Pada `p1-local.html`, gunakan token Student sintetis dari runtime lokal untuk memulai Assessment. Pilih rute basah dan selesaikan pemeriksaan kesiapan. Baca ID percobaan pada jurnal, lalu buka `p1-local.html?learning=wave4-assessment` dengan token dan ID itu. Pada tahap granulasi, konsol menerima pengaturan operator. Laravel menyajikan label, HMI, dokumen, dan keselamatan. Tindakan tercatat sebagai bukti simulasi. Nilai resmi tetap nonaktif. [Konsol Assessment](qa/W4-HSG-ASSESSMENT.png) · [Bukti backend](backend-main/qa/HSG-ASSESSMENT-MARIA-EVIDENCE.json).
+
+ZIP ini berisi laporan, dokumen teknis, bukti, dan perubahan source. Runtime terpasang berada pada folder kandidat workspace. Kredensial sintetis dibuat tiap sesi lokal dan disimpan dalam direktori runtime terpisah.
+
+## Perubahan dan bukti
+
+| Lingkup | Hasil gelombang ini |
+|---|---|
+| HSG acuan | Model di Pilot 04 dengan sepuluh bagian dwibahasa, fokus mesh, orbit, zoom, irisan, transparan, terurai, visualisasi aliran, HMI berdimensi, interlock dan respons sintetis. |
+| Kontinuitas R&D | Canvas dan posisi pemain tetap sama saat keluar dari inspeksi. Tujuh ruang tetap memakai navigasi existing. Pembuktian perjalanan lengkap 04→05 dari Wave 3 tetap tersedia sebagai basis. |
+| S11 dan S13 | Materi bagian dwibahasa, referensi dan close-up pada model existing. Uji pemilihan dan kembali dijalankan pada S11. Pemetaan materi S13 diperiksa tanpa mengulang dua siklus Wave 3. |
+| Student Web | Pintu masuk Explorer pada Simulasi tersedia sebagai source preview lokal default OFF, dengan uji widget. Parser Dart yang sama menerima respons aktual MariaDB setelah operasi HSG dan alur S05–S06. Draf 25 pada S05-R04 dan status menunggu pada S06-R05 tetap terpisah. [Bukti Student](student-app/STUDENT-WAVE4.md) |
+| Inventaris dan OBE | 41 peralatan terinventaris dan 14 Sub-CPMK tetap terpetakan pada kontrak. Penyebaran standar ke peralatan lain berlangsung bertahap. |
+
+Uji browser Assessment pada sesi yang sama membuktikan empat tindakan tersimpan di MariaDB, yaitu setpoint, pelindung, START dan STOP. Revisi 1–4 cocok dengan HMI dan baca ulang sesi. Browser tidak meminta paket materi Explorer, Training atau Practice selama uji Assessment. [Receipt browser](qa/W4-BROWSER.json).
+
+Uji layar sentuh dilakukan melalui emulasi Chrome dalam potret dan lanskap. Controller Quest, gaze pada perangkat fisik, suara Vira pada perangkat yang berbeda dan kinerja fisik masih perlu penerimaan. [Bukti sentuh](qa/W4-HSG-TOUCH-PORTRAIT.png) · [Bukti S11/S13](qa/S11-S13-FOCUS-PROOF.json) · [Tinjauan QA dan staging](qa/D-ACCEPTANCE.md).
+
+Sebagian ukuran aset dan geometri HSG memakai pendekatan skala kelas pilot. Owner dan validator perlu memeriksa kemiripan OEM, konfigurasi, setpoint dan alarm sebelum pengesahan instruksional. Riset disertasi tetap S05, S06, S07, dan S10. Skor resmi **OFF**, private staging dan Production **HOLD**.
+
+[Standar dan penerimaan](PHVR-INDUSTRIAL-MACHINE-EXPLORER-R01.md) · [Perbandingan dengan OEM dan tracker per mesin](HSG-ACUAN-INDUSTRI.md) · [Tracker 14 Sub-CPMK](MASTER-TRACKER-WAVE4.md) · [Inventaris](content/machine-inventory.v1.json).

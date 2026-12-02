@@ -1,0 +1,16 @@
+<?php
+
+namespace App\Models\Cms;
+
+use App\Services\Cms\CmsException;
+use Illuminate\Database\Eloquent\Builder;
+
+final class AppendOnlyBuilder extends Builder
+{
+    public function update(array $values) { throw new CmsException('IMMUTABLE', 409); }
+    public function delete() { throw new CmsException('IMMUTABLE', 409); }
+    public function forceDelete() { throw new CmsException('IMMUTABLE', 409); }
+    public function increment($column, $amount = 1, array $extra = []) { throw new CmsException('IMMUTABLE', 409); }
+    public function decrement($column, $amount = 1, array $extra = []) { throw new CmsException('IMMUTABLE', 409); }
+    public function upsert(array $values, $uniqueBy, $update = null) { throw new CmsException('IMMUTABLE', 409); }
+}

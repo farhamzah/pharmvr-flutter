@@ -1,0 +1,50 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),path=require('node:path');
+const {observe,settle,chromium}=require('./b07-zones-browser.cjs');
+const result={status:'NOT RUN',route:'http://127.0.0.1:9007/',method:'One camera setup in the corridor before test. Only Playwright keyboard W or E through Chrome after that setup. Door panel movement and world camera read directly from the rendered scene.',limits:'One local desktop, one doorway, one simulated operator, straight-on approach. No physical trolley, touch or headset measured.',steps:{},errors:[]};
+async function sample(page){return page.evaluate(()=>{
+  const {scene,camera}=window.zoneWorld(),door=scene.getObjectByName('RD-door-pilot');
+  const leafOrigins=[];
+  door.traverse(mesh=>{const p=mesh.geometry?.parameters;
+    if(p&&Math.abs(p.width-1.08)<.001&&Math.abs(p.height-2.85)<.001)leafOrigins.push(mesh.parent.position.x);});
+  return {xyz:camera.position.toArray(),yaw:camera.rotation.y,doorOrigin:door.position.toArray(),leafOrigins:leafOrigins.sort((a,b)=>a-b),
+    facilityInScene:!!scene.getObjectByName('B07.ProcessDevelopmentFacility'),roomHeading:document.body.innerText.split('\n').find(t=>/R\&D\s*·/.test(t))??null};
+});}
+async function holdForward(page,when){
+  await page.keyboard.down('w');
+  try{await when();}finally{await page.keyboard.up('w');}
+}
+async function run(){
+ const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--no-proxy-server','--disable-renderer-backgrounding']});
+ try{
+  const page=await browser.newPage({viewport:{width:1366,height:800},serviceWorkers:'block'});
+  page.on('pageerror',e=>result.errors.push(e.message));await observe(page);
+  await page.goto(result.route);await page.getByRole('button',{name:'Proyek dan zona',exact:true}).waitFor();
+  await page.waitForFunction(()=>!!window.zoneWorld?.().scene?.getObjectByName('RD-door-pilot'));
+  result.loadedEntry=await page.locator('script[type=module][src]').first().getAttribute('src');
+  await page.evaluate(()=>{const c=window.zoneWorld().camera;c.position.set(-.40,1.65,-17.2);c.rotation.set(0,Math.PI/2,0,'YXZ');c.updateMatrixWorld(true);});
+  const cue=page.getByRole('button',{name:'Buka pintu Pilot Plant & Scale-Up',exact:true});
+  await cue.waitFor();result.steps.initial=await sample(page);
+  assert.deepEqual(result.steps.initial.doorOrigin,[-2,0,-17.2]);assert.deepEqual(result.steps.initial.leafOrigins,[-.55,.55]);
+  await holdForward(page,async()=>{
+    await page.waitForFunction(()=>window.zoneWorld().camera.position.x< -1.5,null,{timeout:7000});
+    await settle(page,15);result.steps.blockedFirst=await sample(page);await settle(page,14);result.steps.blockedHeld=await sample(page);
+  });
+  const blocked=result.steps.blockedHeld;
+  assert.ok(blocked.xyz[0]>-1.65&&blocked.xyz[0]<-1.50,'unexpected closed-door stop '+blocked.xyz);
+  assert.ok(Math.abs(blocked.xyz[0]-result.steps.blockedFirst.xyz[0])<.025,'continued crossing while closed');
+  assert.deepEqual(blocked.leafOrigins,[-.55,.55]);assert.ok(await cue.isVisible());
+  await page.keyboard.press('e');
+  await page.getByRole('button',{name:'Tutup pintu Pilot Plant & Scale-Up',exact:true}).waitFor({timeout:6000});
+  await page.waitForFunction(()=>{let open=false;window.zoneWorld().scene.getObjectByName('RD-door-pilot').traverse(m=>{if(m.geometry?.parameters?.height===2.85&&m.parent.position.x>1.60)open=true;});return open;},null,{timeout:8000});
+  result.steps.open=await sample(page);assert.ok(result.steps.open.leafOrigins[0]<-1.60&&result.steps.open.leafOrigins[1]>1.60);
+  await holdForward(page,()=>page.waitForFunction(()=>window.zoneWorld().camera.position.x< -3.05,null,{timeout:9000}));
+  await page.getByText(/R&D · Pilot Plant & Scale-Up/).first().waitFor({timeout:5000});
+  result.steps.inside=await sample(page);assert.ok(result.steps.inside.xyz[0]<-3.05&&Math.abs(result.steps.inside.xyz[2]+17.2)<.035);
+  assert.ok(result.steps.inside.facilityInScene);assert.deepEqual(result.errors,[]);result.status='PASS';
+ }finally{await browser.close();}
+}
+run().catch(e=>{result.status='STOP';result.error=String(e);process.exitCode=1;}).finally(()=>{
+ fs.writeFileSync(path.join(__dirname,'B07-DOOR.json'),JSON.stringify(result,null,2)+'\n');
+ console.log(JSON.stringify(result));
+});

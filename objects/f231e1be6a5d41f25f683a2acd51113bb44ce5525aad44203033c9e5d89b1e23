@@ -1,0 +1,168 @@
+"""Prove the candidate nginx routes over HTTPS with identical release bytes."""
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from http.client import HTTPSConnection
+import json
+from pathlib import Path
+import re
+import secrets
+import socket
+import ssl
+import subprocess
+import tempfile
+import time
+
+
+BASE = Path(__file__).resolve().parents[1]
+QA = BASE / "qa"
+DIST = BASE / "release"
+TOOL = QA / "runtime-nginx"
+INCLUDE = DIST / "d/INGRESS.locations.conf"
+HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+LEARNS = "/scene/rnd-machine-explorer"
+REVIEWS = "/scene/rnd-assessment-review"
+KEYS = {"learning": secrets.token_hex(24), "reviewer": secrets.token_hex(24)}
+ROOTS = {"learning": DIST / "stg-01-xr/dist", "reviewer": DIST / "stg-02-xr/dist"}
+
+
+def sha(body):
+    return sha256(body).hexdigest()
+
+
+def address():
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        return listener.getsockname()[1]
+
+
+def conf_path(path):
+    return '"' + path.resolve().as_posix() + '"'
+
+
+def new_config(root, port, binary):
+    private_text = INCLUDE.read_text(encoding="utf-8-sig")
+    for kind, dist in ROOTS.items():
+        stub = "location = /_w7_" + kind + "_grant {\n    internal;\n    return 403;\n}"
+        assert private_text.count(stub) == 1
+        grant = stub.replace("    return 403;",
+                            '    if ($http_x_w7_qa_grant = "' + KEYS[kind] + '") { return 204; }\n    return 403;')
+        private_text = private_text.replace(stub, grant).replace(
+            "/srv/pharmvr-staging-008/wave7/releases/W7_RELEASE/" + kind + "/", dist.as_posix() + "/")
+    assert "/srv/pharmvr-staging-008/wave7/releases/W7_RELEASE/" not in private_text
+    (root / "locations.conf").write_text(private_text, encoding="utf-8")
+
+    openssl = "C:/xampp/apache/bin/openssl.exe"
+    certificate, key = root / "local-cert.pem", root / "local-key.pem"
+    openssl_config = root / "openssl.cnf"
+    openssl_config.write_text("[req]\nprompt=no\ndistinguished_name=local\n[local]\nCN=pharmvr-qa\n", encoding="ascii")
+    subprocess.run([openssl, "req", "-config", str(openssl_config), "-x509", "-newkey", "rsa:2048", "-nodes",
+                    "-days", "1", "-keyout", str(key), "-out", str(certificate)], check=True,
+                   capture_output=True, creationflags=HIDDEN)
+    normal = DIST / "normal-parent/dist"
+    target = root / "nginx.conf"
+    lines = [
+        "daemon off;", "master_process off;", "worker_processes 1;", "events { worker_connections 64; }",
+        "error_log " + conf_path(root / "error.log") + ";", "pid " + conf_path(root / "nginx.pid") + ";",
+        "http {", "access_log off;", "include " + conf_path(binary.parent / "conf/mime.types") + ";",
+        "server {", f"listen 127.0.0.1:{port} ssl;", "server_name localhost;",
+        "ssl_certificate " + conf_path(certificate) + ";", "ssl_certificate_key " + conf_path(key) + ";",
+        "root " + conf_path(normal) + ";",
+        "include " + conf_path(root / "locations.conf") + ";",
+        "location /assets/ { try_files $uri =404; }",
+        "location / { try_files $uri /index.html; }", "}", "}",
+    ]
+    target.write_text("\n".join(lines)+"\n", encoding="utf-8")
+    return target
+
+
+def try_request(port, leaf, audience=None, method="GET"):
+    connection = HTTPSConnection("127.0.0.1", port, timeout=5, context=ssl._create_unverified_context())
+    headers = {"X-W7-QA-Grant": KEYS[audience]} if audience else {}
+    try:
+        connection.request(method, leaf, headers=headers)
+        reply = connection.getresponse()
+        return reply.status, reply.read()
+    finally:
+        connection.close()
+
+
+def checks(port):
+    cases = []
+
+    def expect(path, code, audience=None, method="GET", source=None):
+        actual, body = try_request(port, path, audience, method)
+        assert actual == code, [path,method,audience,actual,code]
+        if source is not None:
+            assert body == source.read_bytes(), path
+        cases.append({"path":path, "status":actual, "audience":audience or "guest",
+                      "method":method, **({"sha256":sha(body)} if source else {})})
+
+    def series(kind, entry, other):
+        directory = ROOTS[kind]
+        prefix = "rnd-learning-assets" if kind=="learning" else "rnd-assessment-assets"
+        html = (directory / "index.html").read_text(encoding="utf-8")
+        entry_bundle = re.search(r'<script\b[^>]*\bsrc="(/'+prefix+r'/[^"]+\.js)"',html)
+        assert entry_bundle, "Missing exact module entry for "+kind
+        relative = entry_bundle.group(1)
+        bundle = directory / relative.lstrip("/")
+        expect(entry,200,kind,source=directory/"index.html")
+        expect(entry,403)
+        expect(other,403,kind)
+        expect(relative,200,kind,source=bundle)
+        expect(relative,403)
+        expect(relative,200,kind,"HEAD")
+        expect("/"+prefix+"/missing-file.js",404,kind)
+        expect(entry,403,kind,"POST")
+        expect(entry+"?access_token=placeholder",400,kind)
+        expect(entry,200,kind,source=directory/"index.html")
+        return relative
+
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        left = workers.submit(series,"learning",LEARNS,REVIEWS)
+        right = workers.submit(series,"reviewer",REVIEWS,LEARNS)
+        _, reviewer_entry = left.result(), right.result()
+    material = "/rnd-learning/hsg/training.json"
+    expect(material,200,"learning",source=ROOTS["learning"]/material.lstrip("/"))
+    expect(material,403,"reviewer")
+    expect(reviewer_entry,403,"learning")
+    expect(reviewer_entry.replace("rnd-assessment-assets","rnd-learning-assets"),404,"learning")
+    normal_index = DIST / "normal-parent/dist/index.html"
+    for public in ("/lobby","/lobby/factory","/learning-gallery?room=gallery&mode=free"):
+        expect(public,200,source=normal_index)
+    return cases
+
+
+def main():
+    binary = next(TOOL.glob("nginx-*/nginx.exe"))
+    runtime = Path(tempfile.mkdtemp(prefix="proof-", dir=TOOL))
+    (runtime/"temp").mkdir()
+    port = address()
+    config = new_config(runtime, port, binary)
+    command = [str(binary), "-p", runtime.as_posix()+"/", "-c", str(config)]
+    lint = subprocess.run([*command,"-t"], capture_output=True, text=True, creationflags=HIDDEN, timeout=12)
+    assert lint.returncode==0, lint.stderr
+    with (runtime/"worker.txt").open("wb") as log:
+        worker = subprocess.Popen(command, cwd=runtime, stdout=log, stderr=subprocess.STDOUT, creationflags=HIDDEN)
+        try:
+            for _ in range(45):
+                try:
+                    if try_request(port,"/lobby")[0]==200:
+                        break
+                except OSError:
+                    time.sleep(.15)
+            else:
+                raise RuntimeError("Local nginx did not start.")
+            results = checks(port)
+        finally:
+            worker.terminate()
+            worker.wait(timeout=10)
+    verification = {"status":"PASS_NGINX_HTTPS_CONCURRENT_DIST", "tests":len(results), "checks":results,
+                    "candidate_include_sha256":sha(INCLUDE.read_bytes()),
+                    "binary":"nginx Windows 1.30.8 (local)",
+                    "grant":"two independent local synthetic grants; live configuration authorization pending"}
+    (QA/"W7-NGINX-HTTPS.json").write_text(json.dumps(verification,indent=2)+"\n",encoding="utf-8")
+    print(json.dumps({"status":verification["status"], "tests":len(results)}))
+
+
+if __name__=="__main__":
+    main()

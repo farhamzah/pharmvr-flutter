@@ -1,0 +1,13 @@
+param([string]$Mode,[string]$CaseDirectory,[string]$PythonExecutable)
+$ErrorActionPreference='Stop';$PSModuleAutoLoadingPreference='None'
+$dir=[IO.Path]::GetDirectoryName($PSCommandPath)
+. ([IO.Path]::Combine($dir,'transport_core.ps1'))
+$binary=if($Mode -eq 'missing_executable'){[IO.Path]::Combine($dir,'NOT_PRESENT.exe')}else{$PythonExecutable}
+$mockArguments='"'+[IO.Path]::Combine($dir,'mock_native.py')+'" '+$Mode
+$deadline=if($Mode -eq 'hang'){2}else{10}
+$r=Invoke-Stg01BoundedLocalProcess -Executable $binary -Arguments $mockArguments -Program ('# LOCAL MOCK ONLY'+('x'*65536)) -ReceiptDirectory $CaseDirectory -DeadlineSeconds $deadline -OutputCap 262144
+# Mock stdout is synthetic only. Never save raw transport output in production paths.
+$ok=$r.stop_code -eq '' -and $r.native_exit -eq 0 -and $r.stdout.StartsWith('{"status":"STG01_FOLLOWUP_UNRESOLVED"')
+$safe='{"mode":"'+$Mode+'","phase":"'+$r.phase+'","native_exit":'+$(if($null -eq $r.native_exit){'null'}else{[string]$r.native_exit})+',"stop_code":"'+$r.stop_code+'","mock_prefix_only_valid":'+$ok.ToString().ToLowerInvariant()+',"raw_output_saved":false}'
+[IO.File]::WriteAllText([IO.Path]::Combine($CaseDirectory,'TEST-RESULT.json'),$safe,[Text.UTF8Encoding]::new($false));[Console]::WriteLine($safe)
+if($r.stop_code){exit 2}else{exit 0}

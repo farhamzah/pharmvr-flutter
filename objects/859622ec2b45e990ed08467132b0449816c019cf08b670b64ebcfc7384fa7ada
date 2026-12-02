@@ -1,0 +1,57 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Progress;
+
+use App\Models\Cohort;
+use App\Models\User;
+use App\Services\RndPilot\DraftObeDashboard;
+use App\Services\WebxrTokenLineage;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
+
+final class DraftObeController
+{
+    public function __construct(private readonly DraftObeDashboard $dashboard) {}
+
+    public function learner(Request $request): JsonResponse
+    {
+        return $this->respond($this->dashboard->forLearner($this->actor($request)));
+    }
+
+    public function directory(Request $request, Cohort $cohort): JsonResponse
+    {
+        return $this->respond($this->dashboard->directory($this->actor($request), $cohort));
+    }
+
+    public function instructor(Request $request, Cohort $cohort, User $student): JsonResponse
+    {
+        return $this->respond($this->dashboard->forInstructor($this->actor($request), $cohort, $student));
+    }
+
+    public function review(Request $request, Cohort $cohort, User $student, string $trial, string $criterion): JsonResponse
+    {
+        $actor = $this->actor($request);
+        abort_unless($request->isJson() && strlen($request->getContent()) <= 4096, 422);
+
+        return $this->respond($this->dashboard->review($actor, $cohort, $student, $trial, $criterion, $request->json()->all()));
+    }
+
+    private function actor(Request $request): User
+    {
+        abort_unless(DraftObeDashboard::enabled(), 404);
+        abort_unless($request->query() === [], 422);
+        $actor = $request->user();
+        $token = $actor instanceof User ? $actor->currentAccessToken() : null;
+        abort_unless($token instanceof PersonalAccessToken && !app(WebxrTokenLineage::class)->isDerived($token), 403);
+
+        return $actor;
+    }
+
+    private function respond(array $data): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $data], 200, ['Cache-Control' => 'private, no-store']);
+    }
+}

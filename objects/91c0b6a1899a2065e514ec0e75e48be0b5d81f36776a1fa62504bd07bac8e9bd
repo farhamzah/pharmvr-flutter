@@ -1,0 +1,333 @@
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const { createServer } = require('node:http');
+const path = require('node:path');
+const Module = require('node:module');
+const esbuild = require('../xr/node_modules/esbuild');
+const { chromium } = require(process.env.PHVR_W7_PLAYWRIGHT || 'C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const root = path.resolve(__dirname, '../xr');
+const quick = process.argv.includes('--quick');
+const browserErrors = [];
+const focusOnly=process.argv.includes('--first-seven');
+const HTTPRequests = [];
+const results = [];
+
+const control = esbuild.buildSync({
+  stdin: {
+    loader: 'ts', resolveDir: root,
+    contents: [
+      "export {activityCatalog,caseIdentity} from './src/features/rd-wave6-activities/catalog';",
+      "export {startPractice,performOperation} from './src/features/rd-wave6-activities/practiceRun';",
+      "export {scenePlans} from './src/features/rd-wave7-object-activities/scenePlans';",
+      "export {selectWorkbenchTarget,emptySelection} from './src/features/rd-wave7-object-activities/gestures';",
+    ].join('\n'),
+  },
+  bundle: true, write: false, format: 'cjs', platform: 'node',
+});
+const domainModule = new Module(__filename, module);
+domainModule._compile(control.outputFiles[0].text, __filename);
+const { activityCatalog, caseIdentity, scenePlans, startPractice, performOperation, selectWorkbenchTarget, emptySelection } = domainModule.exports;
+
+const fixture = [
+  "import {useEffect,useState} from 'react';",
+  "import {createRoot} from 'react-dom/client';",
+  "import {Canvas,useThree} from '@react-three/fiber';",
+  "import {XR} from '@react-three/xr';",
+  "import {Vector3} from 'three';",
+  "import ActivityHost from './src/features/rd-wave6-activities/ActivityHost';",
+  "import {activityCatalog} from './src/features/rd-wave6-activities/catalog';",
+  "import {bindRdAdmission} from './src/features/rd-complex-r01/store';",
+  "import {setSceneInputScope} from './src/components/scene-ui/sceneInputScope';",
+  "import {setPresentationPaused} from './src/features/player-resume-r01/presentationPause';",
+  "const id=new URLSearchParams(location.search).get('case');",
+  "function Probe(){",
+  " const {scene,camera,gl}=useThree();",
+  " useEffect(()=>{window.workbenchQaModel=name=>Boolean(scene.getObjectByName(name));return()=>{delete window.workbenchQaModel;};},[scene]);",
+  " useEffect(()=>{window.workbenchQaPoint=(key)=>{",
+  "  const hit=scene.getObjectByName('w7-object-hit-'+id+'-'+key); if(!hit)return null;",
+  "  const point=hit.getWorldPosition(new Vector3()).project(camera);",
+  "  const rect=gl.domElement.getBoundingClientRect();",
+  "  return {x:rect.left+(point.x+1)*rect.width/2,y:rect.top+(1-point.y)*rect.height/2};",
+  " };return()=>{delete window.workbenchQaPoint;};},[scene,camera,gl]);",
+  " return null;",
+  "}",
+  "function Spec(){",
+  " const [paused,setPaused]=useState(false);",
+  " const [open,setOpen]=useState(true);",
+  " const pause=value=>{setPresentationPaused(value);setPaused(value);};",
+  " useEffect(()=>{",
+  "  const off=bindRdAdmission(()=>true);",
+  "  setSceneInputScope({owner:'fixture-rd-hud',modal:true,panel:'wave6-activity',dwellMs:1200});",
+  "  window.workbenchQaPause=pause;",
+  "  return()=>{off();setSceneInputScope(null);setPresentationPaused(false);delete window.workbenchQaPause;};",
+  " },[]);",
+  " return <Canvas camera={{fov:54,position:[0,0,4]}} gl={{antialias:true,preserveDrawingBuffer:true}}>",
+  "  <XR><color attach='background' args={['#b9cbd1']}/><ambientLight intensity={1.35}/><directionalLight position={[1,5,3]} intensity={1.35}/>",
+  "   <Probe/><ActivityHost station={open?id:null} area={activityCatalog[id].area} close={()=>setOpen(false)} onPause={()=>pause(true)} paused={paused} muted/>",
+  "  </XR>",
+  " </Canvas>;",
+  "}",
+  "createRoot(document.getElementById('root')).render(<Spec/>);",
+].join('\n');
+
+const build = esbuild.buildSync({
+  stdin: { loader: 'tsx', resolveDir: root, sourcefile: 'wave7-object-fixture.tsx', contents: fixture },
+  bundle: true, write: false, minify: true, format: 'iife', jsx: 'automatic',
+  outfile: path.join(__dirname, 'W9-XR-activity-private-fixture.js'),
+  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.DEV': 'false' },
+});
+const files = new Map(build.outputFiles.map(file => [path.extname(file.path), file.contents]));
+const html = '<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Uji fisik interaksi R&amp;D</title><style>body{margin:0}#root{width:100vw;height:100dvh;touch-action:none}</style><link rel="stylesheet" href="/workbench.css"><div id="root"></div><script src="/workbench.js"></script>';
+const server = createServer((request, response) => {
+  const name = new URL(request.url, 'http://127.0.0.1').pathname;
+  HTTPRequests.push([request.method, name]);
+  if (name === '/workbench.js' || name === '/workbench.css') {
+    const ext = path.extname(name);
+    response.writeHead(200, { 'Content-Type': ext === '.js' ? 'text/javascript' : 'text/css' });
+    response.end(files.get(ext));
+  } else {
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    response.end(html);
+  }
+});
+
+const button = (panel, name) => panel.getByRole('button', { name, exact: true });
+const report = (filename, value) => fs.writeFileSync(path.join(__dirname, filename), JSON.stringify(value, null, 2) + '\n');
+const digest = data => createHash('sha256').update(data).digest('hex');
+const equality = (node, content) => node.textContent().then(value => assert.equal(value, content));
+
+function domainChecks() {
+  let actions = 0;
+  let multi = 0;
+  for (const [id, scene] of Object.entries(scenePlans)) {
+    const canonical = activityCatalog[id];
+    const toolIds = new Set(scene.tools.map(tool => tool[0]));
+    assert.equal(toolIds.size, scene.tools.length, id);
+    assert.deepEqual(Object.keys(scene.operations).sort(), canonical.operations.map(op => op.id).sort(), id);
+    for (const procedure of [...Object.values(scene.operations), scene.correction]) {
+      const [from, to, , stations] = procedure;
+      assert.ok(toolIds.has(to) && (from === null || toolIds.has(from)) && from !== to, id);
+      if (stations) multi++;
+      let selection = emptySelection;
+      if (from) {
+        assert.equal(selectWorkbenchTarget(procedure, selection, to, stations ? 1 : undefined, 'canvas').kind, 'retry');
+        const pick = selectWorkbenchTarget(procedure, selection, from, undefined, 'canvas');
+        assert.equal(pick.kind, 'held');
+        selection = pick.state;
+      }
+      for (let point = 1; point <= (stations ?? 1); point++) {
+        if (stations && point > 1) assert.equal(selectWorkbenchTarget(procedure, selection, to, point - 1, 'canvas').kind, 'retry');
+        const action = selectWorkbenchTarget(procedure, selection, to, stations ? point : undefined, 'canvas');
+        assert.equal(action.kind, point === (stations ?? 1) ? 'applied' : 'contact', id);
+        selection = action.state;
+      }
+      actions++;
+    }
+  }
+  assert.equal(Object.keys(scenePlans).length, 18);
+  assert.equal(actions, 126);
+  assert.equal(Object.values(caseIdentity).reduce((total, c) => total + c.modules.length, 0), 19);
+  return { canonical_operations: actions - 18, corrective_paths: 18, multi_contact_operations: multi };
+}
+
+async function selectInput(panel, caseId, operation, model) {
+  const input = operation.input;
+  if (!input) return '';
+  const candidates = input.kind === 'quantity'
+    ? Array.from({ length: Math.floor((input.max - input.min) / input.step + .00001) + 1 }, (_, i) => String(Number((input.min + i * input.step).toFixed(8))))
+    : input.options.map(option => option.id);
+  const value = candidates.find(candidate => performOperation(model, operation.id, candidate).progress === model.progress + 1);
+  assert.ok(value !== undefined, caseId + ' ' + operation.id);
+  if (input.kind === 'quantity') await panel.getByRole('spinbutton', { name: input.label, exact: true }).fill(value);
+  else await panel.getByRole('combobox', { name: input.label, exact: true }).selectOption(value);
+  return value;
+}
+
+async function point(page, key, mobile) {
+  await page.waitForFunction(key => {
+    const hit = window.workbenchQaPoint?.(key);
+    return hit && hit.x > 0 && hit.y > 0 && hit.x < innerWidth && hit.y < innerHeight;
+  }, key, { timeout: 2500 });
+  const coord = await page.evaluate(key => window.workbenchQaPoint(key), key);
+  const target = await page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.tagName, coord);
+  assert.equal(target, 'CANVAS', key + ' pointer intercepted at ' + JSON.stringify(coord));
+  if (mobile) await page.touchscreen.tap(coord.x, coord.y);
+  else await page.mouse.click(coord.x, coord.y);
+}
+
+async function gesture(page, [source, destination, , count], mobile, midway) {
+  if (source) {
+    await point(page, source, mobile);
+    await page.getByRole('status').filter({ hasText: /^Diambil / }).waitFor({ timeout: 2500 });
+  }
+  if (count) {
+    for (let index = 1; index <= count; index++) {
+      await point(page, destination + '-' + index, mobile);
+      if (index === 1 && midway) await midway();
+    }
+  } else await point(page, destination, mobile);
+}
+
+async function observe(page, caseId, mobile = false, deviation = false) {
+  let lastAction = 'start';
+  const enhancements=[];
+  page.on('pageerror', error => browserErrors.push(error.message));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const activity = activityCatalog[caseId];
+  const plan = scenePlans[caseId];
+  const normalInputs = startPractice(caseId, 'normal', 'qa-model');
+  let model = normalInputs;
+  try {
+    await page.goto(origin + '/?case=' + caseId);
+    const panel = page.getByTestId('wave6-activity-panel');
+    await panel.waitFor();
+    assert.equal(await panel.getAttribute('data-wave6-case'), caseId);
+    assert.equal(await page.locator('canvas').count(), 1);
+    assert.equal(await button(panel, 'Jalankan operasi').count(), 0);
+    if (deviation) await panel.getByRole('combobox', { name: 'Variasi kasus' }).selectOption('deviation');
+    await button(panel, 'Mulai praktik').click();
+    const progress = panel.getByTestId('wave6-activity-progress');
+    const computed = [];
+    for (const [i, operation] of activity.operations.entries()) {
+      lastAction = operation.id;
+      const action = plan.operations[operation.id];
+      const raw = await selectInput(panel, caseId, operation, model);
+      if (i === 0 && (caseId === 'S01-FORM' || caseId === 'S07-PRESS')) {
+        await point(page, action[1], mobile);
+        await panel.getByText('Objek belum cocok untuk tindakan ini.', { exact: true }).waitFor();
+        await equality(progress, '0 dari ' + activity.operations.length + ' operasi terekam');
+      }
+      if (mobile && operation.id === 'fill') {
+        await gesture(page, action, mobile, async () => {
+          await panel.getByText(/1 dari 10 posisi/).waitFor();
+          await button(panel, 'Jeda').click();
+          await panel.waitFor({ state: 'hidden' });
+          const second = await page.evaluate(() => window.workbenchQaPoint('mold-2'));
+          await page.touchscreen.tap(second.x, second.y);
+          await page.evaluate(() => window.workbenchQaPause(false));
+          await panel.waitFor();
+          await panel.getByText(/1 dari 10 posisi/).waitFor();
+          await equality(progress, i + ' dari ' + activity.operations.length + ' operasi terekam');
+        });
+      } else {
+        await gesture(page, action, mobile);
+      }
+      if (deviation && activity.deviation.operation === operation.id) {
+        await panel.getByRole('heading', { name: 'Operasi ditahan' }).waitFor();
+        await equality(progress, i + ' dari ' + activity.operations.length + ' operasi terekam');
+        await gesture(page, plan.correction, mobile);
+        await panel.getByRole('heading', { name: 'Operasi ditahan' }).waitFor({ state: 'hidden' });
+        if (operation.input?.kind === 'quantity') {
+          assert.equal(await panel.getByRole('spinbutton', { name: operation.input.label }).inputValue(), raw);
+        }
+        await gesture(page, action, mobile);
+      }
+      await panel.getByText((i + 1) + ' dari ' + activity.operations.length + ' operasi terekam', { exact: true }).waitFor({ timeout: 3500 });
+      model = performOperation(model, operation.id, raw);
+      computed.push(operation.id);
+      if (['S12-PROFILE', 'S13-OVU'].includes(caseId) && ['load', 'cool'].includes(operation.id)) {
+        await page.screenshot({ path: path.join(__dirname, 'W9-XR-activity-' + caseId + '-' + (mobile ? 'mobile' : 'desktop') + '.png') });
+      }
+    }
+    await panel.getByRole('heading', { name: 'Praktik selesai' }).waitFor();
+    const sheet=panel.locator('[data-w9-notebook="'+caseId+'"]');
+    await sheet.getByRole('button',{name:'Buka lembar proses'}).click();
+    const modelMarkers={
+      'S01-FORM':'W9.Vessel.SIM-FILL-A','S02-COMPAT':'W9.Compatibility.Comparator','S03-POWDER':'W9.Mixer.'+model.facts['Mixer dipilih'],
+      'S04-PSD':'W9.Mill','S05-S06-WET-COMPARISON':'W9.Granulation.HSG','S05-DRY-DIRECT':'W9.Roller.Ribbon',
+      'S06-FOUR-METHODS':'W9.Measurement.tap','S07-PRESS':'W9.Press.Tooling.normal','S08-CAPSULE':'W9.Capsule.Tooling',
+    };
+    if(modelMarkers[caseId]){
+      await page.waitForFunction(name=>window.workbenchQaModel(name),modelMarkers[caseId]);
+      enhancements.push(modelMarkers[caseId]);
+    }
+    if(caseId==='S01-FORM'){
+      await sheet.getByText('SIM-COA-F17',{exact:true}).waitFor();
+      await sheet.getByText('Massa bersih tercatat',{exact:true}).waitFor();
+      enhancements.push('lot_and_coa_and_net_mass');
+    }
+    if(caseId==='S02-COMPAT'){
+      for(const index of ['0','1','2'])await sheet.getByRole('combobox').selectOption(index);
+      await sheet.getByText('Produk model dengan material kontak',{exact:true}).waitFor();
+      enhancements.push('three_study_contexts');
+    }
+    if(['S02-COMPAT','S03-POWDER','S04-PSD','S05-S06-WET-COMPARISON','S05-DRY-DIRECT','S06-FOUR-METHODS'].includes(caseId)){
+      await sheet.getByRole('table',{name:'Pembacaan pasangan'}).waitFor();
+      enhancements.push('pair_result_from_completed_operations');
+    }
+    if(caseId==='S06-FOUR-METHODS'){
+      await sheet.getByRole('rowheader',{name:'Densitas curah',exact:true}).waitFor();
+      await sheet.getByRole('rowheader',{name:'Densitas ketuk',exact:true}).waitFor();
+      await sheet.getByRole('rowheader',{name:'Susut massa model',exact:true}).waitFor();
+      enhancements.push('units_and_calculated_rows');
+    }
+    if(['S02-COMPAT','S06-FOUR-METHODS','S07-PRESS'].includes(caseId)){
+      await page.screenshot({path:path.join(__dirname,'W9-XR-practice-'+caseId+'.png')});
+    }
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 5000 }), button(panel, 'Unduh catatan latihan').click(),
+    ]);
+    const bytes = fs.readFileSync(await download.path());
+    const document = JSON.parse(bytes);
+    assert.equal(document.evidence_authority, 'LOCAL_OBSERVATION');
+    assert.equal(document.academic_score_available, false);
+    assert.equal(document.completed, true);
+    assert.equal(document.variant, deviation ? 'deviation' : 'normal');
+    assert.equal(document.scenario_id, caseId);
+    assert.deepEqual(document.module_ids, caseIdentity[caseId].modules);
+    assert.equal(document.observations.filter(item => item.outcome === 'recorded').length, activity.operations.length);
+    for (const observation of document.observations) {
+      assert.equal(observation.object_gesture.route, 'canvas');
+      const [from, to, , stations] = observation.outcome === 'corrected' ? plan.correction : plan.operations[observation.operation];
+      assert.equal(observation.object_gesture.picked, from);
+      assert.equal(observation.object_gesture.destination, to);
+      assert.equal(new Set(observation.object_gesture.contact_points).size, stations ?? 0);
+    }
+    results.push({ case: caseId, contexts: mobile ? 'mobile_touch_emulation' : 'desktop_click',
+      order: computed, deviation, enhancements, reset_free: true, practice_sha256: digest(bytes) });
+    console.log(caseId + ' Local Practice ' + computed.length + ' PASS');
+  } catch (error) {
+    console.error('FAILED ' + caseId + ' ' + lastAction);
+    await page.screenshot({ path: path.join(__dirname, 'W9-XR-activity-STOP.png') }).catch(() => {});
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
+async function main() {
+  const domain = domainChecks();
+  await new Promise((resolve, reject) => {server.once('error', reject);server.listen(0,'127.0.0.1',resolve);});
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+      args: ['--use-angle=d3d11','--enable-gpu'] });
+    const desktop = await browser.newContext({ viewport: { width: 1365, height: 820 }, acceptDownloads: true });
+    for (const id of quick ? ['S07-PRESS'] : focusOnly ? Object.keys(scenePlans).slice(0,8) : Object.keys(scenePlans)) await observe(await desktop.newPage(), id);
+    await desktop.close();
+    const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+    await observe(await mobile.newPage(), 'S13-OVU', true, true);
+    await mobile.close();
+    assert.deepEqual(browserErrors, []);
+    assert.ok(HTTPRequests.every(([method]) => method === 'GET'));
+    const receipt = {
+      status: quick ? 'PASS_FOCUSED' : focusOnly ? 'PASS_S01_S07_LOCAL_PRACTICE' : 'PASS_ALL_LOCAL_PRACTICE',
+      scope: 'Compiled single-Canvas component fixture in Chrome, desktop and touchscreen emulation.',
+      domain, desktop: results.filter(x => !x.deviation), mobile: results.find(x => x.deviation),
+      network_writes: 0, browser_errors: browserErrors, fixture_js_sha256: digest(files.get('.js')),
+    };
+    report(quick ? 'W9-XR-activity-object-browser-focused.json' : focusOnly ? 'W9-XR-activity-object-browser-first-seven.json' : 'W9-XR-activity-object-browser-result.json', receipt);
+    console.log(JSON.stringify({status: receipt.status, cases: results.length, domain}));
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+}
+main().catch(error => {
+  console.error(error.stack);
+  report('W9-XR-activity-object-browser-stop.json', {status: 'STOP', error: error.message, cases: results, browser_errors: browserErrors});
+  process.exitCode = 1;
+});
+

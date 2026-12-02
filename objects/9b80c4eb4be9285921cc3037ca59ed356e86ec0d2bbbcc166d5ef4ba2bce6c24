@@ -1,0 +1,237 @@
+import { spawn, execFile } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+
+const require = createRequire('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/package.json');
+const preview = new URL('preview-equipment/', import.meta.url);
+const artifacts = new URL('qa-equipment/', import.meta.url);
+await mkdir(artifacts, { recursive: true });
+const artifact = file => fileURLToPath(new URL(file, artifacts));
+const { chromium, devices } = require('playwright');
+const mobileOnly = process.argv.includes('--mobile-only');
+const origin = 'http://127.0.0.1:8780';
+const entry = origin + '/p1-equipment.html';
+const server = spawn('php', ['-S', '127.0.0.1:8780', '-t', fileURLToPath(preview)],
+  { cwd: fileURLToPath(preview), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+let serverOutput = '';
+for (const stream of [server.stdout, server.stderr]) {
+  stream.on('data', chunk => { serverOutput = (serverOutput + chunk.toString()).slice(-2700); });
+}
+let browser;
+const report = { status: 'RUNNING', scope: 'Chrome desktop and Android touch emulation, synthetic local preview only', checks: [], errors: [] };
+let frame = 0;
+const frameDir = new URL('frames-ovula/', artifacts);
+
+async function capture(page) {
+  await page.screenshot({ path: fileURLToPath(new URL(`frame-${String(++frame).padStart(3, '0')}.png`, frameDir)) });
+}
+
+async function open(page, scenario) {
+  await page.goto(entry + '?case=' + scenario, { waitUntil: 'networkidle', timeout: 65000 });
+  await page.getByTestId('equipment-preview').waitFor({ timeout: 25000 });
+  assert.equal(await page.locator('canvas').count(), 1);
+}
+
+async function phase(page, status) {
+  await page.waitForFunction(expected => document.querySelector('[data-testid="equipment-preview"]').dataset.phase === expected, status);
+}
+
+const command = (page, name) => page.getByTestId('command-' + name).click();
+const cavity = (page, index) => page.getByTestId('cavity-' + index).click();
+async function inspect(page, part) {
+  await page.getByRole('button', { name: 'Bagian alat', exact: true }).click();
+  await page.getByTestId('part-' + part).click();
+  await page.getByTestId('part-purpose').waitFor();
+  await page.getByRole('button', { name: 'Kembali ke kontrol' }).click();
+}
+
+async function exportRun(page, caseId) {
+  await phase(page, 'complete');
+  await page.getByTestId('panel-evidence').click();
+  const [download] = await Promise.all([
+    page.waitForEvent('download'), page.getByRole('button', { name: 'Unduh bukti sintetis' }).click(),
+  ]);
+  const file = artifact(caseId + '.json');
+  await download.saveAs(file);
+  const evidence = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(evidence.scenario_id, caseId);
+  assert.equal(evidence.official_grade_available, false);
+  assert.equal(evidence.grade_status, 'not_graded');
+  assert.equal(evidence.events[evidence.events.length - 1].action, 'submit');
+  return evidence.events;
+}
+
+async function finish(page) {
+  await page.getByTestId('observation').fill('Bukti hasil dan kegiatan inspeksi tercatat dalam percobaan sintetis ini.');
+  await command(page, 'submit');
+}
+
+function monitor(page) {
+  page.on('pageerror', error => report.errors.push(error.message));
+  page.on('requestfailed', request => {
+    if (request.url().startsWith(origin)) report.errors.push(request.failure()?.errorText ?? 'request failed');
+  });
+}
+
+try {
+  let ready = false;
+  let probe = '';
+  for (let attempt = 0; attempt < 15 && !ready; attempt += 1) {
+    if (server.exitCode !== null) throw Error('Equipment preview server exited prematurely.');
+    try {
+      const reply = await fetch(entry, { signal: AbortSignal.timeout(6000) });
+      ready = reply.ok;
+      probe = String(reply.status);
+    } catch (error) { probe = error.message; }
+    if (!ready) await delay(450);
+  }
+  assert(ready, `Equipment preview unavailable (${probe}). ${serverOutput}`);
+  browser = await chromium.launch({
+    executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  });
+  if (!mobileOnly) {
+  const desktop = await browser.newContext({
+    viewport: { width: 1120, height: 760 }, serviceWorkers: 'block', acceptDownloads: true,
+  });
+  await desktop.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const page = await desktop.newPage();
+  monitor(page);
+
+  await open(page, 'S11-FBC');
+  await page.getByLabel('Mode', { exact: true }).selectOption('practice');
+  await page.getByRole('button', { name: 'Minta petunjuk' }).click();
+  assert.match(await page.locator('.eq-vira').innerText(), /distributor/);
+  await inspect(page, 'product-bowl');
+  await command(page, 'prepare');
+  await page.getByLabel('Aliran udara simulasi').selectOption('high');
+  await command(page, 'start');
+  await phase(page, 'running');
+  await page.getByTestId('process-pause').click();
+  assert.equal(await page.getByTestId('equipment-preview').getAttribute('data-paused'), 'true');
+  assert.equal(await page.getByTestId('command-observe').isDisabled(), true);
+  await page.getByTestId('process-pause').click();
+  await phase(page, 'running');
+  await page.screenshot({ path: artifact('s11-coater-desktop.png') });
+  await command(page, 'observe');
+  await command(page, 'collect');
+  await finish(page);
+  const coating = await exportRun(page, 'S11-FBC');
+  assert(coating.some(item => item.action === 'observe' && item.facts.observation === 'COATING_VISIBLE'));
+  assert(coating.some(item => item.action === 'resume' && item.phase === 'running'));
+  report.checks.push('S11-FBC: part focus, Practice coaching, parameter change, pause/resume and coating output.');
+
+  await open(page, 'S11-SD');
+  await page.getByLabel('Mode', { exact: true }).selectOption('assessment');
+  await page.getByLabel('Kasus', { exact: true }).selectOption('deviation');
+  assert.equal(await page.getByRole('button', { name: 'Minta petunjuk' }).count(), 0);
+  await inspect(page, 'drying-chamber');
+  await command(page, 'prepare');
+  await command(page, 'start');
+  await command(page, 'observe');
+  assert.match(await page.getByTestId('process-status').innerText(), /HOLD/);
+  await page.screenshot({ path: artifact('s11-dryer-hold.png') });
+  await command(page, 'stop');
+  await command(page, 'correct');
+  assert.match(await page.getByTestId('process-status').innerText(), /HOLD/);
+  await inspect(page, 'atomizer');
+  await command(page, 'correct');
+  await command(page, 'start');
+  await command(page, 'observe');
+  await command(page, 'collect');
+  await finish(page);
+  const drying = await exportRun(page, 'S11-SD');
+  const failedRun = drying.find(item => item.status === 'hold');
+  assert(drying.some(item => item.status === 'corrected' && item.correctionFor === failedRun.sequence));
+  assert(drying.some(item => item.action === 'observe' && item.facts.observation === 'POWDER_COLLECTED_IN_CYCLONE'));
+  report.checks.push('S11-SD: Assessment without Vira coaching, HOLD, blocked premature correction, atomizer inspection, resumed operation.');
+  await desktop.close();
+  } else {
+    const prior = JSON.parse(await readFile(artifact('DESKTOP-RUN-RESULT.json'), 'utf8'));
+    assert.equal(prior.checks.length, 2);
+    assert.deepEqual(prior.errors, []);
+    for (const id of ['S11-FBC', 'S11-SD']) {
+      const evidence = JSON.parse(await readFile(artifact(id + '.json'), 'utf8'));
+      assert.equal(evidence.events[evidence.events.length - 1].action, 'submit');
+    }
+    report.checks.push(...prior.checks);
+    report.desktopSource = 'Prior final build desktop actions and exported evidence passed before optional video-save error.';
+  }
+
+  const mobile = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block', acceptDownloads: true });
+  await mobile.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const phone = await mobile.newPage();
+  monitor(phone);
+
+  await open(phone, 'S13-SUP');
+  await inspect(phone, 'prep-vessel');
+  await command(phone, 'prepare');
+  await phone.getByLabel('Pendinginan simulasi').selectOption('low');
+  await command(phone, 'cool');
+  await phase(phone, 'filling');
+  for (let index = 1; index <= 10; index += 1) await cavity(phone, index);
+  await command(phone, 'cool');
+  await command(phone, 'check_cooling');
+  await phase(phone, 'cooling');
+  await phone.getByLabel('Pendinginan simulasi').selectOption('medium');
+  await command(phone, 'check_cooling');
+  await command(phone, 'release');
+  assert.match(await phone.getByTestId('collected-result').innerText(), /10 unit torpedo/);
+  await finish(phone);
+  const suppository = await exportRun(phone, 'S13-SUP');
+  assert.equal(suppository.filter(item => item.action === 'fill' && item.status === 'accepted').length, 10);
+  assert(suppository.some(item => item.action === 'check_cooling' && item.status === 'blocked'));
+  report.checks.push('S13-SUP: 10 identified cavities, incomplete batch and premature cooling checks blocked, ten torpedo forms released.');
+
+  await open(phone, 'S13-OVU');
+  await mkdir(frameDir, { recursive: true });
+  await capture(phone);
+  await phone.getByLabel('Kasus', { exact: true }).selectOption('deviation');
+  await inspect(phone, 'mini-chiller');
+  await command(phone, 'prepare');
+  await capture(phone);
+  for (let index = 1; index <= 7; index += 1) await cavity(phone, index);
+  assert.match(await phone.getByTestId('process-status').innerText(), /HOLD/);
+  await phone.getByTestId('process-status').scrollIntoViewIfNeeded();
+  await capture(phone);
+  await inspect(phone, 'mold-10');
+  await capture(phone);
+  await command(phone, 'correct');
+  for (let index = 7; index <= 10; index += 1) await cavity(phone, index);
+  await capture(phone);
+  await command(phone, 'cool');
+  await command(phone, 'check_cooling');
+  await command(phone, 'release');
+  assert.match(await phone.getByTestId('collected-result').innerText(), /10 unit ovoid/);
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth), await phone.evaluate(() => innerWidth));
+  await phone.screenshot({ path: artifact('s13-ovula-hp.png'), fullPage: true });
+  await capture(phone);
+  await finish(phone);
+  const ovula = await exportRun(phone, 'S13-OVU');
+  await capture(phone);
+  assert(ovula.some(item => item.action === 'correct' && item.facts.rejectedCavity === 7));
+  report.checks.push('S13-OVU: underfill in cavity 07, correction and refill traced, ten ovoid forms, no horizontal overflow.');
+  await mobile.close();
+  assert.deepEqual(report.errors, []);
+  report.status = 'PASS';
+  await browser.close();
+  browser = undefined;
+  try {
+    await promisify(execFile)(process.execPath, [fileURLToPath(new URL('./equipment-replay.mjs', import.meta.url))]);
+    report.illustratedReplay = 'demonstrasi-s13.webm';
+  } catch {
+    report.illustratedReplay = 'Step screenshots captured, encoding unavailable.';
+  }
+} catch (error) {
+  report.status = 'FAIL';
+  report.failure = error.message;
+  throw error;
+} finally {
+  if (browser) await browser.close();
+  server.kill();
+  await writeFile(artifact('RESULT.json'), JSON.stringify(report, null, 2) + '\n');
+}

@@ -1,0 +1,102 @@
+"""Bind Wave 9 backend bytes to Wave 8 and emit the observed 100-pair rubric matrix."""
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PARENT = ROOT.parent.parent / "PharmVR-P1-Wave8-20261130" / "backend-main"
+QA = ROOT / "qa"
+EXPECTED = {
+    "app/app/Http/Controllers/Api/V1/Progress/RndPilotController.php",
+    "app/app/Services/RndPilot/OperatorCapture.php",
+    "app/app/Services/RndPilot/OperatorRecordCatalog.php",
+    "app/app/Services/RndPilot/OperatorRecordEvidence.php",
+    "app/app/Services/RndPilot/RndPilotAdmission.php",
+    "app/app/Services/RndPilot/RndPilotLearning.php",
+    "app/config/rnd_pilot.php",
+    "app/resources/views/teaching/rnd-pilot-evidence.blade.php",
+    "app/routes/api.php",
+}
+
+
+def digest(file):
+    return sha256(file.read_bytes()).hexdigest()
+
+
+def read_json(file):
+    return json.loads(file.read_text(encoding="utf-8"))
+
+
+def write_json(file, payload):
+    file.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def product_files(root):
+    found = ((item, item.relative_to(root).as_posix()) for item in (root / "app").rglob("*") if item.is_file())
+    return {path: digest(item) for item, path in found if not path.startswith(("app/storage/", "app/bootstrap/cache/"))}
+
+
+def emit_matrix(proof):
+    catalog = read_json(ROOT / "app/resources/obe/rnd-draft-criteria.v1.json")["criteria"]
+    prior = read_json(PARENT / "qa/W8-object-assessment-native-result.json")["typed_criteria_by_case"]
+    matrix = []
+    for criterion, definition in catalog.items():
+        for case, revision in definition["linked_case_revisions"].items():
+            observed = proof["cases"].get(case)
+            if observed:
+                evidence = observed["after"].get(criterion, "unavailable_technical")
+                scope = "W9_NATIVE_MARIADB"
+            elif criterion in prior.get(case, []):
+                evidence = "valid"
+                scope = "W8_NATIVE_MARIADB_RETAINED"
+            else:
+                evidence = "not_tested_this_wave"
+                scope = "CATALOG_ONLY"
+            matrix.append({
+                "criterion_id": criterion, "case_id": case, "case_revision": revision,
+                "observed_before": observed["before"].get(criterion) if observed else None,
+                "evidence_status": evidence, "basis": scope, "method": definition["method"], "official_grade_available": False,
+            })
+    assert len(matrix) == 100
+    write_json(QA / "W9-criterion-case-matrix.json", {
+        "basis_counts": dict(Counter(row["basis"] for row in matrix)),
+        "status_counts": dict(Counter(row["evidence_status"] for row in matrix)), "pairs": matrix,
+    })
+
+
+def main():
+    # Wave 8's report and files stay immutable. Runtime storage is excluded from the source map.
+    before, after = product_files(PARENT), product_files(ROOT)
+    touched = {path for path in before.keys() | after.keys() if before.get(path) != after.get(path)}
+    assert touched == EXPECTED, sorted(touched ^ EXPECTED)
+    result = QA / "W9-operator-evidence-native-result.json"
+    proof = read_json(result)
+    assert proof["status"] == "PASS_W9_MARIADB_OPERATOR_RECORDS"
+    raw = QA / "W9-operator-own-raw.json"
+    assert digest(raw) == proof["cases"]["S02-COMPAT"]["own_envelope_sha256"]
+    emit_matrix(proof)
+    wave8_manifest = PARENT / "W8-BACKEND-MANIFEST.json"
+    files = [
+        "qa/bootstrap.php", "qa/prepare.php", "qa/server.php", "qa/verify_http.py", "qa/run_mariadb.py",
+        "qa/W9-operator-evidence-native.py", "qa/W9-operator-evidence-native-result.json", "qa/W9-operator-own-raw.json",
+        "qa/W9-criterion-case-matrix.json", "qa/W9-OPERATOR-EVIDENCE.md", "qa/W9-seal-backend.py",
+        "qa/W9-receipt-faculty-result.json",
+    ]
+    write_json(ROOT / "W9-BACKEND-MANIFEST.json", {
+        "scope": "Isolated Wave 9 local candidate",
+        "parent_manifest_sha256": digest(wave8_manifest),
+        "source_count_parent": len(before), "source_count_candidate": len(after),
+        "retained_count": len(after.keys() - touched),
+        "application_delta": [{"path": path, "preimage_sha256": before.get(path), "sha256": after.get(path)}
+                              for path in sorted(touched)],
+        "qa": [{"path": path, "sha256": digest(ROOT / path)} for path in files],
+        "official_grade_available": False,
+        "staging_or_production_changes": False,
+    })
+    print(digest(ROOT / "W9-BACKEND-MANIFEST.json"))
+
+
+if __name__ == "__main__":
+    main()

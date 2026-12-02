@@ -1,0 +1,240 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Models\AssessmentAttempt;
+use App\Models\TrainingModule;
+use App\Models\User;
+use App\Models\VrSession;
+use App\Services\Obe\VrLearningContextService;
+use DateTimeImmutable;
+use DateTimeZone;
+
+/** Reads this student's captured technical evidence. It is independent of launch and grading. */
+final class OwnLearningResults
+{
+    public const CONTRACT = 'PHVR_OWN_LEARNING_RESULTS_1';
+
+    public function __construct(
+        private readonly TechnicalLearningAccess $technical,
+        private readonly LearningDataPurpose $purpose,
+    ) {
+    }
+
+    /** Null means access was explicitly denied; an empty list means no eligible record. */
+    public function forStudent(User $student): ?array
+    {
+        if (!$this->technical->subject($student)) {
+            return [];
+        }
+
+        $grant = $this->technical->raw($student);
+        if ($grant === null) {
+            return [];
+        }
+        $studentId = (int) $student->id;
+        if (!$this->validHistoricGrant($grant, $studentId) || !$this->purpose->isTechnical($studentId)) {
+            return null;
+        }
+
+        $pretest = $this->attempt($studentId, $grant, 'pretest');
+        $posttest = $this->attempt($studentId, $grant, 'posttest');
+        $vr = $this->completedSession($studentId, $grant);
+        $reference = $pretest ?? $posttest ?? $vr;
+        if ($reference === null) {
+            return [];
+        }
+
+        $context = $reference['context'];
+        // A damaged or mismatched capture must not fill another result's summary.
+        $matchesReference = static function (?array $item) use ($context): bool {
+            return $item !== null
+                && $item['context']['course']['id'] === $context['course']['id']
+                && $item['context']['rps_version'] === $context['rps_version'];
+        };
+
+        $module = $reference['module'] ?? null;
+        if ($module === null) {
+            $model = TrainingModule::query()->find((int) $grant->module_id, ['id', 'slug', 'title']);
+            $module = $model ? $this->moduleSummary(['id' => (int) $model->id, 'slug' => $model->slug, 'title' => $model->title]) : null;
+        }
+        if ($module === null) {
+            return [];
+        }
+
+        return [[
+            'purpose' => 'technical_fixture',
+            'module' => $module,
+            'course' => $context['course'],
+            'rps_version' => $context['rps_version'],
+            'pretest' => $matchesReference($pretest) ? $pretest['result'] : null,
+            'vr' => $matchesReference($vr) ? $vr['result'] : null,
+            'posttest' => $matchesReference($posttest) ? $posttest['result'] : null,
+            'official_grade_available' => false,
+            'attainment' => ['state' => 'not_assessed', 'value' => null],
+        ]];
+    }
+
+    private function validHistoricGrant(object $grant, int $studentId): bool
+    {
+        $approved = $this->utcDate($grant->approved_at ?? null);
+        $expires = $this->utcDate($grant->expires_at ?? null);
+        return (int) $grant->user_id === $studentId
+            && (int) $grant->approved_by > 0
+            && $grant->revoked_at === null
+            && $grant->revoked_by === null
+            && $approved !== null && $expires !== null
+            && $approved <= new DateTimeImmutable('now', new DateTimeZone('UTC'))
+            && $expires > $approved && $expires <= $approved->modify('+24 hours')
+            && (int) $grant->cohort_id > 0 && (int) $grant->module_id > 0
+            && (int) $grant->scene_id > 0 && (int) $grant->rps_version_id > 0
+            && is_string($grant->rps_document_hash)
+            && preg_match('/\A[a-f0-9]{64}\z/', $grant->rps_document_hash) === 1;
+    }
+
+    private function utcDate(mixed $value): ?DateTimeImmutable
+    {
+        if (!is_string($value) || preg_match('/\A[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\z/', $value) !== 1) {
+            return null;
+        }
+
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $value, new DateTimeZone('UTC'));
+        return $date && $date->format('Y-m-d H:i:s') === $value ? $date : null;
+    }
+
+    private function capturedContext(mixed $saved, object $grant): ?array
+    {
+        if (!is_array($saved) || ($saved['schema_version'] ?? null) !== 2
+            || ($saved['state'] ?? null) !== 'class_assigned_instrument_unbound'
+            || ($saved['purpose'] ?? null) !== 'technical_fixture'
+            || ($saved['cohort']['id'] ?? null) !== (int) $grant->cohort_id
+            || ($saved['assignment_revision'] ?? null) !== (int) $grant->assignment_revision) {
+            return null;
+        }
+
+        $course = $saved['course'] ?? null;
+        $version = $saved['rps_version'] ?? null;
+        if (!is_array($course) || !is_array($version)
+            || !is_int($course['id'] ?? null) || $course['id'] < 1
+            || !is_string($course['title'] ?? null) || trim($course['title']) === ''
+            || ($version['id'] ?? null) !== (int) $grant->rps_version_id
+            || !is_int($version['number'] ?? null) || $version['number'] < 1
+            || !in_array($version['state'] ?? null, ['working', 'active'], true)
+            || ($version['document_hash'] ?? null) !== $grant->rps_document_hash) {
+            return null;
+        }
+
+        return [
+            'course' => ['id' => $course['id'], 'title' => $course['title']],
+            'rps_version' => [
+                'id' => $version['id'], 'number' => $version['number'],
+                'state' => $version['state'], 'document_hash' => $version['document_hash'],
+            ],
+        ];
+    }
+
+    private function attempt(int $studentId, object $grant, string $type): ?array
+    {
+        // The existing technical policy allows one lifetime attempt per type.
+        $attempts = AssessmentAttempt::query()->where('user_id', $studentId)
+            ->where('context_module_id', (int) $grant->module_id)
+            ->where('context_assessment_type', $type)
+            ->where('snapshot_status', 'captured')
+            ->whereIn('status', ['completed', 'failed'])
+            ->whereNotNull('completed_at')->whereNull('superseded_at')
+            ->limit(2)->get([
+                'id', 'context_module_id', 'snapshot_version', 'snapshot_status', 'scoring_config_json', 'score', 'passed',
+            ]);
+        if ($attempts->count() !== 1) {
+            return null;
+        }
+
+        $attempt = $attempts->first();
+        $config = $attempt->scoring_config_json;
+        $context = $this->capturedContext($config['obe_context'] ?? null, $grant);
+        $module = $this->moduleSummary($attempt->snapshotModuleSummary());
+        $score = $this->smallInteger($attempt->score);
+        $passed = match ($attempt->passed) {
+            true, 1, '1' => true,
+            false, 0, '0' => false,
+            default => null,
+        };
+
+        if (!$attempt->hasIntegritySnapshot() || $context === null || $module === null
+            || ($config['module_id'] ?? null) !== $module['id']
+            || ($config['assessment_type'] ?? null) !== $type
+            || $score === null || $score > 100 || $passed === null) {
+            return null;
+        }
+
+        return [
+            'context' => $context,
+            'module' => $module,
+            'result' => ['attempt_id' => (int) $attempt->id, 'score' => $score, 'passed' => $passed],
+        ];
+    }
+
+    private function moduleSummary(?array $module): ?array
+    {
+        if ($module === null || !is_int($module['id'] ?? null) || $module['id'] < 1
+            || !is_string($module['slug'] ?? null) || preg_match('/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/', $module['slug']) !== 1
+            || !is_string($module['title'] ?? null) || trim($module['title']) === '') {
+            return null;
+        }
+
+        return ['id' => $module['id'], 'slug' => $module['slug'], 'title' => $module['title']];
+    }
+
+    private function smallInteger(mixed $value): ?int
+    {
+        if (is_string($value) && preg_match('/\A(?:0|[1-9][0-9]{0,2})\z/', $value) === 1) {
+            $value = (int) $value;
+        }
+        return is_int($value) && $value >= 0 ? $value : null;
+    }
+
+    private function completedSession(int $studentId, object $grant): ?array
+    {
+        // Read only the authoritative persisted FINISH evidence for the granted scene.
+        $sessions = VrSession::query()->where('user_id', $studentId)
+            ->where('training_module_id', (int) $grant->module_id)->where('scene_id', (int) $grant->scene_id)
+            ->where('session_status', 'completed')->whereNotNull('completion_verified_at')
+            ->limit(2)->get(['id', 'summary_json', 'completion_facts_json', 'completion_rule_snapshot', 'completion_rule_hash']);
+        if ($sessions->count() !== 1) {
+            return null;
+        }
+
+        $session = $sessions->first();
+        $saved = $session->summary_json[VrLearningContextService::KEY] ?? null;
+        $context = $this->capturedContext($saved['context'] ?? null, $grant);
+        $facts = $session->completion_facts_json;
+        $hash = $session->completion_rule_hash;
+        $ruleVersion = $session->completion_rule_snapshot['version'] ?? null;
+        $required = $facts['required_count'] ?? null;
+        if ($context === null || !is_array($saved) || ($saved['schema_version'] ?? null) !== 1
+            || ($saved['activity_kind'] ?? null) !== 'vr_session'
+            || ($saved['scene_id'] ?? null) !== (int) $grant->scene_id || ($saved['module_id'] ?? null) !== (int) $grant->module_id
+            || !is_string($hash) || preg_match('/\A[a-f0-9]{64}\z/', $hash) !== 1
+            || !is_string($ruleVersion) || $ruleVersion === ''
+            || ($saved['rule_hash'] ?? null) !== $hash || ($saved['rule_version'] ?? null) !== $ruleVersion
+            || ($facts['rule_snapshot_hash'] ?? null) !== $hash || ($facts['rule_snapshot_version'] ?? null) !== $ruleVersion
+            || ($facts['session_id'] ?? null) !== (int) $session->id || ($facts['completion_verified'] ?? null) !== true
+            || !is_int($required) || $required < 1 || ($facts['completed_required_count'] ?? null) !== $required
+            || ($facts['missing_required_steps'] ?? null) !== []) {
+            return null;
+        }
+
+        return [
+            'context' => $context,
+            'result' => [
+                'session_id' => (int) $session->id,
+                'completion_verified' => true,
+                'required_count' => $required,
+                'completed_required_count' => $facts['completed_required_count'],
+            ],
+        ];
+    }
+}
+

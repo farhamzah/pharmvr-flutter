@@ -1,0 +1,16 @@
+"""Capture already-owned local outcome only. No remote or application operation."""
+import datetime,hashlib,json
+from pathlib import Path
+H=Path(__file__).resolve().parent
+sha=lambda b:hashlib.sha256(b).hexdigest()
+status_path=H/'FOLLOWUP-STATUS.json';raw=status_path.read_bytes();status=json.loads(raw)
+assert status=={'phase':'SSH_INVOKED','ssh_exit':-999,'error_type':'','password_captured':False,'remote_write_authorized':False}
+assert not(H/'SAFE-FOLLOWUP-RESULT.json').exists()
+collector=(H/'STG01-FOLLOWUP-COLLECTOR.py').read_bytes();wrapper=(H/'OWNER-FOLLOWUP-READONLY.ps1').read_bytes()
+assert sha(collector)=='303d7f1a0123ed7e51abf118ab4d4d951b1b4649d61f6f5057dc4e7ccd12912c'
+assert sha(wrapper)=='1d7386d0ab0cd22cb8a189d0719cc9730d0b75ec76f2d51dfabfb46c747b80d9'
+out={'status':'STG01_FOLLOWUP_CLOSED_UNPROVEN_NO_SAFE_RESULT','captured_local_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'specific_owner_approval':'ONE_READONLY_ATTEMPT_APPROVED_ROOT_RELAY','fresh_automatic_execution_review':'ALLOWED_EXACT_APPROVED_BYTES','held_session':32986,'native_pid':28252,'native_pid_at_capture':'NOT_FOUND','original_followup_status':status,'original_status_sha256':sha(raw),'safe_result_file':'MISSING','safe_stdout_from_existing_parent_capture':'NONE','native_SSH_exit':'UNKNOWN_MINUS999_IS_INITIAL_SENTINEL_NOT_EXIT_CODE','remote_execution':'UNKNOWN_NO_RECEIPT','remote_authorization_scope_and_log_metadata':'NOT_OBSERVED','actual_STG01_cause':'NOT_PROVEN','local_parent_disposition':{'reason':'Native process gone; only stale SSH_INVOKED remained, parent waiter had no terminal condition for this shape','action':'Interrupted only existing local waiting session with Ctrl-C','local_parent_exit':1,'native_exit_inferred_from_parent_exit':False},'collector_sha256':sha(collector),'wrapper_sha256':sha(wrapper),'new_SSH_noVNC_upload_probe_retry_or_server_call_during_capture':0,'original_status_and_prior_pins_preserved':True,'no_credentials_or_raw_console_logs_captured':True,'STG01_activation':'HOLD_NOT_AUTHORIZED','STG02':'HOLD','STG03':'HOLD','production':'HOLD','official_score':'OFF','next_disposition':'No repeat attempt under exhausted one-attempt consent. Future diagnosis needs a new specific approval and fresh automatic review; do not retry installer or infer header/credential/root cause.'}
+(H/'FOLLOWUP-CAPTURE-SUMMARY.json').write_bytes((json.dumps(out,indent=2)+'\n').encode())
+files=['FOLLOWUP-STATUS.json','FOLLOWUP-CAPTURE-SUMMARY.json','STG01-FOLLOWUP-RESULT.md','FOLLOWUP-PINS.json','STG01-FOLLOWUP-COLLECTOR.py','OWNER-FOLLOWUP-READONLY.ps1','PARSER-TEST-RESULT.json','LOCAL-ASSEMBLY-CHECK.json']
+manifest={'status':'WAVE11_STG01_EVIDENCE_CLOSURE_NOT_STAGING_PASS','files':{n:{'sha256':sha((H/n).read_bytes()),'bytes':(H/n).stat().st_size}for n in files},'missing_by_design':['SAFE-FOLLOWUP-RESULT.json'],'preparation_pins_are_historical':'FOLLOWUP-PINS executed_remote=false describes prelaunch preparation; current outcome is FOLLOWUP-CAPTURE-SUMMARY','no_new_remote_execution':True}
+(H/'FOLLOWUP-CLOSURE-PINS.json').write_bytes((json.dumps(manifest,indent=2)+'\n').encode());print(json.dumps({'capture_summary_sha256':sha((H/'FOLLOWUP-CAPTURE-SUMMARY.json').read_bytes()),'closure_pins_sha256':sha((H/'FOLLOWUP-CLOSURE-PINS.json').read_bytes()),'status':out['status']}))

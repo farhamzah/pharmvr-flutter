@@ -1,0 +1,627 @@
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const { createServer } = require('node:http');
+const path = require('node:path');
+const Module = require('node:module');
+const esbuild = require('../xr/node_modules/esbuild');
+const { chromium } = require(process.env.PHVR_W7_PLAYWRIGHT || 'C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const root = path.resolve(__dirname, '../xr');
+const quick = process.argv.includes('--quick');
+const directOnly = process.argv.includes('--direct');
+const wave11Machines = process.argv.includes('--wave11-machines');
+const machineCases = {
+  'S07-PRESS': {press: {parts: ['feed','punch','turret','rollers','chute'], marker: 'W11.Press.IndexedDieTable', replay:true}},
+  'S08-CAPSULE': {
+    filler: {parts:['rings','auger','closing'], marker:'W11.Capsule.VacuumShoeAndTransferRail'},
+    'filler-auto': {parts:['turret','tamping','ejector'],marker:'W10.Capsule.AutoTurret.Rotation', replay:true},
+  },
+  'S10-FILM': {pan: {parts:['drum','gun','duct'],marker:'W11.Film.PressureAndAtomizerManifold'}},
+  'S10-SUGAR': {pan: {parts:['drum','syrup'],marker:'W10.Sugar.SyrupSpout'}},
+  'S11-FBC': {bed: {parts:['distributor','nozzle','insert','filter'],marker:'W11.FBC.DifferentialPressureTaps'}},
+  'S11-SD': {dryer: {parts:['feed','atomizer','cyclone','collector'],marker:'W11.SprayDryer.PeristalticHead'}},
+  'S12-PROFILE': {vessels: {parts:['drive','bath','paddle','sample'],marker:'W11.Dissolution.SamplingManifold'}},
+  'S13-SUP': {
+    bowl: {parts:['impeller','jacket','outlet'],marker:'W11.Cast.ThermalJacketAndDischargeValve'},
+    mold: {parts:['cavity','hinge','tray'],marker:'W10.Cast.Suppository.Mold10'},
+    chiller: {parts:['coil','drawer'],marker:'W11.Cast.ChillerRailsAndSensor'},
+  },
+  'S13-OVU': {mold: {parts:['cavity','hinge','tray'],marker:'W10.Cast.Ovula.Mold10'}},
+};
+const inspectionResults = [];
+const industrialOnly = process.argv.includes('--wave10-machines');
+const industrialFollowUp = industrialOnly && process.argv.includes('--changed-controls');
+const adjustedCases = ['S10-FILM', 'S10-SUGAR', 'S12-PROFILE', 'S13-SUP', 'S14-QBD'];
+const adjustedInputs = {
+  'S10-FILM': { air: '1', spray: '8' }, 'S10-SUGAR': { build: '5' },
+  'S12-PROFILE': { method: 'paddle_fast' }, 'S13-SUP': { mold: 'sup_peg' }, 'S13-OVU': { mold: 'ovu_fat' },
+  'S14-QBD': { target: 'response_wide', confirm: '7' },
+};
+const industrialModels = {
+  'S08-CAPSULE': ['W10.Capsule.Semiau.RingsAndAuger', 'W10.Capsule.Automatic.IndexedTurret'],
+  'S09-QC-PAIR': ['W10.QC.ThicknessMicrometer.AndBreakingForce', 'W10.QC.Friabilator.LiftingBaffle', 'W10.QC.Disintegration.ReciprocatingBaskets'],
+  'S10-FILM': ['W10.Film.PerforatedDrumAndGun', 'W10.Film.SprayGunAndDryingDuct'],
+  'S10-SUGAR': ['W10.Sugar.OpenTiltedPan', 'W10.Sugar.SyrupSpout'],
+  'S11-FBC': ['W10.FBC.BottomSprayCoater', 'W10.FBC.WursterInsert', 'W10.FBC.AirDistributor'],
+  'S11-SD': ['W10.SprayDryer.TopAtomizer.CycloneCollector', 'W10.SprayDryer.CycloneAndGasOutlet'],
+  'S12-PROFILE': ['W10.Dissolution.ThreeVesselPaddleDrive', 'W10.Dissolution.ConcentrationProfile'],
+  'S13-SUP': ['W10.Cast.Suppository.Mold10', 'W10.Cast.JacketedKettle.Impeller', 'W10.Cast.MiniChiller.DrawerAndCoolingCoil'],
+  'S13-OVU': ['W10.Cast.Ovula.Mold10', 'W10.Cast.JacketedKettle.Impeller', 'W10.Cast.MiniChiller.DrawerAndCoolingCoil'],
+  'S14-QBD': ['W10.QbD.FourFactorial.ThreeCentre.OneConfirmation', 'W10.QbD.Run8'],
+};
+const browserErrors = [];
+const focusOnly=process.argv.includes('--first-seven');
+const HTTPRequests = [];
+const results = [];
+
+const control = esbuild.buildSync({
+  stdin: {
+    loader: 'ts', resolveDir: root,
+    contents: [
+      "export {activityCatalog,caseIdentity} from './src/features/rd-wave6-activities/catalog';",
+      "export {startPractice,performOperation,resolveDeviation} from './src/features/rd-wave6-activities/practiceRun';",
+      "export {qbdPracticeActivity} from './src/features/rd-wave6-activities/qbdPracticeActivity';",
+      "export {directCompression,directWorkbench,directParentCase,directWorkflow} from './src/features/rd-wave6-activities/directCompression';",
+      "export {scenePlans} from './src/features/rd-wave7-object-activities/scenePlans';",
+      "export {selectWorkbenchTarget,emptySelection} from './src/features/rd-wave7-object-activities/gestures';",
+    ].join('\n'),
+  },
+  bundle: true, write: false, format: 'cjs', platform: 'node',
+});
+const domainModule = new Module(__filename, module);
+domainModule._compile(control.outputFiles[0].text, __filename);
+const { activityCatalog, caseIdentity, scenePlans, startPractice, performOperation, resolveDeviation,
+  selectWorkbenchTarget, emptySelection, directCompression, directWorkbench, directParentCase, directWorkflow, qbdPracticeActivity } = domainModule.exports;
+
+const fixture = [
+  "import {useEffect,useState} from 'react';",
+  "import {createRoot} from 'react-dom/client';",
+  "import {Canvas,useThree} from '@react-three/fiber';",
+  "import {XR} from '@react-three/xr';",
+  "import {Matrix4,Vector3} from 'three';",
+  "import ActivityHost from './src/features/rd-wave6-activities/ActivityHost';",
+  "import {activityCatalog} from './src/features/rd-wave6-activities/catalog';",
+  "import {bindRdAdmission} from './src/features/rd-complex-r01/store';",
+  "import {setSceneInputScope} from './src/components/scene-ui/sceneInputScope';",
+  "import {setPresentationPaused} from './src/features/player-resume-r01/presentationPause';",
+  "const id=new URLSearchParams(location.search).get('case');",
+  "function Probe(){",
+  " const {scene,camera,gl}=useThree();",
+  " useEffect(()=>{window.workbenchQaModel=name=>Boolean(scene.getObjectByName(name));return()=>{delete window.workbenchQaModel;};},[scene]);",
+  " useEffect(()=>{window.workbenchQaMotion=name=>{const part=scene.getObjectByName(name);if(!part)return null;",
+  "  if(part.isInstancedMesh){const matrix=new Matrix4();part.getMatrixAt(3,matrix);return matrix.toArray().map(v=>Math.round(v*1e5)/1e5);}",
+  "  return [part.rotation.x,part.rotation.y,part.rotation.z].map(v=>Math.round(v*1e5)/1e5);};return()=>{delete window.workbenchQaMotion;};},[scene]);",
+  " useEffect(()=>{window.workbenchQaPoint=(key)=>{",
+  "  const direct=document.querySelector('[data-practice-workflow=direct-compression]');",
+  "  const hit=scene.getObjectByName('w7-object-hit-'+(direct?'S07-PRESS':id)+'-'+key); if(!hit)return null;",
+  "  const point=hit.getWorldPosition(new Vector3()).project(camera);",
+  "  const rect=gl.domElement.getBoundingClientRect();",
+  "  return {x:rect.left+(point.x+1)*rect.width/2,y:rect.top+(1-point.y)*rect.height/2};",
+  " };return()=>{delete window.workbenchQaPoint;};},[scene,camera,gl]);",
+  " return null;",
+  "}",
+  "function Spec(){",
+  " const [paused,setPaused]=useState(false);",
+  " const [open,setOpen]=useState(true);",
+  " const pause=value=>{setPresentationPaused(value);setPaused(value);};",
+  " useEffect(()=>{",
+  "  const off=bindRdAdmission(()=>true);",
+  "  setSceneInputScope({owner:'fixture-rd-hud',modal:true,panel:'wave6-activity',dwellMs:1200});",
+  "  window.workbenchQaPause=pause;",
+  "  return()=>{off();setSceneInputScope(null);setPresentationPaused(false);delete window.workbenchQaPause;};",
+  " },[]);",
+  " return <Canvas camera={{fov:54,position:[0,0,4]}} gl={{antialias:true,preserveDrawingBuffer:true}}>",
+  "  <XR><color attach='background' args={['#b9cbd1']}/><ambientLight intensity={1.35}/><directionalLight position={[1,5,3]} intensity={1.35}/>",
+  "   <Probe/><ActivityHost station={open?id:null} area={activityCatalog[id].area} close={()=>setOpen(false)} onPause={()=>pause(true)} paused={paused} muted/>",
+  "  </XR>",
+  " </Canvas>;",
+  "}",
+  "createRoot(document.getElementById('root')).render(<Spec/>);",
+].join('\n');
+
+const build = esbuild.buildSync({
+  stdin: { loader: 'tsx', resolveDir: root, sourcefile: 'wave7-object-fixture.tsx', contents: fixture },
+  bundle: true, write: false, minify: true, format: 'iife', jsx: 'automatic',
+  outfile: path.join(__dirname, 'W9-XR-activity-private-fixture.js'),
+  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env.DEV': 'false' },
+});
+const files = new Map(build.outputFiles.map(file => [path.extname(file.path), file.contents]));
+const html = '<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Uji fisik interaksi R&amp;D</title><style>body{margin:0}#root{width:100vw;height:100dvh;touch-action:none}</style><link rel="stylesheet" href="/workbench.css"><div id="root"></div><script src="/workbench.js"></script>';
+const server = createServer((request, response) => {
+  const name = new URL(request.url, 'http://127.0.0.1').pathname;
+  HTTPRequests.push([request.method, name]);
+  if (name === '/workbench.js' || name === '/workbench.css') {
+    const ext = path.extname(name);
+    response.writeHead(200, { 'Content-Type': ext === '.js' ? 'text/javascript' : 'text/css' });
+    response.end(files.get(ext));
+  } else {
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    response.end(html);
+  }
+});
+
+const button = (panel, name) => panel.getByRole('button', { name, exact: true });
+const report = (filename, value) => fs.writeFileSync(path.join(__dirname, filename), JSON.stringify(value, null, 2) + '\n');
+const digest = data => createHash('sha256').update(data).digest('hex');
+const equality = (node, content) => node.textContent().then(value => assert.equal(value, content));
+
+function domainChecks() {
+  let actions = 0;
+  let multi = 0;
+  for (const [id, scene] of Object.entries(scenePlans)) {
+    const canonical = activityCatalog[id];
+    const toolIds = new Set(scene.tools.map(tool => tool[0]));
+    assert.equal(toolIds.size, scene.tools.length, id);
+    assert.deepEqual(Object.keys(scene.operations).sort(), canonical.operations.map(op => op.id).sort(), id);
+    for (const procedure of [...Object.values(scene.operations), scene.correction]) {
+      const [from, to, , stations] = procedure;
+      assert.ok(toolIds.has(to) && (from === null || toolIds.has(from)) && from !== to, id);
+      if (stations) multi++;
+      let selection = emptySelection;
+      if (from) {
+        assert.equal(selectWorkbenchTarget(procedure, selection, to, stations ? 1 : undefined, 'canvas').kind, 'retry');
+        const pick = selectWorkbenchTarget(procedure, selection, from, undefined, 'canvas');
+        assert.equal(pick.kind, 'held');
+        selection = pick.state;
+      }
+      for (let point = 1; point <= (stations ?? 1); point++) {
+        if (stations && point > 1) assert.equal(selectWorkbenchTarget(procedure, selection, to, point - 1, 'canvas').kind, 'retry');
+        const action = selectWorkbenchTarget(procedure, selection, to, stations ? point : undefined, 'canvas');
+        assert.equal(action.kind, point === (stations ?? 1) ? 'applied' : 'contact', id);
+        selection = action.state;
+      }
+      actions++;
+    }
+  }
+  assert.equal(Object.keys(scenePlans).length, 18);
+  assert.equal(actions, 126);
+  assert.equal(Object.values(caseIdentity).reduce((total, c) => total + c.modules.length, 0), 19);
+  return { canonical_operations: actions - 18, corrective_paths: 18, multi_contact_operations: multi };
+}
+
+async function proveMotion(page, panel, part, checkPause = false) {
+  await page.waitForFunction(name => window.workbenchQaMotion?.(name) !== null, part);
+  const value = () => page.evaluate(name => JSON.stringify(window.workbenchQaMotion(name)), part);
+  async function waitToMove(before) {
+    await page.waitForFunction(({ part, before }) => JSON.stringify(window.workbenchQaMotion?.(part)) !== before,
+      { part, before }, { timeout: 4500 });
+  }
+  await waitToMove(await value());
+  if (!checkPause) return;
+  await button(panel, 'Jeda').click();
+  await panel.waitFor({ state: 'hidden' });
+  const frozen = await value();
+  await page.waitForTimeout(210);
+  assert.equal(await value(), frozen, `${part} moved while paused`);
+  await page.evaluate(() => window.workbenchQaPause(false));
+  await panel.waitFor();
+  await waitToMove(frozen);
+}
+
+async function selectInput(panel, caseId, operation, model) {
+  const input = operation.input;
+  if (!input) return '';
+  const candidates = input.kind === 'quantity'
+    ? Array.from({ length: Math.floor((input.max - input.min) / input.step + .00001) + 1 }, (_, i) => String(Number((input.min + i * input.step).toFixed(8))))
+    : input.options.map(option => option.id);
+  const qbd = wave11Machines && caseId === 'S14-QBD';
+  const preferred = qbd ? {target:'capsule_wide',confirm:'6'}[operation.id] : industrialFollowUp ? adjustedInputs[caseId]?.[operation.id] : undefined;
+  const definition = qbd ? qbdPracticeActivity : model.workflow === directWorkflow ? directCompression : undefined;
+  const value = (preferred && candidates.includes(preferred) ? [preferred] : candidates).find(candidate =>
+    performOperation(model, operation.id, candidate, undefined, definition).progress
+      === model.progress + 1);
+  assert.ok(value !== undefined, caseId + ' ' + operation.id);
+  if (input.kind === 'quantity') await panel.getByRole('spinbutton', { name: input.label, exact: true }).fill(value);
+  else await panel.getByRole('combobox', { name: input.label, exact: true }).selectOption(value);
+  return value;
+}
+
+async function point(page, key, mobile) {
+  await page.waitForFunction(key => {
+    const hit = window.workbenchQaPoint?.(key);
+    return hit && hit.x > 0 && hit.y > 0 && hit.x < innerWidth && hit.y < innerHeight;
+  }, key, { timeout: 2500 });
+  const coord = await page.evaluate(key => window.workbenchQaPoint(key), key);
+  const target = await page.evaluate(({x, y}) => document.elementFromPoint(x, y)?.tagName, coord);
+  assert.equal(target, 'CANVAS', key + ' pointer intercepted at ' + JSON.stringify(coord));
+  if (mobile) await page.touchscreen.tap(coord.x, coord.y);
+  else await page.mouse.click(coord.x, coord.y);
+}
+
+async function inspectMachines(page, caseId, mode, specs) {
+  const mobile = mode !== 'desktop_browser';
+  const panel = page.getByTestId('wave6-activity-panel');
+  page.on('pageerror',error=>browserErrors.push(error.message));
+  try {
+    await page.goto(`http://127.0.0.1:${server.address().port}/?case=${caseId}`);
+    await panel.waitFor();
+    assert.equal(await panel.getByTestId('wave6-activity-progress').count(),0);
+    for (const [key,spec] of Object.entries(specs)) {
+      const action = `inspect-${key}`;
+      await point(page,`${action}-open`,mobile);
+      await page.waitForFunction(name=>window.workbenchQaModel(name),`W11.Inspection.${key}`);
+      await page.waitForFunction(name=>window.workbenchQaModel(name),spec.marker);
+      for (const part of spec.parts) {
+        await point(page,`${action}-part-${part}`,mobile);
+        await page.waitForFunction(name=>window.workbenchQaModel(name),`W11.Inspection.Selected.${part}`,{timeout:3500});
+        if(mobile){
+          const note=page.locator('[aria-label="Keterangan komponen"]');
+          await note.waitFor();
+          assert.ok((await note.textContent()).trim().length>45);
+          const style=await note.evaluate(element=>({size:parseFloat(getComputedStyle(element).fontSize),bottom:element.getBoundingClientRect().bottom}));
+          assert.ok(style.size>=11&&style.bottom<=page.viewportSize().height);
+        }
+      }
+      const values = () => page.evaluate(() => window.workbenchQaMotion('W11.Inspection.Orientation'));
+      const initial = await values();
+      await point(page,`${action}-right`,mobile);
+      await page.waitForFunction(prior=>JSON.stringify(window.workbenchQaMotion('W11.Inspection.Orientation'))!==prior,JSON.stringify(initial));
+      await point(page,`${action}-left`,mobile);
+      await page.waitForFunction(prior=>JSON.stringify(window.workbenchQaMotion('W11.Inspection.Orientation'))===prior,JSON.stringify(initial));
+      if (spec.replay) {
+        await point(page,`${action}-replay`,mobile);
+        await proveMotion(page,panel,spec.marker);
+      }
+      if ((mode==='desktop_browser' && ['press','bed','dryer'].includes(key)) || mobile) {
+        await page.screenshot({path:path.join(__dirname,`W11-${caseId}-${key}-${mode}.png`)});
+      }
+      await point(page,`${action}-close`,mobile);
+      await page.waitForFunction(name=>!window.workbenchQaModel(name),`W11.Inspection.${key}`);
+      assert.equal(await panel.getByTestId('wave6-activity-progress').count(),0);
+      inspectionResults.push({case:caseId,tool:key,mode,directParts:spec.parts,rotated:true,replay:Boolean(spec.replay),
+        ...(mobile?{responsiveComponentReadout:true}:{}),canonicalActionsCreated:0});
+    }
+    await button(panel,'Mulai praktik').click();
+    await equality(panel.getByTestId('wave6-activity-progress'),`0 dari ${activityCatalog[caseId].operations.length} operasi terekam`);
+  }catch(error){
+    await page.screenshot({path:path.join(__dirname,`W11-${caseId}-${mode}-STOP.png`)}).catch(()=>{});
+    throw error;
+  }finally{await page.close();}
+}
+
+async function gesture(page, [source, destination, , count], mobile, midway) {
+  if (source) {
+    await point(page, source, mobile);
+    await page.getByRole('status').filter({ hasText: /^Diambil / }).waitFor({ timeout: 2500 });
+  }
+  if (count) {
+    for (let index = 1; index <= count; index++) {
+      await point(page, destination + '-' + index, mobile);
+      if (index === 1 && midway) await midway();
+    }
+  } else await point(page, destination, mobile);
+}
+
+async function observe(page, caseId, mobile = false, deviation = false) {
+  let lastAction = 'start';
+  const enhancements=[];
+  page.on('pageerror', error => browserErrors.push(error.message));
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const activity = wave11Machines && caseId === 'S14-QBD' ? qbdPracticeActivity : activityCatalog[caseId];
+  const plan = scenePlans[caseId];
+  const normalInputs = startPractice(caseId, 'normal', 'qa-model');
+  let model = normalInputs;
+  try {
+    await page.goto(origin + '/?case=' + caseId);
+    const panel = page.getByTestId('wave6-activity-panel');
+    await panel.waitFor();
+    assert.equal(await panel.getAttribute('data-wave6-case'), caseId);
+    assert.equal(await page.locator('canvas').count(), 1);
+    assert.equal(await button(panel, 'Jalankan operasi').count(), 0);
+    if (deviation) await panel.getByRole('combobox', { name: 'Variasi kasus' }).selectOption('deviation');
+    await button(panel, 'Mulai praktik').click();
+    const progress = panel.getByTestId('wave6-activity-progress');
+    if (industrialOnly) {
+      for (const marker of industrialModels[caseId]) {
+        await page.waitForFunction(name => window.workbenchQaModel(name), marker);
+        enhancements.push(marker);
+      }
+      if (caseId === 'S08-CAPSULE') {
+        await point(page, 'filler-auto', mobile);
+        await proveMotion(page, panel, 'W10.Capsule.AutoTurret.Rotation');
+        await equality(progress, '0 dari 5 operasi terekam');
+        enhancements.push('automatic_demo_rotates_without_advancing_semi_case');
+      }
+    }
+    const computed = [];
+    for (const [i, operation] of activity.operations.entries()) {
+      lastAction = operation.id;
+      const action = plan.operations[operation.id];
+      const raw = await selectInput(panel, caseId, operation, model);
+      if (industrialOnly && caseId === 'S09-QC-PAIR' && operation.id === 'hardness') {
+        const input = panel.getByRole('spinbutton', { name: operation.input.label });
+        await input.fill('40');
+        await gesture(page, action, mobile);
+        await panel.getByRole('status').filter({ hasText: 'Alat mencapai batas sebelum unit pecah.' }).waitFor();
+        await equality(progress, i + ' dari ' + activity.operations.length + ' operasi terekam');
+        await input.fill(raw);
+        enhancements.push('force_limit_invalid_setup_blocks_evidence');
+      }
+      if (i === 0 && (caseId === 'S01-FORM' || caseId === 'S07-PRESS')) {
+        await point(page, action[1], mobile);
+        await panel.getByText('Objek belum cocok untuk tindakan ini.', { exact: true }).waitFor();
+        await equality(progress, '0 dari ' + activity.operations.length + ' operasi terekam');
+      }
+      if (mobile && operation.id === 'fill') {
+        await gesture(page, action, mobile, async () => {
+          await panel.getByText(/1 dari 10 posisi/).waitFor();
+          await button(panel, 'Jeda').click();
+          await panel.waitFor({ state: 'hidden' });
+          const second = await page.evaluate(() => window.workbenchQaPoint('mold-2'));
+          await page.touchscreen.tap(second.x, second.y);
+          await page.evaluate(() => window.workbenchQaPause(false));
+          await panel.waitFor();
+          await panel.getByText(/1 dari 10 posisi/).waitFor();
+          await equality(progress, i + ' dari ' + activity.operations.length + ' operasi terekam');
+        });
+      } else {
+        await gesture(page, action, mobile);
+      }
+      if (deviation && activity.deviation.operation === operation.id) {
+        await panel.getByRole('heading', { name: 'Operasi ditahan' }).waitFor();
+        await equality(progress, i + ' dari ' + activity.operations.length + ' operasi terekam');
+        await gesture(page, plan.correction, mobile);
+        await panel.getByRole('heading', { name: 'Operasi ditahan' }).waitFor({ state: 'hidden' });
+        if (operation.input?.kind === 'quantity') {
+          assert.equal(await panel.getByRole('spinbutton', { name: operation.input.label }).inputValue(), raw);
+        }
+        await gesture(page, action, mobile);
+      }
+      await panel.getByText((i + 1) + ' dari ' + activity.operations.length + ' operasi terekam', { exact: true }).waitFor({ timeout: 3500 });
+      model = performOperation(model, operation.id, raw, undefined, activity);
+      computed.push(operation.id);
+      if (industrialOnly && caseId === 'S11-FBC' && operation.id === 'spray') {
+        await proveMotion(page, panel, 'W10.FBC.CoreCirculation', true);
+        enhancements.push('wurstering_motion_pause_resume');
+      }
+      if (industrialOnly && caseId === 'S11-SD' && operation.id === 'atomize') {
+        await proveMotion(page, panel, 'W10.SprayDryer.DropletToPowder');
+        enhancements.push('atomization_cyclone_motion');
+      }
+      if (industrialFollowUp && caseId === 'S10-FILM' && operation.id === 'spray') {
+        await page.waitForTimeout(2520);
+        await proveMotion(page, panel, 'W10.Film.PanRotation', true);
+        enhancements.push('pan_rotates_beyond_finite_transfer_and_pauses_with_spray');
+      }
+      if (['S12-PROFILE', 'S13-OVU'].includes(caseId) && ['load', 'cool'].includes(operation.id)) {
+        const prefix = industrialFollowUp ? 'W10-XR-adjusted-' : industrialOnly ? 'W10-XR-activity-' : 'W9-XR-activity-';
+        await page.screenshot({ path: path.join(__dirname, prefix + caseId + '-' + (mobile ? 'mobile' : 'desktop') + '.png') });
+      }
+      if (industrialOnly && ['spray', 'build', 'atomize', 'effects'].includes(operation.id) || industrialFollowUp && caseId === 'S10-FILM' && operation.id === 'inspect') {
+        const prefix = industrialFollowUp ? 'W10-XR-adjusted' : 'W10-XR';
+        await page.screenshot({ path: path.join(__dirname, `${prefix}-${caseId}-${operation.id}-${mobile ? 'touch' : 'desktop'}.png`) });
+      }
+    }
+    await panel.getByRole('heading', { name: 'Praktik selesai' }).waitFor();
+    const sheet=panel.locator('[data-w9-notebook="'+caseId+'"]');
+    await sheet.getByRole('button',{name:'Buka lembar proses'}).click();
+    const modelMarkers={
+      'S01-FORM':'W9.Vessel.SIM-FILL-A','S02-COMPAT':'W9.Compatibility.Comparator','S03-POWDER':'W9.Mixer.'+model.facts['Mixer dipilih'],
+      'S04-PSD':'W9.Mill','S05-S06-WET-COMPARISON':'W9.Granulation.HSG','S05-DRY-DIRECT':'W9.Roller.Ribbon',
+      'S06-FOUR-METHODS':'W9.Measurement.tap','S07-PRESS':'W9.Press.Tooling.normal','S08-CAPSULE':'W9.Capsule.Tooling',
+    };
+    if(modelMarkers[caseId]){
+      await page.waitForFunction(name=>window.workbenchQaModel(name),modelMarkers[caseId]);
+      enhancements.push(modelMarkers[caseId]);
+    }
+    if(caseId==='S01-FORM'){
+      await sheet.getByText('SIM-COA-F17',{exact:true}).waitFor();
+      await sheet.getByText('Massa bersih tercatat',{exact:true}).waitFor();
+      enhancements.push('lot_and_coa_and_net_mass');
+    }
+    if(caseId==='S02-COMPAT'){
+      for(const index of ['0','1','2'])await sheet.getByRole('combobox').selectOption(index);
+      await sheet.getByText('Produk model dengan material kontak',{exact:true}).waitFor();
+      enhancements.push('three_study_contexts');
+    }
+    if(['S02-COMPAT','S03-POWDER','S04-PSD','S05-S06-WET-COMPARISON','S05-DRY-DIRECT','S06-FOUR-METHODS'].includes(caseId)){
+      await sheet.getByRole('table',{name:'Pembacaan pasangan'}).waitFor();
+      enhancements.push('pair_result_from_completed_operations');
+    }
+    if(caseId==='S06-FOUR-METHODS'){
+      await sheet.getByRole('rowheader',{name:'Densitas curah',exact:true}).waitFor();
+      await sheet.getByRole('rowheader',{name:'Densitas ketuk',exact:true}).waitFor();
+      await sheet.getByRole('rowheader',{name:'Susut massa model',exact:true}).waitFor();
+      enhancements.push('units_and_calculated_rows');
+    }
+    if(['S02-COMPAT','S06-FOUR-METHODS','S07-PRESS'].includes(caseId)){
+      await page.screenshot({path:path.join(__dirname,'W9-XR-practice-'+caseId+'.png')});
+    }
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download', { timeout: 5000 }), button(panel, 'Unduh catatan latihan').click(),
+    ]);
+    const bytes = fs.readFileSync(await download.path());
+    const document = JSON.parse(bytes);
+    assert.equal(document.evidence_authority, 'LOCAL_OBSERVATION');
+    assert.equal(document.academic_score_available, false);
+    assert.equal(document.completed, true);
+    assert.equal(document.variant, deviation ? 'deviation' : 'normal');
+    assert.equal(document.scenario_id, caseId);
+    assert.deepEqual(document.module_ids, caseIdentity[caseId].modules);
+    assert.equal(document.observations.filter(item => item.outcome === 'recorded').length, activity.operations.length);
+    if(wave11Machines&&caseId==='S14-QBD'){
+      const captured=Object.assign({},...document.observations.map(item=>item.facts));
+      assert.equal(captured['Kode produk eksperimen'],'capsule');
+      assert.equal(captured['Rancangan level faktor'],'Diperluas');
+      assert.ok(captured.Percobaan.endsWith('-C1'));
+      assert.ok(Number.isFinite(captured['Selisih (indeks)']));
+      assert.equal(new Set(Array.from({length:7},(_,i)=>captured[`Sampel R${i+1}`]).concat(captured.Percobaan)).size,8);
+      await page.waitForFunction(name=>window.workbenchQaModel(name),'W11.QbD.IndependentConfirmationResidual');
+      await page.screenshot({path:path.join(__dirname,'W11-S14-PREDIKSI-DAN-KONFIRMASI.png')});
+      enhancements.push('independent_confirmation_plot','capsule_wide_eight_distinct_sample_ids');
+    }
+    if (industrialOnly) assert.deepEqual(document.observations.filter(item => item.outcome === 'recorded').at(-1).facts, model.observations.at(-1).facts);
+    for (const observation of document.observations) {
+      if (industrialOnly && observation.outcome === 'blocked') {
+        assert.deepEqual(observation.evidenceTargets, []);
+        continue;
+      }
+      assert.equal(observation.object_gesture.route, 'canvas');
+      const [from, to, , stations] = observation.outcome === 'corrected' ? plan.correction : plan.operations[observation.operation];
+      assert.equal(observation.object_gesture.picked, from);
+      assert.equal(observation.object_gesture.destination, to);
+      assert.equal(new Set(observation.object_gesture.contact_points).size, stations ?? 0);
+    }
+    results.push({ case: caseId, contexts: mobile ? 'mobile_touch_emulation' : 'desktop_click',
+      order: computed, deviation, enhancements, reset_free: true, practice_sha256: digest(bytes) });
+    console.log(caseId + ' Local Practice ' + computed.length + ' PASS');
+  } catch (error) {
+    console.error('FAILED ' + caseId + ' ' + lastAction);
+    await page.screenshot({ path: path.join(__dirname, industrialOnly ? 'W10-XR-industrial-STOP.png' : 'W9-XR-activity-STOP.png') }).catch(() => {});
+    throw error;
+  } finally {
+    await page.close();
+  }
+}
+
+async function verifyDirect(page, mobile) {
+  const local = 'http://127.0.0.1:' + server.address().port + '/?case=' + directParentCase;
+  const plan=directWorkbench;
+  const progress=page.getByTestId('wave6-activity-progress');
+  const panel=page.getByTestId('wave6-activity-panel');
+  const variant=mobile?'normal':'deviation';
+  page.on('pageerror', error=>browserErrors.push(error.message));
+  let current=startPractice(directParentCase,variant,'qa-direct-run',directWorkflow);
+  await page.goto(local);
+  await button(panel,'Buka siklus kempa langsung').click();
+  await panel.getByRole('combobox',{name:'Variasi kasus'}).selectOption(variant);
+  await button(panel,'Mulai praktik').click();
+  for(const op of directCompression.operations){
+    if(variant==='deviation'&&op.id==='receive_press'){
+      await button(panel,'Kembali ke perbandingan granulasi kering').click();
+      assert.equal(await panel.getAttribute('data-practice-workflow'),'canonical');
+      await button(panel,'Buka siklus kempa langsung').click();
+      await progress.getByText('3 dari 8 operasi terekam',{exact:true}).or(
+        panel.getByText('3 dari 8 operasi terekam',{exact:true})).first().waitFor();
+      const field=panel.getByRole('combobox',{name:'Catatan penerimaan hopper',exact:true});
+      await field.selectOption('confirm');
+      await gesture(page,plan.operations[op.id],mobile);
+      await panel.getByRole('heading',{name:'Operasi ditahan'}).waitFor();
+      current=performOperation(current,op.id,'confirm',undefined,directCompression);
+      assert.equal(current.phase,'held');
+      await gesture(page,plan.correction,mobile);
+      await panel.getByRole('heading',{name:'Operasi ditahan'}).waitFor({state:'hidden'});
+      current=resolveDeviation(current,'correct',undefined,directCompression);
+      await field.selectOption('unknown');
+      await gesture(page,plan.operations[op.id],mobile);
+      await panel.getByRole('status').filter({hasText:'Pisahkan wadah dari hopper hingga pencocokan selesai.'}).waitFor();
+      assert.equal(await progress.textContent(),'3 dari 8 operasi terekam');
+    }
+    const value=await selectInput(panel,directParentCase,op,current);
+    await gesture(page,plan.operations[op.id],mobile);
+    current=performOperation(current,op.id,value,undefined,directCompression);
+    await panel.getByText(current.progress+' dari 8 operasi terekam',{exact:true}).waitFor();
+    if(current.progress===4){
+      await button(panel,'Jeda').click();
+      await panel.waitFor({state:'hidden'});
+      if(mobile)await page.setViewportSize({width:844,height:390});
+      await page.evaluate(()=>window.workbenchQaPause(false));
+      await panel.getByText('4 dari 8 operasi terekam',{exact:true}).waitFor();
+    }
+  }
+  await panel.getByRole('heading',{name:'Praktik selesai'}).waitFor();
+  await panel.getByText('Jejak transfer lot · 4 perpindahan',{exact:true}).click();
+  await panel.getByText(/Baki tablet → Neraca IPC/).waitFor();
+  const downloadWait=page.waitForEvent('download');
+  await button(panel,'Unduh catatan latihan').click();
+  const payload=JSON.parse(fs.readFileSync(await (await downloadWait).path(),'utf8'));
+  assert.equal(payload.schema,'PHVR_RND_DIRECT_PRACTICE_1');
+  assert.equal(payload.completed,true);
+  assert.equal(payload.academic_score_available,false);
+  assert.equal(payload.observations.filter(item=>item.outcome==='recorded').length,8);
+  assert.equal(payload.local_lot_transfers.length,4);
+  assert.deepEqual(new Set(payload.local_lot_transfers.map(row=>row.lot_id)),new Set([payload.local_lot_id]));
+  assert.equal(new Set(payload.local_lot_transfers.at(-1).sample_ids).size,3);
+  assert.equal(payload.observations.at(-1).facts['Neraca massa (mg)'],0);
+  assert.ok(payload.observations.some(item=>item.outcome==='held')===!mobile);
+  assert.ok(!payload.observations.some(item=>['compact','mill','granulation'].includes(item.operation)));
+  await page.screenshot({path:path.join(__dirname,mobile?'W10-DIRECT-ANDROID-LANDSCAPE.png':'W10-DIRECT-DESKTOP.png')});
+  return {mode:mobile?'android_touch_emulation':'desktop_browser',steps:8,lot_transfers:4,ipc_samples:3,
+    pause_retained:true,variant,official_score:false};
+}
+
+async function main() {
+  const domain = domainChecks();
+  await new Promise((resolve, reject) => {server.once('error', reject);server.listen(0,'127.0.0.1',resolve);});
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+      args: ['--use-angle=d3d11','--enable-gpu'] });
+    const desktop = await browser.newContext({ viewport: { width: 1365, height: 820 }, acceptDownloads: true });
+    if(wave11Machines){
+      for(const [id,tools] of Object.entries(machineCases))await inspectMachines(await desktop.newPage(),id,'desktop_browser',tools);
+      await observe(await desktop.newPage(),'S14-QBD');
+      await desktop.close();
+      const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+      await inspectMachines(await mobile.newPage(),'S13-OVU','android_touch_portrait',machineCases['S13-OVU']);
+      await mobile.close();
+      const landscape=await browser.newContext({viewport:{width:844,height:390},isMobile:true,hasTouch:true});
+      await inspectMachines(await landscape.newPage(),'S11-FBC','android_touch_landscape',machineCases['S11-FBC']);
+      await landscape.close();
+      assert.deepEqual(browserErrors,[]);
+      assert.ok(HTTPRequests.every(([method,request])=>method==='GET'&&!request.startsWith('/api')));
+      report('W11-XR-MECHANISMS.json',{status:'PASS_W11_MACHINE_INSPECTION_AND_QBD',scope:'Local single-Canvas fixture; Desktop pointer and Android Chrome touch emulation',
+        domain,tools:inspectionResults,practice:results,network_writes:0,api_requests:0,physical_devices:'NOT_RUN',fixture_js_sha256:digest(files.get('.js'))});
+      console.log(`${inspectionResults.length} inspection runs and independent QbD Practice PASS`);
+      return;
+    }
+    if(directOnly){
+      const desktopCase=await verifyDirect(await desktop.newPage(),false);
+      const mobile=await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+      const mobileCase=await verifyDirect(await mobile.newPage(),true);
+      assert.deepEqual(browserErrors,[]);
+      assert.ok(HTTPRequests.every(([method])=>method==='GET'));
+      report('W10-DIRECT-COMPRESSION-RESULT.json',{status:'PASS_STANDALONE_DIRECT_COMPRESSION_LOCAL',
+        cases:[desktopCase,mobileCase],canonical:domain,physical_devices:'NOT_RUN',fixture_js_sha256:digest(files.get('.js'))});
+      console.log('Standalone S05 direct compression PASS desktop + Android touch emulation.');
+      return;
+    }
+    if (industrialOnly) {
+      for (const id of industrialFollowUp ? adjustedCases : Object.keys(industrialModels)) await observe(await desktop.newPage(), id);
+      await desktop.close();
+      const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+      await observe(await mobile.newPage(), 'S13-OVU', true, true);
+      await mobile.close();
+      if (!industrialFollowUp) {
+        const landscape = await browser.newContext({ viewport: { width: 844, height: 390 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+        await observe(await landscape.newPage(), 'S11-SD', true);
+        await landscape.close();
+      }
+      assert.deepEqual(browserErrors, []);
+      assert.ok(HTTPRequests.every(([method, request]) => method === 'GET' && !request.startsWith('/api')));
+      report(industrialFollowUp ? 'W10-XR-industrial-browser-followup.json' : 'W10-XR-industrial-browser.json',
+        { status: industrialFollowUp ? 'PASS_W10_CHANGED_PRACTICE_CONTROLS' : 'PASS_S08_S14_LOCAL_PRACTICE', domain,
+        scope: 'Compiled single-Canvas ActivityHost fixture with real desktop clicks and Chrome mobile touchscreen emulation.',
+        cases: results, network_writes: 0, api_requests: 0, browser_errors: browserErrors,
+        physical_devices: 'NOT_RUN', fixture_js_sha256: digest(files.get('.js')) });
+      console.log(industrialFollowUp ? 'Changed controls PASS, 5 desktop cases and 1 touch repeat.' : 'S08–S14 local Practice PASS, 10 desktop cases and 2 touch repeats.');
+      return;
+    }
+    for (const id of quick ? ['S07-PRESS'] : focusOnly ? Object.keys(scenePlans).slice(0,8) : Object.keys(scenePlans)) await observe(await desktop.newPage(), id);
+    await desktop.close();
+    const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+    await observe(await mobile.newPage(), 'S13-OVU', true, true);
+    await mobile.close();
+    assert.deepEqual(browserErrors, []);
+    assert.ok(HTTPRequests.every(([method]) => method === 'GET'));
+    const receipt = {
+      status: quick ? 'PASS_FOCUSED' : focusOnly ? 'PASS_S01_S07_LOCAL_PRACTICE' : 'PASS_ALL_LOCAL_PRACTICE',
+      scope: 'Compiled single-Canvas component fixture in Chrome, desktop and touchscreen emulation.',
+      domain, desktop: results.filter(x => !x.deviation), mobile: results.find(x => x.deviation),
+      network_writes: 0, browser_errors: browserErrors, fixture_js_sha256: digest(files.get('.js')),
+    };
+    report(quick ? 'W9-XR-activity-object-browser-focused.json' : focusOnly ? 'W9-XR-activity-object-browser-first-seven.json' : 'W9-XR-activity-object-browser-result.json', receipt);
+    console.log(JSON.stringify({status: receipt.status, cases: results.length, domain}));
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+}
+main().catch(error => {
+  console.error(error.stack);
+  report(wave11Machines?'W11-XR-MECHANISMS-STOP.json':directOnly?'W10-DIRECT-COMPRESSION-STOP.json':industrialOnly?'W10-XR-industrial-browser-stop.json':'W9-XR-activity-object-browser-stop.json',
+    {status: 'STOP', error: error.message, cases: results, browser_errors: browserErrors, ...(wave11Machines?{tools:inspectionResults}:{})});
+  process.exitCode = 1;
+});
+

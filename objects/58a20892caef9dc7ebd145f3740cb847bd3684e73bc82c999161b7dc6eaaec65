@@ -1,0 +1,1723 @@
+{
+  "schema": "PHVR_W14_ASSESSMENT_RECONCILIATION_R01",
+  "baseline": "Wave 13 immutable review and preserved W11/W12 synthetic captures",
+  "counts": {
+    "rubric_criteria": 72,
+    "direct_practice_criteria": 59,
+    "assessment_operator_only_criteria": 13,
+    "reconciled_criterion_case_pairs": 18,
+    "practice_actions": 108,
+    "all_criterion_case_links": 100,
+    "methods": {
+      "deterministic": 34,
+      "hybrid": 32,
+      "faculty": 6
+    }
+  },
+  "source_pins": {
+    "backend-main/app/resources/obe/rnd-draft-criteria.v1.json": "687938e012529b6d43bb323d3d1c19226c0705e7108306107949c16f9f68002b",
+    "backend-main/app/resources/obe/rnd-draft-scoring.v1.php": "51bca2b3d96e5d65bded475743bb386abacd850559400534542f16dd75db02d1",
+    "academic/PHVR-ASSESSMENT-ACTIONS-R01.json": "0023cbce331253cb2b2a76ce911c1d2dd9183ceca0af07d0a1eea35eba7208e7",
+    "backend-main/qa/W11-own-student-raw.json": "7bbcb3d27fad45d0caef63e5094f218c8654649a2b540f8377a543879522b602",
+    "backend-main/qa/W12-SCORING-QUALITY.json": "2535aa8f4eafdd4e57a886d684efb69cfb50654cf9e59bdede8ca2fd3dc82f40",
+    "qa/W13-INTEGRATED-RELEASE.json": "143ca529f29fb93dfae568c1c7b1e5c2f63b20e3a21f13fd3c3ec5a9c82801c0"
+  },
+  "formula": {
+    "criteria_case_objective": "M × wO × LO / 4",
+    "criteria_case_review": "M × wR × LR / 4",
+    "criteria_case_total": "Jumlah komponen yang berlaku setelah status lengkap dan sah. LO/LR merupakan level rubrik 0–4.",
+    "criterion_score": "Rerata dari seluruh skenario terkait setelah lengkap.",
+    "module_score": "Jumlah poin tiap kriteria pada modul setelah lengkap.",
+    "product_score": "Jumlah hasil modul tertimbang jika semua 72 kriteria dan 100 pasangan lengkap.",
+    "weight_note": "wO dan wR adalah pecahan persentase kebijakan draf. Tiap bukti dihitung melalui kriteria yang sama tanpa poin per aktivitas.",
+    "empty_note": "Belum dinilai, bukti tidak cukup, kesalahan teknis, atau bukti tidak sah ditampilkan sebagai status terpisah. Nilai nol eksplisit tetap nol."
+  },
+  "direct_practice_index": {
+    "S01-R01": [
+      "S01-FORM:form",
+      "S01-FORM:route"
+    ],
+    "S01-R02": [
+      "S01-FORM:scan",
+      "S01-FORM:function",
+      "S01-FORM:tare",
+      "S01-FORM:weigh"
+    ],
+    "S01-R03": [
+      "S01-FORM:function",
+      "S01-FORM:route"
+    ],
+    "S02-R02": [
+      "S02-COMPAT:register"
+    ],
+    "S02-R05": [
+      "S02-COMPAT:storage",
+      "S02-COMPAT:hold"
+    ],
+    "S02-R03": [
+      "S02-COMPAT:read"
+    ],
+    "S02-R04": [
+      "S02-COMPAT:interpret"
+    ],
+    "S03-R02": [
+      "S03-POWDER:method",
+      "S03-POWDER:pair"
+    ],
+    "S03-R03": [
+      "S03-POWDER:measure",
+      "S03-POWDER:load"
+    ],
+    "S03-R04": [
+      "S03-POWDER:mix",
+      "S03-POWDER:pair"
+    ],
+    "S03-R05": [
+      "S03-POWDER:report"
+    ],
+    "S04-R05": [
+      "S04-PSD:sample",
+      "S04-PSD:classify",
+      "S04-PSD:reconcile"
+    ],
+    "S04-R03": [
+      "S04-PSD:screen"
+    ],
+    "S04-R04": [
+      "S04-PSD:guard",
+      "S04-PSD:grind"
+    ],
+    "S05-R02": [
+      "S05-S06-WET-COMPARISON:route"
+    ],
+    "S05-R04": [
+      "S05-S06-WET-COMPARISON:check",
+      "S05-S06-WET-COMPARISON:take",
+      "S05-DRY-DIRECT:lock",
+      "S05-DRY-DIRECT:transfer"
+    ],
+    "S05-R05": [
+      "S05-S06-WET-COMPARISON:observe",
+      "S05-S06-WET-COMPARISON:take",
+      "S05-DRY-DIRECT:mill",
+      "S05-DRY-DIRECT:transfer"
+    ],
+    "S06-R03": [
+      "S05-S06-WET-COMPARISON:receive",
+      "S06-FOUR-METHODS:receive"
+    ],
+    "S06-R04": [
+      "S05-S06-WET-COMPARISON:compare",
+      "S06-FOUR-METHODS:sieve",
+      "S06-FOUR-METHODS:flow",
+      "S06-FOUR-METHODS:tap",
+      "S06-FOUR-METHODS:dry"
+    ],
+    "S06-R05": [
+      "S05-S06-WET-COMPARISON:compare",
+      "S06-FOUR-METHODS:sieve",
+      "S06-FOUR-METHODS:flow",
+      "S06-FOUR-METHODS:tap",
+      "S06-FOUR-METHODS:dry",
+      "S06-FOUR-METHODS:compare"
+    ],
+    "S05-R01": [
+      "S05-DRY-DIRECT:split"
+    ],
+    "S05-R03": [
+      "S05-DRY-DIRECT:compact"
+    ],
+    "S07-R02": [
+      "S07-PRESS:mix"
+    ],
+    "S07-R03": [
+      "S07-PRESS:clear"
+    ],
+    "S07-R04": [
+      "S07-PRESS:guard",
+      "S07-PRESS:compress"
+    ],
+    "S07-R05": [
+      "S07-PRESS:ipc",
+      "S07-PRESS:record"
+    ],
+    "S08-R02": [
+      "S08-CAPSULE:shell"
+    ],
+    "S08-R03": [
+      "S08-CAPSULE:split"
+    ],
+    "S08-R04": [
+      "S08-CAPSULE:fill",
+      "S08-CAPSULE:lock"
+    ],
+    "S08-R05": [
+      "S08-CAPSULE:inspect"
+    ],
+    "S09-R05": [
+      "S09-QC-PAIR:labels"
+    ],
+    "S09-R02": [
+      "S09-QC-PAIR:panel"
+    ],
+    "S09-R03": [
+      "S09-QC-PAIR:weigh",
+      "S09-QC-PAIR:hardness",
+      "S09-QC-PAIR:friability",
+      "S09-QC-PAIR:disintegration"
+    ],
+    "S09-R04": [
+      "S09-QC-PAIR:report"
+    ],
+    "S10-R03": [
+      "S10-FILM:load",
+      "S10-FILM:air",
+      "S10-SUGAR:prepare"
+    ],
+    "S10-R04": [
+      "S10-FILM:spray",
+      "S10-FILM:dry",
+      "S10-SUGAR:seal",
+      "S10-SUGAR:build",
+      "S10-SUGAR:smooth"
+    ],
+    "S10-R05": [
+      "S10-FILM:inspect",
+      "S10-SUGAR:polish"
+    ],
+    "S10-R02": [
+      "S10-SUGAR:colour"
+    ],
+    "S11-R02": [
+      "S11-FBC:load",
+      "S11-SD:setup"
+    ],
+    "S11-R01": [
+      "S11-FBC:fluidize",
+      "S11-SD:air"
+    ],
+    "S11-R03": [
+      "S11-FBC:spray",
+      "S11-FBC:dry",
+      "S11-SD:atomize",
+      "S11-SD:stop"
+    ],
+    "S11-R05": [
+      "S11-FBC:collect",
+      "S11-SD:weigh"
+    ],
+    "S12-R02": [
+      "S12-PROFILE:method"
+    ],
+    "S12-R05": [
+      "S12-PROFILE:load"
+    ],
+    "S12-R03": [
+      "S12-PROFILE:first",
+      "S12-PROFILE:second"
+    ],
+    "S12-R04": [
+      "S12-PROFILE:compare"
+    ],
+    "S13-R01": [
+      "S13-SUP:mold",
+      "S13-SUP:weigh",
+      "S13-OVU:mold",
+      "S13-OVU:weigh"
+    ],
+    "S13-R02": [
+      "S13-SUP:condition",
+      "S13-OVU:condition"
+    ],
+    "S13-R03": [
+      "S13-SUP:mix",
+      "S13-OVU:mix"
+    ],
+    "S13-R04": [
+      "S13-SUP:fill",
+      "S13-OVU:fill"
+    ],
+    "S13-R05": [
+      "S13-SUP:cool",
+      "S13-OVU:cool"
+    ],
+    "S13-R06": [
+      "S13-SUP:inspect",
+      "S13-OVU:inspect"
+    ],
+    "S13-R08": [
+      "S13-SUP:archive",
+      "S13-OVU:archive"
+    ],
+    "S14-R01": [
+      "S14-QBD:target"
+    ],
+    "S14-R02": [
+      "S14-QBD:factors"
+    ],
+    "S14-R03": [
+      "S14-QBD:factorial_low",
+      "S14-QBD:factorial_high",
+      "S14-QBD:centre"
+    ],
+    "S14-R04": [
+      "S14-QBD:effects"
+    ],
+    "S14-R05": [
+      "S14-QBD:confirm"
+    ],
+    "S14-R06": [
+      "S14-QBD:transfer"
+    ]
+  },
+  "assessment_operator_criteria": [
+    {
+      "id": "S02-R01",
+      "topic": "Mekanisme inkompatibilitas",
+      "kind": "Teori dan argumentasi",
+      "evidence_key": "mechanism_notes",
+      "task": "Bandingkan temuan tiap pasangan terhadap pembandingnya. Jelaskan mekanisme kandidat, rujukan kondisi, dan ketidakpastian.",
+      "correct": "Interpretasi tiap pasangan merujuk ke studi kasusnya dan menjelaskan mekanisme serta keterbatasan.",
+      "partial": "Sebagian pasangan dibahas, atau penjelasan belum terhubung ke rujukan dan ketidakpastian.",
+      "incorrect": "Hanya menyebut perubahan atau memastikan sebab tanpa bukti.",
+      "limitation": "Tiga pasangan di deskriptor level 4. Form W13 hanya menyimpan satu pasangan per record_id.",
+      "indicator": "OP02.1",
+      "criterion_label": "Mekanisme inkompatibilitas",
+      "method": "HUMAN_REVIEW",
+      "max_points": 20,
+      "objective_percent": 0,
+      "review_percent": 100,
+      "objective_checks": [],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Mekanisme dan ketidakpastian inkompatibilitas membutuhkan telaah ilmiah.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Menyebut gejala tanpa mekanisme.",
+        "Menjelaskan satu pasangan.",
+        "Menjelaskan mekanisme dengan rujukan.",
+        "Menelaah mekanisme dan ketidakpastian ketiga pasangan."
+      ],
+      "cases": [
+        {
+          "case": "S02-COMPAT",
+          "revision": "S02-COMPAT-draft.1",
+          "forms": [
+            {
+              "id": "mechanism_notes",
+              "title": "Mekanisme yang diduga",
+              "fields": [
+                {
+                  "id": "pairId",
+                  "label": "Pasangan uji",
+                  "type": "select"
+                },
+                {
+                  "id": "mechanismId",
+                  "label": "Mekanisme",
+                  "type": "select"
+                },
+                {
+                  "id": "explanation",
+                  "label": "Alasan berdasarkan catatan kerja",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": null,
+            "synthetic_objective_checks_before_review": []
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S03-R01",
+      "topic": "Dasar pencampuran",
+      "kind": "Argumentasi dan bukti urutan",
+      "evidence_key": "blend_reason",
+      "task": "Uraikan strategi pencampuran dari rencana, urutan muat, dan bukti posisi porsi.",
+      "correct": "Alasan sesuai bukti kasus dan menjelaskan mekanisme campur serta pengambilan contoh.",
+      "partial": "Rencana/porsi sah, tetapi alasan atau hubungan mekanisme belum lengkap.",
+      "incorrect": "Alasan tidak merujuk pada rencana sah atau mencampur data porsi berbeda.",
+      "limitation": "",
+      "indicator": "OP03.1",
+      "criterion_label": "Prinsip pencampuran",
+      "method": "HYBRID_CANDIDATE",
+      "max_points": 20,
+      "objective_percent": 25,
+      "review_percent": 75,
+      "objective_checks": [
+        {
+          "key": "blend_reason",
+          "field": "blendPlanRef",
+          "test": "linked"
+        },
+        {
+          "key": "blend_reason",
+          "field": "evidenceRefs.*",
+          "test": "linked"
+        },
+        {
+          "key": "blend_reason",
+          "field": "evidenceRefs.*",
+          "test": "distinct_at_least"
+        },
+        {
+          "key": "blend_reason",
+          "field": "evidenceRefs.*",
+          "test": "related"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Otoritas sampel dan rencana terstruktur. Penjelasan mekanisme pencampuran dinilai dosen.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Menyebut mixer tanpa prinsip.",
+        "Mengaitkan satu faktor.",
+        "Menjelaskan faktor yang relevan.",
+        "Mengaitkan sifat bahan, skala, sampling dan keterbatasan."
+      ],
+      "cases": [
+        {
+          "case": "S03-POWDER",
+          "revision": "S03-POWDER-draft.1",
+          "forms": [
+            {
+              "id": "blend_reason",
+              "title": "Alasan strategi pencampuran",
+              "fields": [
+                {
+                  "id": "rationale",
+                  "label": "Alasan berdasarkan catatan kerja",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 4,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S04-R01",
+      "topic": "Prinsip dan efek mesin",
+      "kind": "Pemetaan teori terstruktur",
+      "evidence_key": "mechanism_map",
+      "task": "Petakan mesin, mekanisme, dan efek yang diamati untuk mill serta sieve.",
+      "correct": "Pemetaan kedua alat konsisten dengan mekanisme dan efek kasus.",
+      "partial": "Pemetaan satu alat benar atau sebagian pasangan tidak konsisten.",
+      "incorrect": "Mekanisme dan efek tertukar atau pembacaan tidak didasarkan pada kasus.",
+      "limitation": "Aturan penuh memerlukan kedua alat. Satu pilihan machineId pada form W13 membatasi contoh valid ke level objektif 3 dari 4.",
+      "indicator": "OP04.1",
+      "criterion_label": "Prinsip pengecilan",
+      "method": "DETERMINISTIC_CANDIDATE",
+      "max_points": 20,
+      "objective_percent": 100,
+      "review_percent": 0,
+      "objective_checks": [
+        {
+          "key": "mechanism_map",
+          "field": "machineId",
+          "test": "set"
+        },
+        {
+          "key": "mechanism_map",
+          "field": "mechanismId",
+          "test": "one_of"
+        },
+        {
+          "key": "mechanism_map",
+          "field": "",
+          "test": "tuple"
+        },
+        {
+          "key": "mechanism_map",
+          "field": "",
+          "test": "tuple"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Pencocokan perangkat, mekanisme dan perubahan kualitatif.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Nama alat saja.",
+        "Satu mekanisme terjelaskan.",
+        "Dua mekanisme dibedakan.",
+        "Dua mekanisme ditautkan ke distribusi dan risiko salah pilih."
+      ],
+      "cases": [
+        {
+          "case": "S04-PSD",
+          "revision": "S04-PSD-draft.1",
+          "forms": [
+            {
+              "id": "mechanism_map",
+              "title": "Prinsip dan efek mesin",
+              "fields": [
+                {
+                  "id": "machineId",
+                  "label": "Peralatan",
+                  "type": "select"
+                },
+                {
+                  "id": "mechanismId",
+                  "label": "Mekanisme",
+                  "type": "select"
+                },
+                {
+                  "id": "effectId",
+                  "label": "Efek",
+                  "type": "select"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 3,
+            "synthetic_objective_checks_before_review": [
+              false,
+              true,
+              true,
+              true
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S04-R02",
+      "topic": "Pemilihan teknologi",
+      "kind": "Pilihan terstruktur dan argumentasi",
+      "evidence_key": "device_choice",
+      "task": "Pilih alat untuk tujuan kasus lalu jelaskan alasan menggunakan data fraksi atau konfigurasi.",
+      "correct": "Alat dan tujuan cocok serta justifikasi teknologi menggunakan data yang tersedia.",
+      "partial": "Pilihan cocok, namun alasan teknologi atau pemakaian data belum lengkap.",
+      "incorrect": "Pemilihan alat bertentangan dengan tujuan atau alasan tidak berlandaskan data kasus.",
+      "limitation": "",
+      "indicator": "OP04.1",
+      "criterion_label": "Pemilihan teknologi",
+      "method": "HYBRID_CANDIDATE",
+      "max_points": 20,
+      "objective_percent": 55,
+      "review_percent": 45,
+      "objective_checks": [
+        {
+          "key": "device_choice",
+          "field": "machineId",
+          "test": "one_of"
+        },
+        {
+          "key": "device_choice",
+          "field": "objectiveId",
+          "test": "one_of"
+        },
+        {
+          "key": "device_choice",
+          "field": "",
+          "test": "tuple"
+        },
+        {
+          "key": "@events",
+          "field": "action",
+          "test": "one_present"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Kecocokan alat dan tujuan dapat dicek. Alasan ekonomi atau teknologi tetap ditinjau dosen.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Alat dipilih tanpa alasan.",
+        "Satu sifat bahan dikaitkan.",
+        "Alat sesuai bahan dan target.",
+        "Teknologi alternatif dan batas pemakaian dipertimbangkan."
+      ],
+      "cases": [
+        {
+          "case": "S04-PSD",
+          "revision": "S04-PSD-draft.1",
+          "forms": [
+            {
+              "id": "device_choice",
+              "title": "Keputusan pemilihan teknologi",
+              "fields": [
+                {
+                  "id": "machineId",
+                  "label": "Peralatan",
+                  "type": "select"
+                },
+                {
+                  "id": "objectiveId",
+                  "label": "Tujuan",
+                  "type": "select"
+                },
+                {
+                  "id": "reason",
+                  "label": "Alasan berdasarkan catatan kerja",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 4,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S06-R01",
+      "topic": "Prinsip evaluasi serbuk dan granul",
+      "kind": "Prinsip dan interpretasi",
+      "evidence_key": "test_principle",
+      "task": "Hubungkan metode, atribut, dan kelas sampel. Uraikan relevansi dan keterbatasan pasangan data.",
+      "correct": "Metode, atribut, dan kelas bahan cocok, dengan alasan dan batas keterbandingan.",
+      "partial": "Sebagian relasi metode dan atribut sah, tetapi alasan atau keterbatasan belum ditunjukkan.",
+      "incorrect": "Metode dan atribut tidak cocok atau kelas bahan tertukar.",
+      "limitation": "Pilihan wet_pair adalah perbandingan umum. Ia tidak cocok dengan pemeriksaan kesamaan ID metode dan atribut per metode; untuk penilaian prinsip lengkap gunakan metode spesifik yang tersedia dan telaah istilah wet_pair bersama pengampu.",
+      "indicator": "OP06.1",
+      "criterion_label": "Prinsip evaluasi",
+      "method": "HYBRID_CANDIDATE",
+      "max_points": 15,
+      "objective_percent": 50,
+      "review_percent": 50,
+      "objective_checks": [
+        {
+          "key": "test_principle",
+          "field": "methodId",
+          "test": "one_of"
+        },
+        {
+          "key": "test_principle",
+          "field": "sampleClassId",
+          "test": "one_of"
+        },
+        {
+          "key": "test_principle",
+          "field": "",
+          "test": "same_fields"
+        },
+        {
+          "key": "test_principle",
+          "field": "attributeId",
+          "test": "one_of"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Metode dan atribut dapat dibandingkan. Alasan relevansi dan keterbatasan dinilai dosen.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Menyebut uji tanpa prinsip.",
+        "Menjelaskan satu kelompok metode.",
+        "Menghubungkan kelompok dengan atribut dan sampel.",
+        "Menjelaskan prinsip, keterbatasan dan penerapan ke sampel serta pembanding."
+      ],
+      "cases": [
+        {
+          "case": "S05-S06-WET-COMPARISON",
+          "revision": "P1-S05-S06-DRAFT-1",
+          "forms": [
+            {
+              "id": "test_principle",
+              "title": "Prinsip pengujian",
+              "fields": [
+                {
+                  "id": "methodId",
+                  "label": "Metode",
+                  "type": "select"
+                },
+                {
+                  "id": "attributeId",
+                  "label": "Atribut",
+                  "type": "select"
+                },
+                {
+                  "id": "sampleClassId",
+                  "label": "Kelas bahan",
+                  "type": "select"
+                },
+                {
+                  "id": "explanation",
+                  "label": "Alasan berdasarkan catatan kerja",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 3,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              false,
+              true
+            ]
+          }
+        },
+        {
+          "case": "S06-FOUR-METHODS",
+          "revision": "S06-FOUR-METHODS-draft.1",
+          "forms": [
+            {
+              "id": "test_principle",
+              "title": "Prinsip pengujian",
+              "fields": [
+                {
+                  "id": "methodId",
+                  "label": "Metode",
+                  "type": "select"
+                },
+                {
+                  "id": "attributeId",
+                  "label": "Atribut",
+                  "type": "select"
+                },
+                {
+                  "id": "sampleClassId",
+                  "label": "Kelas bahan",
+                  "type": "select"
+                },
+                {
+                  "id": "explanation",
+                  "label": "Alasan berdasarkan catatan kerja",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 4,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S06-R02",
+      "topic": "Pemilihan metode",
+      "kind": "Pilihan kasus dan argumen metodologis",
+      "evidence_key": "method_selection",
+      "task": "Cocokkan metode dan sampel yang benar-benar diterima lalu jelaskan pemilihan.",
+      "correct": "Metode dan identitas sampel cocok dengan tujuan serta catatan penerimaan; alasan metodologis jelas.",
+      "partial": "Sebagian tautan metode dan sampel sah, tetapi penjelasan belum cukup.",
+      "incorrect": "Memilih sampel salah atau metode tanpa dasar penerimaan yang sah.",
+      "limitation": "",
+      "indicator": "OP06.1",
+      "criterion_label": "Pemilihan metode",
+      "method": "HYBRID_CANDIDATE",
+      "max_points": 20,
+      "objective_percent": 55,
+      "review_percent": 45,
+      "objective_checks": [
+        {
+          "key": "method_selection",
+          "field": "methodId",
+          "test": "one_of"
+        },
+        {
+          "key": "method_selection",
+          "field": "sampleId",
+          "test": "ref_prefix"
+        },
+        {
+          "key": "method_selection",
+          "field": "sampleId",
+          "test": "sample"
+        },
+        {
+          "key": "@events",
+          "field": "action",
+          "test": "one_present"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Pilihan metode dan ID sampel bisa diikat. Kesesuaian metodologis dinilai dosen.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Metode tanpa konteks.",
+        "Metode relevan untuk satu atribut.",
+        "Metode dan basis perbandingan sesuai kasus.",
+        "Alternatif, skala dan keterbatasan pilihan dijelaskan."
+      ],
+      "cases": [
+        {
+          "case": "S05-S06-WET-COMPARISON",
+          "revision": "P1-S05-S06-DRAFT-1",
+          "forms": [
+            {
+              "id": "method_selection",
+              "title": "Pemilihan metode dan sampel",
+              "fields": [
+                {
+                  "id": "methodId",
+                  "label": "Metode",
+                  "type": "select"
+                },
+                {
+                  "id": "sampleId",
+                  "label": "Sampel",
+                  "type": "select"
+                },
+                {
+                  "id": "reason",
+                  "label": "Alasan berdasarkan catatan kerja",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 3,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              false
+            ]
+          }
+        },
+        {
+          "case": "S06-FOUR-METHODS",
+          "revision": "S06-FOUR-METHODS-draft.1",
+          "forms": [
+            {
+              "id": "method_selection",
+              "title": "Pemilihan metode dan sampel",
+              "fields": [
+                {
+                  "id": "methodId",
+                  "label": "Metode",
+                  "type": "select"
+                },
+                {
+                  "id": "sampleId",
+                  "label": "Sampel",
+                  "type": "select"
+                },
+                {
+                  "id": "reason",
+                  "label": "Alasan berdasarkan catatan kerja",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 3,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              false,
+              true
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S07-R01",
+      "topic": "Prinsip kompresi",
+      "kind": "Mekanisme terstruktur dan argumentasi",
+      "evidence_key": "compression_principle",
+      "task": "Uraikan komponen dan tahap pengisian, kompaksi, atau ejeksi berdasarkan percobaan, serta peran campuran.",
+      "correct": "Hubungan bahan, komponen, dan tahap sesuai hasil, dengan alasan mekanisme yang dapat diperiksa.",
+      "partial": "Sebagian hubungan bahan, komponen, dan tahap tepat tetapi penjelasan belum lengkap.",
+      "incorrect": "Komponen dan tahap tertukar atau tidak ada kaitan dengan aktivitas yang terekam.",
+      "limitation": "",
+      "indicator": "OP07.1",
+      "criterion_label": "Prinsip pembuatan",
+      "method": "HYBRID_CANDIDATE",
+      "max_points": 15,
+      "objective_percent": 45,
+      "review_percent": 55,
+      "objective_checks": [
+        {
+          "key": "compression_principle",
+          "field": "materialId",
+          "test": "one_of"
+        },
+        {
+          "key": "compression_principle",
+          "field": "toolingId",
+          "test": "one_of"
+        },
+        {
+          "key": "compression_principle",
+          "field": "",
+          "test": "tuple"
+        },
+        {
+          "key": "@events",
+          "field": "action",
+          "test": "one_present"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Relasi perkakas dan tahap dapat diperiksa. Penjelasan mekanisme dan sifat bahan dinilai dosen.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Nama proses tanpa prinsip.",
+        "Menjelaskan satu tahap.",
+        "Menjelaskan final mix dan kompresi.",
+        "Mengaitkan mekanisme, sifat bahan dan risiko ke hasil."
+      ],
+      "cases": [
+        {
+          "case": "S07-PRESS",
+          "revision": "S07-PRESS-draft.1",
+          "forms": [
+            {
+              "id": "compression_principle",
+              "title": "Prinsip kompresi",
+              "fields": [
+                {
+                  "id": "materialId",
+                  "label": "Bahan pengamatan",
+                  "type": "select"
+                },
+                {
+                  "id": "toolingId",
+                  "label": "Komponen",
+                  "type": "select"
+                },
+                {
+                  "id": "mechanismId",
+                  "label": "Tahap kerja",
+                  "type": "select"
+                },
+                {
+                  "id": "explanation",
+                  "label": "Alasan berdasarkan catatan kerja",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 3,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              false,
+              true
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S08-R01",
+      "topic": "Prinsip pengisian kapsul",
+      "kind": "Perbandingan teori terstruktur",
+      "evidence_key": "capsule_principle",
+      "task": "Bandingkan mesin semiotomatis dan otomatis melalui dua catatan tahap, mekanisme, serta risiko.",
+      "correct": "Dua kelas mesin dibedakan dan tiap tahap, mekanisme, serta risiko sesuai konteks.",
+      "partial": "Kedua kelas disebut namun hanya sebagian kaitan sah; bukti satu kelas belum lengkap.",
+      "incorrect": "Tahap, mekanisme, atau risiko dipertukarkan antar mesin.",
+      "limitation": "Dua form menghasilkan satu kunci bukti dengan masing-masing fakta tersendiri. Contoh sintetis mencapai level 3, tidak menunjukkan batas level maksimum.",
+      "indicator": "OP08.1",
+      "criterion_label": "Prinsip kapsul",
+      "method": "DETERMINISTIC_CANDIDATE",
+      "max_points": 15,
+      "objective_percent": 100,
+      "review_percent": 0,
+      "objective_checks": [
+        {
+          "key": "capsule_principle",
+          "field": "machineClassId",
+          "test": "set"
+        },
+        {
+          "key": "capsule_principle",
+          "field": "",
+          "test": "tuple"
+        },
+        {
+          "key": "capsule_principle",
+          "field": "",
+          "test": "tuple"
+        },
+        {
+          "key": "capsule_principle",
+          "field": "",
+          "test": "tuple"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Kontraskan prinsip mesin semiotomatis dan otomatis dalam model latihan.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Nama bentuk tanpa mekanisme.",
+        "Sebagian alur terjelaskan.",
+        "Alur semiotomatis dan otomatis berbeda jelas.",
+        "Kedua mekanisme terkait sifat isi, cangkang, kontrol dan risiko."
+      ],
+      "cases": [
+        {
+          "case": "S08-CAPSULE",
+          "revision": "S08-CAPSULE-draft.1",
+          "forms": [
+            {
+              "id": "capsule_principle_semi",
+              "title": "Pengisi semiotomatis",
+              "fields": [
+                {
+                  "id": "processStepId",
+                  "label": "Tahap",
+                  "type": "select"
+                },
+                {
+                  "id": "mechanismId",
+                  "label": "Mekanisme",
+                  "type": "select"
+                },
+                {
+                  "id": "riskId",
+                  "label": "Risiko yang diamati",
+                  "type": "select"
+                }
+              ]
+            },
+            {
+              "id": "capsule_principle_auto",
+              "title": "Pengisi otomatis · pembanding",
+              "fields": [
+                {
+                  "id": "processStepId",
+                  "label": "Tahap",
+                  "type": "select"
+                },
+                {
+                  "id": "mechanismId",
+                  "label": "Mekanisme",
+                  "type": "select"
+                },
+                {
+                  "id": "riskId",
+                  "label": "Risiko yang diamati",
+                  "type": "select"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 2,
+            "anchored_operator_records": 2,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 3,
+            "synthetic_objective_checks_before_review": [
+              true,
+              false,
+              true,
+              true
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S09-R01",
+      "topic": "Prinsip evaluasi tablet dan kapsul",
+      "kind": "Pemetaan metode terstruktur",
+      "evidence_key": "qc_principle",
+      "task": "Tautkan bentuk sediaan, tujuan, metode, dan kondisi awal pemeriksaan yang diamati.",
+      "correct": "Pilihan bentuk, tujuan, metode dan kondisi awal semuanya kompatibel menurut konteks kasus.",
+      "partial": "Sebagian relasi cocok, tetapi metode atau kondisi awal belum sesuai.",
+      "incorrect": "Menggunakan metode yang salah untuk bentuk atau tujuan uji.",
+      "limitation": "",
+      "indicator": "OP09.1",
+      "criterion_label": "Prinsip evaluasi",
+      "method": "DETERMINISTIC_CANDIDATE",
+      "max_points": 15,
+      "objective_percent": 100,
+      "review_percent": 0,
+      "objective_checks": [
+        {
+          "key": "qc_principle",
+          "field": "formId",
+          "test": "one_of"
+        },
+        {
+          "key": "qc_principle",
+          "field": "",
+          "test": "tuple"
+        },
+        {
+          "key": "qc_principle",
+          "field": "",
+          "test": "tuple"
+        },
+        {
+          "key": "qc_principle",
+          "field": "",
+          "test": "qc_compatible"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Uji kecocokan metode, bentuk dan kondisi awal yang diobservasi.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Nama uji tanpa tujuan.",
+        "Tujuan satu uji terjelaskan.",
+        "Prinsip uji dua bentuk terjelaskan.",
+        "Prinsip, indikasi dan batas metode dua bentuk dipertimbangkan."
+      ],
+      "cases": [
+        {
+          "case": "S09-QC-PAIR",
+          "revision": "S09-QC-PAIR-draft.1",
+          "forms": [
+            {
+              "id": "qc_principle",
+              "title": "Prinsip pengujian mutu",
+              "fields": [
+                {
+                  "id": "formId",
+                  "label": "Bentuk sediaan",
+                  "type": "select"
+                },
+                {
+                  "id": "objectiveId",
+                  "label": "Tujuan",
+                  "type": "select"
+                },
+                {
+                  "id": "methodId",
+                  "label": "Metode",
+                  "type": "select"
+                },
+                {
+                  "id": "conditionId",
+                  "label": "Kondisi awal",
+                  "type": "select"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 4,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S10-R01",
+      "topic": "Prinsip penyalutan",
+      "kind": "Teori berdasarkan fase",
+      "evidence_key": "coat_principle",
+      "task": "Jelaskan pembentukan lapisan melalui hubungan metode film/gula, fase, tujuan, dan sinyal yang diamati.",
+      "correct": "Fase, fungsi, dan sinyal cocok dalam metode yang dipakai pada kasus.",
+      "partial": "Menentukan fase benar tetapi sebagian fungsi atau sinyal belum cocok.",
+      "incorrect": "Mencampur fase film dan gula atau mengaitkan sinyal dengan fase yang salah.",
+      "limitation": "",
+      "indicator": "OP10.1",
+      "criterion_label": "Prinsip coating",
+      "method": "DETERMINISTIC_CANDIDATE",
+      "max_points": 15,
+      "objective_percent": 100,
+      "review_percent": 0,
+      "objective_checks": [
+        {
+          "key": "coat_principle",
+          "field": "processId",
+          "test": "one_of"
+        },
+        {
+          "key": "coat_principle",
+          "field": "phaseId",
+          "test": "one_of"
+        },
+        {
+          "key": "coat_principle",
+          "field": "objectiveId",
+          "test": "one_of"
+        },
+        {
+          "key": "coat_principle",
+          "field": "",
+          "test": "tuple"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Fase, tujuan dan sinyal terikat pada metode film atau gula.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Nama proses tanpa penjelasan.",
+        "Menjelaskan satu metode.",
+        "Membedakan mekanisme dan fase keduanya.",
+        "Membedakan tujuan, mekanisme, fase dan batas metode."
+      ],
+      "cases": [
+        {
+          "case": "S10-FILM",
+          "revision": "S10-FILM-draft.1",
+          "forms": [
+            {
+              "id": "coat_principle",
+              "title": "Prinsip pembentukan lapisan",
+              "fields": [
+                {
+                  "id": "phaseId",
+                  "label": "Fase pan",
+                  "type": "select"
+                },
+                {
+                  "id": "objectiveId",
+                  "label": "Tujuan lapisan",
+                  "type": "select"
+                },
+                {
+                  "id": "signalId",
+                  "label": "Sinyal yang diamati",
+                  "type": "select"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 4,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        },
+        {
+          "case": "S10-SUGAR",
+          "revision": "S10-SUGAR-draft.1",
+          "forms": [
+            {
+              "id": "coat_principle",
+              "title": "Prinsip pembentukan lapisan",
+              "fields": [
+                {
+                  "id": "phaseId",
+                  "label": "Fase pan",
+                  "type": "select"
+                },
+                {
+                  "id": "objectiveId",
+                  "label": "Tujuan lapisan",
+                  "type": "select"
+                },
+                {
+                  "id": "signalId",
+                  "label": "Sinyal yang diamati",
+                  "type": "select"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 3,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              false
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S11-R04",
+      "topic": "Troubleshooting",
+      "kind": "Diagnosis dan keputusan protektif",
+      "evidence_key": "diagnosis",
+      "task": "Catat gejala, faktor yang perlu ditelaah, keputusan dan alasannya. Rujuk insiden, hasil, dan pemeriksaan koreksi jika ada.",
+      "correct": "Hipotesis sejalan dengan gejala, dengan keputusan protektif, batas kesimpulan, dan verifikasi setelah koreksi bila relevan.",
+      "partial": "Gejala dan tindakan awal terekam, tetapi jejak insiden, alasan, atau pemeriksaan koreksi belum lengkap.",
+      "incorrect": "Meneruskan proses berisiko tanpa dasar, atau menebak sebab tanpa rujukan bukti.",
+      "limitation": "HOLD protektif dan percobaan yang belum lengkap tetap dibedakan dari keputusan salah. Gunakan insiden asli jika kasus memunculkan gangguan.",
+      "indicator": "OP11.2",
+      "criterion_label": "Troubleshooting",
+      "method": "HYBRID_CANDIDATE",
+      "max_points": 20,
+      "objective_percent": 45,
+      "review_percent": 55,
+      "objective_checks": [
+        {
+          "key": "diagnosis",
+          "field": "incidentRef",
+          "test": "linked"
+        },
+        {
+          "key": "diagnosis",
+          "field": "evidenceRefs.*",
+          "test": "linked"
+        },
+        {
+          "key": "diagnosis",
+          "field": "causeCandidateId",
+          "test": "one_of"
+        },
+        {
+          "key": "diagnosis",
+          "field": "",
+          "test": "protective_decision"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Ketertelusuran insiden dan keputusan protektif terstruktur. Diagnosis sebab tetap ditinjau dosen.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Gejala tanpa tindak lanjut.",
+        "Gejala dan tindakan awal tercatat.",
+        "HOLD/koreksi didukung bukti.",
+        "Sebab kandidat, batas kesimpulan dan verifikasi koreksi jelas."
+      ],
+      "cases": [
+        {
+          "case": "S11-FBC",
+          "revision": "S11-FBC-draft.1",
+          "forms": [
+            {
+              "id": "diagnosis",
+              "title": "Diagnosis proses",
+              "fields": [
+                {
+                  "id": "symptomId",
+                  "label": "Gejala",
+                  "type": "select"
+                },
+                {
+                  "id": "causeCandidateId",
+                  "label": "Faktor yang diperiksa",
+                  "type": "select"
+                },
+                {
+                  "id": "decision",
+                  "label": "Keputusan",
+                  "type": "select"
+                },
+                {
+                  "id": "explanation",
+                  "label": "Alasan berdasarkan bukti kasus",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 4,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        },
+        {
+          "case": "S11-SD",
+          "revision": "S11-SD-draft.1",
+          "forms": [
+            {
+              "id": "diagnosis",
+              "title": "Diagnosis proses",
+              "fields": [
+                {
+                  "id": "symptomId",
+                  "label": "Gejala",
+                  "type": "select"
+                },
+                {
+                  "id": "causeCandidateId",
+                  "label": "Faktor yang diperiksa",
+                  "type": "select"
+                },
+                {
+                  "id": "decision",
+                  "label": "Keputusan",
+                  "type": "select"
+                },
+                {
+                  "id": "explanation",
+                  "label": "Alasan berdasarkan bukti kasus",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 4,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S12-R01",
+      "topic": "Prinsip disolusi",
+      "kind": "Teori terkait hasil dan pembanding",
+      "evidence_key": "dissolution_principle",
+      "task": "Hubungkan bentuk sediaan dengan kondisi uji dan efek teramati; jelaskan keterbatasan pembanding.",
+      "correct": "Bentuk, kondisi, efek, dan argumen profil koheren dengan catatan kasus.",
+      "partial": "Relasi bentuk, kondisi, dan efek sebagian sesuai, namun alasan atau batas pembanding belum lengkap.",
+      "incorrect": "Menggunakan pembanding atau interpretasi yang tidak sepadan.",
+      "limitation": "",
+      "indicator": "OP12.1",
+      "criterion_label": "Teori",
+      "method": "HYBRID_CANDIDATE",
+      "max_points": 20,
+      "objective_percent": 40,
+      "review_percent": 60,
+      "objective_checks": [
+        {
+          "key": "dissolution_principle",
+          "field": "formId",
+          "test": "one_of"
+        },
+        {
+          "key": "dissolution_principle",
+          "field": "conditionId",
+          "test": "one_of"
+        },
+        {
+          "key": "dissolution_principle",
+          "field": "",
+          "test": "tuple"
+        },
+        {
+          "key": "@events",
+          "field": "action",
+          "test": "one_present"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Bentuk dan hubungan kondisi–efek dapat dicek. Alasan profil dan batas pembanding dinilai dosen.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Nama uji tanpa makna profil.",
+        "Satu kondisi dikaitkan dengan hasil.",
+        "Prinsip kurva dan kondisi terjelaskan.",
+        "Syarat perbandingan, keterbatasan dan peran pembanding terjelaskan."
+      ],
+      "cases": [
+        {
+          "case": "S12-PROFILE",
+          "revision": "S12-PROFILE-draft.1",
+          "forms": [
+            {
+              "id": "dissolution_principle",
+              "title": "Prinsip disolusi dan pembanding",
+              "fields": [
+                {
+                  "id": "formId",
+                  "label": "Bentuk sediaan",
+                  "type": "select"
+                },
+                {
+                  "id": "conditionId",
+                  "label": "Kondisi",
+                  "type": "select"
+                },
+                {
+                  "id": "effectId",
+                  "label": "Efek yang diperiksa",
+                  "type": "select"
+                },
+                {
+                  "id": "explanation",
+                  "label": "Alasan berdasarkan bukti kasus",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 4,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    },
+    {
+      "id": "S13-R07",
+      "topic": "Diagnosis unit cetak",
+      "kind": "Diagnosis dan keterlacakan",
+      "evidence_key": "shape_diagnosis",
+      "task": "Pilih rongga dari mold kasus, identifikasi gejala, dan jelaskan keputusan dengan mengacu pada unitnya.",
+      "correct": "Kaitan rongga-unit sah, gejala dan penyebab kandidat dibedakan, serta keputusan didukung bukti.",
+      "partial": "Rongga dan gejala tertera, tetapi alasan atau tindakan belum lengkap.",
+      "incorrect": "Unit berbeda dari rongga atau kesimpulan tidak merujuk bukti.",
+      "limitation": "HOLD/koreksi yang beralasan ditelaah sebagai respons protektif; penilaian sebab ilmiah tetap tugas penelaah.",
+      "indicator": "OP13.2",
+      "criterion_label": "Troubleshooting",
+      "method": "HYBRID_CANDIDATE",
+      "max_points": 10,
+      "objective_percent": 45,
+      "review_percent": 55,
+      "objective_checks": [
+        {
+          "key": "shape_diagnosis",
+          "field": "cavityId",
+          "test": "regex"
+        },
+        {
+          "key": "shape_diagnosis",
+          "field": "unitId",
+          "test": "lot_prefix"
+        },
+        {
+          "key": "shape_diagnosis",
+          "field": "",
+          "test": "cavity_lineage"
+        },
+        {
+          "key": "shape_diagnosis",
+          "field": "",
+          "test": "protective_decision"
+        }
+      ],
+      "critical_check_indexes_zero_based": [],
+      "share_basis": "Rongga dan keputusan dapat dibandingkan dengan bukti. Interpretasi penyebab dinilai dosen.",
+      "levels_0_to_4": [
+        "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "Gejala tanpa tindakan.",
+        "Tindakan awal untuk sebagian unit.",
+        "HOLD atau koreksi tertaut unit.",
+        "Sebab, perlindungan unit dan hasil verifikasi koreksi dijelaskan."
+      ],
+      "cases": [
+        {
+          "case": "S13-SUP",
+          "revision": "S13-SUP-draft.1",
+          "forms": [
+            {
+              "id": "shape_diagnosis",
+              "title": "Diagnosis satu rongga mold",
+              "fields": [
+                {
+                  "id": "cavityId",
+                  "label": "Rongga yang diperiksa",
+                  "type": "select"
+                },
+                {
+                  "id": "defectId",
+                  "label": "Gejala",
+                  "type": "select"
+                },
+                {
+                  "id": "decision",
+                  "label": "Keputusan",
+                  "type": "select"
+                },
+                {
+                  "id": "reason",
+                  "label": "Alasan berdasarkan bukti kasus",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 4,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        },
+        {
+          "case": "S13-OVU",
+          "revision": "S13-OVU-draft.1",
+          "forms": [
+            {
+              "id": "shape_diagnosis",
+              "title": "Diagnosis satu rongga mold",
+              "fields": [
+                {
+                  "id": "cavityId",
+                  "label": "Rongga yang diperiksa",
+                  "type": "select"
+                },
+                {
+                  "id": "defectId",
+                  "label": "Gejala",
+                  "type": "select"
+                },
+                {
+                  "id": "decision",
+                  "label": "Keputusan",
+                  "type": "select"
+                },
+                {
+                  "id": "reason",
+                  "label": "Alasan berdasarkan bukti kasus",
+                  "type": "text"
+                }
+              ]
+            }
+          ],
+          "proof": {
+            "source_fact_count": 1,
+            "anchored_operator_records": 1,
+            "native_technical_evidence_status": "valid",
+            "native_technical_assessment_status": "scored_draft",
+            "synthetic_objective_level_before_review": 4,
+            "synthetic_objective_checks_before_review": [
+              true,
+              true,
+              true,
+              true
+            ]
+          }
+        }
+      ],
+      "status": "TERTAUT_SUMBER_DAN_BUKTI_SINTETIS",
+      "academic_status": "MENUNGGU_PENGAMPU"
+    }
+  ],
+  "source_reproduction": {
+    "s04_single_form_checks": [
+      false,
+      true,
+      true,
+      true
+    ],
+    "s04_two_typed_facts_checks": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "scope": "Layanan PHP katalog/form dan pemeriksa rubrik nyata, input sintetis in-memory. Tidak ada request, database, atau perubahan nilai."
+  },
+  "acceptance_limits": {
+    "academic": "MENUNGGU_PENGAMPU",
+    "compiled_browser_before_wave14": "Catatan operator S14 dibuktikan. Bukti kasus sasaran berasal dari sumber dan tangkapan Laravel/MariaDB sintetis.",
+    "physical_devices": "NOT_RUN",
+    "official_academic_score": false,
+    "research_selection": null
+  }
+}

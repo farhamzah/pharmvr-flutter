@@ -1,0 +1,69 @@
+import {lazy,Suspense,useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {Html} from '@react-three/drei';
+import {useRequiredSceneDevices} from '../../components/scene-ui/SceneDeviceControls';
+import {SceneScreenPresenter} from '../../components/scene-ui/SceneScreenPresenter';
+import {SceneXRPresenter} from '../../components/scene-ui/SceneXRPresenter';
+import {useRoomUIAdapter} from '../../components/scene-ui/useRoomUIAdapter';
+import type {SceneUIPanel} from '../../components/scene-ui/sceneUI';
+import {PremiumMoveStick} from '../../components/navigation/PremiumTouchControls';
+import {useAppStore} from '../../stores/useAppStore';
+import {isPresentationPaused,presentationTimeout} from '../player-resume-r01/presentationPause';
+import {resetRdEntry,rdReturnFromRoom} from './rdConnection';
+import type {LobbyPose} from '../../components/lobby/factory/factoryLayout';
+import {useRd,bindRdAdmission,clearInput,rdCanInput} from './store';
+import {useRdForm} from './formState';
+import {useRdAudio} from './audio';
+import {rooms,frames} from './layout';
+import RdWorld from './World';
+import Panels,{stageTitles} from './Panels';
+import './rd.css';
+import type {PilotState} from '../rd-p1-local/api';
+const PilotWorkspace=import.meta.env.DEV?lazy(()=>import('../rd-p1-local/PilotWorkspace')):null;
+
+/** Presentation-only leaf: the existing Factory review host owns identity, renewal and Canvas. */
+export default function RdSharedHost({live,onReturn,onCovered,initialPose,freePreview=false,localPilotToken,localPilotTrial,localPilotStart='pilot'}:{freePreview?:boolean;live:()=>boolean;onReturn:(pose?:LobbyPose)=>void;onCovered?:(covered:boolean)=>void;initialPose?:LobbyPose;localPilotToken?:string;localPilotTrial?:PilotState|null;localPilotStart?:'pilot'|'testing'}){
+ const devices=useRequiredSceneDevices(),paused=Boolean(devices.controls?.paused),q=useRd(),[hud,setHud]=useState<SceneUIPanel>(null);
+ const localPilot=Boolean(PilotWorkspace&&localPilotToken&&import.meta.env.VITE_RND_P1_LOCAL==='true'&&import.meta.env.VITE_DEPLOYMENT_PROFILE==='LOCAL_DEVELOPMENT'&&['127.0.0.1','localhost'].includes(location.hostname));
+ const returnEpoch=useRef(0),returnTimer=useRef<number>();
+ const authority=useRef(live),leaving=useRef(false),action=useRef<()=>void>(()=>{});authority.current=live;
+ const isLive=useCallback(()=>!leaving.current&&authority.current(),[]);
+ useLayoutEffect(()=>{const resetDoors=()=>{for(const frame of Object.values(frames))Object.assign(frame,{progress:0,target:false,clear:0});};resetDoors();resetRdEntry(true);useRd.getState().reset();useRdForm.getState().reset();const unbind=bindRdAdmission(isLive);if(freePreview)useRd.setState({freePreview:true,freePilotRunning:false,started:true,panel:null});if(localPilot)useRd.setState({started:true,panel:'station'});return()=>{++returnEpoch.current;window.clearTimeout(returnTimer.current);onCovered?.(false);unbind();resetDoors();resetRdEntry();useRdForm.getState().reset();clearInput();};},[isLive,freePreview,localPilot]);
+ useLayoutEffect(()=>{useRd.setState({paused});if(paused)clearInput();},[paused]);
+ useEffect(()=>{useRd.setState({hudOpen:Boolean(hud)});if(hud)useRd.getState().open(null);},[hud]);
+ useRdAudio();
+ const cancelReturn=useCallback(()=>{if(!leaving.current)return;leaving.current=false;++returnEpoch.current;window.clearTimeout(returnTimer.current);returnTimer.current=undefined;onCovered?.(false);clearInput();},[onCovered]);
+ const back=useCallback((pose?:LobbyPose)=>{if(!isLive()||isPresentationPaused()||document.hidden)return;clearInput();leaving.current=true;const generation=++returnEpoch.current;onCovered?.(true);returnTimer.current=presentationTimeout(()=>{returnTimer.current=undefined;const s=useRd.getState();if(generation!==returnEpoch.current||!authority.current()||isPresentationPaused()||document.hidden||s.paused||s.hudOpen||s.panel){cancelReturn();return;}onReturn(rdReturnFromRoom(pose));},185);},[isLive,onReturn,onCovered,cancelReturn]);
+ useEffect(()=>{if(paused||q.hudOpen||q.panel)cancelReturn();},[paused,q.hudOpen,q.panel,cancelReturn]);
+ useEffect(()=>{const blur=()=>{if(document.hidden||isPresentationPaused()||!document.hasFocus())cancelReturn();};window.addEventListener('blur',blur);document.addEventListener('visibilitychange',blur);return()=>{window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange',blur);};},[cancelReturn]);
+ const capture=useCallback((next:()=>void)=>{action.current=next;},[]);
+ const setHudPanel=(next:SceneUIPanel)=>{clearInput();setHud(next);};
+ const room=rooms.find(r=>r.id===q.area);
+ const nearPilot=q.area==='pilot'&&Math.hypot(q.pose.x+6.5,q.pose.z+19.9)<4;
+ const togglePilot=useCallback(()=>{
+  const current=useRd.getState();
+  if(!rdCanInput()||!current.freePreview||current.area!=='pilot'||current.panel||current.hudOpen||
+    Math.hypot(current.pose.x+6.5,current.pose.z+19.9)>=4)return;
+  useRd.setState({freePilotRunning:!current.freePilotRunning});
+  return true;
+ },[]);
+ const pilotAction={id:'pilot-control',label:q.freePilotRunning?'Hentikan demo pilot':'Jalankan demo pilot',disabled:!nearPilot||paused,run:togglePilot};
+ const ui=useRoomUIAdapter({active:true,id:'rd-complex',title:'R&D · '+(room?.name??'Reception'),mode:localPilot?'P1 lokal · S05 → S06':freePreview?'Jelajah bebas · pratinjau':'DRAF / DATA DEMO · '+q.study.mode,
+  task:localPilot?'Gunakan stasiun Pilot 04 dan Pengujian 05. Buka pintu dari koridor.':freePreview?(nearPilot?(q.freePilotRunning?'Demo pilot berjalan.':'Demo pilot berhenti.'):'Dekati ruang Pilot untuk mencoba alat.'):'RD-'+String(q.study.step).padStart(2,'0')+' · '+stageTitles[q.study.step-1],caption:localPilot?'Data sintetis · penilaian draf lokal':'Data sintetis lokal · belum tersimpan di Laravel',
+  panel:paused?hud:q.panel??hud,setPanel:setHudPanel,clearInput,compactSpatial:true,
+  context:freePreview&&nearPilot&&!q.panel&&!hud?pilotAction:q.started&&!q.panel&&!hud&&(!freePreview||/^(Buka|Tutup) pintu/.test(q.cue))?{id:'use',label:q.cue,disabled:!isLive()||paused,run:()=>{if(rdCanInput()&&!useRd.getState().hudOpen)action.current();}}:undefined,
+  actions:[{id:'map',label:'Peta tujuh ruang',run:()=>q.open('map')},...(freePreview?[]:[{id:'journal',label:'Jurnal eksperimen',run:()=>q.open('journal')}]),
+   {id:'audio',label:q.muted?'Aktifkan audio':'Bisukan audio',run:()=>{if(rdCanInput())useRd.setState({muted:!useRd.getState().muted});}},
+   {id:'return-factory',label:localPilot?'Keluar dari kasus lokal':'Kembali ke Factory',disabled:!isLive(),run:()=>localPilot?onReturn():back()}],onVira:()=>q.open('vira')});
+ const spatial=ui.immersive||ui.stereo;
+ useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key.toLowerCase()!=='e'||e.repeat||e.target instanceof Element&&e.target.closest('input,textarea,select,[contenteditable=true]'))return;const s=useRd.getState();if(rdCanInput()&&s.started&&!s.panel&&!s.hudOpen){if(!s.freePreview||!togglePilot())action.current();}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[togglePilot]);
+ return <group name="FactoryRndR01.SharedHost">
+  <RdWorld onReturn={back} onAction={capture} initialPose={initialPose} localPilotStart={localPilot?localPilotStart:undefined}/>
+  {(!q.panel||paused)&&<SceneXRPresenter model={ui} deviceOnly/>}
+  <Html wrapperClass="rd-host-overlay" onOcclude={()=>{}} style={{position:'absolute',inset:0,width:'100%',height:'100%',pointerEvents:'none'}}>
+   <div data-rd-host="R01"><SceneScreenPresenter model={ui}/>{!localPilot&&<Panels spatial={spatial} onPause={devices.controls?.pause}/>}
+    {q.started&&!q.panel&&!paused&&!hud&&!spatial&&<PremiumMoveStick className="rd-stick" locked={!isLive()} onMove={v=>useAppStore.setState({joystickMove:rdCanInput()?{x:v.x,y:-v.y}:{x:0,y:0}})}/>}
+   </div>
+  </Html>
+  {localPilot&&PilotWorkspace&&localPilotToken&&<Suspense fallback={null}><PilotWorkspace token={localPilotToken} initialTrial={localPilotTrial} spatial={spatial} live={isLive}/></Suspense>}
+ </group>;
+}

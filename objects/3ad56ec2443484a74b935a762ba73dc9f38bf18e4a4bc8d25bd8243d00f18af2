@@ -1,0 +1,266 @@
+{
+  "status": "PASS_LOCAL_SECONDARY_TO_WAREHOUSE_QC_QA",
+  "scope": "Laravel and isolated MariaDB, actual Secondary controller BPR, Warehouse/RM/upstream proven only where listed",
+  "batch": "2192bf27-b43c-4d71-a534-828d6eaf85cc",
+  "lot": "FG-2192BF27B43C4D71A534828D6EAF85CC",
+  "bpr": "BPR-2192BF27B43C4D71A534828D6EAF85CC",
+  "accepted_cartons": 24,
+  "history": [
+    {
+      "revision": 1,
+      "role": "packing",
+      "kind": "BPR",
+      "record": {
+        "accepted_cartons": 24,
+        "scope": "SECONDARY_PACKING_ATTESTATION",
+        "source_revision": 26
+      },
+      "at": "2026-11-30 14:57:21"
+    },
+    {
+      "revision": 2,
+      "role": "warehouse",
+      "kind": "RECEIVE",
+      "record": {
+        "bpr": "BPR-2192BF27B43C4D71A534828D6EAF85CC",
+        "command_id": "372e8506-9b3d-4b8f-8f0f-39a845ae2b53",
+        "count": 24,
+        "documents_checked": true,
+        "expected_revision": 1,
+        "kind": "RECEIVE",
+        "lot": "FG-2192BF27B43C4D71A534828D6EAF85CC",
+        "reference": "SYN-W14-QA-RECEIVE"
+      },
+      "at": "2026-11-30 14:57:29"
+    },
+    {
+      "revision": 3,
+      "role": "qa",
+      "kind": "QA",
+      "record": {
+        "bpr": "BPR-2192BF27B43C4D71A534828D6EAF85CC",
+        "command_id": "22f1b767-522f-4992-ba35-4004871e460d",
+        "expected_revision": 2,
+        "kind": "QA",
+        "lot": "FG-2192BF27B43C4D71A534828D6EAF85CC",
+        "outcome": "HOLD",
+        "reference": "SYN-W14-QA-QA"
+      },
+      "at": "2026-11-30 14:57:34"
+    },
+    {
+      "revision": 4,
+      "role": "qc",
+      "kind": "QC",
+      "record": {
+        "bpr": "BPR-2192BF27B43C4D71A534828D6EAF85CC",
+        "command_id": "760b517b-7af5-4683-a97c-b7e1d1a81668",
+        "expected_revision": 3,
+        "kind": "QC",
+        "lot": "FG-2192BF27B43C4D71A534828D6EAF85CC",
+        "outcome": "FAIL",
+        "reference": "SYN-W14-QA-QC"
+      },
+      "at": "2026-11-30 14:57:35"
+    },
+    {
+      "revision": 5,
+      "role": "qc",
+      "kind": "QC",
+      "record": {
+        "bpr": "BPR-2192BF27B43C4D71A534828D6EAF85CC",
+        "command_id": "dcb17b00-60f4-4676-b466-d3351f4465ab",
+        "expected_revision": 4,
+        "kind": "QC",
+        "lot": "FG-2192BF27B43C4D71A534828D6EAF85CC",
+        "outcome": "PASS",
+        "reference": "SYN-W14-QA-QC"
+      },
+      "at": "2026-11-30 14:57:36"
+    },
+    {
+      "revision": 6,
+      "role": "qa",
+      "kind": "QA",
+      "record": {
+        "bpr": "BPR-2192BF27B43C4D71A534828D6EAF85CC",
+        "command_id": "e3ea2883-e8fc-4872-a7e6-c7b910deed72",
+        "expected_revision": 5,
+        "kind": "QA",
+        "lot": "FG-2192BF27B43C4D71A534828D6EAF85CC",
+        "outcome": "RELEASE",
+        "reference": "SYN-W14-QA-QA"
+      },
+      "at": "2026-11-30 14:57:36"
+    },
+    {
+      "revision": 7,
+      "role": "warehouse",
+      "kind": "DISPATCH",
+      "record": {
+        "bpr": "BPR-2192BF27B43C4D71A534828D6EAF85CC",
+        "command_id": "040894ad-9386-41a2-a3db-e54255fbde4c",
+        "count": 24,
+        "documents_checked": true,
+        "expected_revision": 6,
+        "kind": "DISPATCH",
+        "lot": "FG-2192BF27B43C4D71A534828D6EAF85CC",
+        "reference": "SYN-W14-QA-DISPATCH"
+      },
+      "at": "2026-11-30 14:57:37"
+    }
+  ],
+  "secondary_counts": {
+    "blister": {
+      "accepted": 48,
+      "issued": 60,
+      "rejected": 2,
+      "sample": 2,
+      "unused": 8
+    },
+    "carton": {
+      "accepted": 24,
+      "issued": 30,
+      "rejected": 1,
+      "sample": 1,
+      "unused": 4
+    },
+    "leaflet": {
+      "accepted": 24,
+      "issued": 30,
+      "rejected": 0,
+      "sample": 1,
+      "unused": 5
+    }
+  },
+  "checks": [
+    {
+      "name": "packing and empty journal",
+      "http": 200
+    },
+    {
+      "name": "anonymous denied",
+      "http": 401
+    },
+    {
+      "name": "unassigned user denied",
+      "http": 403
+    },
+    {
+      "name": "warehouse cannot publish BPR",
+      "http": 403
+    },
+    {
+      "name": "fixture quantity cannot override BPR",
+      "http": 422
+    },
+    {
+      "name": "missing reconciliation denied",
+      "http": 422
+    },
+    {
+      "name": "authentic Secondary controller publishes its reconciled run",
+      "http": 201
+    },
+    {
+      "name": "packing publication retry is idempotent",
+      "http": 200
+    },
+    {
+      "name": "incorrect count denied at Warehouse",
+      "http": 422
+    },
+    {
+      "name": "unmatched lot denied at Warehouse",
+      "http": 422
+    },
+    {
+      "name": "unmatched BPR denied at Warehouse",
+      "http": 422
+    },
+    {
+      "name": "unchecked documentation denied",
+      "http": 422
+    },
+    {
+      "name": "network-lost reply fixture submits one physical receipt",
+      "http": 201
+    },
+    {
+      "name": "exact retry after missing reply returns same receipt",
+      "http": 200
+    },
+    {
+      "name": "updated payload under same ID conflicts",
+      "http": 409
+    },
+    {
+      "name": "stale revision denied",
+      "http": 409
+    },
+    {
+      "name": "separate duplicate transfer denied",
+      "http": 409
+    },
+    {
+      "name": "early dispatch denied",
+      "http": 409
+    },
+    {
+      "name": "Warehouse cannot perform QA release",
+      "http": 403
+    },
+    {
+      "name": "QC actor cannot perform QA release",
+      "http": 403
+    },
+    {
+      "name": "QA release cannot skip QC",
+      "http": 409
+    },
+    {
+      "name": "QA can record hold",
+      "http": 201
+    },
+    {
+      "name": "dispatch from hold denied",
+      "http": 409
+    },
+    {
+      "name": "QC records a failed finding",
+      "http": 201
+    },
+    {
+      "name": "QA cannot release a failure",
+      "http": 409
+    },
+    {
+      "name": "QC records passing after correction",
+      "http": 201
+    },
+    {
+      "name": "assigned QA releases reconciled batch",
+      "http": 201
+    },
+    {
+      "name": "dispatch mismatch still denied after release",
+      "http": 422
+    },
+    {
+      "name": "Warehouse dispatches only released reconciled lot",
+      "http": 201
+    },
+    {
+      "name": "authorized readback keeps the same batch lot BPR and all 7 revisions",
+      "http": 200
+    },
+    {
+      "name": "separate contract fixture proves Warehouse quantity derives from BPR",
+      "http": 201
+    }
+  ],
+  "other_quantity_contract_test_cartons": 12,
+  "full_production_batch": "NOT_PROVEN",
+  "official_academic_score": false,
+  "staging_touched": false
+}

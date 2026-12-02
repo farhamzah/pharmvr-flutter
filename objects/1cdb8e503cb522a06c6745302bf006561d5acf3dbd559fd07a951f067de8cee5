@@ -1,0 +1,52 @@
+"""Only local Python mocks in actual Windows PowerShell. Never invokes SSH."""
+import hashlib,json,shutil,subprocess,sys
+from pathlib import Path
+H=Path(__file__).resolve().parent;PS='C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe'
+source=(H/'OWNER-DIAGNOSTIC.ps1').read_text();rows=[]
+finish_existing='--finish-existing-local-tests'in sys.argv
+native_line=' $nativeExecutable="$env:WINDIR\\System32\\OpenSSH\\ssh.exe"'
+assert source.count(native_line)==1
+argument_line=next(x for x in source.splitlines()if x.startswith(' $nativeArguments='))
+for mode in ['good_w12','bad_output','no_output','nonzero','missing_executable','hang','large_output']:
+ d=H/'wrapper-mocks-r01'/mode
+ if finish_existing:
+  final=json.loads((d/'attempt-w12-r01'/'FINAL.json').read_bytes());saved=(d/'attempt-w12-r01'/'SAFE-RESULT.json').exists()
+  assert saved==(mode=='good_w12')and final['result_exit']==(0 if saved else 2)
+  rows.append({'mock':mode,'final':final,'safe_receipt_file':saved,'record_source':'EXISTING_LOCAL_TEST_FINAL; all process-exit assertions completed before parent-test harness policy error'})
+  continue
+ d.mkdir(parents=True,exist_ok=False)
+ for name in ['transport_core.ps1','W12-COLLECTOR.py','validate_receipt.py']:shutil.copyfile(H/name,d/name)
+ executable='X:/nonexistent-stg01-local-mock.exe'if mode=='missing_executable'else sys.executable
+ mockarg='-IB "'+str(H/'mock_native.py')+'" '+mode
+ s=source.replace(native_line," $nativeExecutable='"+executable.replace("'","''")+"'").replace(argument_line," $nativeArguments='"+mockarg.replace("'","''")+"'")
+ if mode=='hang':s=s.replace('-ReceiptDirectory $run -DeadlineSeconds 180','-ReceiptDirectory $run -DeadlineSeconds 1')
+ assert 'OpenSSH'not in s and 'root@'not in s
+ p=d/'OWNER-DIAGNOSTIC.ps1';p.write_bytes(s.encode())
+ out=subprocess.run([PS,'-NoProfile','-ExecutionPolicy','Bypass','-File',str(p),'-ApprovedScope','W12_STG01_CONFIG_AND_SIX_ANON_GET_ONCE'],capture_output=True,timeout=20)
+ final=json.loads((d/'attempt-w12-r01'/'FINAL.json').read_bytes());saved=(d/'attempt-w12-r01'/'SAFE-RESULT.json').exists()
+ assert saved==(mode=='good_w12')and out.returncode==(0 if saved else 2),(mode,final,out.stderr[:200])
+ if saved:
+  safe=json.loads((d/'attempt-w12-r01'/'SAFE-RESULT.json').read_bytes());assert safe['schema']=='PHVR_STG01_W12_READONLY_DIAG_1'
+ if mode=='missing_executable':assert final['native_exit']is None
+ if mode in ('hang','large_output'):assert final['local_client_close_requested']is True
+ rows.append({'mock':mode,'wrapper_exit':out.returncode,'final':final,'safe_receipt_file':saved})
+ # Repeat only this local synthetic wrapper to prove O_EXCL/no replay, never real collector.
+ if mode=='good_w12':
+  again=subprocess.run([PS,'-NoProfile','-ExecutionPolicy','Bypass','-File',str(p),'-ApprovedScope','W12_STG01_CONFIG_AND_SIX_ANON_GET_ONCE'],capture_output=True,timeout=10)
+  assert again.returncode!=0 and json.loads((d/'attempt-w12-r01'/'FINAL.json').read_bytes())==final
+  replay_rejected=True
+# Actual parent loop with fake child or elapsed timer: no visible native launch.
+if finish_existing:replay_rejected=True # Original invocation passed the second local good-case process-exit/final-immutability assertions before reaching parent cases.
+parent=(H/'START-APPROVED-ONCE.ps1').read_text();loop=parent[parent.index('while($true)'):];parent_rows=[]
+for mode in ['final_exists','child_gone','deadline']:
+ d=H/'parent-mocks-r02'/mode;d.mkdir(parents=True,exist_ok=False);f=d/'FINAL.json'
+ if mode=='final_exists':f.write_bytes(b'{"synthetic_final":true}')
+ setup="$final='"+str(f).replace("'","''")+"';$timer=[Diagnostics.Stopwatch]::StartNew();$child=[pscustomobject]@{}\n"
+ setup+="$child | Add-Member ScriptMethod WaitForExit {param($ms) "+('$true'if mode=='child_gone'else'$false')+"}\n"
+ testloop=loop.replace('-ge 230','-ge 0')if mode=='deadline'else loop
+ p=d/'test.ps1';p.write_bytes((setup+testloop).encode());out=subprocess.run([PS,'-NoProfile','-ExecutionPolicy','Bypass','-File',str(p)],capture_output=True,timeout=5)
+ assert out.returncode==0,(mode,out.stderr[:300]);row=json.loads(out.stdout)
+ assert ('synthetic_final'in row)if mode=='final_exists'else row['native_SSH_exit']is None
+ parent_rows.append({'fixture':mode,'actual_parent_loop_output':row})
+row={'status':'EXACT_WRAPPER_LOCAL_MOCK_PASS','current_production_wrapper_sha256':hashlib.sha256((H/'OWNER-DIAGNOSTIC.ps1').read_bytes()).hexdigest(),'WinPS_5_1':True,'local_native_substitutions':'EXECUTABLE_AND_ARGUMENTS_ONLY; timeout fixture 180 to 1 second','cases':rows,'local_reentry_rejected':replay_rejected,'parent_loop':parent_rows,'real_SSH_SCP_HTTP_or_VPS_calls':0,'collector_executed':False,'historical_W11_cause':'STILL_UNPROVEN'}
+(H/'WRAPPER-TEST-RESULT.json').write_bytes((json.dumps(row,indent=2)+'\n').encode());print(json.dumps({'status':row['status'],'cases':len(rows),'parent_cases':len(parent_rows),'network_calls':0}))

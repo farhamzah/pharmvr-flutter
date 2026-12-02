@@ -1,0 +1,152 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+/** Converts only supported server-recorded operations to frozen rubric shapes. */
+final class ObjectDraftEvidence
+{
+    public function __construct(
+        private readonly ObjectAssessment $workbench,
+        private readonly CriterionDraftCatalog $catalog,
+    ) {}
+
+    public function evaluate(array $state, array $events): array
+    {
+        $criteria = $state['fixture_snapshot']['criteria'];
+        if ($state['hold']) {
+            return array_fill_keys(array_keys($criteria), ['evidence_status' => 'invalid']);
+        }
+        if ($state['stage'] !== 'complete') {
+            return array_fill_keys(array_keys($criteria), ['evidence_status' => 'pending']);
+        }
+
+        $result = array_fill_keys(array_keys($criteria), ['evidence_status' => 'unavailable_technical']);
+        $plan = $this->workbench->capturedPlan($state);
+        $sequence = $this->workbench->acceptedSequence($state, $events);
+        if ($sequence === null) {
+            return $result;
+        }
+
+        $case = $state[ObjectAssessment::KEY]['case'];
+        foreach ($this->buildSupportedFacts($case, $state, $sequence) as $criterion => [$key, $facts, $refs]) {
+            $records = array_map(static fn (array $value): array => ['source' => 'SERVER_EVENT', 'value' => $value], $facts);
+            if (!isset($criteria[$criterion]) || $records === []
+                || !array_reduce($records, fn (bool $valid, array $fact): bool =>
+                    $valid && $this->catalog->validObservation($key, $fact), true)) {
+                continue;
+            }
+            $decision = $this->catalog->assessEvidence($criterion, $case, $plan['revision'], [$key => $records[0]]);
+            if ($decision['valid']) {
+                $result[$criterion] = [
+                    'evidence_status' => 'valid',
+                    'evidence_event_ids' => array_values(array_unique($refs)),
+                    'draft_evaluation_path' => $decision['path'],
+                    'typed_evidence' => [$key => $records],
+                ];
+            }
+        }
+
+        return $result;
+    }
+
+    private function buildSupportedFacts(string $case, array $state, array $events): array
+    {
+        $lot = $state['lot_id'];
+        $sample = $state['sample_id'];
+        $revision = $state['fixture_snapshot']['scenario_version'];
+
+        // Quantitative outputs and judgements needing their own readback stay unbound.
+        return match ($case) {
+            'S03-POWDER' => [
+                'S03-R03' => $this->trace('recipe_sequence', ['recipeRevision' => $revision, 'lotId' => $lot],
+                    $events, ['measure', 'load', 'mix', 'pair', 'report']),
+            ],
+            'S04-PSD' => [
+                'S04-R04' => $this->trace('operation_log', ['machineId' => 'mill', 'runId' => $events['grind']['event_id']],
+                    $events, ['screen', 'guard', 'grind', 'classify']),
+            ],
+            'S07-PRESS' => ($events['guard']['input']->value ?? null) === 'closed' && $this->sampleMatches($sample, $events['ipc']) ? [
+                'S07-R04' => $this->trace('press_trace', ['runId' => $events['compress']['event_id'], 'lotId' => $lot],
+                    $events, ['guard', 'compress', 'ipc']),
+            ] : [],
+            'S10-FILM', 'S10-SUGAR' => $this->coating($case, $lot, $sample, $events),
+            'S11-FBC', 'S11-SD' => $this->particleMachine($case, $lot, $sample, $events),
+            'S13-SUP', 'S13-OVU' => $this->casting($case, $state, $events),
+            default => [],
+        };
+    }
+
+    private function coating(string $case, string $lot, ?string $sample, array $events): array
+    {
+        $steps = $case === 'S10-FILM'
+            ? ['load', 'air', 'spray', 'dry', 'inspect']
+            : ['prepare', 'seal', 'build', 'smooth', 'colour', 'polish'];
+        if (!$this->sampleMatches($sample, $events[$steps[count($steps) - 1]])) {
+            return [];
+        }
+
+        return ['S10-R04' => $this->trace('coat_trace', ['lotId' => $lot, 'sampleId' => $sample], $events, $steps)];
+    }
+
+    private function particleMachine(string $case, string $lot, ?string $sample, array $events): array
+    {
+        $steps = $case === 'S11-FBC' ? ['fluidize', 'spray', 'dry', 'collect'] : ['air', 'atomize', 'stop', 'weigh'];
+        if (!$this->sampleMatches($sample, $events[$steps[count($steps) - 1]])) {
+            return [];
+        }
+        $machine = $case === 'S11-FBC' ? 'fluid_bed_coater' : 'spray_dryer';
+
+        return ['S11-R03' => $this->trace('machine_trace', [
+            'machineId' => $machine, 'lotId' => $lot, 'sampleId' => $sample,
+        ], $events, $steps)];
+    }
+
+    private function casting(string $case, array $state, array $events): array
+    {
+        $form = $case === 'S13-SUP' ? 'SUP' : 'OVU';
+        $fill = $events['fill'];
+        $points = $fill['input']->gesture['contact_points'] ?? [];
+        sort($points, SORT_NUMERIC);
+        if (($events['mold']['input']->value ?? null) !== strtolower($form) || $points !== range(1, 10)) {
+            return [];
+        }
+        $mold = 'MOLD-' . $form;
+        $filled = array_map(static fn (int $slot): array => [
+            'moldId' => $mold,
+            'cavityId' => $mold . '-' . $slot,
+            'unitId' => $state['lot_id'] . '-UNIT-' . $slot,
+            'fillStatusId' => 'SIM_FILLED',
+            'eventRef' => $fill['event_id'],
+        ], $points);
+        $cool = $events['cool'];
+
+        return [
+            'S13-R04' => ['cavity_fill', $filled, [$events['mold']['event_id'], $fill['event_id']]],
+            // A procedural release gate after the completed synthetic cooling step. No thermal limit is implied.
+            'S13-R05' => ['cooling_gate', [[
+                'chillerId' => 'mini_chiller', 'batchId' => $state['lot_id'],
+                'releaseReady' => $fill['sequence'] < $cool['sequence'] && $cool['sequence'] < $events['inspect']['sequence'],
+                'eventRef' => $cool['event_id'],
+            ]], [$fill['event_id'], $cool['event_id'], $events['inspect']['event_id']]],
+        ];
+    }
+
+    private function sampleMatches(?string $sample, array $event): bool
+    {
+        return $sample !== null && ($event['evidence']['sample_id'] ?? null) === $sample;
+    }
+
+    private function trace(string $key, array $base, array $rows, array $steps): array
+    {
+        $operations = array_map(static fn (string $step): array => [
+            'operationId' => $step,
+            'sequence' => $rows[$step]['sequence'],
+            'elapsedMs' => $rows[$step]['evidence']['elapsed_ms'],
+            'eventRef' => $rows[$step]['event_id'],
+        ], $steps);
+
+        return [$key, [$base + ['operations' => $operations]], array_column($operations, 'eventRef')];
+    }
+}

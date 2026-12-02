@@ -1,0 +1,14 @@
+<?php
+namespace App\Http\Controllers\Api\V1\Obe;
+use App\Http\Controllers\Controller;
+use App\Services\Obe\LearningContextService;
+use Illuminate\Http\Request;
+final class LearningContextController extends Controller
+{
+    public function index(Request $request, LearningContextService $service)
+    {
+        abort_unless($service->enabled(),404);
+        return response()->json(['success'=>true,'meta'=>['contract_version'=>LearningContextService::CONTRACT],
+            'data'=>$service->contexts((int)$request->user()->id)]);
+    }
+}

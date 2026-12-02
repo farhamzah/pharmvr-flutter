@@ -1,0 +1,60 @@
+from hashlib import file_digest
+import json
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+root = Path(__file__).resolve().parents[1]
+old = root.with_name('PharmVR-P1-Wave13-20261130')
+archive = root.with_name('PharmVR-Wave14-2026-11-30.zip')
+entries = {}
+
+def add(base, name, destination=None):
+    path = base / name
+    assert path.is_file(), path
+    entries[destination or name] = path
+
+for file in [
+    '00-MULAI.md', 'PharmVR-Laporan-Wave1-14-2026-11-30.pdf', 'PharmVR-Master-Wave14-2026-11-30.xlsx',
+    'W14-SOURCE-DELTA.json', 'release/RELEASE-MANIFEST.json', 'validation/W13-REGISTER-210-ASLI.csv',
+    'work-batch/HANDOFF.json','work-batch/INTEGRATION.md','work-batch/qa/W14-BATCH-LINK-HTTP.json',
+    'work-batch/qa/W14-BATCH-XR-TYPECHECK.json', 'work-machine/W14-FBD-OEM-DAN-BUKTI.md',
+    'work-machine/qa/W14-PRIVATE-FBD-CHECK.json', 'academic/W14-ASSESSMENT-OVERLAY.json',
+    'academic/CATATAN-REKONSILIASI-ASSESSMENT-W14.md', 'academic/PANDUAN-KALIBRASI-OBSERVER-W14.md',
+    'academic/PANDUAN-PENGGUNA-W14.md', 'academic/PHVR-W14-ASSESSMENT-RECONCILIATION-R01.csv',
+    'academic/PHVR-W14-ASSESSMENT-RECONCILIATION-R01.json','academic/qa/W14-ASSESSMENT-HTTP-RESULT.json',
+    'academic/qa/W14-ASSESSMENT-READBACK.json', 'qa/W14-GALLERY-REDUCER.json','qa/W14-XR-TYPECHECK.txt',
+    'qa/W14-FBD-PART.png', 'qa/gallery-desktop/RESULT.json','qa/gallery-touch/RESULT.json',
+    'qa/gallery-desktop/troli-muat.png','qa/gallery-desktop/aliran-pengeringan.png','qa/gallery-desktop/granul-kering.png',
+    'qa/gallery-touch/aliran-pengeringan.png','qa/W14-INTEGRATED-RELEASE.json','qa/W14-INTEGRATED-FIRST-STOP.json',
+    'qa/W14-RND-PREVIEW.json', 'qa/W14-PRODUCTION-REPORT.json', 'qa/W7-FRAME-SAMPLE.json',
+]:
+    add(root, file)
+for path in (root / 'release/manifests').glob('*.json'):
+    add(root, path.relative_to(root).as_posix())
+for file in ['PHVR-SUR-TRACEABILITY-R01.csv','PHVR-SUR-TRACEABILITY-R01.json',
+             'academic/PHVR-ASSESSMENT-ACTIONS-R01.json','research/README.md','research/PHVR-RESEARCH-BLUEPRINT-R01.json',
+             'validation/UJI-BATCH-TABLET.md','validation/W12-REGISTER-191-ASLI.csv','qa/W13-RESEARCH-HTTP.json',
+             'PharmVR-Laporan-Wave13-dan-Kesiapan-Wave14-2026-11-30.pdf']:
+    add(old, file, 'arsip/Wave13/'+file)
+wave12 = root.with_name('PharmVR-P1-Wave12-20261130')
+add(wave12, 'PharmVR-Laporan-Wave12-2026-11-30.pdf', 'arsip/Wave12/PharmVR-Laporan-Wave12-2026-11-30.pdf')
+add(wave12, 'qa/W12-TRACKER-41-ALAT.json', 'arsip/Wave12/W12-TRACKER-41-ALAT.json')
+
+def info(path):
+    with path.open('rb') as stream:
+        return {'sha256': file_digest(stream,'sha256').hexdigest(),'bytes':path.stat().st_size}
+
+historic = sorted(path for path in root.parent.glob('PharmVR*.zip') if path != archive)
+index = {'historical_reports_on_local_disk':{str(path):info(path) for path in historic},
+         'files_in_zip':{name:info(path) for name,path in sorted(entries.items())},
+         'note':'Arsip Wave lain tetap pada komputer kerja. ZIP memuat laporan gabungan Wave 1–14 dan dua laporan sebelumnya. Runtime penuh dan APK dirujuk melalui manifest.'}
+temp = archive.with_suffix('.zip.part')
+with ZipFile(temp, 'w', compression=ZIP_DEFLATED, compresslevel=6) as z:
+    for name, path in sorted(entries.items()):
+        z.write(path, name)
+    z.writestr('INDEKS-BUKTI.json', json.dumps(index, ensure_ascii=False, indent=2)+'\n')
+with ZipFile(temp) as z:
+    assert z.testzip() is None
+    assert set(z.namelist()) == set(entries) | {'INDEKS-BUKTI.json'}
+temp.replace(archive)
+print(json.dumps({'path':str(archive), 'entries': len(entries)+1, **info(archive)}))

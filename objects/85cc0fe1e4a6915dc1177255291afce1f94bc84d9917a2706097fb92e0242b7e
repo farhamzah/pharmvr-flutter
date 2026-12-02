@@ -1,0 +1,10 @@
+@extends('layouts.admin')
+@section('title', __('users_ux.edit_title').' · PharmVR Studio')
+@section('header', __('users_ux.edit_title'))
+@section('content')
+@include('admin.users.ux-style')
+<div class="usu usu-editor"><a class="usu-back" href="{{ route('admin.users.index') }}">← {{ __('users_ux.back') }}</a><div class="usu-form-heading"><h2>{{ __('users_ux.edit_title') }}</h2><p>{{ __('users_ux.edit_intro') }}</p></div>
+@include('admin.users.user-form',['editing'=>true])
+@include('admin.users._technical_access')
+</div>
+@endsection

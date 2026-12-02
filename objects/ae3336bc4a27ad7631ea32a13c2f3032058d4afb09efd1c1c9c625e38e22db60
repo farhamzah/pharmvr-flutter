@@ -1,0 +1,86 @@
+import {useCallback,useState} from 'react';
+import {createRoot} from 'react-dom/client';
+import {BrowserRouter} from 'react-router-dom';
+import {configureTextBuilder} from 'troika-three-text';
+import WebXRPolyfill from 'webxr-polyfill';
+import localFont from 'gl-matrix/docs/fonts/OpenSans-Regular-webfont.woff?url';
+import PharmVRXRCanvas from '../../components/xr/PharmVRXRCanvas';
+import {SceneDeviceProvider} from '../../components/scene-ui/SceneDeviceControls';
+import RdSharedHost from '../rd-complex-r01/RdSharedHost';
+import {clearInput} from '../rd-complex-r01/store';
+import {setPresentationPaused} from '../player-resume-r01/presentationPause';
+import {useAppStore} from '../../stores/useAppStore';
+import {useDeviceModeStore} from '../../stores/useDeviceModeStore';
+import {isLocalPilotEnabled,pilotRequest,type PilotState} from './api';
+import '../../components/lobby/prototype/arrival.css';
+import './pilot.css';
+
+const enabled = isLocalPilotEnabled();
+const wave3 = enabled && new URLSearchParams(location.search).get('learning') === 'wave3';
+if (enabled) {
+  configureTextBuilder({defaultFontURL:localFont});
+  if (!navigator.xr) new WebXRPolyfill({allowCardboardOnDesktop:false});
+  const platform = matchMedia('(pointer:coarse)').matches ? 'mobile' : 'desktop';
+  useAppStore.setState({platform});
+  useDeviceModeStore.getState().setDeviceMode(platform);
+}
+
+function LocalPilot() {
+  const [draft,setDraft] = useState('');
+  const [token,setToken] = useState('');
+  const [resumeDraft,setResumeDraft] = useState('');
+  const [saved,setSaved] = useState<PilotState | null>(null);
+  const [walk,setWalk] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState('');
+  const [paused,setPaused] = useState(false);
+  const [covered,setCovered] = useState(false);
+  const pause = useCallback(() => {setPresentationPaused(true);setPaused(true);clearInput();},[]);
+  const resume = useCallback(() => {setPresentationPaused(false);setPaused(false);clearInput();},[]);
+  const disconnect = useCallback(() => {resume();setToken('');setSaved(null);setCovered(false);},[resume]);
+  const live = useCallback(() => enabled && Boolean(token) && !document.hidden,[token]);
+  const connect = async () => {
+    const input=draft.trim();
+    if (!input || busy) return;
+    setError('');
+    setBusy(true);
+    try {
+      const previous=resumeDraft.trim() ? await pilotRequest(input,'/'+resumeDraft.trim()) : null;
+      if (previous?.viewer_role && previous.viewer_role!=='student') throw new Error('Akses mahasiswa diperlukan.');
+      setSaved(previous);
+      setDraft('');
+      setResumeDraft('');
+      setToken(input);
+    } catch {
+      setError('Percobaan sebelumnya tidak dapat dimuat dengan token mahasiswa ini.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!enabled) return <main className="pilot-entry"><h1>Kasus lokal tidak tersedia</h1></main>;
+  if (!token) return <main className="pilot-entry">
+    <form onSubmit={event => {event.preventDefault();void connect();}}>
+      <span className="rd-eyebrow">R&amp;D · S05 → S06</span>
+      <h1>{wave3 ? 'R&D · Stasiun latihan terintegrasi' : 'Granulasi basah dan evaluasi sampel'}</h1>
+      <p>Masuk memakai token mahasiswa fixture Laravel lokal. Nilai yang dihasilkan berupa draf pada data sintetis.</p>
+      <label>Token mahasiswa fixture <input data-testid="pilot-token" type="password" autoComplete="off" value={draft}
+        onChange={event => setDraft(event.target.value)} required maxLength={200}/></label>
+      <label>ID percobaan sebelumnya (opsional) <input data-testid="pilot-resume-trial" autoComplete="off" value={resumeDraft}
+        onChange={event => setResumeDraft(event.target.value)} maxLength={36} pattern="[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}"/></label>
+      {resumeDraft&&<label className="pilot-checkbox"><input data-testid="pilot-resume-walk" type="checkbox" checked={walk}
+        onChange={event => setWalk(event.target.checked)}/>Mulai dari Pilot dan berjalan ke ruang pengujian</label>}
+      {error&&<p role="alert">{error}</p>}
+      <button data-testid="pilot-connect" type="submit" disabled={busy}>{busy?'Memeriksa percobaan…':resumeDraft?'Lanjutkan percobaan':'Buka ruang Pilot'}</button>
+    </form>
+  </main>;
+  return <main className="rd-shell">
+    <SceneDeviceProvider active controls={{paused,checking:false,pause,resume}}>
+      <PharmVRXRCanvas arrival={<RdSharedHost localPilotToken={token} localPilotTrial={saved} localWave3Preview={wave3}
+        localPilotStart={!walk&&saved&&['receive','testing','interpretation','complete'].includes(saved.stage)?'testing':'pilot'}
+        live={live} onReturn={disconnect} onCovered={setCovered}/>}
+        arrivalFade={covered} sceneOwnsUI />
+    </SceneDeviceProvider>
+  </main>;
+}
+
+createRoot(document.getElementById('root')!).render(<BrowserRouter><LocalPilot/></BrowserRouter>);

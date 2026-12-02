@@ -1,0 +1,212 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+use App\Models\Cohort;
+use App\Models\User;
+use App\Services\InstructorScopeService;
+use App\Services\TechnicalLearningAccess;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
+
+/** Shared learner and assigned-faculty read model. No official result is written or reconciled here. */
+final class DraftObeDashboard
+{
+    public const CONTRACT = 'PHVR_RND_OBE_DRAFT_1';
+    private const CANDIDATES = ['S05', 'S06', 'S07', 'S10'];
+
+    public function __construct(
+        private readonly RndPilotLearning $pilot,
+        private readonly DraftRubricPolicy $policy,
+        private readonly DraftObeScoring $scoring,
+        private readonly TechnicalLearningAccess $access,
+        private readonly InstructorScopeService $instructors,
+    ) {}
+
+    public static function enabled(): bool
+    {
+        return app()->environment('local', 'testing') && RndPilotAdmission::enabled()
+            && config('rnd_pilot.full_draft_obe_enabled') === true;
+    }
+
+    public function forLearner(User $actor): array
+    {
+        abort_unless(self::enabled(), 404);
+        $actor = $actor->fresh();
+        abort_unless($actor && $actor->isActive() && $actor->isStudent(), 403);
+
+        return DB::transaction(fn (): array => $this->project($actor, $this->access->grant($actor), []));
+    }
+
+    public function forInstructor(User $actor, Cohort $cohort, User $student): array
+    {
+        $actor = $this->instructor($actor, $cohort);
+        abort_unless($student->isStudent() && $cohort->students()->whereKey($student->id)->exists(), 404);
+
+        return DB::transaction(function () use ($actor, $cohort, $student): array {
+            $grant = $this->access->grant($student);
+            $matches = $grant && (int) $grant->cohort_id === (int) $cohort->id;
+            return $this->project($actor, $matches ? $grant : null, $this->learners($cohort));
+        });
+    }
+
+    public function directory(User $actor, Cohort $cohort): array
+    {
+        $this->instructor($actor, $cohort);
+
+        return [
+            'contract_version' => self::CONTRACT, 'cohort_id' => (int) $cohort->id, 'cohort_name' => $cohort->name,
+            'available_learners' => $this->learners($cohort), 'official_grade_available' => false,
+        ];
+    }
+
+    public function review(User $actor, Cohort $cohort, User $student, string $trial, string $criterion, array $input): array
+    {
+        $actor = $this->instructor($actor, $cohort);
+        abort_unless($student->isStudent() && $this->policy->definition($criterion) !== null, 404);
+        $keys = ['review_id', 'expected_revision', 'evidence_sha256', 'level', 'note'];
+        if (array_diff(array_keys($input), $keys) !== []) {
+            throw ValidationException::withMessages(['review' => 'Kolom penilaian draf tidak sesuai.']);
+        }
+        $valid = Validator::make($input, [
+            'review_id' => ['required', 'uuid'], 'expected_revision' => ['required', 'integer', 'min:0'],
+            'evidence_sha256' => ['required', 'regex:/^[a-f0-9]{64}$/D'],
+            'level' => ['required', 'integer', 'between:0,4'], 'note' => ['required', 'string', 'max:1000'],
+        ])->validate();
+        $operation = [
+            'review_id' => strtolower($valid['review_id']), 'expected_revision' => (int) $valid['expected_revision'],
+            'evidence_sha256' => $valid['evidence_sha256'], 'level' => (int) $valid['level'], 'note' => trim($valid['note']),
+        ];
+        if ($operation['note'] === '') {
+            throw ValidationException::withMessages(['note' => 'Alasan penilaian perlu dicatat.']);
+        }
+
+        return $this->pilot->recordObeReview($actor, $cohort, $student, $trial, $criterion, $operation);
+    }
+
+    private function instructor(User $actor, Cohort $cohort): User
+    {
+        abort_unless(self::enabled(), 404);
+        $actor = $actor->fresh();
+        abort_unless($actor && $actor->isActive() && $actor->isInstructor(), 403);
+        abort_unless($cohort->status === 'active' && $this->instructors->canAccessCohort($actor, $cohort), 404);
+
+        return $actor;
+    }
+
+    private function learners(Cohort $cohort): array
+    {
+        $configured = config('technical_learning.subject_user_id');
+        if (!is_int($configured)) {
+            return [];
+        }
+        $student = $cohort->students()->whereKey($configured)->first();
+        $grant = $student ? $this->access->grant($student) : null;
+
+        return $grant && (int) $grant->cohort_id === (int) $cohort->id
+            ? [['student_id' => (int) $student->id, 'name' => $student->name]]
+            : [];
+    }
+
+    private function project(User $actor, ?object $grant, array $learners): array
+    {
+        $bundles = $grant ? $this->pilot->obeSource($actor, $grant, array_keys($this->policy->cases())) : [];
+        $result = [];
+        $scoredPairs = $scoredCriteria = $requiredPairs = $requiredCriteria = 0;
+        foreach ($this->policy->modules() as $module) {
+            $criteria = [];
+            foreach ($module['criteria'] as $id => $definition) {
+                $cases = [];
+                foreach ($definition['linked_case_revisions'] as $case => $revision) {
+                    $score = $this->scoring->score($id, $case, $revision, $bundles[$case] ?? null, $actor->isInstructor());
+                    $scoredPairs += (int) ($score['assessment_status'] === DraftObeScoring::SCORED);
+                    $requiredPairs++;
+                    $cases[] = $score;
+                }
+                $status = $this->status($cases);
+                $scoredCriteria += (int) ($status === DraftObeScoring::SCORED);
+                $requiredCriteria++;
+                $rule = $this->policy->rule($id);
+                $criteria[] = [
+                    'id' => $id, 'indicator_id' => $definition['indicator_id'], 'label' => $definition['label'],
+                    'method' => match ($definition['method']) {
+                        'DETERMINISTIC_CANDIDATE' => 'deterministic', 'HYBRID_CANDIDATE' => 'hybrid', 'HUMAN_REVIEW' => 'faculty',
+                    },
+                    'max_points' => $definition['maximum_points_locked'],
+                    'descriptors' => array_values($definition['descriptor_levels_draft']), 'assessment_status' => $status,
+                    'draft_points' => $status === DraftObeScoring::SCORED ? array_sum(array_column($cases, 'draft_points')) / count($cases) : null,
+                    'objective_share_percent' => $rule['objective_percent'], 'review_share_percent' => 100 - $rule['objective_percent'],
+                    'cases' => $cases,
+                ];
+            }
+            $status = $this->status($criteria);
+            $result[] = array_replace($module, [
+                'assessment_status' => $status, 'criteria' => $criteria,
+                'draft_points' => $status === DraftObeScoring::SCORED ? array_sum(array_column($criteria, 'draft_points')) : null,
+            ]);
+        }
+        $status = $this->status($result);
+        $points = null;
+        if ($status === DraftObeScoring::SCORED) {
+            $points = array_sum(array_map(static fn (array $module): int|float =>
+                $module['draft_points'] * $module['product_weight_percent'] / 100, $result));
+        }
+
+        return [
+            'contract_version' => self::CONTRACT, 'viewer_role' => $actor->role,
+            'availability' => $bundles === [] ? 'empty' : 'available', 'scope' => $this->scope($grant),
+            'rubric_version' => $this->policy->rubricVersion(), 'policy_version' => DraftRubricPolicy::VERSION,
+            'validation_status' => DraftRubricPolicy::STATUS, 'modules' => $result,
+            'official_grade_available' => false, 'official_points' => null, 'attainment' => ['state' => 'not_assessed', 'value' => null],
+            'aggregate' => [
+                'status' => $status, 'draft_points' => $points, 'earned_criteria' => $scoredCriteria,
+                'required_criteria' => $requiredCriteria, 'scored_pairs' => $scoredPairs, 'required_pairs' => $requiredPairs,
+                'case_combination' => 'mean_of_all_linked_case_scores',
+            ],
+            'research' => $this->research(),
+            'available_learners' => $learners,
+        ];
+    }
+
+    private function status(array $rows): string
+    {
+        $statuses = array_values(array_unique(array_column($rows, 'assessment_status')));
+        if (count($statuses) === 1) {
+            return $statuses[0];
+        }
+        foreach ([DraftObeScoring::TECHNICAL, DraftObeScoring::INVALID, DraftObeScoring::INSUFFICIENT] as $status) {
+            if (in_array($status, $statuses, true)) {
+                return $status;
+            }
+        }
+        if (in_array(DraftObeScoring::NOT_ASSESSED, $statuses, true)) {
+            return DraftObeScoring::INSUFFICIENT;
+        }
+
+        return DraftObeScoring::REVIEW;
+    }
+
+    private function scope(?object $grant): ?array
+    {
+        return $grant === null ? null : [
+            'student_id' => (int) $grant->user_id, 'cohort_id' => (int) $grant->cohort_id,
+            'module_id' => (int) $grant->module_id, 'scene_id' => (int) $grant->scene_id,
+            'rps_version_id' => (int) $grant->rps_version_id, 'rps_document_hash' => (string) $grant->rps_document_hash,
+            'assignment_revision' => (int) $grant->assignment_revision, 'data_purpose' => 'technical_fixture',
+        ];
+    }
+
+    private function research(): array
+    {
+        $configured = config('rnd_pilot.research_selected_modules', '');
+        $selected = is_string($configured) ? array_map('trim', explode(',', $configured)) : [];
+
+        return [
+            'candidate_module_ids' => self::CANDIDATES,
+            'selected_module_ids' => array_values(array_intersect(array_keys($this->policy->modules()), $selected)),
+        ];
+    }
+}

@@ -1,0 +1,115 @@
+import { adjust, choose, disturbance, round, task, type ActivityDefinition } from './activityTypes';
+
+export const qualityActivities = {
+  'S09-QC-PAIR': {
+    area: 'testing',
+    title: 'Susun panel uji tablet dan kapsul',
+    equipment: ['balance_analytical', 'hardness', 'friability', 'disintegration', 'lims'],
+    brief: 'Gunakan instrumen yang ditugaskan sesuai jenis sampel. Catat penerimaan, sampel awal, pembacaan alat dan ukuran turunan.',
+    vira: 'Mulai dari catatan identitas tablet dan kapsul. Pembacaan yang menyimpang perlu ditandai, ditelusuri dan dipertahankan di catatan.',
+    operations: [
+      task('labels', 'Pindai lot tablet dan kapsul', 'qc_report', { 'Tablet': 'SIM-QC-T09', 'Kapsul': 'SIM-QC-C09', 'Catatan': 'Dua kelompok terpisah' }),
+      choose('panel', 'Pilih panel untuk tugas model', 'method_panel', 'Lembar kerja mengarahkan kekerasan dan friabilitas untuk tablet', [
+        ['assigned', 'Hardness/friabilitas tablet, disintegrasi kedua kelompok'], ['same', 'Gunakan metode pecah tablet pada kedua kelompok'],
+      ], { 'Panel model': 'Tablet dan kapsul sesuai lembar kerja' }, ['assigned', 'Cocokkan metode dengan bentuk sebagaimana tertera pada lembar kerja.']),
+      task('weigh', 'Catat massa awal dua unit model', 'unique_valid_tests', { 'Unit tablet (mg)': 253, 'Unit kapsul (mg)': 342 }),
+      adjust('hardness', 'Rekam pembacaan alat pecah tablet', 'unique_valid_tests', 'Gaya yang terbaca (satuan model)', [20, 100, 1], ({ input }) => ({
+        'Tablet · gaya pecah (satuan model)': Number(input), 'Unit diuji': 'SIM-QC-T09-A',
+      })),
+      adjust('friability', 'Timbang lot tablet setelah putaran', 'unique_valid_tests', 'Massa akhir dari 20 g awal model (g)', [18, 20, 0.1], ({ input }) => ({
+        'Massa tablet sebelum (g)': 20, 'Massa tablet sesudah (g)': Number(input), 'Susut massa model (%)': round((20 - Number(input)) / 20 * 100),
+      })),
+      task('disintegration', 'Baca akhir pengamatan masing-masing basket', 'unique_valid_tests', {
+        'Tablet · waktu model (langkah)': 13, 'Kapsul · waktu model (langkah)': 8, 'Identitas basket': 'Dua catatan terpisah',
+      }),
+      task('report', 'Buka rekap tanpa memutus jejak data mentah', 'qc_interpretation', { 'Keputusan': 'Untuk telaah, spesifikasi belum disahkan' }),
+    ],
+    deviation: disturbance('friability', 'Wadah timbangan akhir memuat lot tablet yang berbeda.', 'Pisahkan wadah dan timbang ulang lot sumber',
+      'Lot pada catatan massa awal dan wadah akhir cocok.', 'Gunakan angka akhir dari wadah yang berbeda'),
+  },
+  'S10-FILM': {
+    area: 'pilot',
+    title: 'Seimbangkan semprot dan pengeringan salut film',
+    equipment: ['coating_pan', 'balance_analytical'],
+    brief: 'Catat muatan inti, aliran udara dan semprot. Keringkan, ambil unit, lalu periksa hasil sebelum mengarsipkan lot.',
+    vira: 'Pemindahan cairan, perputaran bed dan pengeringan saling terkait. Bandingkan pengamatan dua setelan pada lot model yang setara.',
+    operations: [
+      task('load', 'Muat inti dan periksa panel konfigurasi', 'coat_config', { 'Massa inti model (g)': 80, 'Lot inti': 'SIM-FILM-10', 'Baffle': 'Siap' }),
+      adjust('air', 'Atur aliran udara dan putar pan', 'coat_config', 'Udara relatif (indeks)', [1, 9, 1], ({ input }) => ({
+        'Udara simulasi (indeks)': Number(input), 'Pan': 'Berputar',
+      })),
+      adjust('spray', 'Operasikan pengabutan cairan model', 'coat_trace', 'Dosis semprot relatif (indeks)', [1, 9, 1], ({ input }) => ({
+        'Dosis semprot (indeks)': Number(input), 'Nozzle': 'Menyemprot pada bed',
+      })),
+      task('dry', 'Hentikan semprot dan lanjutkan pengeringan', 'coat_trace', ({ previous }) => {
+        const dose = Number(previous['Dosis semprot (indeks)']);
+        const air = Number(previous['Udara simulasi (indeks)']);
+        return { 'Massa salut model (g)': round(80 + dose * .29), 'Kelembapan permukaan (indeks)': Math.max(0, dose * 2 - air), 'Nozzle': 'Berhenti' };
+      }),
+      task('inspect', 'Ambil contoh dan periksa kedua sisi', 'coat_defect_review', ({ previous }) => ({
+        'Contoh': 'ALIQ-FILM-10',
+        'Kesan visual simulasi': Number(previous['Kelembapan permukaan (indeks)']) > 7 ? 'Area permukaan melekat pada simulasi' : 'Tidak terlihat area melekat pada simulasi',
+      })),
+    ],
+    deviation: disturbance('spray', 'Sensor udara model kehilangan pembacaan ketika pan telah berputar.', 'Pertahankan semprot mati dan pulihkan aliran udara',
+      'Kanal aliran udara kembali memberikan pembacaan sebelum semprot diuji ulang.', 'Mulai semprot meskipun sensor tidak terbaca'),
+  },
+  'S10-SUGAR': {
+    area: 'pilot',
+    title: 'Bangun dan poles lapisan gula bertahap',
+    equipment: ['sugar_pan', 'balance_analytical'],
+    brief: 'Amati urutan lapis pelindung, pembangunan lapisan, perataan, warna dan pemolesan pada inti model.',
+    vira: 'Setiap tahap punya tujuan berbeda. Periksa permukaan sebelum maju dan pertahankan catatan saat pengeringan harus diulang.',
+    operations: [
+      task('prepare', 'Periksa inti dan pan', 'coat_config', { 'Lot inti': 'SIM-SUGAR-10', 'Awal massa model (g)': 80, 'Pan': 'Siap' }),
+      task('seal', 'Buat lapis awal model', 'coat_trace', { 'Permukaan': 'Lapis awal menutup inti' }),
+      adjust('build', 'Bangun lapisan dengan siklus bertahap', 'coat_trace', 'Jumlah siklus model', [1, 5, 1], ({ input }) => ({
+        'Siklus pembangunan': Number(input), 'Massa setelah build (g)': round(80 + Number(input) * 1.3),
+      })),
+      task('smooth', 'Ratakan lalu keringkan lapisan', 'coat_trace', { 'Permukaan': 'Lapisan model diratakan dan dikeringkan' }),
+      choose('colour', 'Terapkan tanda warna latihan', 'coat_method', 'Warna contoh untuk membedakan lot', [
+        ['blue', 'Biru model'], ['tan', 'Krem model'],
+      ], ({ input }) => ({ 'Warna model': input === 'blue' ? 'Biru' : 'Krem' })),
+      task('polish', 'Poles, lepaskan sampel dan periksa hasil', 'coat_defect_review', ({ previous }) => ({
+        'Sampel poles': 'ALIQ-SUGAR-10', 'Massa setelah tahapan (g)': round(Number(previous['Massa setelah build (g)']) + .5), 'Permukaan': 'Contoh model siap dibandingkan',
+      })),
+    ],
+    deviation: disturbance('colour', 'Permukaan model masih lengket setelah perataan.', 'Ulangi pengeringan dan periksa permukaan',
+      'Permukaan model sudah dapat diperiksa tanpa menempel sebelum pemberian warna.', 'Masukkan warna saat permukaan masih lengket'),
+  },
+  'S12-PROFILE': {
+    area: 'testing',
+    title: 'Ambil alikuot waktu dan hitung profil model',
+    equipment: ['dissolution', 'uvvis', 'hplc', 'lims'],
+    brief: 'Jaga identitas tablet, kapsul dan granul pada tiga bejana. Simulasikan pengambilan berdasarkan waktu, lalu bandingkan perubahan tiap profil.',
+    vira: 'Label waktu dan bejana harus dipertahankan bersama pembacaan. Bedakan perbandingan pada waktu yang sama dengan perubahan dari satu titik ke titik berikutnya.',
+    operations: [
+      choose('method', 'Pilih protokol yang cocok dengan lembar model', 'dissolution_method', 'Lembar SIM-DIS-12 menetapkan perangkat dayung model', [
+        ['paddle', 'Dayung model'], ['basket', 'Keranjang model tanpa revisi dokumen'],
+      ], { 'Perangkat latihan': 'Dayung model' }, ['paddle', 'Cocokkan perangkat dengan protokol simulasi yang sedang digunakan.']),
+      task('load', 'Tandai identitas tiga bejana', 'dissolution_record', {
+        'Bejana 1': 'Tablet SIM-DIS-T12', 'Bejana 2': 'Kapsul SIM-DIS-C12', 'Bejana 3': 'Granul SIM-DIS-G12',
+      }),
+      adjust('first', 'Ambil alikuot awal dari setiap bejana', 'timed_samples', 'Waktu awal model (langkah)', [1, 4, 1], ({ input }) => {
+        const t = Number(input);
+        return { 'Waktu awal (langkah)': t, 'T1 tablet (indeks)': 8 + t * 4, 'T1 kapsul (indeks)': 10 + t * 5, 'T1 granul (indeks)': 14 + t * 6 };
+      }),
+      adjust('second', 'Ambil alikuot lanjut dari bejana yang sama', 'timed_samples', 'Jarak dari titik awal (langkah)', [1, 6, 1], ({ input, previous }) => {
+        const d = Number(input);
+        return {
+          'Waktu lanjut (langkah)': Number(previous['Waktu awal (langkah)']) + d,
+          'T2 tablet (indeks)': Number(previous['T1 tablet (indeks)']) + 6 * d,
+          'T2 kapsul (indeks)': Number(previous['T1 kapsul (indeks)']) + 5 * d,
+          'T2 granul (indeks)': Number(previous['T1 granul (indeks)']) + 4 * d,
+        };
+      }),
+      task('compare', 'Hitung perubahan profil per bejana', 'profile_calculation', ({ previous }) => ({
+        'Perubahan tablet (indeks)': Number(previous['T2 tablet (indeks)']) - Number(previous['T1 tablet (indeks)']),
+        'Perubahan kapsul (indeks)': Number(previous['T2 kapsul (indeks)']) - Number(previous['T1 kapsul (indeks)']),
+        'Perubahan granul (indeks)': Number(previous['T2 granul (indeks)']) - Number(previous['T1 granul (indeks)']),
+      })),
+    ],
+    deviation: disturbance('second', 'Label alikuot lanjut untuk bejana 1 dan 2 tertukar.', 'Tandai hasil meragukan dan ambil ulang dengan label yang cocok',
+      'Identitas bejana dan titik waktu kini tercatat pada setiap alikuot.', 'Gabungkan hasil tanpa menelusuri bejana'),
+  },
+} satisfies Record<string, ActivityDefinition>;

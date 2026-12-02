@@ -1,0 +1,101 @@
+@php
+    $activityLabels = [
+        'reading_declaration' => 'Pernyataan membaca',
+        'playback_confirmation' => 'Konfirmasi pemutaran video',
+        'self_checklist' => 'Daftar periksa mandiri',
+        'participation_confirmation' => 'Konfirmasi partisipasi',
+    ];
+@endphp
+<section class="tw-panel la-assessment" aria-labelledby="tw-activity">
+    <div class="tw-section-heading">
+        <div><h2 id="tw-activity">Penilaian kegiatan</h2><p class="tw-muted">Kriteria penyelesaian dan partisipasi mengikuti versi RPS yang tercatat.</p></div>
+    </div>
+    @if(session('activity_saved'))
+        <p class="tw-notice" role="status">{{ session('activity_saved') }}</p>
+    @endif
+    @if($errors->any())
+        <div class="tw-notice tw-notice-error" role="alert">
+            <strong>Penilaian belum tersimpan.</strong>
+            <ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>
+        </div>
+    @endif
+    @forelse($activityResults ?? [] as $session)
+        <section class="tw-activity-session">
+            <h3>Sesi #{{ $session['session_id'] }}</h3>
+            <div class="tw-activity-list">
+                @forelse($session['activities'] as $activity)
+                    <article class="tw-activity">
+                        <p class="tw-eyebrow">{{ $activityLabels[$activity['source']['evidence_kind']] ?? 'Bukti penyelesaian' }}</p>
+                        <h4>{{ $activity['label'] }}</h4>
+                        @if($activity['evaluation_state'] === 'assessed')
+                            <p><strong class="tw-map-score">{{ $activity['score'] }} / {{ $activity['max_score'] }}</strong></p>
+                        @else
+                            <p><span class="tw-badge">{{ $activity['evaluation_state'] === 'not_assessed' ? 'Belum dinilai' : 'Penilaian belum tersedia' }}</span></p>
+                        @endif
+                        <p class="tw-muted">{{ $activity['source']['completion_id'] ? 'Catatan bukti #'.$activity['source']['completion_id'] : 'Bukti belum tersedia' }}</p>
+                        <p><strong>Kriteria</strong> {{ $activity['criterion'] ?? 'Belum ditentukan' }}</p>
+                        @if($activity['criterion_scores'])
+                            <p class="tw-muted">Terpenuhi {{ $activity['criterion_scores']['met'] }} · Belum terpenuhi {{ $activity['criterion_scores']['not_met'] }}</p>
+                        @endif
+                        <p class="tw-muted">Bobot {{ $activity['weight'] === null ? 'belum ditentukan' : $activity['weight'].'%' }} · Maksimum percobaan {{ $activity['max_attempts'] ?? 'belum ditentukan' }}</p>
+                        @if($activity['unavailable_reason'] === 'OBSERVED_PERFORMANCE_UNAVAILABLE')
+                            <p class="tw-muted">Penilaian kualitas memerlukan bukti pengamatan kinerja.</p>
+                        @endif
+                        @if($activity['result'])
+                            <p class="tw-muted">Revisi {{ $activity['result']['revision'] }} · {{ $activity['result']['assessed_at'] }}</p>
+                            <p>{{ $activity['result']['reason'] }}</p>
+                        @endif
+                        @if($activity['selected_result'])
+                            <p class="tw-muted">Nilai sesuai aturan pengulangan {{ $activity['selected_result']['score'] }} / {{ $activity['selected_result']['max_score'] }}</p>
+                        @endif
+                        @if($activity['can_evaluate'])
+                            @php
+                                $completion = $activity['source']['completion_id'];
+                                $reopen = $errors->any() && old('activity_id') === $activity['activity_id']
+                                    && in_array(old('source_completion_id'), [$completion, (string) $completion], true);
+                                $criterion = $reopen ? old('criterion_met') : null;
+                                $note = $reopen ? old('reason') : null;
+                                $formId = 'tw-eval-' . $session['session_id'] . '-' . $activity['activity_id'];
+                            @endphp
+                            <details class="tw-activity-form" @if($reopen) open @endif>
+                                <summary>{{ $activity['result'] ? 'Catat koreksi penilaian' : 'Nilai penyelesaian kegiatan' }}</summary>
+                                <form class="tw-form-stack" method="post" action="{{ route('teaching.activity-assess', [$cohort->id, $student->id]) }}">
+                                    @csrf
+                                    <input type="hidden" name="source_completion_id" value="{{ $completion }}">
+                                    <input type="hidden" name="activity_id" value="{{ $activity['activity_id'] }}">
+                                    <input type="hidden" name="expected_revision" value="{{ $activity['result']['revision'] ?? 0 }}">
+                                    <input type="hidden" name="idempotency_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                                    <div class="tw-field">
+                                        <label for="{{ $formId }}-criterion">Hasil pemeriksaan kriteria</label>
+                                        <select id="{{ $formId }}-criterion" name="criterion_met" required>
+                                            <option value="">Pilih hasil</option>
+                                            <option value="met" @selected(in_array($criterion, [true, 'met'], true))>Kriteria terpenuhi</option>
+                                            <option value="not_met" @selected(in_array($criterion, [false, 'not_met'], true))>Kriteria belum terpenuhi</option>
+                                        </select>
+                                    </div>
+                                    <label class="tw-confirm"><input type="checkbox" name="confirmed" value="1" required @checked($reopen && in_array(old('confirmed'), [true, '1'], true))> Saya telah memeriksa bukti dan menetapkan hasil kriteria.</label>
+                                    <div class="tw-field">
+                                        <label for="{{ $formId }}-reason">Catatan penilaian</label>
+                                        <textarea id="{{ $formId }}-reason" name="reason" required maxlength="2000" rows="3">{{ is_string($note) ? $note : '' }}</textarea>
+                                    </div>
+                                    <p class="tw-muted">Koreksi disimpan sebagai revisi baru.</p>
+                                    <button class="tw-btn" type="submit">Simpan penilaian</button>
+                                </form>
+                            </details>
+                        @endif
+                    </article>
+                @empty
+                    <p class="tw-muted">
+                        @if(($session['availability'] ?? null) === 'unavailable')
+                            Data penilaian sesi ini belum dapat dimuat. Coba muat ulang halaman.
+                        @else
+                            Versi RPS sesi ini belum memiliki aturan penilaian kegiatan.
+                        @endif
+                    </p>
+                @endforelse
+            </div>
+        </section>
+    @empty
+        <p class="tw-empty">Belum ada catatan kegiatan dengan kelas dan versi RPS ini.</p>
+    @endforelse
+</section>

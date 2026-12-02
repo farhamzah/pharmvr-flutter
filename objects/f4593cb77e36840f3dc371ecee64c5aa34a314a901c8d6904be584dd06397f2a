@@ -1,0 +1,51 @@
+# STG-01 Wave 12 — satu usulan diagnosis baca saja
+
+Status: **SIAP DITINJAU; BELUM DIIZINKAN ATAU DIJALANKAN.** GO Wave12 §10 hanya mengotorisasi persiapan. Izin satu attempt Wave11 sudah habis. Root mengajukan satu persetujuan khusus untuk seluruh lingkup di bawah; Agent D tetap satu-satunya operator VPS.
+
+## Operasi yang diminta
+
+Satu koneksi SSH native root@202.10.42.65:22, collector di stdin `python3 -IB -`, tanpa SCP/upload/helper persisten di VPS. Owner memasukkan sandi VPS hanya pada prompt SSH native, maksimal satu prompt. Tidak membaca atau mengirim kredensial Learning, Authorization atau Cookie. Known-host verification tetap strict; koneksi ditutup bila identitas tidak cocok. Tidak ada fallback/noVNC/retry.
+
+Byte collector, transport, validator dan dua wrapper ditetapkan di **EXECUTION-PINS.json**, kemudian di **MATERIAL.json**. Root meninjau pin aktual, Owner menyetujui lingkup ini, lalu wajib fresh automatic execution review terhadap entrypoint dan byte persis tersebut. Persetujuan persiapan ini bukan izin untuk menjalankan entrypoint. Perubahan pin membutuhkan review baru sebelum operasi.
+
+## Pembacaan konfigurasi dan metadata
+
+Scope reader/parser tetap prefix identik collector Wave11 yang sudah direview (303d7f1a), dengan parser synthetic 19 kasus yang dipakai ulang, bukan QA produk baru:
+
+- `/etc/nginx/sites-enabled/zzzz-phvr-staging-onepass-008.conf`: SHA 4914ff75cda0915257937cef0c790404a8a65dad8148e89d0c05ca21b67f75dc.
+- `/srv/pharmvr-staging-008/nginx.conf`: SHA rollback d340c930b3b9e6cb8eacf75e47a0ed415918627a4cfa26f3fc9f8706823da4bb.
+- `/etc/nginx/nginx.conf` untuk ancestry HTTP dan format log; hash aktual dicatat, tidak diasumsikan.
+- Maksimal 8 include statis absolut yang dirujuk, regular root-owned, dalam `/etc/nginx/` atau `/srv/pharmvr-staging-008/`, hanya `.conf` atau nama include nginx baku. Maksimal 1MiB per file, 4MiB total. Tidak mengenumerasi glob, relatif, variabel atau direktori; kondisi yang tidak didukung tetap UNRESOLVED. Tidak membaca passwordfile, private/secret/credential/env/key/pem/PHP/CNF, aplikasi, DB atau isi log.
+- Hanya `lstat` metadata path log statis yang terpilih dan berada di `/var/log/nginx/` atau `/srv/pharmvr-staging-008/logs/`; luar batas tidak di-stat. Nama field format boleh diproyeksikan, nilainya tidak. Tidak membaca current/rotated/tail/journal atau baris request.
+
+Pemetaan tiga rute memperhitungkan exact/prefix/^~/regex yang didukung, pewarisan satu grup proxy_set_header, request-header ON/OFF dan static loopback upstream. Keluaran Authorization hanya enum PRESERVE/CLEAR/REPLACE/UNRESOLVED, sumber file/baris dan jumlah aturan; tidak mengekspor nilai atau hash header. Conditional rewrite/handler/ancestors yang tidak dapat dibuktikan tetap UNRESOLVED. Tidak menyimpulkan hasil HTTP dari AST semata.
+
+## Maksimal enam GET anonim hanya status/header
+
+Semua target/path berikut tetap; tanpa query, kredensial, Cookie, body request, redirect follow, percobaan bypass, atau `.read()` payload response. Socket timeout 3 detik, deadline keseluruhan setiap request 7 detik. Tanpa retry. Dua pin konfigurasi harus cocok sebelum GET mana pun; jika tidak, daftar request kosong dan STOP_CONFIG_PINS.
+
+| Path GET | Lapisan 1 | Lapisan 2 | Status kebijakan yang dituju |
+| --- | --- | --- | --- |
+| /scene/rnd-machine-explorer | HTTPS 443, SNI/Host xr-staging.pharmvr.cloud | HTTP 18288, Host 127.0.0.1:18288 | 401 |
+| /rnd-learning-assets/index-BDfMSMD6.js | sama | sama | 401 |
+| /learning-gallery | sama | sama | 200 |
+
+Kedua socket menuju **127.0.0.1 pada VPS**, tanpa DNS/proxy eksternal. HTTPS tetap memverifikasi CA dan hostname `xr-staging.pharmvr.cloud`; tidak menonaktifkan TLS verification. Urutan per rute: edge443 lalu loopback18288. Tidak menambah target, port, metode atau request authenticated bila hasil berbeda.
+
+**401/401/200 adalah kebijakan calon private staging, bukan fakta expected baseline setelah rollback.** Perbedaan dicatat tanpa mengaktifkan apa pun atau mencoba kredensial. Yang disimpan hanya actual status, kelas challenge BASIC/ABSENT/OTHER (realm dibuang), kelas MIME, waktu, enum error dan apakah pengiriman request selesai. Header lain, Set-Cookie, redirect Location, body dan token tidak diekspor. Response payload tidak dikonsumsi oleh aplikasi collector; buffering internal header HTTP bukan bukti bahwa server tidak mengirim payload.
+
+## Apa yang dapat dan tidak dapat dibuktikan
+
+GET anonim dapat mengamati status/challenge saat ini pada dua lapisan tetap dan membantu membandingkan routing saat ini. Ini bukan uji client eksternal dari jaringan Owner dan bukan uji Basic authenticated. GET loopback langsung juga **bukan** nilai `$upstream_status` dari access log; field tersebut tetap UNAVAILABLE_NOT_READ.
+
+Setelah rollback, GET baru tidak dapat diikat pada GET authenticated historis yang gagal: waktu request asli belum terbukti, konfigurasi berbeda, receipt lama tidak tersedia. Mtime file tidak dijadikan timestamp request. Root cause historis serta keberhasilan login/asset authenticated tetap belum terbukti meskipun seluruh status anonim sesuai kebijakan.
+
+## STOP, batas proses, serta larangan
+
+Transport memiliki deadline 180 detik sejak setup proses (termasuk prompt/auth/I/O), output maksimum 262144 karakter; validator lokal membaca maksimal 262144 byte dan deadline 10 detik. Parent berhenti paling lambat 230 detik tanpa receipt final. Timeout hanya menutup proses SSH **lokal milik attempt ini**, tidak mengirim perintah kill/restart ke VPS. Exit akibat penutupan lokal diberi flag tersendiri; jangan disebut exit alami server. Tanpa receipt valid, eksekusi remote tetap UNKNOWN, bukan diasumsikan belum berjalan.
+
+Semua hasil, termasuk UNRESOLVED atau request timeout, hanya diagnosis. Tidak ada nginx test/reload/restart, file/config/server permission writes, installer, rollback ulang, cutover, DDL/DML/GRANT, kebijakan/nilai, sesi belajar, akun atau reset sandi. GET biasa dapat menghasilkan access-log server secara alami; collector tidak mengubah atau membaca isi log tersebut. Tidak ada rollback konfigurasi dalam operasi baca saja ini. Jika diperlukan perubahan atau diagnosis lanjutan, Root mengajukan lingkup baru.
+
+**STG-01 activation HOLD; STG-02, STG-03 dan Production HOLD; official academic score OFF.**
+
+Kalimat persetujuan yang dapat diajukan Root: “Izinkan satu pemeriksaan baca saja sesuai paket Wave12 ini, termasuk maksimal enam GET anonim hanya header, tanpa perubahan server?” Tidak ada permintaan sandi sebelum persetujuan khusus dan automatic execution review diterima.

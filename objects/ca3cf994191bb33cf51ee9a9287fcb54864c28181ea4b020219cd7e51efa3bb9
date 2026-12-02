@@ -1,0 +1,96 @@
+@php
+    $source = $case['source'] ?? [];
+    $caseId = $case['trial_id'] ?? null;
+    $digest = $case['evidence_sha256'] ?? null;
+    $inputId = 'obe-' . $criterion['id'] . '-' . $case['scenario_id'];
+    $ledgerNames = ['hsg'=>'Catatan HSG', 'workbench'=>'Tindakan objek', 'operator_record'=>'Lembar kerja'];
+    $readable = fn ($value) => is_array($value)
+        ? json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : (is_bool($value) ? ($value ? 'Ya' : 'Tidak') : $value);
+@endphp
+<details class="tw-obe-case" id="{{ $inputId }}">
+    <summary>{{ $case['scenario_id'] }} · {{ $statusLabel($case['assessment_status'] ?? null) }}
+        <small>{{ $showPoints($case['draft_points'] ?? null, $criterion['max_points']) }}</small>
+    </summary>
+    @if($caseId)
+        <p class="tw-muted tw-obe-detail">Percobaan {{ $caseId }} · Revisi skenario {{ $case['scenario_version'] ?? '—' }}</p>
+    @endif
+    @if(($source['protective_hold'] ?? false) || ($source['corrected_operator_error'] ?? false))
+        <p class="tw-obe-detail">{{ $source['protective_hold'] ?? false ? 'Tindakan HOLD protektif tercatat.' : '' }}
+            {{ $source['corrected_operator_error'] ?? false ? 'Jejak koreksi tindakan tersedia.' : '' }}</p>
+    @endif
+    <dl class="tw-obe-data">
+        <div><dt>Rekomendasi objektif</dt><dd>{{ $showPoints($case['objective_points'] ?? null) }}
+            @if(($case['objective_level'] ?? null) !== null) · level {{ $case['objective_level'] }} @endif
+        </dd></div>
+        <div><dt>Tinjauan dosen</dt><dd>
+            @if(($case['review_level'] ?? null) !== null)
+                Level {{ $case['review_level'] }} · {{ $showPoints($case['review_points'] ?? null) }} poin draf
+            @else
+                Belum tersedia
+            @endif
+        </dd></div>
+    </dl>
+    @if(!empty($source['event_types']))
+        <details class="tw-obe-detail">
+            <summary>Tindakan mahasiswa ({{ count($source['event_types']) }})</summary>
+            <ol class="tw-obe-events">
+                @foreach($source['event_types'] as $event)
+                    <li>{{ $ledgerNames[$event['ledger'] ?? ''] ?? 'Catatan tindakan' }} · {{ $event['action'] }} · {{ $event['outcome'] }}
+                        @if(!empty($event['reason_code']))· {{ $event['reason_code'] }}@endif
+                        @if(!empty($event['event_id']))<br><small class="tw-obe-status">Bukti {{ $event['event_id'] }}</small>@endif
+                        @if(!in_array($event['event_id'] ?? null, $source['event_ids'] ?? [], true))
+                            <small class="tw-obe-status">· Referensi pembacaan</small>
+                        @endif
+                    </li>
+                @endforeach
+            </ol>
+        </details>
+    @endif
+    @foreach(['observations'=>'Data mentah dan metode', 'worksheet_observations'=>'Pembacaan lembar kerja', 'actor_responses'=>'Alasan mahasiswa',
+        'server_derivations'=>'Derivasi server', 'server_facts'=>'Fakta sumber'] as $sourceKey => $label)
+        @if(!empty($source[$sourceKey]))
+            <details class="tw-obe-detail">
+                <summary>{{ $label }} ({{ count($source[$sourceKey]) }})</summary>
+                <dl class="tw-obe-data">
+                    @foreach($source[$sourceKey] as $key => $entry)
+                        <div><dt>{{ $entry['label'] ?? $entry['evidence_key'] ?? $entry['resultRef'] ?? (is_string($key) ? $key : 'Pembacaan ' . ($key + 1)) }}</dt>
+                            <dd>{{ $readable(in_array($sourceKey, ['observations', 'worksheet_observations'], true) ? $entry : ($entry['value'] ?? $entry)) }}</dd></div>
+                    @endforeach
+                </dl>
+            </details>
+        @endif
+    @endforeach
+    @if(($case['review_allowed'] ?? false) && $caseId && $digest)
+        <form method="post" class="tw-obe-form" action="{{ route('teaching.rnd-obe.review', [
+            'cohort'=>$cohort, 'student'=>$student, 'trial'=>$caseId, 'criterion'=>$criterion['id'],
+        ]) }}">
+            @csrf
+            <input type="hidden" name="review_id" value="{{ \Illuminate\Support\Str::uuid() }}">
+            <input type="hidden" name="expected_revision" value="{{ $case['review_revision'] ?? 0 }}">
+            <input type="hidden" name="evidence_sha256" value="{{ $digest }}">
+            <label for="{{ $inputId }}-level">Level tinjauan</label>
+            <select name="level" id="{{ $inputId }}-level" required>
+                <option value="">Pilih level</option>
+                @foreach(range(0, 4) as $level)
+                    <option value="{{ $level }}" @selected(($case['review_level'] ?? null) === $level)>{{ $level }}</option>
+                @endforeach
+            </select>
+            <label for="{{ $inputId }}-note">Alasan keputusan berdasarkan bukti</label>
+            <textarea name="note" id="{{ $inputId }}-note" rows="3" maxlength="1000" required></textarea>
+            <button type="submit" class="tw-btn primary">Simpan tinjauan draf</button>
+        </form>
+    @endif
+    @if(!empty($case['review_history']))
+        <details class="tw-obe-detail">
+            <summary>Riwayat revisi ({{ count($case['review_history']) }})</summary>
+            <ol class="tw-obe-history">
+                @foreach($case['review_history'] as $review)
+                    <li><strong>Revisi {{ $review['revision'] }} · level {{ $review['level'] }}</strong>
+                        <p>{{ $review['note'] }}</p>
+                        <small class="tw-obe-status">{{ $review['reviewed_at'] }} · Reviewer {{ $review['reviewer_id'] }}</small>
+                    </li>
+                @endforeach
+            </ol>
+        </details>
+    @endif
+</details>

@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\RndPilot;
+
+/**
+ * The engine consumes pinned criterion definitions and validated server events.
+ * New modules provide definitions through the same interface.
+ */
+final class EvidenceAssessment
+{
+    public function evaluate(array $state, array $events, array $reviews): array
+    {
+        $result = [];
+
+        foreach ($state['fixture_snapshot']['criteria'] as $criterionId => $criterion) {
+            $row = [
+                'label' => $criterion['label'],
+                'max_points' => $criterion['max_points'],
+                'status' => 'pending',
+                'points' => null,
+                'evidence_event_ids' => [],
+            ];
+
+            if ($state['mode'] === 'assessment' && $state['stage'] === 'complete') {
+                $row = $this->assessmentRow($row, $criterionId, $criterion, $state, $events, $reviews);
+            }
+
+            $result[$criterionId] = $row;
+        }
+
+        return $result;
+    }
+
+    public function reviewEvidence(array $events): array
+    {
+        $evidence = [];
+        foreach ($events as $event) {
+            if ($event['outcome'] === 'accepted'
+                && in_array($event['action'], ['run_test', 'submit_interpretation'], true)) {
+                $evidence[] = $event['event_id'];
+            }
+        }
+
+        return $evidence;
+    }
+
+    public function pointsForLevel(int $maxPoints, int $level): float
+    {
+        return $maxPoints * $level / 4;
+    }
+
+    private function assessmentRow(
+        array $row,
+        string $criterionId,
+        array $definition,
+        array $state,
+        array $events,
+        array $reviews,
+    ): array {
+        if ($definition['reviewable'] ?? false) {
+            foreach (array_reverse($reviews) as $review) {
+                if ($review['criterion_id'] !== $criterionId) {
+                    continue;
+                }
+
+                $row['status'] = 'draft_reviewed';
+                $row['points'] = $review['points'];
+                $row['evidence_event_ids'] = $review['evidence_event_ids'];
+
+                return $row;
+            }
+        }
+
+        $requirements = $definition['automatic_requirements'] ?? [];
+        if ($requirements === [] || $state['hold']) {
+            return $row;
+        }
+
+        $evidence = $this->validatedEvidence($requirements, $state, $events);
+        if ($evidence !== []) {
+            $row['status'] = 'draft_auto';
+            $row['points'] = $this->pointsForLevel($row['max_points'], 4);
+            $row['evidence_event_ids'] = $evidence;
+        }
+
+        return $row;
+    }
+
+    private function validatedEvidence(array $requirements, array $state, array $events): array
+    {
+        $cursor = 0;
+        $evidence = [];
+        foreach ($requirements as $requirement) {
+            while (isset($events[$cursor])) {
+                $event = $events[$cursor++];
+                if ($this->matches($event, $requirement, $state)) {
+                    $evidence[] = $event['event_id'];
+                    continue 2;
+                }
+            }
+
+            return [];
+        }
+
+        return $evidence;
+    }
+
+    private function matches(array $event, array $requirement, array $state): bool
+    {
+        if ($event['outcome'] !== 'accepted' || $event['action'] !== $requirement['action']) {
+            return false;
+        }
+
+        foreach ($requirement['evidence'] as $name => $expected) {
+            if (is_string($expected) && str_starts_with($expected, '@')) {
+                $expected = $state[substr($expected, 1)] ?? null;
+            }
+
+            if ($expected === null || ($event['evidence'][$name] ?? null) !== $expected) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

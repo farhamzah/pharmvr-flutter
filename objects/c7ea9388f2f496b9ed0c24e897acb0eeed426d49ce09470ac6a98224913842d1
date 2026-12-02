@@ -1,0 +1,52 @@
+@extends('layouts.admin')
+@section('title', __('curriculum_ux.title').' · PharmVR Studio')
+@section('header', __('curriculum_ux.title'))
+@section('content')
+@include('admin.learning-studio.curriculum-style')
+@if(auth()->user()?->isAdmin() && config('obe_builder.enabled',false) && config('obe_builder.schema_ready',false) && \Illuminate\Support\Facades\Route::has('admin.obe.index'))
+@include('admin.obe.style')
+<section class="rps"><div class="rps-card"><h2>{{ app()->getLocale()==='en'?'Course RPS & version history':'RPS mata kuliah & riwayat versi' }}</h2><p>{{ app()->getLocale()==='en'?'This catalog manages existing modules and assessments. Use the RPS workspace for course outcomes, mapping, draft editing and preview.':'Katalog ini mengelola modul dan asesmen yang sudah ada. Gunakan ruang RPS untuk capaian mata kuliah, pemetaan, penyuntingan DRAFT dan preview.' }}</p><a class="rps-btn" href="{{ route('admin.obe.index') }}">{{ app()->getLocale()==='en'?'Open RPS workspace':'Buka pengelolaan RPS' }} →</a></div></section>
+@endif
+
+<div class="pcu">
+    <section class="pcu-intro" aria-labelledby="curriculum-heading">
+        <p class="pcu-eyebrow">{{ __('studio_ux.learning') }}</p>
+        <h2 id="curriculum-heading">{{ __('curriculum_ux.heading') }}</h2>
+        <p class="pcu-lead">{{ __('curriculum_ux.intro') }}</p>
+        <form class="pcu-search" method="GET" action="{{ route('admin.curriculum') }}" role="search">
+            <div><label for="curriculum-search">{{ __('curriculum_ux.search_label') }}</label><input id="curriculum-search" type="search" name="search" maxlength="120" placeholder="{{ __('curriculum_ux.search_placeholder') }}" value="{{ request('search') }}"></div>
+            <button class="pcu-button primary" type="submit">{{ __('curriculum_ux.search') }}</button>
+            @if(request()->filled('search'))<a class="pcu-clear" href="{{ route('admin.curriculum') }}">{{ __('curriculum_ux.clear') }}</a>@endif
+        </form>
+        <details class="pcu-guide"><summary>{{ __('curriculum_ux.guide') }}</summary><ol>
+            @foreach([1,2,3] as $step)<li><span>{{ $step }}</span><div><strong>{{ __('curriculum_ux.step'.$step) }}</strong><p>{{ __('curriculum_ux.step'.$step.'_help') }}</p></div></li>@endforeach
+        </ol></details>
+    </section>
+    <div class="pcu-list-heading"><h3>{{ __('curriculum_ux.list') }}</h3><p>{{ __('curriculum_ux.result',['first'=>$modules->firstItem() ?? 0,'last'=>$modules->lastItem() ?? 0,'total'=>$modules->total()]) }}</p></div>
+    @if(request()->filled('search'))<p class="pcu-query" role="status">{{ __('curriculum_ux.search_result',['search'=>request('search')]) }}</p>@endif
+    <div class="pcu-modules">
+    @forelse($modules as $module)
+        @php($materialCount=$materialCounts[$module->id] ?? 0)
+        <article class="pcu-module" aria-labelledby="module-heading-{{ $module->id }}">
+            <div class="pcu-module-top"><div><p class="pcu-eyebrow">{{ __('curriculum_ux.module') }}</p><h4 id="module-heading-{{ $module->id }}">{{ $module->title }}</h4></div><span class="pcu-status {{ $module->is_active?'is-active':'' }}">{{ $module->is_active?__('curriculum_ux.active'):__('curriculum_ux.inactive') }}</span></div>
+            <div class="pcu-description">@if(mb_strlen($module->description ?? '')>180)<details><summary>{{ __('curriculum_ux.description') }}</summary><p>{{ $module->description }}</p></details>@else<p>{{ filled($module->description)?$module->description:__('curriculum_ux.no_description') }}</p>@endif</div>
+            <dl class="pcu-counts"><div><dt>{{ __('curriculum_ux.materials') }}</dt><dd>{{ $materialCount }}</dd></div><div><dt>{{ __('curriculum_ux.assessments') }}</dt><dd>{{ $module->assessments->count() }}</dd></div><div><dt>{{ __('curriculum_ux.rooms') }}</dt><dd>{{ $module->scenes->count() }}</dd></div></dl>
+            <div class="pcu-actions"><a class="pcu-button primary" href="{{ route('admin.education.show',$module) }}">{{ __('curriculum_ux.open_materials') }} <span aria-hidden="true">→</span></a><a class="pcu-button" href="{{ route('admin.assessments.show',$module) }}">{{ __('curriculum_ux.open_assessments') }}</a><a class="pcu-edit" href="{{ route('admin.education.edit',$module) }}">{{ __('curriculum_ux.edit') }}</a></div>
+            @if($materialCount===0 || $materialCount==='0')<p class="pcu-empty-materials">{{ __('curriculum_ux.no_materials') }}</p>@endif
+            <div class="pcu-module-details">
+                <details class="pcu-disclosure"><summary>{{ __('curriculum_ux.room_details') }}<span class="pcu-count" aria-hidden="true">{{ $module->scenes->count() }}</span></summary><div class="pcu-detail-body">
+                @forelse($module->scenes as $scene)<section class="pcu-room" aria-labelledby="scene-heading-{{ $module->id }}-{{ $scene->id }}"><div class="pcu-room-heading"><h5 id="scene-heading-{{ $module->id }}-{{ $scene->id }}">{{ $scene->title }}</h5><span>{{ __('curriculum_ux.steps',['count'=>$scene->steps_count]) }}</span></div><p class="pcu-small-label">{{ __('curriculum_ux.objectives') }}</p><ul>
+                    @forelse(collect($scene->learning_objectives ?? [])->filter(fn($objective)=>is_string($objective) && trim($objective)!=='') as $objective)<li>{{ $objective }}</li>@empty<li>{{ __('curriculum_ux.no_objectives') }}</li>@endforelse
+                </ul><a class="pcu-scenario" href="{{ route('admin.scenarios',['scene_id'=>$scene->id]) }}">{{ __('curriculum_ux.scenario') }} <span aria-hidden="true">→</span></a></section>@empty<p class="pcu-empty">{{ __('curriculum_ux.no_rooms') }}</p>@endforelse
+                </div></details>
+                <details class="pcu-disclosure"><summary>{{ __('curriculum_ux.assessment_details') }}<span class="pcu-count" aria-hidden="true">{{ $module->assessments->count() }}</span></summary><div class="pcu-detail-body">
+                @forelse($module->assessments as $assessment)<div class="pcu-assessment"><div><span class="pcu-small-label">{{ __($assessment->type->value) }}</span><p>{{ $assessment->title }}</p></div><span class="pcu-assessment-status">{{ __($assessment->status->value) }}</span></div>@empty<p class="pcu-empty">{{ __('curriculum_ux.no_assessments') }}</p>@endforelse
+                </div></details>
+            </div>
+        </article>
+    @empty<div class="pcu-empty-state"><h4>{{ __('curriculum_ux.empty_title') }}</h4><p>{{ request()->filled('search')?__('curriculum_ux.empty_help'):__('curriculum_ux.empty_catalogue') }}</p>@if(request()->filled('search'))<a class="pcu-button" href="{{ route('admin.curriculum') }}">{{ __('curriculum_ux.all_modules') }}</a>@endif</div>@endforelse
+    </div>
+    @if($modules->hasPages())<nav class="pcu-pagination" aria-label="{{ __('curriculum_ux.pagination') }}">@if($modules->onFirstPage())<span>{{ __('curriculum_ux.previous') }}</span>@else<a href="{{ $modules->previousPageUrl() }}">← {{ __('curriculum_ux.previous') }}</a>@endif<p>{{ __('curriculum_ux.page',['current'=>$modules->currentPage(),'last'=>$modules->lastPage()]) }}</p>@if($modules->hasMorePages())<a href="{{ $modules->nextPageUrl() }}">{{ __('curriculum_ux.next') }} →</a>@else<span>{{ __('curriculum_ux.next') }}</span>@endif</nav>@endif
+    <aside class="pcu-notes"><p>{{ __('curriculum_ux.active_note') }}</p><details><summary>{{ __('curriculum_ux.review_label') }} <span>{{ __('curriculum_ux.review_short') }}</span></summary><p>{{ __('curriculum_ux.review_full') }}</p></details></aside>
+</div>
+@endsection

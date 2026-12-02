@@ -1,0 +1,29 @@
+# Temuan lokal dan batas bukti
+
+## Bukti lama tetap dipertahankan
+
+Wave11 closed UNPROVEN: status terakhir SSH_INVOKED dengan sentinel -999, native process sudah tidak ditemukan, stdout/SAFE tidak tersimpan. Owner melihat generic RuntimeException. Tidak ada bukti untuk menyebut login gagal, collector berjalan/tidak berjalan, atau kegagalan HTTPS disebabkan Authorization. Parent lokal dihentikan; exit parent bukan exit SSH. File Wave11 dan receipt awal tidak diubah.
+
+## Yang benar-benar direproduksi offline
+
+Windows PowerShell 5.1 asli, executable/argumen native diganti hanya dengan mock Python lokal. W11-LOCAL-REPRODUCTION.json menyimpan tujuh kasus. Hash salah menghasilkan generic RuntimeException pada LOCAL_SETUP; executable hilang menghasilkan MethodInvocationException pada SSH_INVOKED. Keduanya **tidak identik dengan seluruh bukti attempt aktual** dan tidak dipilih sebagai akar kejadian lama.
+
+Bug waiter lama dapat dibuktikan dari kontrol alurnya: `child exited AND NOT statusExists` tidak pernah terminal jika child hilang tetapi status SSH_INVOKED masih ada. Tiga evaluasi menghasilkan false; parent dapat menunggu tanpa batas. Ini menjelaskan stale waiter, tidak menjelaskan kegagalan remote. Wrapper lama juga menggunakan sentinel -999, synchronous pipe tanpa deadline, dan PowerShell exit0 meskipun native/receipt gagal.
+
+## Perbaikan transport lokal dan uji yang proporsional
+
+- PID dicatat setelah Process.Start sukses; exit nullable sampai benar-benar diamati. Tidak ada sentinel -999 sebagai exit.
+- Async stdin/stdout, output bound, deadline serta catatan state/journal. Tidak merekam stderr native, password atau raw rejected stdout.
+- Exit native dipisahkan dari logical result_exit. Receipt baru disimpan setelah native0, I/O lengkap dan validator schema/privacy sukses. Native0 tanpa receipt bukan PASS.
+- Lock attempt CreateNew; run directory yang sudah ada tidak dimainkan ulang. Parent terminal pada FINAL, child gone atau deadline, tanpa bergantung pada status SSH_INVOKED.
+- Tujuh exact-wrapper mock: valid; malformed; kosong; native nonzero17; executable hilang; timeout; output bound. Hanya valid menghasilkan SAFE. Timeout/output bound menunjukkan local_client_close_requested=true dan exit hasil penutupan lokal, bukan exit alami SSH.
+- Tiga kasus actual parent-loop terisolasi: FINAL ada, child gone tanpa FINAL, deadline tanpa FINAL. Tidak membuka jendela native atau network.
+- Validator: dua shape valid (termasuk pin drift/0 GET), sepuluh schema negatives dan empat wire negatives. HTTP mock: enam request header, tidak ada response.read, realm tidak diekspor, connect gagal tidak disebut request terkirim, pin drift mengirim nol request. Tidak membuktikan HTTP server nyata.
+
+Kegagalan pengembangan lokal yang juga dipertahankan: File.Replace($null) pada implementasi baru awal ditolak oleh binding WinPS5; diperbaiki dengan Language.NullString.Value. Itu **bukan penyebab Wave11**, yang tidak memakai primitive ini. Harness parent pertama lupa ExecutionPolicy untuk file fixture dan ditolak lokal; menambahkan argumen yang sudah dipakai harness utama memperbaiki tes parent saja. Tujuh hasil wrapper yang sudah selesai dipakai ulang dari disk, tidak diulang. Semua ini tercatat sebagai pengujian lokal, bukan percobaan VPS.
+
+W11 parser 19-case proof dipakai ulang karena prefix parser/reader persis sama; tidak menjalankan broad product QA/build. Satu final pin-only wrapper fixture dan parser PowerShell hanya memastikan hasil packaging aktual; tidak memperluas pengujian aplikasi.
+
+## Yang masih belum terkonfirmasi
+
+Penyebab RuntimeException aktual Wave11; apakah/berapa jauh SSH remote pernah berjalan; scope Authorization aktual tiga rute; rule efektif yang belum didukung parser; actual current status/challenge; upstream_status historis; timestamp request lama; keberhasilan authenticated HTTPS; eksternal Owner-network path. Proposal Wave12 memberi satu kesempatan observasi terbatas, bukan janji seluruh gap tersebut akan terselesaikan.

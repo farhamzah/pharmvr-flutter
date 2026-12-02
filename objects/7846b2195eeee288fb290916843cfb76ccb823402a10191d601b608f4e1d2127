@@ -1,0 +1,69 @@
+param([Parameter(Mandatory=$true)][ValidateSet('Web','Android')][string]$Target)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$flutter = 'E:/Project IT/flutter/bin/flutter.bat'
+$flags = @(
+  'PHVR_RND_PILOT_READBACK_UI=true',
+  'PHVR_STUDENT_RND_OBE_DRAFT_ENABLED=true'
+)
+if ($Target -eq 'Web') {
+  $source = Join-Path $root 'student-app/web-source'
+  $dist = Join-Path $root 'release/stg-03-student/dist'
+  if (Test-Path -LiteralPath $dist) { throw 'Buat build pada direktori kandidat kosong.' }
+  $flags += @(
+    'APP_ENV=staging',
+    'API_BASE_URL=https://api-staging.pharmvr.cloud/api/v1',
+    'STAGING_API_ORIGIN=https://api-staging.pharmvr.cloud',
+    'STAGING_WEB_ORIGIN=https://student-staging.pharmvr.cloud',
+    'WEBXR_BASE_URL=https://xr-staging.pharmvr.cloud',
+    'STAGING_WEBXR_ORIGIN=https://xr-staging.pharmvr.cloud',
+    'STAGING_ALLOW_LOOPBACK=false',
+    'PHVR_STUDENT_QA_PRESENTATION=false',
+    'PHVR_STUDENT_ONBOARDING_UI_ENABLED=true',
+    'PHVR_RND_RELEASE_WEB_ENTRY=true',
+    'PHVR_RND_RELEASE_REVIEW_ENTRY=false'
+  )
+  $arguments = @('--no-version-check','--suppress-analytics','build','web','--release','--no-pub',
+    '--no-web-resources-cdn','--no-wasm-dry-run','-t','lib/main_web.dart','--output',$dist)
+  $arguments += @($flags | ForEach-Object { "--dart-define=$_" })
+  Push-Location -LiteralPath $source
+  try {
+    & $flutter @arguments
+    if ($LASTEXITCODE -ne 0) { throw "Build Student Web berhenti dengan kode $LASTEXITCODE." }
+  } finally { Pop-Location }
+  return
+}
+
+$source = Join-Path $root 'student-app/android-source'
+$sdk = Join-Path $env:LOCALAPPDATA 'Android/Sdk'
+if (!(Test-Path -LiteralPath (Join-Path $sdk 'platforms/android-36/android.jar'))) {
+  throw 'Android SDK 36 belum tersedia.'
+}
+$targetApk = Join-Path $root 'student-app/PharmVR-Student-Android-Wave12-Staging-build14.apk'
+if (Test-Path -LiteralPath $targetApk) { throw 'APK kandidat sudah tersedia.' }
+$flags += @(
+  'ANDROID_ENV=staging',
+  'ANDROID_API_BASE_URL=https://api-staging.pharmvr.cloud/api/v1',
+  'ANDROID_XR_BASE_URL=https://xr-staging.pharmvr.cloud',
+  'PHVR_RND_RELEASE_ANDROID_ENTRY=true'
+)
+$definitions = @($flags | ForEach-Object { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($_)) }) -join ','
+$android = Join-Path $source 'android'
+$properties = @(
+  "sdk.dir=$($sdk.Replace('\','/'))",
+  'flutter.sdk=E:/Project IT/flutter',
+  'flutter.buildMode=debug',
+  'flutter.versionName=1.0.2',
+  'flutter.versionCode=14'
+)
+[IO.File]::WriteAllLines((Join-Path $android 'local.properties'), $properties)
+$gradleCache = 'E:/Flutter/pharmvrpro/.artifacts/PHVR-ACCOUNT-ROLES-R01/agent-b/android-profile-r02/gradle-user-home'
+$gradle = Join-Path $gradleCache 'wrapper/dists/gradle-8.11-all/d8646bxn4fyrpftct23iupfv0/gradle-8.11/bin/gradle.bat'
+if (!(Test-Path -LiteralPath $gradle -PathType Leaf)) { throw 'Cache Gradle 8.11 belum tersedia.' }
+Push-Location -LiteralPath $android
+try {
+  & $gradle --gradle-user-home $gradleCache --offline --no-daemon :app:assembleDebug '-Ptarget=lib/main.dart' '-Ptarget-platform=android-arm64,android-x64' "-Pdart-defines=$definitions"
+  if ($LASTEXITCODE -ne 0) { throw "Build APK berhenti dengan kode $LASTEXITCODE." }
+  Copy-Item -LiteralPath (Join-Path $source 'build/app/outputs/apk/debug/app-debug.apk') -Destination $targetApk
+} finally { Pop-Location }

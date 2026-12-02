@@ -1,0 +1,314 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use stdClass;
+
+/** Independent operator response ledger. The frozen action sequence does not change. */
+final class OperatorCapture
+{
+    public const CONTRACT = 'PHVR_RND_OPERATOR_RECORD_1';
+    public const VERSION_KEY = 'operator_record_contract';
+    public const REVISION_KEY = 'operator_record_revision';
+
+    public function __construct(
+        private readonly CriterionDraftCatalog $criteria,
+        private readonly OperatorRecordCatalog $catalog,
+        private readonly OperatorRecordEvidence $evidence,
+        private readonly Wave10Evidence $wave10,
+    ) {}
+
+    public static function enabled(): bool
+    {
+        return config('rnd_pilot.operator_records_enabled') === true && RndPilotAdmission::objectEnvironment();
+    }
+
+    public static function captured(array $state): bool
+    {
+        return $state['mode'] === 'assessment'
+            && ($state['fixture_snapshot'][self::VERSION_KEY] ?? null) === self::CONTRACT;
+    }
+
+    private static function writableInEnvironment(array $state): bool
+    {
+        return !app()->environment('staging')
+            || ($state['fixture_snapshot'][RndPilotAdmission::PRIVATE_SNAPSHOT_KEY] ?? null) === true;
+    }
+
+    public function parse(mixed $payload): array
+    {
+        if (!$payload instanceof stdClass) {
+            $this->invalid();
+        }
+        $data = get_object_vars($payload);
+        if (count($data) !== 4 || array_diff(array_keys($data), ['event_id', 'revision', 'record_id', 'values']) !== []
+            || !is_string($data['event_id']) || !Str::isUuid($data['event_id'])
+            || !is_int($data['revision']) || $data['revision'] < 0 || $data['revision'] > 96
+            || !is_string($data['record_id']) || strlen($data['record_id']) > 48
+            || !$data['values'] instanceof stdClass) {
+            $this->invalid();
+        }
+
+        return [
+            'event_id' => strtolower($data['event_id']), 'revision' => $data['revision'],
+            'record_id' => $data['record_id'], 'values' => get_object_vars($data['values']),
+        ];
+    }
+
+    public function projection(array $state, string $case, array $events, array $records): array
+    {
+        abort_unless(self::enabled() && self::captured($state) && self::writableInEnvironment($state)
+            && OperatorRecordCatalog::supports($case), 404);
+        $latest = array_column($this->scopedRecords($state, $case, $records), null, 'record_id');
+        $view = $this->evidence->context($case, $state, $events, $latest);
+        $available = $view !== [];
+        $forms = [];
+        $receiptChecked = $this->receiptChecked($view, $latest);
+        if ($available) {
+            foreach ($this->catalog->forms($case, $view) as $id => $form) {
+                if ($case === 'S06-FOUR-METHODS' && $id === 'comparison_reason' && !$receiptChecked) {
+                    continue;
+                }
+                $saved = $latest[$id] ?? null;
+                $forms[] = $form + [
+                    'submitted' => $saved !== null,
+                    'correction_required' => $id === 'check_receipt' && $saved !== null && !$receiptChecked,
+                    'values' => $saved['values'] ?? null,
+                ];
+            }
+        }
+        $observations = $view['observations'] ?? [];
+        if ($case === 'S06-FOUR-METHODS' && !$receiptChecked) {
+            $observations = array_values(array_filter($observations, static fn (array $row): bool => $row['kind'] === 'document'));
+        }
+
+        return [
+            'contract_version' => self::CONTRACT, 'trial_id' => $state['id'], 'case_id' => $case,
+            'revision' => $state[self::REVISION_KEY] ?? 0, 'available' => $available,
+            'records' => $forms, 'observations' => $observations,
+            'official_grade_available' => false,
+        ];
+    }
+
+    public function apply(array &$state, string $case, array $events, array $records, array $operation): array
+    {
+        abort_unless(self::enabled() && self::captured($state) && self::writableInEnvironment($state)
+            && OperatorRecordCatalog::supports($case), 404);
+        $revision = $state[self::REVISION_KEY] ?? 0;
+        abort_unless($operation['revision'] === $revision && $revision < 96, 409);
+        $latest = array_column($this->scopedRecords($state, $case, $records), null, 'record_id');
+        $view = $this->evidence->context($case, $state, $events, $latest);
+        abort_if($view === [], 409);
+        $id = $operation['record_id'];
+        $receiptChecked = $this->receiptChecked($view, $latest);
+        abort_if($case === 'S06-FOUR-METHODS' && $id === 'comparison_reason' && !$receiptChecked, 409,
+            'Catat penerimaan sampel sebelum membuka hasil.');
+        $form = $this->catalog->forms($case, $view)[$id] ?? null;
+        if ($form === null) {
+            $this->invalid();
+        }
+        $values = $this->validatedValues($form['fields'], $operation['values']);
+        if ($id === 'check_receipt') {
+            abort_if($receiptChecked, 409, 'Label yang sudah cocok tidak memerlukan pemeriksaan ulang.');
+        }
+        $derived = [];
+        if (Wave10OperatorForms::supports($case)) {
+            abort_if(isset($latest[$id]), 409, 'Catatan ini sudah tersimpan untuk percobaan.');
+            $derived = $this->wave10->entry($view, $id, $values, $operation['event_id']);
+            $derived[Wave10Evidence::SNAPSHOT_KEY] = Wave10Evidence::VERSION;
+        }
+        $state[self::REVISION_KEY] = $revision + 1;
+
+        return [
+            'event_id' => $operation['event_id'], 'record_id' => $id, 'revision' => $revision + 1,
+            'source' => 'ACTOR_RESPONSE', 'case_id' => $case, 'case_revision' => $view['revision'],
+            'values' => $values, 'received_at' => now('UTC')->toISOString(),
+        ] + $derived;
+    }
+
+    /** Keeps existing accepted evidence and official limits, emitting additional draft-ready evidence only. */
+    public function projectCriteria(array $rows, array $state, string $case, array $events, array $records, ?array &$readbacks = null): array
+    {
+        $records = $this->scopedRecords($state, $case, $records);
+        $latest = array_column($records, null, 'record_id');
+        $view = $this->evidence->context($case, $state, $events, $latest);
+        if ($view === []) {
+            return $rows;
+        }
+        $facts = $view['facts'];
+        $wave10 = Wave10OperatorForms::supports($case);
+        if ($wave10) {
+            $readbacks = $view['readbacks'];
+            $facts += $this->wave10->actorFacts($view);
+        } else {
+            foreach ($latest as $record) {
+                $facts += $this->actorFacts($view, $record);
+            }
+        }
+        $receipts = array_values(array_filter($records, static fn (array $record): bool => $record['record_id'] === 'check_receipt'));
+        $inapplicable = [];
+        $receiptValid = null;
+        if ($case === 'S06-FOUR-METHODS' && $receipts !== []) {
+            [$receiptFacts, $receiptValid, $inapplicable] = $this->receiptFacts($view, $receipts);
+            $facts += $receiptFacts;
+        }
+        foreach ($this->criteria->forCase($case, $view['revision']) as $id => $definition) {
+            if (!isset($rows[$id]) || $rows[$id]['evidence_status'] === 'valid') {
+                continue;
+            }
+            if ($receiptValid !== true && $case === 'S06-FOUR-METHODS' && in_array($id, ['S06-R03', 'S06-R04', 'S06-R05'], true)) {
+                $rows[$id]['evidence_status'] = $receiptValid === false && $id === 'S06-R03' ? 'invalid' : 'pending';
+                continue;
+            }
+            $linked = array_intersect_key($facts, array_flip($definition['evidence_keys']));
+            $decision = $this->criteria->assessEvidence($id, $case, $view['revision'], $linked, $inapplicable);
+            if (!$decision['valid']) {
+                if ($wave10 || $this->awaitingActor($definition['evidence_keys'], $linked)) {
+                    $rows[$id]['evidence_status'] = 'pending';
+                }
+                continue;
+            }
+            $refs = [];
+            $typed = [];
+            foreach ($linked as $key => $fact) {
+                foreach ([$fact, ...($fact['additional'] ?? [])] as $entry) {
+                    if (!$this->criteria->validObservation($key, $entry)) {
+                        continue 3;
+                    }
+                    $refs = [...$refs, ...$entry['refs']];
+                    $typed[$key][] = ['source' => $entry['source'], 'value' => $entry['value']];
+                }
+            }
+            $rows[$id]['evidence_status'] = 'valid';
+            $rows[$id]['evidence_event_ids'] = array_values(array_unique($refs));
+            $rows[$id]['draft_evaluation_path'] = $decision['path'];
+            $rows[$id]['typed_evidence'] = $typed;
+        }
+
+        return $rows;
+    }
+
+    private function scopedRecords(array $state, string $case, array $records): array
+    {
+        $revision = $state['fixture_snapshot']['scenario_version'];
+        $wave10 = Wave10OperatorForms::supports($case);
+
+        return array_values(array_filter($records, static fn (array $record): bool =>
+            ($record['case_id'] ?? null) === $case && ($record['case_revision'] ?? null) === $revision
+            && ($record['source'] ?? null) === 'ACTOR_RESPONSE'
+            && (!$wave10 || ($record[Wave10Evidence::SNAPSHOT_KEY] ?? null) === Wave10Evidence::VERSION)));
+    }
+
+    private function awaitingActor(array $expected, array $facts): bool
+    {
+        $actorRecords = [
+            'form_selection', 'process_reason', 'function_map', 'mechanism_notes', 'risk_pairs', 'study_comparison',
+            'mitigation_options', 'blend_reason', 'method_choice', 'homogeneity_decision', 'mechanism_map', 'device_choice',
+            'route_comparison', 'route_reason', 'process_design', 'outcome_review', 'test_principle', 'method_selection',
+            'comparison_reason', 'compression_principle', 'ipc_review',
+        ];
+
+        return array_intersect(array_diff($expected, array_keys($facts)), $actorRecords) !== [];
+    }
+
+    private function actorFacts(array $view, array $record): array
+    {
+        $fields = $record['values'];
+        $refs = [$record['event_id'], ...$view['anchor_refs']];
+        $actor = static fn (array $value): array => ['source' => 'ACTOR_RESPONSE', 'value' => $value, 'refs' => $refs];
+        $anchors = $view['anchor_refs'];
+        $id = $record['record_id'];
+
+        return match ($id) {
+            'form_selection' => [
+                'form_selection' => $actor(['formId' => $fields['formId'], 'formulaId' => $anchors[0], 'supportingRefs' => $anchors]),
+                'process_reason' => $actor(['statement' => $fields['statement'], 'evidenceRefs' => $anchors]),
+            ],
+            'function_map' => [$id => $actor($fields + ['documentRef' => $view['documents'][$fields['materialId']]])],
+            'mechanism_notes' => [$id => $actor($fields + ['studyRefs' => [$view['studies'][$fields['pairId']]]])],
+            'risk_pairs' => [$id => $actor(array_replace($fields, ['conditionRef' => $view['studies'][$fields['pairId']] . '-' . $fields['conditionRef']]))],
+            'study_comparison' => [$id => $actor($fields + ['studyRefs' => array_values($view['studies'])])],
+            'mitigation_options' => [$id => $actor(['riskRef' => $view['studies'][$fields['pairId']]] + array_diff_key($fields, ['pairId' => true]))],
+            'blend_reason' => [$id => $actor($fields + ['blendPlanRef' => $anchors[0], 'evidenceRefs' => $anchors])],
+            'method_choice' => [$id => $actor($fields + ['methodId' => $view['rows']['method']['input']->value])],
+            'homogeneity_decision' => [$id => $actor($fields + ['sampleRefs' => $view['split_samples']])],
+            'outcome_review' => [$id => $actor($fields + ['evidenceRefs' => $anchors])],
+            'ipc_review' => [$id => $actor($fields + ['resultRefs' => $view['ipc_refs']])],
+            'comparison_reason' => [$id => $actor($fields + ['resultRefs' => $view['pair_refs']])],
+            'check_receipt' => [],
+            default => [$id => $actor($fields)],
+        };
+    }
+
+    private function receiptFacts(array $view, array $records): array
+    {
+        $first = $records[0];
+        $last = $records[count($records) - 1];
+        $submitted = $first['values']['submittedLabel'];
+        $correct = $last['values']['submittedLabel'] === $view['receipt'];
+        $refs = [$view['anchor_refs'][0], $first['event_id']];
+        $facts = ['receipt_trace' => [
+            'source' => 'SERVER_EVENT', 'refs' => $refs, 'value' => [
+                'sampleId' => $view['receipt'], 'submittedLabel' => $submitted,
+                'labelMatched' => $submitted === $view['receipt'], 'eventRef' => $first['event_id'],
+            ],
+        ]];
+        $inapplicable = [];
+        if ($submitted === $view['receipt']) {
+            $inapplicable[] = 'repeat_trace';
+        } else {
+            $facts['repeat_trace'] = [
+                'source' => 'SERVER_EVENT', 'refs' => [$first['event_id'], $last['event_id']], 'value' => [
+                    'originalEventRef' => $first['event_id'], 'repeatEventRef' => $last['event_id'],
+                    'sampleId' => $view['receipt'], 'accepted' => $correct,
+                ],
+            ];
+        }
+        if ($correct) {
+            $facts['paired_raw_result'] = ['source' => 'SERVER_EVENT', 'refs' => $view['pair_refs'], 'value' => $view['paired']];
+        }
+
+        return [$facts, $correct, $inapplicable];
+    }
+
+    private function receiptChecked(array $view, array $latest): bool
+    {
+        return isset($view['receipt']) && ($latest['check_receipt']['values']['submittedLabel'] ?? null) === $view['receipt'];
+    }
+
+    private function validatedValues(array $fields, array $raw): array
+    {
+        if (count($raw) !== count($fields) || array_diff(array_keys($raw), array_column($fields, 'id')) !== []) {
+            $this->invalid();
+        }
+        $result = [];
+        foreach ($fields as $field) {
+            $key = $field['id'];
+            $value = $raw[$key];
+            $options = array_column($field['options'] ?? [], 'id');
+            $valid = match ($field['type']) {
+                'text' => is_string($value) && trim($value) !== '' && mb_strlen(trim($value)) <= 1000,
+                'boolean' => is_bool($value),
+                'select' => in_array($value, $options, true),
+                'multi' => is_array($value) && array_is_list($value) && $value !== [] && count($value) <= 8
+                    && count(array_filter($value, 'is_string')) === count($value)
+                    && count(array_unique($value)) === count($value) && array_diff($value, $options) === [],
+            };
+            if (!$valid) {
+                $this->invalid();
+            }
+            $result[$key] = $field['type'] === 'text' ? trim($value) : $value;
+        }
+
+        return $result;
+    }
+
+    private function invalid(): never
+    {
+        throw ValidationException::withMessages(['values' => 'Catatan operator tidak sesuai dengan kolom kasus.']);
+    }
+}

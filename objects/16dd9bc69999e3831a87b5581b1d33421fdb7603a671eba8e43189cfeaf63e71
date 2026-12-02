@@ -1,0 +1,94 @@
+"""Append authored annex sheets without round-tripping protected score cells or embedded RPS pages."""
+from pathlib import Path
+from xml.etree import ElementTree as E
+from xml.sax.saxutils import escape,quoteattr
+from copy import deepcopy
+from zipfile import ZipFile,ZIP_DEFLATED
+import json,hashlib,re
+import openpyxl
+
+DIR=Path(__file__).resolve().parent
+original=next((DIR.parents[1]/'PharmVR-P1-Wave14-R02-20261130').glob('*.xlsx'))
+annex=DIR/'work/annex.xlsx'
+result=DIR/'PharmVR-Master-Wave14-R03-B07-2026-12-02.xlsx'
+matrices=json.loads((DIR/'B07-MATRIKS.json').read_text(encoding='utf-8'))['tabs']
+X='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+R='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+P='http://schemas.openxmlformats.org/package/2006/relationships'
+C='http://schemas.openxmlformats.org/package/2006/content-types'
+E.register_namespace('x',X);E.register_namespace('r',R)
+def xn(k):return '{'+X+'}'+k
+def sha(data):return hashlib.sha256(data).hexdigest()
+def insert(raw,end,value):
+    assert raw.count(end)==1
+    return raw.replace(end,value+end)
+def xml(e):return E.tostring(e,encoding='utf-8',xml_declaration=True)
+
+with ZipFile(original) as source,ZipFile(annex) as authored:
+    workbook=source.read('xl/workbook.xml')
+    rels=source.read('xl/_rels/workbook.xml.rels')
+    types=source.read('[Content_Types].xml')
+    old_sheets=E.fromstring(workbook).find(xn('sheets'))
+    first=max(int(sh.get('sheetId')) for sh in old_sheets)+1
+    shared=list(E.fromstring(authored.read('xl/sharedStrings.xml'))) if 'xl/sharedStrings.xml' in authored.namelist() else []
+    additions={}
+    for i,tab in enumerate(matrices):
+        num=first+i; rid=f'rIdB07Annex{num}'
+        sheetpath=f'xl/worksheets/sheet{num}.xml'
+        worksheet=E.fromstring(authored.read(f'xl/worksheets/sheet{i+1}.xml'))
+        for col in worksheet.iter(xn('col')):col.attrib.pop('style',None)
+        for row in worksheet.iter(xn('row')):
+            row.attrib.pop('s',None);row.attrib.pop('customFormat',None)
+            for cell in row.findall(xn('c')):
+                index=int(row.get('r'));cell.set('s',str({2:6,3:7,5:7,6:12}.get(index,13)))
+                if cell.get('t')=='s':
+                    txt=cell.find(xn('v'));value=shared[int(txt.text)];cell.remove(txt);cell.set('t','inlineStr')
+                    ins=E.SubElement(cell,xn('is'))
+                    for portion in list(value):ins.append(deepcopy(portion))
+        views=worksheet.find('.//'+xn('sheetView'))
+        if views is not None:
+            panes=views.find(xn('pane'))
+            if panes is None:panes=E.Element(xn('pane'));views.insert(0,panes)
+            panes.attrib.update({'xSplit':'2','ySplit':'6','topLeftCell':'C7','activePane':'bottomRight','state':'frozen'})
+            views.set('showGridLines','0')
+            for selection in views.findall(xn('selection')):views.remove(selection)
+            E.SubElement(views,xn('selection'),{'pane':'bottomRight','activeCell':'C7','sqref':'C7'})
+        if tab['name']=='B07 Mesin':
+            links=E.Element(xn('hyperlinks')); targets=[]
+            for idx,rowdata in enumerate(tab['rows'],7):
+                linkId=f'rIdOEM{idx}';url=rowdata[8]
+                E.SubElement(links,xn('hyperlink'),{'ref':'J'+str(idx),'{'+R+'}id':linkId})
+                targets.append('<Relationship Id="'+linkId+'" Type="'+R+'/hyperlink" TargetMode="External" Target='+quoteattr(url)+'/>')
+            after=worksheet.find(xn('sheetData'))
+            worksheet.insert(list(worksheet).index(after)+1,links)
+            additions[f'xl/worksheets/_rels/sheet{num}.xml.rels']=('<Relationships xmlns="'+P+'">'+''.join(targets)+'</Relationships>').encode()
+        additions[sheetpath]=xml(worksheet)
+        workbook=insert(workbook,b'</x:sheets>',('<x:sheet name='+quoteattr(tab['name'])+f' sheetId="{num}" xmlns:r="{R}" r:id="{rid}" />').encode())
+        rels=insert(rels,b'</Relationships>',(f'<Relationship Type="{R}/worksheet" Target="/{sheetpath}" Id="{rid}" />').encode())
+        types=insert(types,b'</Types>',(f'<Override PartName="/{sheetpath}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml" />').encode())
+    replacements={'xl/workbook.xml':workbook,'xl/_rels/workbook.xml.rels':rels,'[Content_Types].xml':types}
+    # Keep even the scoring engine's original calculation settings; the extension does not add score formulas.
+    with ZipFile(result,'w',compression=ZIP_DEFLATED,compresslevel=6) as dest:
+        for item in source.infolist():dest.writestr(deepcopy(item),replacements.get(item.filename) or source.read(item))
+        for name,data in additions.items():dest.writestr(name,data)
+    with ZipFile(result) as reopen:
+        assert not reopen.testzip() and all(reopen.read(n)==source.read(n) for n in source.namelist() if n not in replacements)
+        assert all(n in reopen.namelist() for n in source.namelist())
+        legacy=[n for n in source.namelist() if re.fullmatch(r'xl/worksheets/sheet\d+.xml',n)]
+        formulas=sum(len(E.fromstring(source.read(n)).findall('.//'+xn('f'))) for n in legacy)
+        media=[n for n in source.namelist() if n.startswith('xl/media/')]
+    wb=openpyxl.load_workbook(result,read_only=True)
+    assert wb.sheetnames[-len(matrices):]==[t['name'] for t in matrices]
+    for t in matrices:
+        values=list(wb[t['name']].values)
+        assert values[5][1:]==tuple(t['headers'])
+        for i,r in enumerate(t['rows'],6):
+            assert list(values[i][1:])==r,(t['name'],i)
+    print(f'{len(legacy)} sheet XML, {formulas} formula dan {len(media)} media identik; {len(wb.sheetnames)} total sheet')
+    receipt={'status':'PASS_XLSX_READBACK','workbook':result.name,'sha256':sha(result.read_bytes()),
+         'baseline':original.name,'baseline_sha256':sha(original.read_bytes()),'existing_worksheets_byte_identical':len(legacy),
+         'existing_formulas_byte_identical_with_cells':formulas,'preserved_media':len(media),'sheets':len(wb.sheetnames),
+         'added':{t['name']:len(t['rows']) for t in matrices},'oem_links':len(matrices[0]['rows']),
+         'inherited_parts_preserved':'All original ZIP members except the three sheet-index parts are byte-identical.',
+         'scope':'Spreadsheet readback, original worksheet bytes/formulas, all added data and links. No new Excel score or clinical claim.'}
+    (DIR/'B07-MASTER-READBACK.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')

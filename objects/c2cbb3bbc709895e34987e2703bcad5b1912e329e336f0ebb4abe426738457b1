@@ -1,0 +1,13 @@
+<?php
+
+namespace App\Models\Onboarding;
+
+use Illuminate\Database\Eloquent\Model;
+
+final class SignupIntent extends Model
+{
+    protected $table = 'student_signup_intents';
+    protected $guarded = ['id'];
+    protected $hidden = ['email_original', 'email_identity_key', 'public_selector', 'password_digest', 'proposed_name', 'proposed_institution'];
+    protected function casts(): array { return ['expires_at' => 'datetime', 'last_sent_at' => 'datetime']; }
+}

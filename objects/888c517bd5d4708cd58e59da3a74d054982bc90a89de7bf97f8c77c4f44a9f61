@@ -1,0 +1,37 @@
+# Preview lokal R&D
+
+Jalankan Laravel utama dan MariaDB terisolasi dari folder `backend-main` dengan `python qa/run_mariadb.py`. Vite membutuhkan konfigurasi berikut dari folder `xr`.
+
+```powershell
+$env:VITE_DEPLOYMENT_PROFILE='LOCAL_DEVELOPMENT'
+$env:VITE_RND_P1_LOCAL='true'
+$env:VITE_MAIN_APP_BASE_URL='http://127.0.0.1:8765'
+$env:VITE_API_BASE_URL='http://127.0.0.1:8776/api/v1'
+$env:RND_P1_LOCAL_API_PORT='8776'
+node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 8765 --strictPort
+```
+
+- [S05 → S06](http://127.0.0.1:8765/p1-local.html) dimulai di Pilot 04. Setelah memindahkan sampel, berjalan ke koridor dan buka pintu Prototype Testing 05. Gunakan E atau tombol aksi untuk membuka pintu dan workstation.
+- [Stasiun R&D Wave 3](http://127.0.0.1:8765/p1-local.html?learning=wave3) menambahkan mesin dan aktivitas dalam ruang yang sama. Tutup panel awal dan gunakan penanda 3D atau menu ruang. S11 berada di Pilot 04 dan S13 di Formulation Laboratory 03. Akses melalui pintu, tanpa pindah halaman.
+
+Gunakan token mahasiswa ruang uji dari peluncur lokal. Token hanya diisi pada kolom token dan tidak masuk artefak audit. Semua data yang digunakan untuk pengujian merupakan data sintetis. Menu baru memakai panel layar desktop atau mobile. Pengendalian panel Wave 3 pada sesi immersive dan pengujian HP serta Quest fisik belum dilakukan.
+
+## Uji 04 → 05 dengan Laravel utama
+
+Satu percobaan Assessment baru di Chrome melintasi kedua pintu pada Canvas yang sama. Laravel dengan MariaDB 10.4.32 mencatat satu sesi dengan sepuluh kejadian, termasuk HOLD label salah, koreksi yang merujuk kejadian awal, kedua pengukuran dan interpretasi. Lot dan alikuot tetap sama. Jeda mempertahankan posisi dan putaran HSG. Akun instruktur uji memberi skor draf nol pada percobaan yang sama. Jurnal mahasiswa menampilkan `0 / 15` dan kriteria lain tetap `Menunggu penilaian`. Kolom nilai dan penyelesaian resmi tetap kosong.
+
+[Bukti Chrome](qa/xr-main-mariadb-result.json) · [Tanda terima percobaan](qa/xr-main-mariadb-completed-trial.json) · [Baris MariaDB dan jumlah migrasi](qa/xr-main-mariadb-row.json) · [Jurnal skor nol dan menunggu](qa/xr-main-mariadb-desktop-zero-vs-pending.png) · [Rekaman aktual dari percobaan yang sama](qa/XR-MAIN-MARIADB-DOORS.webm)
+
+## Pemeriksaan regresi
+
+Factory Lobby membuka denah sembilan departemen. Denah R&D menampilkan ruang 01–07 pada Canvas yang sama, dan WASD tetap berfungsi setelah denah ditutup. Emulasi Pixel 7 menutup dan membuka kembali workstation P1 lewat sentuhan. Ini merupakan pemeriksaan perwakilan pada navigasi yang terdampak. [Hasil regresi](qa/XR-REGRESSION-RESULT.json) · [Denah tujuh ruang](qa/regression-seven-room-map.png)
+
+## Stasiun mesin dan aktivitas
+
+Di Pilot 04, Chrome membuka dua stasiun S11, menyelesaikan alur HMI dan pengambilan sampel, lalu menyelesaikan latihan press S07 dalam mode Assessment. Pengukuran setelah perbaikan animasi menunjukkan nol pembaruan buffer partikel pada kondisi diam dan jeda, serta lima pembaruan selama masing-masing pembacaan berjalan dan lanjut, sekitar satu detik per pembacaan. Angka ini mengukur kerja buffer di Chrome lokal dan tidak memperkirakan FPS perangkat fisik. [Bukti siklus Pilot](qa/XR-WAVE3-PILOT-CHECKPOINT.json) · [Pengukuran animasi](qa/XR-WAVE3-PERFORMANCE.json)
+
+Di Formulation 03, Chrome tiba melalui kedua pintu fisik pada Canvas yang sama. Pengujian menyelesaikan perhitungan, penimbangan, pengisian sepuluh rongga, pendinginan hingga siap lepas, pelepasan, dan inspeksi kedua bentuk S13. Alur S03 Practice juga selesai dengan tindakan lokal dan bantuan yang diminta. [Bukti Chrome](qa/xr-wave3-stations-result.json) · [Pintu masuk 03](qa/xr-wave3-stations-door-03-open.png) · [Suppositoria](qa/xr-wave3-cycle-S13-SUP.png) · [Ovula](qa/xr-wave3-cycle-S13-OVU.png) · [S03 Practice](qa/xr-wave3-cycle-S03-POWDER-practice.png)
+
+## Snapshot sumber dan build
+
+Pemeriksaan tipe lulus untuk 806 sumber. Build statis lokal menghasilkan 158 berkas. Pemeriksaan keluaran memastikan bahwa halaman preview pengembangan, endpoint percobaan lokal, dan modul latihan Wave 3 tidak ikut diterbitkan pada build statis. Build menghasilkan peringatan ukuran beberapa chunk di atas 700 kB. [Pemeriksaan tipe](qa/XR-TYPECHECK.json) · [Manifest sumber](XR-SOURCE-MANIFEST.json) · [Manifest build](XR-BUILD-MANIFEST.json)

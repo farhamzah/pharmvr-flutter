@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Services\Cms;
+
+use App\Models\Cms\Entry;
+use App\Models\User;
+use App\Policies\Cms\CmsCapabilityPolicy;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+final class ApkDraftIntake
+{
+    public function __construct(private CmsCapabilityPolicy $policy, private ApkInspector $inspector) {}
+
+    public function authorize(int $actor, int $entry): void
+    {
+        $user = User::find($actor);
+        $scope = Entry::find($entry);
+        if (! $user || ! in_array($user->role, [User::ROLE_ADMIN, User::ROLE_SUPER_ADMIN], true) || ! $scope || $scope->kind !== 'android_release_metadata'
+            || ! $this->policy->allows($actor, 'site.edit', $entry, 'id') || ! $this->policy->allows($actor, 'site.edit', $entry, 'en')) {
+            throw new CmsException('FORBIDDEN', 403);
+        }
+    }
+
+    public function receive(int $actor, int $entry, UploadedFile $file): array
+    {
+        $this->authorize($actor, $entry);
+        $meta = $this->inspector->inspect($file);
+        $dir = null;
+        try {
+            return DB::transaction(function () use ($actor, $entry, $file, $meta, &$dir) {
+                User::whereKey($actor)->lockForUpdate()->first();
+                $scope = Entry::whereKey($entry)->lockForUpdate()->first();
+                $this->authorize($actor, $entry);
+                $base = config('cms.apk_private_root');
+                // The release storage symlink is intentional on staging. Use an
+                // explicitly configured canonical private directory, never follow it.
+                if (! is_string($base) || $base === '' || str_contains($base, "\0")
+                    || ! preg_match('~^(?:/|[A-Za-z]:[\\\\/])~', $base)) {
+                    throw new CmsException('STORAGE_UNAVAILABLE', 503);
+                }
+                $base = str_replace('\\', '/', $base);
+                if (in_array('..', explode('/', $base), true) || in_array('.', explode('/', $base), true)) {
+                    throw new CmsException('STORAGE_UNAVAILABLE', 503);
+                }
+                foreach ([public_path(), storage_path('app/public')] as $publicRoot) {
+                    $public = str_replace('\\', '/', realpath($publicRoot) ?: $publicRoot);
+                    if (str_starts_with(strtolower(rtrim($base, '/')).'/', strtolower(rtrim($public, '/')).'/')) {
+                        throw new CmsException('STORAGE_UNAVAILABLE', 503);
+                    }
+                }
+                for ($walk = $base; ; $walk = dirname($walk)) {
+                    if (is_link($walk)) {
+                        throw new CmsException('STORAGE_UNAVAILABLE', 503);
+                    }
+                    if (dirname($walk) === $walk) {
+                        break;
+                    }
+                }
+                if (! is_dir($base) && ! mkdir($base, 0700, true)) {
+                    throw new CmsException('STORAGE_UNAVAILABLE', 503);
+                }
+                $id = (string) Str::uuid();
+                $dir = $base.'/'.$id;
+                if (! mkdir($dir, 0700)) {
+                    throw new CmsException('STORAGE_UNAVAILABLE', 503);
+                }
+                // Never public storage, never client filename, never archive extraction, never a download URL.
+                $path = $dir.'/candidate.apk';
+                $source = fopen($file->getRealPath(), 'rb');
+                $target = fopen($path, 'xb');
+                if (! $source || ! $target) {
+                    if (is_resource($source)) {
+                        fclose($source);
+                    }
+                    if (is_resource($target)) {
+                        fclose($target);
+                    }
+                    throw new CmsException('STORAGE_UNAVAILABLE', 503);
+                }
+                try {
+                    $copied = stream_copy_to_stream($source, $target, ApkInspector::MAX_BYTES + 1);
+                } finally {
+                    fclose($source);
+                    fclose($target);
+                }
+                chmod($path, 0600);
+                if ($copied !== $meta['size'] || ! hash_equals($meta['sha256'], hash_file('sha256', $path))) {
+                    throw new CmsException('STORAGE_UNAVAILABLE', 503);
+                }
+                $receipt = $meta + ['candidate_id' => $id, 'entry_public_id' => $scope->public_id, 'submitted_by' => $actor, 'created_at' => now()->toIso8601String()];
+                $handle = fopen($dir.'/receipt.json', 'xb');
+                if (! $handle) {
+                    throw new CmsException('STORAGE_UNAVAILABLE', 503);
+                }
+                try {
+                    $json = json_encode($receipt, JSON_THROW_ON_ERROR);
+                    if (fwrite($handle, $json) !== strlen($json)) {
+                        throw new CmsException('STORAGE_UNAVAILABLE', 503);
+                    }
+                } finally {
+                    fclose($handle);
+                }
+                chmod($dir.'/receipt.json', 0600);
+
+                return $meta + ['candidate_id' => $id];
+            });
+        } catch (\Throwable $e) {
+            if ($dir && is_dir($dir)) {
+                foreach (['candidate.apk', 'receipt.json'] as $n) {
+                    if (is_file($dir.'/'.$n)) {
+                        unlink($dir.'/'.$n);
+                    }
+                }
+                rmdir($dir);
+            }
+            if ($e instanceof CmsException) {
+                throw $e;
+            }
+            throw new CmsException('STORAGE_UNAVAILABLE', 503);
+        }
+    }
+}

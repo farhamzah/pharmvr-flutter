@@ -1,0 +1,136 @@
+"""Package verified Wave 8 review evidence without operating any live release."""
+
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from pathlib import Path
+import json
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+W8 = Path(__file__).resolve().parent.parent
+W7 = W8.with_name('PharmVR-P1-Wave7-20261129')
+OUT = W8.parent / 'PharmVR-Laporan-Wave8-2026-11-30.zip'
+SOURCE_ROOTS = ('xr/src', 'xr/vite.config.ts', 'backend-main/app', 'student-app/web-source/lib',
+                'student-app/web-source/test')
+DIST_ROOTS = {
+    'learning_local': 'release/stg-01-xr/dist',
+    'reviewer_local': 'release/stg-02-xr/dist',
+    'student_local': 'release/stg-03-student/dist',
+}
+
+
+def read(relative):
+    return json.loads((W8 / relative).read_text(encoding='utf-8-sig'))
+
+
+def sha(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def tree(at, relative):
+    target = at / relative
+    leaves = [target] if target.is_file() else target.rglob('*')
+    return {leaf.relative_to(at).as_posix(): leaf for leaf in sorted(leaves)
+            if leaf.is_file() and not leaf.is_symlink()
+            and not leaf.name.startswith('.env')
+            and not any(part in {'.env', '__pycache__', '.dart_tool', 'storage'} for part in leaf.relative_to(at).parts)}
+
+
+def save(relative, data):
+    target = W8 / relative
+    with target.open('w', encoding='utf-8', newline='\n') as stream:
+        json.dump(data, stream, ensure_ascii=False, indent=2)
+        stream.write('\n')
+    return target
+
+
+def source_delta():
+    rows, files = {}, {}
+    for prefix in SOURCE_ROOTS:
+        before, after = tree(W7, prefix), tree(W8, prefix)
+        for key in sorted(before.keys() | after.keys()):
+            old, new = before.get(key), after.get(key)
+            old_hash, new_hash = (sha(value) if value else None for value in (old, new))
+            if old_hash != new_hash:
+                rows[key] = {'before_sha256': old_hash, 'after_sha256': new_hash}
+                if new:
+                    files[key] = new
+    return rows, files
+
+
+def candidate(path):
+    base = W8 / path
+    if not (base / 'index.html').is_file():
+        return {'status': 'NOT_BUILT'}
+    files = {file.relative_to(base).as_posix(): sha(file) for file in sorted(base.rglob('*')) if file.is_file()}
+    return {
+        'status': 'BUILT_LOCAL',
+        'count': len(files),
+        'content_sha256': sha256(''.join(value + '  ' + key + '\n' for key, value in sorted(files.items())).encode()).hexdigest(),
+        'entry_sha256': files['index.html'],
+        'files': files,
+    }
+
+
+def evidence_files():
+    names = {'00-MULAI-DI-SINI.md', 'START-WAVE8-REVIEW.ps1', 'backend-main/W8-BACKEND-MANIFEST.json',
+             'student-app/STUDENT-WAVE8-BUILD.json', 'student-app/STUDENT-WAVE8-QA.md',
+             'release/d/SHORT-TRANSPORT-APPROVAL.md', 'qa/activity-object-browser-result.json'}
+    for prefix in ('content', 'qa', 'backend-main/qa', 'release'):
+        for path in (W8 / prefix).iterdir():
+            if path.is_file() and path.name.upper().startswith('W8-') and path.suffix in {
+                '.md', '.json', '.png', '.webm', '.cjs', '.py', '.tsx',
+            }:
+                names.add(path.relative_to(W8).as_posix())
+    return {name: W8 / name for name in sorted(names) if (W8 / name).is_file()}
+
+
+def main():
+    evidence = evidence_files()
+    stage = read('release/W8-STG01-STATUS.json')
+    backend = read('backend-main/qa/W8-object-assessment-native-result.json')
+    student = read('student-app/STUDENT-WAVE8-BUILD.json')
+    tracker = read('content/W8-TRACKER-72-KRITERIA.json')
+    xr = read('qa/W8-XR-DEVICE-RESULT.json')
+    compiled = read('qa/W8-COMPILED-OBJECT-ASSESSMENT.json')
+    learning = read('qa/W8-COMPILED-LEARNING.json')
+    separation = read('qa/W8-ASSET-SEPARATION.json')
+    changes, sources = source_delta()
+    assert backend.get('status') == 'PASS_W8_OBJECT_ASSESSMENT_NATIVE'
+    assert tracker['counts']['criteria'] == 72 and tracker['counts']['criteriaWithoutAnyVerifiedProducer'] == 60
+    assert student['status'] == 'PASS_FLUTTER_DART2JS_BUILD'
+    assert xr['status'] == 'PASS_LOCAL_DEVICE_ADAPTERS'
+    assert compiled['status'] == learning['status'] == 'PASS'
+    assert separation['status'] == 'PASS_W8_REVIEWER_LEARNING_BOUNDARY'
+    assert not any(key.startswith(('backend-main/app/database/migrations/', 'backend-main/app/routes/')) for key in changes)
+    assert stage['STG-02'] == stage['STG-03'] == stage['production'] == 'HOLD'
+    builds = {scope: candidate(path) for scope, path in DIST_ROOTS.items()}
+    identifiers = {'learning_local':'learning', 'reviewer_local':'assessment', 'student_local':'student'}
+    assert all(item['content_sha256'] == compiled['inputs'][identifiers[scope]]
+               == learning['inputs'][identifiers[scope]] for scope,item in builds.items())
+    stage_receipt = W8 / 'release/W8-STG01-ACTUAL-RECEIPT.json'
+    stage_result = read(stage_receipt.relative_to(W8).as_posix())['status'] if stage_receipt.is_file() else stage['status']
+    proof_hashes = {name: sha(path) for name, path in evidence.items()}
+    evidence['W8-SOURCE-DELTA.json'] = save('W8-SOURCE-DELTA.json', {'parent': W7.name, 'source_delta': changes})
+    evidence['release/W8-LOCAL-BUILDS.json'] = save('release/W8-LOCAL-BUILDS.json', {
+        'status': 'LOCAL_REVIEW',
+        'time_wib': datetime.now(timezone(timedelta(hours=7))).isoformat(timespec='seconds'),
+        'live_release': {'STG-01': stage_result, 'STG-02': 'HOLD', 'STG-03': 'HOLD', 'production': 'HOLD'},
+        'official_academic_score': 'OFF',
+        'builds': builds,
+        'proof_hashes': proof_hashes,
+    })
+    evidence.update({'source-delta/' + name: file for name, file in sources.items()})
+    with ZipFile(OUT, 'w', compression=ZIP_DEFLATED, compresslevel=6) as archive:
+        for name, path in sorted(evidence.items()):
+            archive.write(path, name)
+    with ZipFile(OUT) as archive:
+        assert archive.testzip() is None
+        assert set(archive.namelist()) == set(evidence)
+        assert all(archive.read(name) == path.read_bytes() for name, path in evidence.items())
+    print(json.dumps({'zip': OUT.name, 'entries': len(evidence), 'bytes': OUT.stat().st_size,
+                      'sha256': sha(OUT), 'source_delta': len(changes), 'stage_01': stage_result}))
+
+
+if __name__ == '__main__':
+    main()

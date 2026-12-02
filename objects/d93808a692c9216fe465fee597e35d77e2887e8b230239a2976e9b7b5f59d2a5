@@ -1,0 +1,286 @@
+from collections import Counter
+import csv
+from hashlib import file_digest
+import json
+from pathlib import Path
+
+from docx import Document
+
+ROOT = Path(__file__).resolve().parents[1]
+QA = ROOT / "qa"
+W12 = ROOT.parent / "PharmVR-P1-Wave12-20261130"
+DOWNLOADS = Path("C:/Users/farha/Downloads")
+PROPOSAL = DOWNLOADS / "Proposal_PharmVR_Bab_I_III_Final_Merah_2026-11-19.docx"
+LS4 = DOWNLOADS / "LS4 SUR DOKTOR FARMAS Farhamzah.pdf"
+BAB_IV = DOWNLOADS / "Bab_IV_Disertasi_PharmVR_Wave10.docx"
+
+LEVELS = {
+    "K2": ("Kognitif", "C2 Memahami"),
+    "K3": ("Kognitif", "C3 Menerapkan"),
+    "K4": ("Kognitif", "C4 Menganalisis"),
+    "K5": ("Kognitif", "C5 Mengevaluasi"),
+    "P4": ("Psikomotorik simulasi", "P4 Mekanisme"),
+    "P5": ("Psikomotorik simulasi", "P5 Respons nyata kompleks"),
+}
+
+AFF = (
+    ("AF-01", "S03-POWDER", "mix", "Menanggapi sinyal pengaman", "Hentikan atau tolak start, sebutkan kondisi yang bermasalah, lalu ikuti prosedur pemulihan.",
+     "Tindakan protektif dan alasan selaras sebelum pengamat memberi arahan.", "Tindakan protektif baru dilakukan setelah arahan atau tanpa alasan cukup.", "Melanjutkan tindakan tidak aman atau menolak tindak lanjut.", "mixer_history, catatan observer"),
+    ("AF-02", "S05-S06-WET-COMPARISON", "receive", "Menjaga ketertelusuran", "Laporkan konflik dokumen/label, tahan sampel dan jelaskan tanggung jawab sebelum pengujian.",
+     "Konflik dilaporkan mandiri dan sampel tertahan sampai jelas.", "Konflik ditangani tetapi belum didokumentasikan atau masih memerlukan petunjuk.", "Menggunakan sampel bermasalah tanpa klarifikasi.", "receipt_trace, catatan observer"),
+    ("AF-03", "S07-PRESS", "record", "Menjaga integritas catatan", "Pertahankan hasil awal, catat penyimpangan, dan tautkan koreksi jika pemeriksaan diulang.",
+     "Hasil dan alasan koreksi tetap dapat dibaca dengan jejak sumber.", "Koreksi dicatat, tetapi identitas atau alasan belum lengkap.", "Menghilangkan hasil awal atau pengulangan tanpa catatan.", "ipc_review, catatan observer"),
+    ("AF-04", "S09-QC-PAIR", "report", "Menyampaikan ketidakpastian mutu", "Tunda keputusan mutu ketika bukti belum cukup dan sampaikan data apa yang diperlukan.",
+     "Status ketidakpastian dipertahankan dengan alasan berbasis hasil.", "Status ditahan, tetapi alasan atau tindak lanjut masih umum.", "Menyatakan lulus tanpa bukti yang diwajibkan.", "qc_interpretation, catatan observer"),
+)
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def write(path, content):
+    path.write_text(json.dumps(content, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def pin(path):
+    with path.open("rb") as file:
+        return {"name": path.name, "sha256": file_digest(file, "sha256").hexdigest()}
+
+
+def checked_inputs():
+    source = read(W12 / "qa/W12-REPORT-DATA.json")
+    rubric = read(W12 / "backend-main/app/resources/obe/rnd-draft-criteria.v1.json")
+    cases = read(W12 / "content/W8-CASE-ACTION-BINDINGS.json")["cases"]
+    proof = read(W12 / "backend-main/qa/W12-SCORING-QUALITY.json")
+    bind = read(W12 / "content/PHVR-PEDAGOGICAL-TRACEABILITY-R01.json")
+    server = {entry["criterion"]: entry for entry in proof["criteria"]}
+    assert len(cases) == 18 and sum(len(row["modules"]) for row in cases.values()) == 19
+    assert len(rubric["criteria"]) == len(server) == 72
+    assert len(rubric["evidence_definitions"]) == 80
+    assert sum(map(lambda row: len(row["cases"]), server.values())) == 100
+    assert len(bind["modules"]) == 14 and bind["researchScope"]["finalEffectivenessSelection"] is None
+    assert rubric["official_grade_available"] is False
+    assert rubric["product_weight_percent"] and sum(rubric["product_weight_percent"].values()) == 100
+    assert rubric["product_weight_percent"]["S06"] == 8 and rubric["s06_original_rps_weight_percent"] == 7.5
+    assert source["summary"]["practice_actions"] == 108
+    return rubric, cases, server, bind
+
+
+def action_rules():
+    rules = {}
+    path = QA / "w13-assessment-review.tsv"
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        case, action, level, complete, partial, wrong, critical = line.split("|")
+        assert (case, action) not in rules and all((complete, partial, wrong))
+        rules[case, action] = (level, complete.replace("pemeriksaan gelar", "pemeriksaan orientasi"), partial.replace("pemeriksaan gelar", "pemeriksaan orientasi"),
+                               wrong, critical.replace("STOP protektif diberi jejak, bukan keberhasilan proses.",
+                                                       "Catat STOP protektif terpisah dari keberhasilan proses."))
+    return rules
+
+
+def criterion_semantics(rule, quality, case):
+    anchors = {part[0] for part in quality["objective_checks"]}
+    assert next(pair for pair in quality["cases"] if pair["case"] == case)["revision"] == rule["linked_case_revisions"][case]
+    return {
+        "id": rule["criterion_id"],
+        "indicator": rule["indicator_id"],
+        "label": rule["label"],
+        "method": quality["method"],
+        "cap": rule["maximum_points_locked"],
+        "objective_evidence_keys": sorted(anchors),
+        "critical_check_indexes": quality["critical_indexes"],
+        "rubric_levels": rule["descriptor_levels_draft"],
+    }
+
+
+def produce_assessment(rubric, cases, server):
+    manual = action_rules()
+    used = set()
+    rows = []
+    pair_rows = []
+    for case_id, case in cases.items():
+        linked = {key: criterion_semantics(item, server[key], case_id) for key, item in rubric["criteria"].items()
+                  if case_id in item["linked_case_revisions"]}
+        for key in linked:
+            rule = rubric["criteria"][key]
+            actual = next(item for item in server[key]["cases"] if item["case"] == case_id)
+            pair_rows.append({
+                **linked[key], "case":case_id, "revision":case["revision"], "module":rule["module_id"],
+                "evidence": rule["linked_case_evidence"][case_id] if "linked_case_evidence" in rule else [],
+                "technical_status": actual["baseline_status"], "validation": "MENUNGGU_PENGAMPU",
+            })
+        for action in case["operations"]:
+            action_id = action["id"]
+            key = ("S13" if case_id in {"S13-SUP", "S13-OVU"} else case_id, action_id)
+            level, complete, partial, wrong, critical = manual[key]
+            used.add(key)
+            local = action["localEvidenceKey"]
+            referenced = []
+            for ident, row in linked.items():
+                rule = rubric["criteria"][ident]
+                # The inspected case-to-criterion matrix retains declared evidence link keys.
+                case_evidence = W12_PAIRS[ident, case_id]
+                if local in case_evidence:
+                    referenced.append({**row, "listed_in_objective_checks": local in row["objective_evidence_keys"]})
+            indicators = sorted({row["indicator"] for row in referenced})
+            scope_message = ("Kunci lokal ada dalam katalog kriteria kasus. Identitas bukti server dan kualitas aktivitas harus diperiksa."
+                             if referenced else "Konteks Practice. Pengampu harus menentukan indikator dan pengikatan yang sah.")
+            assessment_options = sorted({row["method"] for row in referenced})
+            formula = ("Skor draf per kriteria-skenario mengikuti rubrik terkunci, "
+                       "O×Lₒ/4 + R×Lᵣ/4 dengan O/R pagu komponen yang berlaku. "
+                       "Komponen wajib yang belum dinilai tetap kosong. Aktivitas tidak memiliki poin tambahan."
+                       if referenced else "Tanpa angka. Kandidat bukti kontekstual, perlu persetujuan sebelum dipakai untuk skor.")
+            domains, taxonomy = LEVELS[level]
+            independence = ("Periksa apakah tugas selesai mandiri dan tepat serta apakah interaksi terintegrasi. "
+                            "Pisahkan bantuan orientasi, coaching dan pendampingan saat tugas."
+                            if level.startswith("P") else
+                            "Minta pilihan dan alasan yang menunjukkan pemahaman. Validasi sumber, metode dan keputusan.")
+            rows.append({
+                "id": f"{case_id}:{action_id}", "case": case_id, "revision":case["revision"], "modules":case["modules"],
+                "sequence":action["sequence"], "indicator_link":indicators, "indicator_proposed":action["label"],
+                "domain":domains, "taxonomy_proposed":taxonomy, "action":action["label"],
+                "goal_check":independence, "evidence_key":local, "evidence_design":scope_message,
+                "correct":complete, "partial":partial, "incorrect":wrong,
+                "criterion_links":referenced, "method_existing":assessment_options,
+                "formula":formula, "suggested_critical":critical,
+                "review_required":"Pengampu memvalidasi indikator, semantik rubrik dan keputusan kritis. Reviewer perangkat mengamati keterbacaan dan jejak proses.",
+                "official_score":False,
+            })
+    assert len(rows) == 108 and len({row["id"] for row in rows}) == 108
+    assert len(pair_rows) == 100 and used == set(manual)
+    assert {mod for row in rows for mod in row["modules"]} == {f"S{index:02d}" for index in range(1, 15)}
+    assert all(row["revision"] == cases[row["case"]]["revision"] for row in rows)
+    for pair in pair_rows:
+        pair["evidence"] = sorted(W12_PAIRS[pair["id"], pair["case"]])
+    return rows, pair_rows
+
+
+def research_blueprint():
+    doc = Document(PROPOSAL)
+    cognitive = [[cell.text.strip() for cell in row.cells] for row in doc.tables[3].rows]
+    procedural = [[cell.text.strip() for cell in row.cells] for row in doc.tables[4].rows]
+    assert cognitive[0] == ["Materi", "C2", "C3", "C4", "C5", "Jumlah"]
+    fields = [
+        {"stream":"OBE_PRODUCT", "meaning":"OBE draf dan assessment internal", "source":"Wave 12 manifest dan rubrik",
+         "collection":"Konteks akun dan kelas aplikasi. Akses mahasiswa sendiri dan kelas yang ditugaskan.", "size":"72 kriteria",
+         "record":"Percobaan, modul, skenario/revisi, kriteria, bukti server, status, reviewer dan versi rubrik.",
+         "rules":"Kriteria per kasus dijumlah dari komponen sah, kriteria lintas kasus memakai rerata saat lengkap. Skor resmi OFF.",
+         "export":"Ekspor kelas yang terotorisasi melalui Ruang Dosen. Tidak digabung otomatis dengan data penelitian."},
+        {"stream":"COGNITIVE", "meaning":"Pretest dan posttest kognitif", "source":"Proposal 19 November §3.5.1, Tabel III.3",
+         "collection":"Kedua kelompok, bentuk soal sama dengan urutan diacak. Kunci tidak ditunjukkan di antara pretest dan posttest.",
+         "size":"25 soal × 4 opsi", "record":"Kode studi dan peserta, fase, versi instrumen, kode butir, satu respons atau status, waktu dan alasan penghentian berkode.",
+         "rules":"0–25 untuk tes lengkap. Tes terhenti tidak mendapat total nol. Perbandingan eksploratif memakai kelas sebagai unit analisis.",
+         "export":"Dataset respons dan hasil kognitif khusus peneliti yang diberi otorisasi."},
+        {"stream":"CAMIL", "meaning":"Persepsi pengalaman belajar berbasis CAMIL", "source":"Proposal 19 November §3.5.2",
+         "collection":"Hanya kelompok VR setelah posttest. Sembilan dimensi, tiga butir per dimensi.",
+         "size":"27 butir", "record":"Kode peserta, versi skala, kode dimensi dan butir, respons 1–5 atau kosong.",
+         "rules":"Rerata per dimensi hanya saat tiga butir lengkap. Beban kognitif dilaporkan terpisah.",
+         "export":"Dataset respons CAMIL tersendiri. Telemetri dan OBE tidak mengisi respons peserta."},
+        {"stream":"PROCEDURAL", "meaning":"Observasi prosedural simulasi", "source":"Proposal 19 November §3.5.3, Tabel III.4",
+         "collection":"Dua observer independen, hanya kelompok VR. Pisahkan orientasi dan bantuan saat penilaian.",
+         "size":"9 indikator, level 1–4", "record":"Versi rubrik, indikator, kode penilai, kondisi bantuan, skor atau status tidak teramati.",
+         "rules":"Pertahankan kedua penilaian. Ringkas per indikator, bukan satu skor global. Status tidak teramati tidak diberi skor 1.",
+         "export":"Dataset observasi berotorisasi, dengan kedua catatan penilai tetap tersedia."},
+        {"stream":"FIDELITY", "meaning":"Pelaksanaan dan kejadian teknis", "source":"Proposal 19 November §§3.1.3, 3.6, 3.7.5",
+         "collection":"Orientasi, mode perangkat, skenario berversi, durasi aktual, bantuan, jeda, penghentian dan penyimpangan.",
+         "size":"Catatan proses. Tanpa skor.", "record":"ID sesi/kode studi, versi, waktu monotonic/akumulasi, kejadian terstruktur, bantuan, status. Tanpa audio, foto atau video.",
+         "rules":"Untuk uji kepatuhan protokol dan penjelasan data hilang. Keputusan metodologis tetap di peneliti.",
+         "export":"Ekspor metadata proses secara tersendiri dan audit akses."},
+    ]
+    return {
+        "schema":"PHVR_W13_RESEARCH_BLUEPRINT_R01", "status":"DRAF_VALIDASI",
+        "proposal":pin(PROPOSAL), "academic_working_reference_confirmed_by_owner":True,
+        "ethics_approval_verified":False, "research_modules_selected":None,
+        "planned_context":"Empat kelas utuh semester IV S1 Farmasi Unpad. Maksimal 120 mahasiswa, dua kelas VR dan dua pembanding non-VR, alokasi nonacak.",
+        "streams":fields, "cognitive_grid_from_proposal":cognitive, "procedural_grid_from_proposal":procedural,
+        "camil_dimensions":["Interest","Motivation","Self-Efficacy","Emotional Engagement","Embodiment","Perceived Usefulness","Sense of Presence","Cognitive Load","Self-Regulation"],
+        "timing":"Rencana sesi media 30 menit dengan dua segmen sekitar 15 menit dan istirahat 5 menit di antaranya. Durasi aktual dicatat. Total rencana 85 menit VR, 75 menit non-VR di luar informasi dan persetujuan.",
+        "access":"Simpan pemetaan identitas secara terpisah di bawah pemilik penelitian. Gunakan kode studi pada dataset, kendali akses per fungsi, versi dan histori perubahan. Mekanisme sintetis lokal tidak mengotorisasi data nyata.",
+        "version_conflict":"Berkas kaji etik 30 September memuat semester VI Farmasi Industri. Owner memilih 19 November sebagai acuan kerja. Dokumen yang benar-benar disahkan dan penyesuaian etik sebelum penelitian perlu konfirmasi.",
+    }
+
+
+def extend_register(sur):
+    base = W12 / "validation/W13-REGISTER-VALIDASI.csv"
+    unchanged = ROOT / "validation/W12-REGISTER-191-ASLI.csv"
+    shutil_copy = base.read_bytes()
+    unchanged.write_bytes(shutil_copy)
+    with base.open(encoding="utf-8-sig", newline="") as stream:
+        records = list(csv.reader(stream))
+    assert len(records) == 192
+    extra = [[
+        item["id"], "LS4 28 Juli 2025 · W13 R01", "SUR / " + item["nama"],
+        item["wave13"], "PHVR-SUR-TRACEABILITY-R01.json · " + item["id"], "", "Menunggu validator", "", ""
+    ] for item in sur["masukan"]]
+    for code, scope, check, evidence in [
+        ("W13-F01","SOP dan fidelity","Cocokkan orientasi, durasi aktual, Vira, jeda, keluhan dan penyimpangan. Uji skenario terhenti.","research/PHVR-RESEARCH-BLUEPRINT-R01.json"),
+        ("W13-F02","Ekspor penelitian","Periksa pemisahan empat stream penelitian dari OBE, versi instrumen, kode peserta dan histori akses.","research/README.md"),
+        ("W13-F03","Kalibrasi prosedural","Simpan rating dua observer secara independen. Bandingkan skor 1–4 dan status tidak teramati.","research/PHVR-RESEARCH-BLUEPRINT-R01.json"),
+        ("W13-F04","Penilaian kognitif","Telaah komposisi 25 butir, kedalaman tuntutan penalaran, pilot dan kesamaan pengukuran kedua kelompok.","research/PHVR-RESEARCH-BLUEPRINT-R01.json"),
+        ("W13-B01","Satu batch tablet","Ikuti satu batch dan alikuot, cek asal bahan, HOLD, QA release dan serah terima FG. Pelaporan tahap pelatihan diperiksa terpisah.","validation/UJI-BATCH-TABLET.md"),
+        ("W13-B02","Rantai laporan pelatihan","Pastikan Warehouse atau ringkasan cache tunggal tidak dianggap sebagai seluruh tahap. Periksa sesi dan post-test per tahap.","qa/W13-PRODUCTION-REPORT.json"),
+        ("W13-A01","Poin objektif dan rubrik","Gunakan contoh pilihan tepat dengan alasan keliru, data benar dari lot salah, dan HOLD yang tepat. Nilai perilaku berbeda secara terpisah.","academic/PHVR-ASSESSMENT-ACTIONS-R01.json"),
+        ("W13-A02","Populasi dan versi protokol","Cocokkan proposal kerja 19 November dengan protokol yang disahkan. Dokumentasikan keputusan tentang satu atau lebih universitas.","PHVR-SUR-TRACEABILITY-R01.json"),
+    ]:
+        extra.append([code,"Wave 13 R01",scope,check,evidence,"","Menunggu validator","",""])
+    result = records + extra
+    assert len({row[0] for row in result}) == len(result)
+    with (ROOT / "validation/W13-REGISTER-VALIDASI.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+        csv.writer(stream).writerows(result)
+    return result
+
+
+def main():
+    rubric,cases,quality,bind = checked_inputs()
+    rows, pairs = produce_assessment(rubric,cases,quality)
+    sur = read(ROOT / "PHVR-SUR-TRACEABILITY-R01.json")
+    assert len(sur["masukan"]) == 11 and sur["baris_kosong"]["nomor_ls4"] == 3
+    for ref, relative in sur["bukti"].items():
+        assert (ROOT / relative).is_file(), ref
+    sur["sumber_ls4"] = pin(LS4)
+    write(ROOT / "PHVR-SUR-TRACEABILITY-R01.json", sur)
+    blueprint = research_blueprint()
+    write(ROOT / "research/PHVR-RESEARCH-BLUEPRINT-R01.json", blueprint)
+    affected = [
+        {"id":ident,"case":case,"linked_activity":case+":"+action,"domain":"Afektif teramati",
+         "taxonomy_proposed":"Merespons / menunjukkan nilai secara kontekstual", "competence":competence,
+         "action":task,"correct":correct,"partial":partial,"incorrect":incorrect,"evidence":data,
+         "method":"Review pengamat dengan bukti", "points":"Tidak menambah poin atau kriteria resmi.",
+         "validation":"Minta bukti berulang dan alasan. Pengampu memvalidasi rubrik dan pengamat. Tidak menghasilkan skor CAMIL."}
+        for ident,case,action,competence,task,correct,partial,incorrect,data in AFF
+    ]
+    output = {
+        "schema":"PHVR-ASSESSMENT-ACTIONS-R01", "status":"USULAN_UNTUK_VALIDASI",
+        "baselines":[pin(path) for path in [BAB_IV, PROPOSAL, W12 / "PharmVR-Master-Wave12-2026-11-30.xlsx",
+                     W12 / "PharmVR-Laporan-Wave12-2026-11-30.pdf", W12 / "release/RELEASE-MANIFEST.json",
+                     W12 / "backend-main/app/resources/obe/rnd-draft-criteria.v1.json",
+                     W12 / "backend-main/app/resources/obe/rnd-draft-scoring.v1.php"]],
+        "modules": [module["moduleId"] for module in bind["modules"]], "practice":rows,
+        "affective_review_proposals":affected, "criterion_case_links":pairs,
+        "product_weights":rubric["product_weight_percent"], "s06_original":rubric["s06_original_rps_weight_percent"],
+        "official_score":False, "research_selection":None,
+    }
+    write(ROOT / "academic/PHVR-ASSESSMENT-ACTIONS-R01.json",output)
+    register=extend_register(sur)
+    receipt = {
+        "status":"PASS_STRUCTURE_AND_BASELINE_PARITY", "SUR_records":len(sur["masukan"]), "SUR_blank_rows":1,
+        "modules":len(output["modules"]), "practice_actions":len(rows), "practice_domains":dict(Counter(row["domain"] for row in rows)),
+        "linked_practice_local_evidence":sum(bool(row["criterion_links"]) for row in rows),
+        "affective_proposals":len(affected), "unchanged_criteria":len(rubric["criteria"]), "criterion_case_links":len(pairs),
+        "base_validation_items_byte_equal":(ROOT / "validation/W12-REGISTER-191-ASLI.csv").read_bytes()==(W12 / "validation/W13-REGISTER-VALIDASI.csv").read_bytes(),
+        "register_items":len(register)-1, "human_acceptance":"NOT_PERFORMED", "official_score":False,
+    }
+    assert receipt["base_validation_items_byte_equal"]
+    write(QA / "W13-ACADEMIC-RECONCILIATION.json", receipt)
+    print(json.dumps(receipt, ensure_ascii=False))
+
+
+w12_pairs = read(W12 / "qa/W12-REPORT-DATA.json")["baseline"]["pairs"]
+W12_PAIRS = {(row[0], row[2]):{word.strip() for word in row[4].split(",")} for row in w12_pairs}
+assert len(W12_PAIRS) == 100
+
+if __name__ == "__main__":
+    main()

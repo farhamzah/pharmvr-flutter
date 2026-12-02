@@ -1,0 +1,780 @@
+{
+  "title": "Audit kapasitas ilmiah dan mekanis HSG–FBD · R03-B01 R02",
+  "baseline": "PharmVR-P1-Wave14-R03-B01-20261201",
+  "scope": "Audit sumber dan dokumen, dengan pembacaan receipt B01 lokal yang sudah ada.",
+  "date": "2026-12-01",
+  "disposition": "PROPOSAL_NOT_APPLIED",
+  "release": "Private staging HOLD; Production HOLD; Official academic score OFF",
+  "approval": {
+    "owner": "PENDING",
+    "pengampu": "PENDING",
+    "technical_capacity_implementation": false
+  },
+  "sources": {
+    "G1": {
+      "name": "Glatt · VG.Lab · Technical Data",
+      "url": "https://processtechnologypharma.glatt.com/products/high-shear-granulator/high-shear-granulator-vg-lab/",
+      "role": "Tabel vessel/volume batch dan keterangan modul"
+    },
+    "G2": {
+      "name": "Glatt · Laboratory Units · halaman 14",
+      "url": "https://www.glatt.com/wp-content/uploads/2021/03/Glatt_BRO_PTP_040_Laboranlagen_2015-01_EN.pdf#page=14",
+      "role": "Brosur OEM edisi 2015, foto unit mandiri dan kereta MultiLab; mencantumkan opsi 25 L"
+    },
+    "E1": {
+      "name": "GEA · Pharmaceutical Fluid Bed R&D Processing · MP-1",
+      "url": "https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-rd-processing/#mp-1",
+      "role": "Tabel operasi per lab/development bowl, catatan densitas, konfigurasi dan prasarana"
+    },
+    "E2": {
+      "name": "GEA · salinan PDF halaman produk terdahulu · halaman 2",
+      "url": "https://shop.unionmachinery.com/web/content/28912#page=2",
+      "role": "Cetakan halaman GEA tahun 2019 di arsip pihak ketiga; cek silang dengan data GEA saat ini. Bukan manual serial unit."
+    },
+    "E3": {
+      "name": "USP–NF General Chapter ⟨731⟩ Loss on Drying",
+      "url": "https://doi.usp.org/USPNF/USPNF_M99510_02_01.html",
+      "role": "Prinsip operasional susut pengeringan dan batas interpretasi sebagai kadar air"
+    },
+    "Q8": {
+      "name": "ICH Q8(R2) Pharmaceutical Development · FDA",
+      "url": "https://www.fda.gov/regulatory-information/search-fda-guidance-documents/q8r2-pharmaceutical-development",
+      "role": "Konteks pengembangan dan justifikasi rentang; tidak menetapkan resep atau parameter universal"
+    },
+    "H1": {
+      "path": "xr/src/features/machine-explorer-r01/hsgModel.ts",
+      "section": "HSG_SYNTHETIC_PROFILE, hsgCommand, hsgResponse",
+      "sha256": "a6adfb3bb6079fc74a4f75c6124dbcdc835c09ebcdd331748e651d24e1d78bec"
+    },
+    "H2": {
+      "path": "xr/src/features/machine-explorer-r01/ExplorerPanel.tsx",
+      "section": "angka HMI dan step any",
+      "sha256": "cce7bc657d07ffad569e354ba8f6f85594bbddd473f33ce91e941b44203ad668"
+    },
+    "H3": {
+      "path": "xr/src/features/machine-explorer-r01/ExplorerHost.tsx",
+      "section": "machineFromServer, sumber muatan transfer",
+      "sha256": "d2756e26a47cb8570320455f836e1d96f44f59a274bb3b2a5d9ee21e4955f4b6"
+    },
+    "A1": {
+      "path": "backend-main/app/app/Services/RndPilot/HsgAssessment.php",
+      "section": "PARAMETERS, settings, observationInput",
+      "sha256": "84ddb726bca234aa3d57383a77e8f480882abca5ac55d92bcfb2aa7994912305"
+    },
+    "A2": {
+      "path": "backend-main/app/app/Services/RndPilot/HsgWorkflow.php",
+      "section": "apply, observe, actual, end decision, discharge",
+      "sha256": "383003b66a402a647235c2620355375ebf941c33c7b6c4c52fab3b3d4b13f52b"
+    },
+    "A3": {
+      "path": "backend-main/app/app/Services/RndPilot/AnalyticDraftPolicy.php",
+      "section": "aturan evidence alarm dan koreksi laju pengikat",
+      "sha256": "32562f626de54c19a5900052d267e1aa6f930c110d3f6777091301c8f5ab4985"
+    },
+    "C1": {
+      "path": "baseline-content/hsg-machine-explorer.v1.json",
+      "section": "parameters, validated_limits, validation",
+      "sha256": "0157bc23825f38951eca6bdb4cfef72505e7af8d3b295703c735989d8dcdb2c4"
+    },
+    "C2": {
+      "path": "baseline-content/hsg-machine-assessment.v1.json",
+      "section": "daftar kanal dan perintah Assessment",
+      "sha256": "24f2079dce6c3c8c474a99fa26b4efb87dfc85ac946345fb2d9211296b825f0d"
+    },
+    "C3": {
+      "path": "baseline-content/hsg-machine-training.v1.json",
+      "section": "paket pembimbingan HSG",
+      "sha256": "5328ebd33ea6032bf3602b633aee39d3358e3aca51b316c69f2191fffac8a582"
+    },
+    "C4": {
+      "path": "baseline-content/hsg-machine-practice.v1.json",
+      "section": "paket Practice HSG",
+      "sha256": "b6a7b1726e156ea2587437e6c2cb0f0ff127830080060332cefb9b92c4699b5b"
+    },
+    "F1": {
+      "path": "xr/src/features/learning-gallery-r01/granulationPractice.ts",
+      "section": "granulationProfiles, batchLoad, moistureStart, advanceGranulation, allowsGranulation",
+      "sha256": "53ad53754dce6c88af20feec713658a92aa9ca07564190e4f0e737160ceddee9"
+    },
+    "F2": {
+      "path": "xr/src/features/rd-wave7-machines/DevelopmentDryer.tsx",
+      "section": "Distributor, FluidBed dan model kabinet/troli",
+      "sha256": "bdf5fec29d2049460a4d26c8506756b7c3d6de025c128fb8913104fc9cc07440"
+    },
+    "F3": {
+      "path": "xr/src/features/rd-wave7-machines/privateFbd.ts",
+      "section": "fluidBedAirStatus",
+      "sha256": "813213f0e4ea8171ae3d0c2c3fcc9799826715e6662e6dbbe9b58db1aaa2348a"
+    },
+    "T1": {
+      "path": "xr/src/features/rd-wet-bay/WetBayContext.tsx",
+      "section": "publish, receive, takeAliquot, command, advance",
+      "sha256": "2a51d96c25080e0286f2d8c6bde45129feba481e8e2d6fc0937e8a910d0d7c81"
+    },
+    "T2": {
+      "path": "xr/src/features/rd-wet-bay/WetBayWorkbench.tsx",
+      "section": "profil nominal, pemeriksaan HOLD, kontrol tersaji",
+      "sha256": "56a381810c37992842653b622896a71cd97badd18feb1072631897c451682e34"
+    },
+    "P1": {
+      "path": "xr/src/stores/useGranulationStore.ts",
+      "section": "runHSGProcess, runFBDProcess, fbdTemp, fbdTime, moistureContent",
+      "sha256": "2cb0d6da2e7d55a246908bc4c62f37362b23918e0320331dc8a53f6ca2572e80"
+    },
+    "P2": {
+      "path": "xr/src/scenes/GranulationRoomScene.tsx",
+      "section": "handleProcessSetHsgReady, AddBinder, StartHsg, StartFbd, CheckLod",
+      "sha256": "9de8d0bbad58db8edabe3812c549fe00683f143912afc5c0a0326c19bce158bb"
+    },
+    "P3": {
+      "path": "xr/src/components/granulation/ui/GranulationUI.tsx",
+      "section": "mini-review kadar lembab target umum 2–4%",
+      "sha256": "3f2204c9ec0ed78b902c2e8b1bc573cab4a864b7c1dd2e8c0534c3724bebe676"
+    },
+    "QA": {
+      "path": "qa/B01-WET-TRACE.json",
+      "section": "jejak lot sintetis, ID dan asal bukti S05/S06",
+      "sha256": "f3a88b0ffb47bfc76b0408ee2583d7d199b640e0eba7e3758760869d3f436e51"
+    }
+  },
+  "photo_links": {
+    "glatt_photo": "https://processtechnologypharma.glatt.com/wp-content/uploads/2026/02/VG.Lab_.webp",
+    "gea_photo": "https://cdn.gea.com/-/jssmedia/products/dryers-and-particle-processing-plants/randd-drying-systems/pharma-product-fluid-bed-development-12004.jpg?mw=720&rev=627472d96f9542439bb0f8256a6b5b07"
+  },
+  "oem_capacity": [
+    {
+      "id": "O1",
+      "model": "Glatt VG.Lab",
+      "configuration": "Wadah nominal 5 L",
+      "quantity": "volume batch",
+      "min": 1.5,
+      "max": 4,
+      "unit": "L",
+      "source": "G1",
+      "qualification": "Volume kerja; massa bergantung pada densitas curah premiks."
+    },
+    {
+      "id": "O2",
+      "model": "Glatt VG.Lab",
+      "configuration": "Wadah nominal 10 L",
+      "quantity": "volume batch",
+      "min": 3,
+      "max": 8,
+      "unit": "L",
+      "source": "G1",
+      "qualification": "Tidak menjamin kelayakan rentang rpm dan binder untuk suatu formula."
+    },
+    {
+      "id": "O3",
+      "model": "Glatt VG.Lab",
+      "configuration": "Wadah nominal 15 L",
+      "quantity": "volume batch",
+      "min": 4.5,
+      "max": 12,
+      "unit": "L",
+      "source": "G1",
+      "qualification": "Densitas, keadaan serbuk dan geometri harus ditentukan sebelum konversi ke kg."
+    },
+    {
+      "id": "O4",
+      "model": "Glatt VG.Lab",
+      "configuration": "Adaptor untuk batch kecil",
+      "quantity": "minimum produk",
+      "min": 0.1,
+      "max": null,
+      "unit": "L",
+      "source": "G1/G2",
+      "qualification": "Model/ukuran adaptor dan rentang atas harus dikonfirmasi. Modul penunjang perlu disebut eksplisit."
+    },
+    {
+      "id": "O5",
+      "model": "Glatt VG.Lab",
+      "configuration": "Wadah yang disebut dalam brosur 2015",
+      "quantity": "volume nominal opsional",
+      "min": 25,
+      "max": 25,
+      "unit": "L",
+      "source": "G2/G1",
+      "qualification": "Tabel produk publik terkini hanya memberi tiga ukuran di atas. Volume kerja 25 L belum terverifikasi."
+    },
+    {
+      "id": "O6",
+      "model": "GEA MP-1",
+      "configuration": "Lab Bowl · drying",
+      "quantity": "massa batch",
+      "min": 0.2,
+      "max": 3,
+      "unit": "kg",
+      "source": "E1/E2",
+      "qualification": "Tabel GEA tidak memberi tanda * pada sel lab ini. Konfirmasikan kondisi dan basis massa material masuk."
+    },
+    {
+      "id": "O7",
+      "model": "GEA MP-1",
+      "configuration": "Development Bowl · drying",
+      "quantity": "massa batch",
+      "min": 0.4,
+      "max": 6,
+      "unit": "kg",
+      "source": "E1/E2",
+      "qualification": "GEA menandai sel dengan * untuk densitas curah 0,5 g/cm³; basis padatan/umpan basah tidak diperinci."
+    },
+    {
+      "id": "O8",
+      "model": "GEA MP-1",
+      "configuration": "Lab Bowl · top spray granulation",
+      "quantity": "massa batch",
+      "min": 0.2,
+      "max": 2,
+      "unit": "kg",
+      "source": "E1/E2",
+      "qualification": "Rentang untuk granulasi semprot di MP-1."
+    },
+    {
+      "id": "O9",
+      "model": "GEA MP-1",
+      "configuration": "Development Bowl · top spray granulation",
+      "quantity": "massa batch",
+      "min": 1,
+      "max": 4,
+      "unit": "kg",
+      "source": "E1/E2",
+      "qualification": "* 0,5 g/cm³. Terpisah dari mode pengeringan."
+    },
+    {
+      "id": "O10",
+      "model": "GEA MP-1",
+      "configuration": "Development Bowl · FlexStream",
+      "quantity": "massa batch",
+      "min": 1,
+      "max": 5,
+      "unit": "kg",
+      "source": "E1/E2",
+      "qualification": "* 0,5 g/cm³; Lab Bowl ditandai N/A."
+    },
+    {
+      "id": "O11",
+      "model": "GEA MP-1",
+      "configuration": "Lab Bowl · Precision-Coater",
+      "quantity": "massa batch",
+      "min": 0.2,
+      "max": 3,
+      "unit": "kg",
+      "source": "E1/E2",
+      "qualification": "Rentang penyalutan."
+    },
+    {
+      "id": "O12",
+      "model": "GEA MP-1",
+      "configuration": "Development Bowl · Precision-Coater",
+      "quantity": "massa batch",
+      "min": 0.4,
+      "max": 5,
+      "unit": "kg",
+      "source": "E1/E2",
+      "qualification": "** 0,8 g/cm³."
+    }
+  ],
+  "existing": [
+    {
+      "scope": "R&D HSG",
+      "parameter": "Muatan nominal premiks",
+      "unit": "kg",
+      "min": 1,
+      "max": 10,
+      "initial": 4,
+      "step": null,
+      "sources": [
+        "H1",
+        "H2",
+        "H3"
+      ],
+      "interpretation": "HMI menerima pecahan dalam rentang. Nilai keluaran menjadi nol setelah discharge; kg nominal dipakai kembali pada serah terima.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D HSG",
+      "parameter": "Impeler",
+      "unit": "rpm",
+      "min": 50,
+      "max": 500,
+      "initial": 160,
+      "step": null,
+      "sources": [
+        "H1",
+        "H2"
+      ],
+      "interpretation": "Kecepatan kerja sintetis; sumber publik VG.Lab yang dipakai tidak menetapkan kurva batas untuk diameter/rotor ini.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D HSG",
+      "parameter": "Chopper",
+      "unit": "rpm",
+      "min": 300,
+      "max": 3000,
+      "initial": 1200,
+      "step": null,
+      "sources": [
+        "H1",
+        "H2"
+      ],
+      "interpretation": "Chopper mengubah indeks penggumpalan. Diameter, geometri, beban dan kurva OEM diperlukan untuk alih skala.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D HSG",
+      "parameter": "Aliran larutan pengikat",
+      "unit": "mL/min",
+      "min": 0,
+      "max": 480,
+      "initial": 160,
+      "step": null,
+      "sources": [
+        "H1",
+        "A2"
+      ],
+      "interpretation": "Selama fase dosing, V = ΣQΔt/60. Aliran nol menimbulkan alarm. Perlu densitas larutan, kadar padatan, kalibrasi pompa, jenis nozzle dan basis waktu.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D HSG",
+      "parameter": "Durasi dosis model",
+      "unit": "s",
+      "min": 8,
+      "max": 8,
+      "initial": 8,
+      "step": null,
+      "sources": [
+        "H1",
+        "A2"
+      ],
+      "interpretation": "Tahap selesai setelah delapan detik simulasi; feed tidak otomatis menjadi massa basah tertimbang.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D HSG",
+      "parameter": "Volume pengikat kumulatif",
+      "unit": "mL",
+      "min": null,
+      "max": null,
+      "initial": 0,
+      "step": null,
+      "sources": [
+        "H1",
+        "A2"
+      ],
+      "interpretation": "Pada 160 mL/min konstan selama 8 s, integral 21,33 mL. Rentang volume 0–64 mL hanya turunan input UI pada durasi tetap.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D HSG",
+      "parameter": "Waktu wet massing",
+      "unit": "s",
+      "min": 3,
+      "max": 35,
+      "initial": 8,
+      "step": null,
+      "sources": [
+        "H1",
+        "A2"
+      ],
+      "interpretation": "Penghentian fase mengikuti waktu model. Endpoint formula dan justifikasi sampling perlu data.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D HSG",
+      "parameter": "Torsi penggerak",
+      "unit": "N·m",
+      "min": null,
+      "max": null,
+      "initial": null,
+      "step": null,
+      "sources": [
+        "H1",
+        "A2",
+        "C1"
+      ],
+      "interpretation": "Indeks beban dan pengikat dipakai dalam persamaan sintetis. Tidak ada kurva kalibrasi terhadap torsi fisik.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D HSG",
+      "parameter": "Arus penggerak opsional",
+      "unit": "A",
+      "min": null,
+      "max": null,
+      "initial": null,
+      "step": null,
+      "sources": [
+        "C1",
+        "C2",
+        "A1"
+      ],
+      "interpretation": "Ada di dua kamus konten. HsgAssessment dan actual server menyediakan torsi, tanpa kanal arus aktual terkalibrasi.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Assessment",
+      "parameter": "Nilai masukan numerik",
+      "unit": "sesuai kanal",
+      "min": 0,
+      "max": 1000000,
+      "initial": null,
+      "step": null,
+      "sources": [
+        "A1",
+        "A2",
+        "H3"
+      ],
+      "interpretation": "Penjagaan struktur umum untuk lima masukan. START mensyaratkan beban, rpm impeler dan waktu wet >0 serta kolom terisi. Batas parser tidak menyatakan rentang hardware.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Assessment",
+      "parameter": "Langkah satu observasi server",
+      "unit": "s",
+      "min": 1,
+      "max": 10,
+      "initial": null,
+      "step": 1,
+      "sources": [
+        "A1",
+        "A2"
+      ],
+      "interpretation": "Batas permintaan untuk memajukan jam observasi sintetis. Simpan riwayat alarm, bukti observasi, keputusan dan discharge.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Galeri HSG",
+      "parameter": "Muatan dan tampilan isi",
+      "unit": "kg",
+      "min": 10,
+      "max": 70,
+      "initial": 40,
+      "step": 10,
+      "sources": [
+        "F1"
+      ],
+      "interpretation": "Profil Galeri dipakai untuk HSG Galeri dan FBD. Skala visual loadKg/80 belum menjadi batas kapasitas mesin.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Galeri HSG",
+      "parameter": "Impeler",
+      "unit": "rpm",
+      "min": 120,
+      "max": 400,
+      "initial": 240,
+      "step": 40,
+      "sources": [
+        "F1"
+      ],
+      "interpretation": "Mengubah perkembangan pencampuran dan arus visual.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Galeri HSG",
+      "parameter": "Chopper",
+      "unit": "rpm",
+      "min": 600,
+      "max": 2100,
+      "initial": 1200,
+      "step": 150,
+      "sources": [
+        "F1"
+      ],
+      "interpretation": "Mengubah laju perkembangan wet mass di model.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Galeri HSG",
+      "parameter": "Endpoint arus impeler",
+      "unit": "A",
+      "min": 8,
+      "max": 13,
+      "initial": 9.5,
+      "step": 0.5,
+      "sources": [
+        "F1"
+      ],
+      "interpretation": "Arus premiks = 2,8 + 0,005 × rpm. Model menambah sampai target berdasarkan progres. Hubungan arus–torsi fisik belum diukur.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Galeri HSG",
+      "parameter": "Penambahan binder",
+      "unit": "aksi",
+      "min": null,
+      "max": null,
+      "initial": null,
+      "step": null,
+      "sources": [
+        "F1"
+      ],
+      "interpretation": "Tombol mengubah fase sesudah premiks. Jumlah dan komposisi binder tidak terukur dalam mesin Galeri.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D dan Galeri FBD",
+      "parameter": "Muatan awal atau massa transfer nominal",
+      "unit": "kg",
+      "min": 10,
+      "max": 70,
+      "initial": 40,
+      "step": 10,
+      "sources": [
+        "F1",
+        "T1",
+        "T2"
+      ],
+      "interpretation": "FBD latihan mandiri memulai dengan 40 kg. Untuk lot cocok, meja transfer mengisi kg nominal HSG. Seluruh grid melebihi batas drying MP-1 publik 6 kg.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D dan Galeri FBD",
+      "parameter": "Temperatur udara inlet",
+      "unit": "°C",
+      "min": 40,
+      "max": 70,
+      "initial": 55,
+      "step": 5,
+      "sources": [
+        "F1"
+      ],
+      "interpretation": "Menentukan kecepatan penurunan kadar air model; pengukuran outlet, suhu produk, RH masuk dan waktu termal tidak ada di model ini.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D dan Galeri FBD",
+      "parameter": "Setelan blower",
+      "unit": "%",
+      "min": 40,
+      "max": 85,
+      "initial": 65,
+      "step": 5,
+      "sources": [
+        "F1",
+        "F3"
+      ],
+      "interpretation": "Persentase perintah belum dikalibrasi ke debit m³/h, kecepatan superfisial, ΔP, atau batas fluidisasi/entrainment.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D dan Galeri FBD",
+      "parameter": "Pembacaan awal kadar air",
+      "unit": "%",
+      "min": 18,
+      "max": 18,
+      "initial": 18,
+      "step": null,
+      "sources": [
+        "F1",
+        "T1"
+      ],
+      "interpretation": "Konstanta, tidak diturunkan dari material dan volume pengikat HSG.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D dan Galeri FBD",
+      "parameter": "Target pembacaan kadar air",
+      "unit": "%",
+      "min": 2,
+      "max": 6,
+      "initial": 4,
+      "step": 0.5,
+      "sources": [
+        "F1"
+      ],
+      "interpretation": "Model berhenti saat indikator mencapai target. Basis basah/kering dan metode pengujian tidak menjadi input.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "R&D dan Galeri FBD",
+      "parameter": "Troli, blower, pembersihan filter",
+      "unit": "status",
+      "min": null,
+      "max": null,
+      "initial": null,
+      "step": null,
+      "sources": [
+        "F1",
+        "F2",
+        "F3",
+        "T2"
+      ],
+      "interpretation": "Aturan interlock diuji dalam simulasi. Mesin menampilkan partikel/distributor/filter. Jumlah mesh atau animasi filter bukan data uji aliran, tekanan, sieve cut atau pengeringan.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Transfer S05–S06",
+      "parameter": "Serah terima lot, vial kerja, retain, sampel kering",
+      "unit": "ID; kg nominal",
+      "min": null,
+      "max": null,
+      "initial": null,
+      "step": null,
+      "sources": [
+        "T1",
+        "T2",
+        "QA"
+      ],
+      "interpretation": "Lot dan alikuot basah Assessment berasal dari server. ID lokal dan tray membuktikan hubungan identitas. Alikuot, rugi transfer serta hasil kering belum ditimbang.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Production",
+      "parameter": "Impeler saat ready/start",
+      "unit": "rpm",
+      "min": 450,
+      "max": 450,
+      "initial": 450,
+      "step": null,
+      "sources": [
+        "P2"
+      ],
+      "interpretation": "Tercantum pada tampilan dan event skenario Production terpisah. Tidak dijadikan default R&D.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Production",
+      "parameter": "Chopper saat ready/start",
+      "unit": "rpm",
+      "min": 1500,
+      "max": 1500,
+      "initial": 1500,
+      "step": null,
+      "sources": [
+        "P2"
+      ],
+      "interpretation": "Konstanta skenario Production.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Production",
+      "parameter": "Bahan pengikat dan waktu HSG",
+      "unit": "aksi; s simulasi",
+      "min": 5,
+      "max": 5,
+      "initial": null,
+      "step": null,
+      "sources": [
+        "P1",
+        "P2"
+      ],
+      "interpretation": "Event binder added/controlled tanpa massa. Timer latihan HSG 5 s menuju wet sieving.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Production",
+      "parameter": "Setelan FBD dan aturan izin mulai",
+      "unit": "°C",
+      "min": 55,
+      "max": 65,
+      "initial": 25,
+      "step": null,
+      "sources": [
+        "P1",
+        "P2"
+      ],
+      "interpretation": "Inisialisasi 25 °C; adegan mengirim 60 °C. Pesan rentang optimal/CPOB perlu ditinjau sebagai aturan resep sintetis; bukan batas CPOB universal.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Production",
+      "parameter": "Waktu FBD setelan/timer",
+      "unit": "siklus",
+      "min": null,
+      "max": null,
+      "initial": 0,
+      "step": null,
+      "sources": [
+        "P1",
+        "P2"
+      ],
+      "interpretation": "Adegan mengirim pasangan setFBDParams(60,30). Timer store 6 s menyelesaikan siklus. Pemakaian nilai 30 sebagai waktu proses fisik tidak terbukti.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    },
+    {
+      "scope": "Production",
+      "parameter": "Pembacaan moisture dan mini-review",
+      "unit": "%",
+      "min": null,
+      "max": null,
+      "initial": 15,
+      "step": null,
+      "sources": [
+        "P1",
+        "P2",
+        "P3"
+      ],
+      "interpretation": "Nilai 15% menjadi 2,8% saat timer selesai. Pertanyaan lokal menyebut 2–4%; status LOD pass berbasis skenario; bukan spesifikasi universal.",
+      "status": "EXISTING_SOURCE / SIMULASI_BELUM_VALIDASI_ILMIAH"
+    }
+  ],
+  "proposed_profiles": [
+    {
+      "profile": "A • Trial laboratorium",
+      "hsg": "VG.Lab 5 L",
+      "hsg_working_L": [
+        1.5,
+        4
+      ],
+      "fbd": "MP-1 Lab Bowl · drying",
+      "fbd_kg": [
+        0.2,
+        3
+      ],
+      "purpose": "Studi batch kecil. Jika densitas curah terukur 0,50 kg/L, volume kering 1,5–4,0 L memberi 0,75–2,00 kg premiks. Revisi massa basah sesudah pengikat dan sampel; bandingkan dengan definisi beban GEA dan data fluidisasi."
+    },
+    {
+      "profile": "B • Trial pengembangan",
+      "hsg": "VG.Lab 10 L",
+      "hsg_working_L": [
+        3,
+        8
+      ],
+      "fbd": "MP-1 Development Bowl · drying",
+      "fbd_kg": [
+        0.4,
+        6
+      ],
+      "purpose": "Jika densitas curah terukur 0,50 kg/L, batas volume tersebut mewakili 1,50–4,00 kg premiks. Drying MP-1 development mengacu pada produk dengan densitas curah rujukan 0,5 g/cm³. Tentukan basis beban serta kelayakan material masuk secara terpisah."
+    },
+    {
+      "profile": "C • Studi batas atas, opsional",
+      "hsg": "VG.Lab 15 L",
+      "hsg_working_L": [
+        4.5,
+        12
+      ],
+      "fbd": "MP-1 Development Bowl · drying",
+      "fbd_kg": [
+        0.4,
+        6
+      ],
+      "purpose": "Pada contoh densitas 0,50 kg/L, 12 L serbuk menghasilkan 6 kg premiks sebelum binder. Penambahan cairan dapat melampaui batas massa. Usulan adalah menahan transfer atau merancang sublot teridentifikasi setelah validasi. Tidak otomatis mengecilkan massa."
+    }
+  ],
+  "worked_balance": {
+    "assumptions": "Contoh uji aritmetika dengan satu komponen volatil (air), basis basah, tanpa kehilangan/aliquot/hold-up pada contoh. Bukan resep, rentang ilmiah, parameter baru atau setpoint produk.",
+    "inputs": {
+      "premix_total_kg": 1,
+      "initial_water_fraction_wb": 0.02,
+      "bulk_density_kg_per_L": 0.5,
+      "binder_solution_kg": 0.11,
+      "binder_nonvolatile_fraction_w_w": 0.1,
+      "final_water_fraction_wb": 0.04
+    },
+    "results": {
+      "premix_bulk_volume_L": 2,
+      "total_nonvolatile_kg": 0.991,
+      "volatile_before_drying_kg": 0.119,
+      "wet_mass_before_drying_kg": 1.11,
+      "initial_wet_moisture_percent": 10.720720720720719,
+      "final_total_mass_kg": 1.0322916666666666,
+      "evaporated_kg": 0.07770833333333349
+    },
+    "acceptance": "Setiap pengurangan aktual memerlukan massa dan basis komposisi terukur. Toleransi penutupan ditetapkan sesudah ketidakpastian dan metode disepakati."
+  }
+}

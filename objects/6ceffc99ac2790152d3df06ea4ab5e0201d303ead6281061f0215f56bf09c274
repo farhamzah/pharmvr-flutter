@@ -1,0 +1,63 @@
+@php
+    $current = $editing ? $user : null;
+    $locked = $editing && $current->isSuperAdmin() && !auth()->user()->isSuperAdmin();
+    $requiresReview = $editing && ($onboardingReviewStatus ?? null) !== null;
+@endphp
+@if($errors->any())<div class="usu-errors" role="alert"><h3>{{ __('users_ux.errors') }}</h3><p>{{ __('users_ux.errors_help') }}</p><ul>@foreach($errors->messages() as $field=>$messages)<li><a href="#{{ $field }}">{{ $messages[0] }}</a></li>@endforeach</ul></div>@endif
+@if($editing)<div class="usu-profile-heading">@include('admin.users.avatar',['photoUser'=>$current,'large'=>true])<div><strong>{{ $current->name }}</strong><p>{{ $current->email }} · ID {{ $current->id }}</p></div></div>@endif
+@if($locked)<p class="usu-locked">{{ __('users_ux.protected_help') }}</p>@endif
+@if($requiresReview)
+    <div class="usu-locked">
+        <p id="approval-help">{{ __('onboarding.review_required') }}</p>
+        <a class="usu-button primary" href="{{ route('admin.student-onboarding.index', ['student_id' => $current->id]) }}">{{ __('onboarding.review_registration') }}</a>
+    </div>
+@endif
+<form class="usu-form" id="user-form" method="POST" @if($editing) enctype="multipart/form-data" @endif action="{{ $editing?route('admin.users.update',$user):route('admin.users.store') }}">@csrf @if($editing) @method('PUT') @endif
+<p class="usu-required-note">{{ __('users_ux.required') }}</p><fieldset @disabled($locked)>
+<section class="usu-section"><div class="usu-section-heading"><span>1</span><h3>{{ __('users_ux.basic') }}</h3></div>
+<div class="usu-field"><label for="name">{{ __('users_ux.name') }} <span aria-hidden="true">*</span></label><input type="text" id="name" name="name" required @error('name') aria-invalid="true" @enderror aria-describedby="{{ $errors->has('name')?'name-error':'' }}" value="{{ old('name', $current?->name) }}">@error('name')<p class="usu-field-error" id="name-error">{{ $message }}</p>@enderror</div>
+@if(!$editing)<div class="usu-field"><label for="email">{{ __('users_ux.email') }} <span aria-hidden="true">*</span></label><input type="email" id="email" name="email" required @error('email') aria-invalid="true" @enderror aria-describedby="{{ $errors->has('email')?'email-error':'' }}" value="{{ old('email', $current?->email) }}">@error('email')<p class="usu-field-error" id="email-error">{{ $message }}</p>@enderror</div>
+@else<p class="usu-help">{{ __('users_ux.email_help') }}</p>@endif
+</section><section class="usu-section"><div class="usu-section-heading"><span>2</span><h3>{{ __('users_ux.academic') }}</h3></div><p class="usu-help">{{ __('users_ux.academic_help') }}</p>
+<div class="usu-fields-row"><div class="usu-field"><label for="university">{{ __('users_ux.university') }} <small>{{ __('users_ux.optional') }}</small></label><input type="text" id="university" name="university" @error('university') aria-invalid="true" @enderror aria-describedby="{{ $errors->has('university')?'university-error':'' }}" value="{{ old('university', $current?->profile?->university) }}">@error('university')<p class="usu-field-error" id="university-error">{{ $message }}</p>@enderror</div>
+<div class="usu-field"><label for="nim">{{ __('users_ux.nim') }} <small>{{ __('users_ux.optional') }}</small></label><input type="text" id="nim" name="nim" @error('nim') aria-invalid="true" @enderror aria-describedby="{{ $errors->has('nim')?'nim-error':'' }}" value="{{ old('nim', $current?->profile?->nim) }}">@error('nim')<p class="usu-field-error" id="nim-error">{{ $message }}</p>@enderror</div>
+</div><div class="usu-fields-row"><div class="usu-field"><label for="semester">{{ __('users_ux.semester') }} <small>{{ __('users_ux.optional') }}</small></label><input type="number" id="semester" name="semester" @error('semester') aria-invalid="true" @enderror aria-describedby="{{ $errors->has('semester')?'semester-error':'' }}" value="{{ old('semester', $current?->profile?->semester) }}" step="1">@error('semester')<p class="usu-field-error" id="semester-error">{{ $message }}</p>@enderror</div>
+<div class="usu-field"><label for="phone">{{ __('users_ux.phone') }} <small>{{ __('users_ux.optional') }}</small></label><input type="tel" id="phone" name="phone" @error('phone') aria-invalid="true" @enderror aria-describedby="{{ $errors->has('phone')?'phone-error':'' }}" value="{{ old('phone', $current?->profile?->phone) }}">@error('phone')<p class="usu-field-error" id="phone-error">{{ $message }}</p>@enderror</div>
+</div>
+</section><section class="usu-section"><div class="usu-section-heading"><span>3</span><h3>{{ __('users_ux.photo') }}</h3></div>
+@if($editing)<div class="usu-field"><label for="avatar">{{ __('users_ux.photo') }} <small>{{ __('users_ux.optional') }}</small></label><div class="usu-upload"><span class="usu-upload-button">{{ __('users_ux.choose_photo') }}</span><span id="avatar-file-label" data-empty="{{ __('users_ux.no_file') }}">{{ __('users_ux.no_file') }}</span><input type="file" id="avatar" name="avatar" accept=".jpg,.jpeg,.png" aria-describedby="avatar-help {{ $errors->has('avatar')?'avatar-error':'' }}" @error('avatar') aria-invalid="true" @enderror></div><p class="usu-help" id="avatar-help">{{ __('users_ux.photo_help') }}</p>@error('avatar')<p class="usu-field-error" id="avatar-error">{{ $message }}</p>@enderror</div>@else<p class="usu-help">{{ __('users_ux.photo_later') }}</p>@endif<p class="usu-help">{{ __('users_ux.photo_fallback') }}</p>
+</section><section class="usu-section"><div class="usu-section-heading"><span>4</span><h3>{{ __('users_ux.access') }}</h3></div><div class="usu-fields-row">
+@if($requiresReview)
+    <div class="usu-field">
+        <label for="role">{{ __('users_ux.role') }}</label>
+        <input id="role" type="text" value="{{ __('users_ux.'.$current->role) }}" readonly>
+        <input type="hidden" name="role" value="{{ $current->role }}">
+    </div>
+@else
+<div class="usu-field"><label for="role">{{ __('users_ux.role') }} <span aria-hidden="true">*</span></label><select id="role" name="role" required @error('role') aria-invalid="true" @enderror aria-describedby="role-help {{ $errors->has('role')?'role-error':'' }}">@if($current?->role==='user'||old('role')==='user')<option value="user" @selected(old('role', old('role',$current?->role ?? 'student'))==='user')>{{ __('users_ux.user') }}</option>@endif<option value="student" @selected(old('role', old('role',$current?->role ?? 'student'))==='student')>{{ __('users_ux.student') }}</option><option value="instructor" @selected(old('role', old('role',$current?->role ?? 'student'))==='instructor')>{{ __('users_ux.instructor') }}</option><option value="admin" @selected(old('role', old('role',$current?->role ?? 'student'))==='admin')>{{ __('users_ux.admin') }}</option>@if(auth()->user()->isSuperAdmin()||$current?->role==='super_admin')<option value="super_admin" @selected(old('role', old('role',$current?->role ?? 'student'))==='super_admin')>{{ __('users_ux.super_admin') }}</option>@endif</select><p class="usu-help" id="role-help">{{ __('users_ux.role_help') }}</p>@error('role')<p class="usu-field-error" id="role-error">{{ $message }}</p>@enderror</div>
+@endif
+<div class="usu-field">
+    <label for="status">{{ __('users_ux.status') }} <span aria-hidden="true">*</span></label>
+    <select id="status" name="status" required @error('status') aria-invalid="true" @enderror aria-describedby="{{ $requiresReview ? 'approval-help' : 'status-help' }} {{ $errors->has('status')?'status-error':'' }}">
+        @foreach(['active', 'pending', 'suspended', 'inactive'] as $status)
+            @if($status !== 'active' || !$requiresReview)
+                <option value="{{ $status }}" @selected(old('status', $current?->status ?? 'active') === $status)>{{ __('users_ux.'.$status) }}</option>
+            @endif
+        @endforeach
+    </select>
+    @unless($requiresReview)<p class="usu-help" id="status-help">{{ __('users_ux.status_help') }}</p>@endunless
+    @error('status')<p class="usu-field-error" id="status-error">{{ $message }}</p>@enderror
+</div>
+</div>
+@if($current?->role==='user')<p class="usu-help">{{ __('users_ux.legacy_help') }}</p>@endif
+</section>
+<details class="usu-extras" @if(!$editing || $errors->has('password') || $errors->has('password_confirmation')) open @endif><summary>{{ $editing?__('users_ux.change_password'):__('users_ux.new_password') }}</summary><div><p class="usu-help">{{ $editing?__('users_ux.retain_password'):__('users_ux.password_help') }}</p>
+<div class="usu-field"><label for="password">{{ $editing?__('users_ux.change_password'):__('users_ux.new_password') }} @if($editing)<small>{{ __('users_ux.optional') }}</small>@else<span aria-hidden="true">*</span>@endif</label><input type="password" id="password" name="password" @required(!$editing) @error('password') aria-invalid="true" @enderror aria-describedby="password-help {{ $errors->has('password')?'password-error':'' }}" autocomplete="new-password" minlength="8"><p class="usu-help" id="password-help">{{ __('users_ux.password_help') }}</p>@error('password')<p class="usu-field-error" id="password-error">{{ $message }}</p>@enderror</div>
+<div class="usu-field"><label for="password_confirmation">{{ __('users_ux.confirm_password') }} @if($editing)<small>{{ __('users_ux.optional') }}</small>@else<span aria-hidden="true">*</span>@endif</label><input type="password" id="password_confirmation" name="password_confirmation" @required(!$editing) @error('password_confirmation') aria-invalid="true" @enderror aria-describedby="{{ $errors->has('password_confirmation')?'password_confirmation-error':'' }}" autocomplete="new-password" minlength="8">@error('password_confirmation')<p class="usu-field-error" id="password_confirmation-error">{{ $message }}</p>@enderror</div>
+
+</div></details></fieldset>
+<div class="usu-form-actions"><a class="usu-button" href="{{ route('admin.users.index') }}">{{ __('users_ux.cancel') }}</a>@if(!$locked)<button class="usu-button primary" type="submit">{{ $editing?__('users_ux.save_changes'):__('users_ux.save') }}</button>@endif</div></form>
+@if($editing && in_array($user->role,['student','user'],true))<details class="usu-context"><summary>{{ __('users_ux.connections') }}</summary><div><p>{{ __('users_ux.connection_help') }}</p><div class="usu-profile-links">@can('view-monitoring')<a class="usu-link" href="{{ route('admin.learning-journey',['student_id'=>$user->id]) }}">{{ __('users_ux.journey') }}</a>@endcan @if(auth()->user()->isAdmin())<a class="usu-link" href="{{ route('admin.reporting.user-report',$user) }}">{{ __('users_ux.report') }}</a>@endif</div></div></details>@endif
+<script>
+(()=>{const form=document.querySelector('#user-form');if(!form)return;const editing=!!form.querySelector('[name=_method]');if(!editing){form.querySelector('#password').required=true;form.querySelector('#password_confirmation').required=true;}const file=form.querySelector('#avatar');if(file)file.addEventListener('change',()=>{const label=form.querySelector('#avatar-file-label');label.textContent=file.files[0]?.name||label.dataset.empty;});document.querySelectorAll('.usu-errors a').forEach(link=>link.addEventListener('click',()=>{const target=document.getElementById(link.hash.slice(1));const details=target?.closest('details');if(details)details.open=true;requestAnimationFrame(()=>target?.focus());}));})();
+</script>

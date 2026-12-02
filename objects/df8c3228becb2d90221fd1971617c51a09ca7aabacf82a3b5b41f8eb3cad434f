@@ -1,0 +1,29 @@
+# Materi Machine Explorer PharmVR
+
+Paket ini mengikat materi Wave 4 pada 14 Sub-CPMK, 18 kasus kanonik dan 19 hubungan modul–kasus dari registry sebelumnya. HSG menjadi acuan konten pertama. Empat kasus S11 dan S13 memperluas materi yang sudah ada dengan tetap memakai identitas bagian yang dikenal model Wave 3.
+
+| Berkas | Isi |
+|---|---|
+| `hsg-machine-explorer.v1.json` | 10 bagian ID/EN, fokus semantik, fungsi, prinsip, hubungan antarkomponen, 8 kanal HMI, tahapan, risiko dan sumber. |
+| `hsg-machine-training.v1.json` | Enam demonstrasi Vira, pengulangan, simulasi HOLD dan pemeriksaan ulang. |
+| `hsg-machine-practice.v1.json` | Percobaan normal dan penyimpangan, petunjuk saat diminta, dan refleksi. |
+| `hsg-machine-assessment.v1.json` | Label bagian dan HMI, perintah dan pesan keselamatan. |
+| `s11-s13-machine-*.v1.json` | Empat mode pada fluid-bed coater, spray dryer, suppositoria dan ovula. |
+| `machine-inventory.v1.json` | Daftar peralatan, bagian, skala, sumber, status bukti dan contoh pemetaan ke 19 hubungan modul–kasus. |
+| `CONTENT-QA-RECEIPT.v1.json` | Bukti pemeriksaan struktur, referensi kontrak, cakupan dan hash. |
+
+## Integrasi konten dan visual
+
+Semua mode memakai ID mesin dan bagian yang sama. Nama jangkar pada HSG menunjuk lokasi semantik pada mesin. Pasangkan jangkar ke posisi part mesh aktual, lalu uji keterbacaan dan fokus tanpa memindahkan tubuh pengguna secara paksa. Tampilkan potongan dan transparansi sebagai visualisasi edukatif. Fokus pembacaan beban jatuh pada grafik HMI bila mesin rujukan hanya menunjukkan estimasi drive dan tidak memiliki sensor torsi yang dimodelkan.
+
+Pisahkan proyeksi per mode sampai ke respons server. Saat sesi Assessment, kirim label operasional, informasi HMI, dokumen kerja sah, alarm dan teks netral. Otorisasi jalur Explorer, Training, dan Practice harus diterapkan oleh host sebelum mengakses materi edukasi. Catatan fokus/klik hanya jejak interaksi. Bukti kompetensi tetap berasal dari aktivitas, observasi, hasil, dan keputusan dalam registry.
+
+Narasi memakai dua bidang untuk merek. Tulisan layar tetap **PharmVR**. Kanal suara membaca **Pharm-vi-ar**. Subtitle mengikuti segmen dan ditempatkan di tepi tampilan mesin.
+
+## Acuan dan batas ilmiah
+
+- **HSG** memakai arsitektur GEA PMA penggerak bawah sebagai rujukan visual, dengan acuan mekanisme tambahan Glatt VG dan L.B. Bohle GMA. Dua penelitian primer mendukung telaah tren torsi atau arus pada sistem penelitian mereka. Nilai studi, posisi komponen dan setelan OEM bergantung pada alat serta formula. [GEA PMA](https://www.gea.com/en/products/granulators/high-shear-granulators/high-shear-mixer-granulators/) · [Glatt VG](https://processtechnologypharma.glatt.com/products/high-shear-granulator/high-shear-granulator-vg/) · [Bohle GMA](https://www.lbbohle.com/pharma-machines-processes/granulation-systems/high-shear-granulator-gma) · [Studi torsi](https://pmc.ncbi.nlm.nih.gov/articles/PMC10300204/) · [Studi pemodelan](https://pmc.ncbi.nlm.nih.gov/articles/PMC7032149/)
+- **S11** menelusuri dua mekanisme berbeda. Fluid-bed coater memperlihatkan pelapisan inti yang sudah ada. Spray dryer memperlihatkan umpan cair, atomisasi, pengeringan, pemisahan, dan koleksi. Acuan BÜCHI berkelas laboratorium. Spesifikasi visual pilot memerlukan model lain yang dibuktikan. [GEA fluid-bed](https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-processors/) · [BÜCHI spray drying](https://www.buchi.com/en/spray-drying)
+- **S13** memakai dua kasus dengan identitas cetakan, sepuluh rongga dan dokumen yang berbeda. Perhitungan pada Training memakai angka kartu sintetis dan konvensi faktor massa basis tergantikan per massa bahan model. Rujukan rectal berlaku untuk suppositoria. Metode ovula memerlukan rujukan vaginal yang ditetapkan pengampu. [International Pharmacopoeia, Rectal preparations](https://digicollections.net/phint/pdf/b/6.2.1.7.Rectal-preparations.pdf) · [EDQM, lokator Vaginal preparations 1164](https://www.edqm.eu/documents/52006/927090/Contents%2Bof%2BSupplement%2B11.1.pdf/0e05eb79-c73d-d541-9c70-82a321e8509e)
+
+Sebelum pembakuan, validator perlu mengikat tipe alat dan konfigurasi, dimensi yang didukung gambar, material kontak, tipe sensor, kejadian interlock, rentang per kasus, model respons, serta hubungan dengan mutu yang diuji. Jika uji preview memakai angka berdimensi, beri label **SIMULASI SINTETIS** di dekat HMI dan bedakan setpoint dari pembacaan aktual. Status sumber-observed hanya mengidentifikasi keberadaan artefak; bukti klik, gerak, alarm, performa, perangkat fisik dan rilis perlu pengujian runtime tersendiri.

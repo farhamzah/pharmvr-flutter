@@ -1,0 +1,43 @@
+from pathlib import Path
+import hashlib,json,shutil,zipfile
+root=Path(__file__).resolve().parents[1]
+base=root.parent/'PharmVR-P1-Wave14-R03-B01-R02-20261201'
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def hashes(path):return {p.relative_to(path).as_posix():sha(p) for p in path.rglob('*') if p.is_file()}
+def digest(d):return hashlib.sha256(''.join(d[p]+'  '+p+'\n' for p in sorted(d)).encode()).hexdigest()
+comparisons={}
+for directory in ['content','baseline-content','backend-main/app','xr/src']:
+ previous=hashes(base/directory);current=hashes(root/directory)
+ changes=[k for k in sorted(previous.keys()|current.keys()) if previous.get(k)!=current.get(k)]
+ comparisons[directory]={'before':len(previous),'after':len(current),'beforeSHA':digest(previous),'afterSHA':digest(current),'differences':changes}
+ if directory!='xr/src':assert not changes,directory
+academic=json.loads((base/'qa/R02-INTEGRITY.json').read_text())['academic']
+reg=academic['registry'];assert sha(root/reg)==sha(base/reg)
+comparisons.update(academic=academic,registrySHA=sha(root/reg),previous_receipt=sha(base/'qa/R02-INTEGRITY.json'))
+(root/'qa/B02-REGRESI.json').write_text(json.dumps(comparisons,indent=2))
+dist=root/'release/stg-01-xr-r03-b02-optimized/dist'
+runtime=hashes(dist)
+assert 'index.html' in runtime and any('ParticleLab' in p for p in runtime)
+review=root/'review'
+files=[*sorted(review.glob('*.html')),*sorted(review.glob('*.png')),*sorted((root/'model').glob('*')),root/'ref/ACUAN-B02.html',
+ root/'LAPORAN-R03-B02.pdf',root/'BUKA.html']
+for n in ['B02-ACTUAL.json','B02-NERACA.json','B02-REGRESI.json','B02-HORIZON.json','B02-STEREO-RESULT.json','B02-PREVIEW-HTTP.json','AVANT-B02-ACTUAL.json']:
+ p=root/'qa'/n
+ if p.exists():files.append(p)
+for n in ['B01-STEREO-EMULASI.png','B01-HSG-TOUCH-POTRET.png','B01-STEREO-DWELL.json']:
+ p=root/'qa'/n
+ if p.exists():files.append(p)
+for f in comparisons['xr/src']['differences']:files.append(root/'xr/src'/f)
+for n in ['b02-lab.cjs','b02-contract.cjs','b02-export.cjs']:files.append(root/'qa'/n)
+builds={'learning':{'count':len(runtime),'sha256':digest(runtime),'path':str(dist)},'unchanged':{}}
+for name,d in [('assessment',base/'release/stg-02-xr-r03-b01-r02/dist'),('normal',base/'release/normal-r03-b01-r02/dist'),('student',root.parent/'PharmVR-P1-Wave14-R02-20261130/release/stg-03-student/dist')]:
+ ds=hashes(d);assert 'index.html' in ds;builds['unchanged'][name]={'count':len(ds),'sha256':digest(ds),'path':str(d)}
+manifest={'phase':'R03-B02','status':'LOCAL_TECHNICAL_CANDIDATE_OWNER_REVIEW','academicProfileActivated':False,'officialScore':False,'staging':'HOLD','production':'HOLD','physicalDevices':'NOT_RUN','builds':builds,'files':{p.relative_to(root).as_posix():sha(p) for p in files}}
+mf=root/'MANIFEST-R03-B02.json';mf.write_text(json.dumps(manifest,indent=2,ensure_ascii=False),encoding='utf8')
+z=root/'PharmVR-R03-B02-Laporan-dan-Bukti.zip'
+with zipfile.ZipFile(z,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as out:
+ for p in files+[mf]:out.write(p,p.relative_to(root).as_posix())
+with zipfile.ZipFile(z) as ar:
+ assert ar.testzip() is None
+ for name,expected in manifest['files'].items():assert hashlib.sha256(ar.read(name)).hexdigest()==expected
+print(f'{len(files)+1} files · {z.stat().st_size} bytes · SHA256 {sha(z)}')

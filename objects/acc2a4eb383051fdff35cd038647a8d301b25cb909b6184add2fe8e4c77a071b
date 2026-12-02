@@ -1,0 +1,64 @@
+{
+  "schema": "PHVR_SYNTHETIC_SCIENTIFIC_MODELS_1",
+  "dataset_kind": "SYNTHETIC",
+  "validation_status": "TECHNICAL_ONLY",
+  "families": {
+    "qbd_two_factor": {
+      "design": {
+        "factorial": [[-1, -1], [1, -1], [-1, 1], [1, 1]],
+        "center_replicates": 3,
+        "confirmation_runs": 1,
+        "sample_sd_denominator": "n-1",
+        "fit": "intercept+A+B+A*B",
+        "residual": "observed-predicted"
+      },
+      "practice": {
+        "revision": "SIM-QBD-PRACTICE-11.1",
+        "expanded_a": 1.25,
+        "expanded_b": {"numerator": 4, "denominator": 3},
+        "noise_span": 4.4,
+        "confirmation_levels": [[-0.75, -0.5], [-0.5, 0.5], [-0.25, -0.25], [0, 0.5], [0.25, -0.5], [0.5, 0.25], [0.75, 0.5]],
+        "products": {
+          "tablet": {
+            "title": "Tablet IR model",
+            "attribute": "Konsistensi unit tablet",
+            "material": "Ukuran dan kelembapan granul umpan",
+            "factors": ["Putaran pencampur", "Gaya kempa"],
+            "units": ["rpm", "kN"],
+            "centers": [120, 9],
+            "spans": [40, 3],
+            "coefficients": [50.8, 10.4, 8.9, 1.8, -1.9, 0.8]
+          },
+          "granul": {
+            "title": "Granul model pembanding",
+            "attribute": "Konsistensi antaralikuot granul",
+            "material": "Ukuran awal serbuk dan karakter pengikat",
+            "factors": ["Putaran impeller", "Laju pengikat"],
+            "units": ["rpm", "g/menit"],
+            "centers": [210, 6],
+            "spans": [50, 2],
+            "coefficients": [56.1, 8.1, 6.6, -2.1, -3.2, 1.1]
+          },
+          "capsule": {
+            "title": "Kapsul keras model pembanding",
+            "attribute": "Konsistensi isi bersih kapsul",
+            "material": "Aliran serbuk dan ukuran cangkang",
+            "factors": ["Putaran auger", "Putaran cincin"],
+            "units": ["rpm", "rpm"],
+            "centers": [60, 14],
+            "spans": [16, 4],
+            "coefficients": [53.4, 8.1, -6.3, 3.1, -2.3, -0.9]
+          }
+        }
+      },
+      "assessment": {
+        "revision": "S14-TWO-FACTOR-SIM-1",
+        "response_at_origin": 55,
+        "factor_coefficients": {"blend": 4.5, "compression": -6.0, "feed": 3.0},
+        "interaction": 1.25,
+        "confirmation": {"center": 4, "span": 4, "offset_a": 0.125, "divisor_b": 2},
+        "perturbations": {"centre_1": -0.8, "centre_2": 0, "centre_3": 0.8, "confirm_1": 0.45}
+      }
+    }
+  }
+}

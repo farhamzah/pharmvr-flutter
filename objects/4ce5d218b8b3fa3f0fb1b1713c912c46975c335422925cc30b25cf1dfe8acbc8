@@ -1,0 +1,183 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { createServer } = require('node:http');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const esbuild = require('../xr/node_modules/esbuild');
+const { chromium } = require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+
+const root = path.resolve(__dirname, '../xr');
+const origin = 'http://127.0.0.1:8813';
+const build = esbuild.buildSync({
+  stdin: {
+    loader: 'tsx', resolveDir: root, sourcefile: 'w6-activity-component-fixture.tsx',
+    contents: [
+      "import {useState,useEffect} from 'react';",
+      "import {createRoot} from 'react-dom/client';",
+      "import ActivityHost from './src/features/rd-wave6-activities/ActivityHost';",
+      "const mold=new URLSearchParams(location.search).has('mold');",
+      'function Spec(){',
+      ' const [paused,setPaused]=useState(false);',
+      ' const [open,setOpen]=useState(true);',
+      ' useEffect(()=>{window.activityFixturePause=setPaused;},[]);',
+      ' return <ActivityHost station={open?(mold?"S13-OVU":"S12-PROFILE"):null} area={mold?"formulation":"testing"} close={()=>setOpen(false)} paused={paused} muted/>;',
+      '}',
+      "createRoot(document.getElementById('root')).render(<Spec/>);",
+    ].join('\n'),
+  },
+  bundle: true, write: false, minify: true, format: 'iife', jsx: 'automatic',
+  outfile: path.join(__dirname, 'W6-ACTIVITIES-memory-fixture.js'),
+  define: { 'process.env.NODE_ENV': '"production"' },
+});
+const files = new Map(build.outputFiles.map(file => [path.extname(file.path), file.contents]));
+const html = '<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Uji komponen Practice</title><style>body{margin:0;background:#c6dddd}</style><link rel="stylesheet" href="/activity.css"><div id="root"></div><script src="/activity.js"></script>';
+const server = createServer((request, response) => {
+  const filename = new URL(request.url, origin).pathname;
+  if (filename === '/activity.js' || filename === '/activity.css') {
+    const ext = path.extname(filename);
+    response.writeHead(200, { 'Content-Type': ext === '.js' ? 'text/javascript' : 'text/css' });
+    response.end(files.get(ext));
+  } else {
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    response.end(html);
+  }
+});
+
+const click = (panel, name) => panel.getByRole('button', { name, exact: true }).click();
+const pickOperation = (panel, operation) => panel.getByRole('combobox', { name: 'Operasi', exact: true }).selectOption(operation);
+const submit = panel => click(panel, 'Jalankan operasi');
+const digest = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const readouts = panel => panel.getByRole('heading', { name: 'Pembacaan terakhir', exact: true }).locator('..');
+const testErrors = [];
+const checks = [];
+
+async function observe(page, id) {
+  page.on('pageerror', error => testErrors.push(error.message));
+  await page.goto(origin + (id === 'S13-OVU' ? '/?mold=1' : '/'));
+  const panel = page.getByTestId('wave6-activity-panel');
+  await panel.waitFor();
+  assert.equal(await panel.getAttribute('data-wave6-case'), id);
+  return panel;
+}
+
+async function downloadRecord(page, panel) {
+  const [download] = await Promise.all([page.waitForEvent('download'), click(panel, 'Unduh catatan latihan')]);
+  const buffer = fs.readFileSync(await download.path());
+  return JSON.parse(buffer.toString('utf8'));
+}
+
+async function dissolution(page) {
+  const panel = await observe(page, 'S12-PROFILE');
+  await click(panel, 'Mulai praktik');
+  await pickOperation(panel, 'second');
+  await panel.getByRole('spinbutton', { name: 'Jarak dari titik awal (langkah)' }).fill('1');
+  await submit(panel);
+  await panel.getByRole('status').filter({ hasText: /Urutan belum sesuai/ }).waitFor();
+  assert.match(await panel.getByTestId('wave6-activity-progress').textContent(), /^0 dari 5/);
+  await pickOperation(panel, 'method');
+  await panel.getByRole('combobox', { name: 'Lembar SIM-DIS-12 menetapkan perangkat dayung model', exact: true }).selectOption('paddle');
+  await submit(panel);
+  await pickOperation(panel, 'load');
+  await submit(panel);
+  await pickOperation(panel, 'first');
+  await panel.getByRole('spinbutton', { name: 'Waktu awal model (langkah)' }).fill('2');
+  await submit(panel);
+  await pickOperation(panel, 'second');
+  await panel.getByRole('spinbutton', { name: 'Jarak dari titik awal (langkah)' }).fill('4');
+  await submit(panel);
+  await pickOperation(panel, 'compare');
+  await submit(panel);
+  await panel.getByRole('heading', { name: 'Praktik selesai' }).waitFor();
+  await readouts(panel).getByText('Perubahan tablet (indeks)', { exact: true }).waitFor();
+  const data = await downloadRecord(page, panel);
+  assert.equal(data.academic_score_available, false);
+  assert.equal(data.evidence_authority, 'LOCAL_OBSERVATION');
+  assert.equal(data.observations.at(-1).facts['Perubahan tablet (indeks)'], 24);
+  await panel.screenshot({ path: path.join(__dirname, 'W6-ACTIVITIES-DESKTOP-S12.png') });
+  checks.push('S12 desktop order, two time points, three identified vessels, model calculation and local download');
+}
+
+async function mold(page) {
+  const panel = await observe(page, 'S13-OVU');
+  await panel.getByRole('combobox', { name: 'Variasi kasus', exact: true }).selectOption('deviation');
+  await click(panel, 'Mulai praktik');
+  await panel.getByRole('combobox', { name: 'Cetakan sesuai dokumen batch', exact: true }).selectOption('sup');
+  await submit(panel);
+  await panel.getByRole('status').filter({ hasText: /Gunakan cetakan bentuk/ }).waitFor();
+  await panel.getByRole('combobox', { name: 'Cetakan sesuai dokumen batch', exact: true }).selectOption('ovu');
+  await submit(panel);
+  await pickOperation(panel, 'weigh');
+  await panel.getByRole('spinbutton', { name: 'Basis model (g)' }).fill('30');
+  await submit(panel);
+  await pickOperation(panel, 'condition');
+  await submit(panel);
+  await pickOperation(panel, 'mix');
+  await submit(panel);
+  await pickOperation(panel, 'fill');
+  await panel.getByRole('spinbutton', { name: 'Indeks pengisian relatif' }).fill('3');
+  await submit(panel);
+  await panel.getByRole('heading', { name: 'Operasi ditahan' }).waitFor();
+  const before = await panel.getByTestId('wave6-activity-progress').textContent();
+  await page.evaluate(() => window.activityFixturePause(true));
+  await panel.waitFor({ state: 'hidden' });
+  await page.evaluate(() => window.activityFixturePause(false));
+  await panel.waitFor();
+  assert.equal(await panel.getByTestId('wave6-activity-progress').textContent(), before);
+  await click(panel, 'Isi baki tanpa memeriksa bentuk yang diminta');
+  await panel.getByRole('heading', { name: 'Operasi ditahan' }).waitFor();
+  await click(panel, 'Pisahkan baki dan cocokkan kembali identitas cetakan ovula');
+  await panel.getByRole('heading', { name: 'Operasi ditahan' }).waitFor({ state: 'hidden' });
+  assert.equal(await panel.getByRole('spinbutton', { name: 'Indeks pengisian relatif' }).inputValue(), '3');
+  await submit(panel);
+  await pickOperation(panel, 'cool');
+  await submit(panel);
+  await pickOperation(panel, 'inspect');
+  await submit(panel);
+  await pickOperation(panel, 'archive');
+  await submit(panel);
+  await panel.getByRole('heading', { name: 'Praktik selesai' }).waitFor();
+  const size = await panel.boundingBox();
+  assert.ok(size.x >= 0 && size.x + size.width <= 390);
+  const data = await downloadRecord(page, panel);
+  assert.equal(data.variant, 'deviation');
+  assert.ok(data.observations.some(observation => observation.outcome === 'corrected'));
+  assert.ok(data.observations.some(observation => observation.facts['ID cetakan'] === 'MOLD-OVU'));
+  await panel.screenshot({ path: path.join(__dirname, 'W6-ACTIVITIES-MOBILE-S13.png') });
+  checks.push('S13 390px touch emulation distinguishes mold forms, holds unsafe fill, preserves paused state, corrects, and completes');
+}
+
+async function main() {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(8813, '127.0.0.1', resolve);
+  });
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+    const desktop = await browser.newContext({ viewport: { width: 1365, height: 820 }, acceptDownloads: true });
+    await dissolution(await desktop.newPage());
+    await desktop.close();
+    const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true });
+    await mold(await mobile.newPage());
+    await mobile.close();
+    assert.deepEqual(testErrors, []);
+    const screenshots = ['W6-ACTIVITIES-DESKTOP-S12.png', 'W6-ACTIVITIES-MOBILE-S13.png'];
+    const receipt = {
+      status: 'PASS_COMPILED_PRACTICE_COMPONENT',
+      scope: 'Minified component fixture in Chrome, desktop plus mobile touch emulation. Room route and physical devices are separate.',
+      checks,
+      screenshots: Object.fromEntries(screenshots.map(name => [name, digest(path.join(__dirname, name))])),
+      browser_errors: testErrors,
+      fixture_js_sha256: createHash('sha256').update(files.get('.js')).digest('hex'),
+    };
+    fs.writeFileSync(path.join(__dirname, 'W6-ACTIVITIES-BROWSER.json'), JSON.stringify(receipt, null, 2) + '\n');
+    console.log(JSON.stringify(receipt));
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+}
+main().catch(error => {
+  console.error(error.stack);
+  process.exitCode = 1;
+});

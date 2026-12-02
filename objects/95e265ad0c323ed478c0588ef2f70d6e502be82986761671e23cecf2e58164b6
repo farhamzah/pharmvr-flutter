@@ -1,0 +1,40 @@
+# Wave6 — gate operasi staging
+
+Status: **HOLD, belum ada operasi staging/production pada Wave6.** Dokumen D ini memakai bukti lokal; tidak ada SSH, request staging, perubahan konfigurasi, atau deployment. Root memiliki pengemasan dan QA browser. Persetujuan operasi berikutnya tetap diperlukan.
+
+## Parent dan batas bukti
+
+- Parent XR aktual yang diberikan Root: `/srv/pharmvr-staging-008/integration/releases/008-gallery-packing-principles-ee2f7ff3c0d9`, 4.285 file. Receipt `agent-0/gallery-packing-principles-stage-r01/FINAL-XR-BASELINE.json`, SHA-256 `e8179869e9546b0ba3a09bd79dc9fbbba57b017c4b26da03e32594cdcb9541f7`; source ID `62ce2309f66354599229d8eb91eb75a76f483026e048dfc4cf05b7c10bb15927`.
+- `qa/W6-STAGE-PARENT-BINDING.json` mencatat adopsi tepat 18 source pre/post image. Ini mengikat kandidat lokal ke parent; bukan bukti bahwa pointer VPS masih sama saat cutover nanti.
+- `backend-main/WAVE6-BACKEND-MANIFEST.json` mengikat 599 file kandidat ke 597 file parent Wave5, manifest parent `95fc2035378f8a785e0cd1c7fa3c18d350372235eff0d1f62ddae092ddbdfcea`. Delta Wave6 saja tidak cukup untuk backend staging yang belum memiliki parent tersebut.
+- `backend-main/qa/W6-backend-analytic-receipt.json`: PASS lokal MariaDB 10.4.32, login/handoff sekali pakai, cakupan token, review dosen/CSRF, own readback dan pencabutan token. Nilai tetap draf sintetis; `official_grade_available=false`. Bukti ini tidak menyatakan staged E2E telah berjalan.
+
+## Tiga slice dan ingress yang masih perlu disiapkan setelah izin
+
+| Slice | Kandidat lokal | Target delivery dan gate |
+| --- | --- | --- |
+| STG-01 | `release/stg-01-xr/dist` | Learning publik `/rnd-learning` dan aset yang dirujuknya; tidak mengirim token atau menulis Assessment. |
+| STG-02 | `release/stg-02-xr/dist` | Reviewer `/scene` dengan handoff Student yang sah; jangan memakai dev/QA entry atau menonaktifkan autentikasi. |
+| STG-03 | `release/stg-03-student/dist` | Build Student untuk konteks, handoff, dan pembacaan hasil sendiri. Manifest kandidat terikat ke build yang dipakai pada uji browser lokal. |
+
+STG-01/02 adalah build terpisah production-profile authenticated-staging menurut handoff Root. Rekomendasi: delivery same-origin melalui rute eksplisit yang sesuai base URL build dan asset path, **dengan root/artifact publik dan reviewer terpisah**. Jangan menyalin gabungan kedua dist ke webroot publik: reviewer JS dan lesson packet Assessment tidak boleh ikut terpublikasi lewat STG-01. Bila pemisahan path tidak dapat menjamin ini, gunakan host reviewer HTTPS terisolasi yang disetujui dan kompatibel dengan konfigurasi origin/API/return WebXR yang sudah ketat. Jangan mengarang hostname atau melonggarkan allowlist. Ingress `/rnd-learning`, reviewer `/scene`, akses aset, dan fallback SPA harus dibuktikan pada kandidat konfigurasi sebelum aktivasi; keberadaan dist tidak membuktikan ingress aktif.
+
+Method API kandidat Laravel (prefix `/api/v1`, dari `backend-main/app/routes/api.php`):
+
+- Handoff: `POST /auth/webxr/handoff`; pertukaran sekali pakai `POST /auth/webxr/exchange`.
+- Lima target token XR reviewer: `POST /rnd-pilot/trials`, `GET /rnd-pilot/trials/{id}`, `POST /rnd-pilot/trials/{id}/events`, `GET /rnd-pilot/trials/{id}/hsg-assessment`, `POST /rnd-pilot/trials/{id}/hsg-assessment/events`.
+- Auth asal, bukan perluasan token XR: `GET /me/learning-results/rnd-pilot/{id}` untuk pemilik; `POST /rnd-pilot/trials/{id}/reviews` untuk reviewer yang berwenang. Pertahankan otorisasi kelas, grant, pemilik, scene, modul dan revisi RPS; route tersedia tidak berarti semua akun boleh mengaksesnya.
+
+## Checklist operator setelah otorisasi
+
+1. Bekukan satu tuple backend/XR-public/XR-reviewer/Student: parent, commit+patch, build profile, origin, count dan SHA-256 setiap file/archive. Kecualikan `.env`, token, fixture login QA, database, transient log dan bahan reviewer dari artifact publik. Verifikasi hash transfer dan file yang disajikan pada operasi tersebut; jangan ulangi audit unrelated.
+2. Bandingkan pointer **current** dan hash protected staging terhadap parent yang disetujui. Jika berubah, berhenti sebelum cutover. Catat pointer sebelumnya untuk setiap komponen yang benar-benar diubah; pertahankan website publik, production, layanan lama, Gallery Packing Principles serta release lama sebagai rollback. Backend harus dibentuk dari rantai parent yang tepat, bukan overlay buta delta Wave6.
+3. Siapkan release immutable dan konfigurasi ingress terisolasi. Snapshot konfigurasi terdampak, include/symlink dan hash; untuk perubahan database, backup/restore serta kompatibilitas schema harus lulus dahulu. Jangan menjalankan seeder atau membuat official outcome otomatis.
+4. Feature flags pilot/reviewer/HSG/workflow serta `PHARMVR_RND_AUTHORIZED_STAGING_REVIEWER` default off; aktifkan hanya untuk staging yang diotorisasi dan grant reviewer sah. Analytic draft hanya untuk percobaan baru yang memang disetujui. Production tetap menolak; jangan membawa `PHARMVR_RND_QA_*` ke runtime staging.
+5. Sebelum promosi pointer, buktikan pemisahan public/reviewer, penolakan guest/foreign/replay, login → handoff → trial/HSG → persistensi → own readback dan review dosen memakai tuple yang sama. Cocokkan trial/session/lot/sample/revisi, bukan sekadar HTTP 200. Catat bahwa nilai masih draf dan hasil resmi tidak berubah. Root menyediakan browser proof; tidak menjalankan ulang tes lokal yang sudah PASS tanpa perubahan relevan.
+
+## Rollback
+
+Jika gate gagal: tutup akses reviewer dan matikan flag terkait terlebih dahulu; kembalikan pointer aplikasi **yang tercatat sebelum operasi** dan konfigurasi ingress yang kompatibel, lalu cocokkan served hash/penolakan akses. Jangan menunjuk backend lama yang tidak dapat membaca snapshot v2 sebagai nilai penuh. Pertahankan ledger, review, release baru dan receipt kegagalan untuk investigasi. Tidak ada restore database otomatis atau penghapusan evidence. Promosi ditahan jika tuple rollback tidak lengkap.
+
+Keputusan saat ini: **HOLD operasi**. Yang belum dibuktikan di staging adalah ingress terpisah, tuple final termasuk STG-03, binding current saat cutover, rollback tuple kompatibel, dan E2E pada tuple tersebut. Retensi PASS lokal tidak membuka rilis resmi atau menghapus kebutuhan validasi akademik/perangkat yang masih terbuka.

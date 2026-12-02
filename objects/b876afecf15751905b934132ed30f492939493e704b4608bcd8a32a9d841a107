@@ -1,0 +1,381 @@
+import 'package:dio/dio.dart';
+import 'dart:async';
+import '../core/network/api_exception.dart';
+import 'dart:ui' as ui;
+import 'student_profile_camera.dart';
+import 'package:image_picker/image_picker.dart';
+import '../features/profile/presentation/providers/profile_provider.dart';
+import '../features/profile/presentation/providers/profile_avatar_provider.dart';
+import '../features/profile/domain/models/edit_profile_request.dart';
+import '../features/profile/domain/models/profile_update_outcome.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../features/learning_progress/domain/models/module_learning_progress.dart';
+import '../features/learning_progress/presentation/providers/module_learning_progress_provider.dart';
+import '../features/assessment/data/repositories/assessment_repository.dart';
+import '../features/assessment/domain/models/assessment_models.dart';
+import '../features/assessment/domain/models/assessment_learning_context.dart';
+import '../features/assessment/presentation/providers/assessment_learning_context_provider.dart';
+import 'student_assessment_context.dart';
+import '../features/assessment/presentation/providers/assessment_provider.dart';
+import '../features/auth/presentation/providers/auth_provider.dart';
+import '../features/dashboard/presentation/providers/dashboard_provider.dart';
+import '../features/education/domain/models/learning_module.dart';
+import '../features/education/presentation/providers/education_provider.dart';
+import '../features/learner/application/production_journey_provider.dart';
+import '../features/production_path_report/presentation/providers/production_path_report_provider.dart';
+import '../features/vr_experience/application/secure_webxr_launcher.dart';
+import 'student_assessment_type.dart';
+import 'student_assessment_error.dart';
+import 'student_web_shell.dart';
+import 'student_web_theme.dart';
+import 'student_qa_fixture.dart';
+import 'student_web_resume.dart';
+import 'student_web_status.dart';
+import 'student_observe_readback.dart';
+import 'student_web_components.dart';
+import 'student_own_learning_history.dart';
+import 'student_machine_explorer.dart';
+import '../features/learning_results/presentation/widgets/rnd_pilot_progress_section.dart';
+
+part 'student_login_page.dart';
+part 'student_web_workspaces.dart';
+part 'student_web_premium.dart';
+part 'student_learning_overview.dart';
+part 'student_learn_catalog.dart';
+part 'student_simulation_catalog.dart';
+part 'student_assessment_catalog.dart';
+part 'student_profile_workspace.dart';
+part 'student_profile_components.dart';
+part 'student_profile_camera_dialog.dart';
+
+class StudentModulePage extends ConsumerWidget {
+  const StudentModulePage({required this.slug, super.key});
+  final String slug;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final journey = ref.watch(productionJourneyProvider);
+    final materials = ref.watch(edukasiProvider);
+    return StudentPageLayout(
+      children: [
+        TextButton.icon(
+          onPressed: () => context.go('/journey'),
+          icon: const Icon(Icons.arrow_back),
+          label: const Text('Perjalanan belajar'),
+        ),
+        journey.when(
+          loading: () => const StudentAsyncState(
+            message: 'Memeriksa ruang belajar…',
+            loading: true,
+          ),
+          error: (_, _) => StudentAsyncState(
+            message: 'Ruang ini belum dapat diperiksa.',
+            onRetry: () => ref.invalidate(productionJourneyProvider),
+          ),
+          data: (scenes) {
+            final scene = scenes.where((item) => item.slug == slug).firstOrNull;
+            if (scene == null) {
+              return const StudentAsyncState(message: 'Ruang tidak ditemukan.');
+            }
+            final sceneMaterials =
+                materials.asData?.value
+                    .where(
+                      (item) =>
+                          item.sourceType != 'local_fallback' &&
+                          item.sceneSlug == slug &&
+                          _visibleMaterial(item),
+                    )
+                    .toList() ??
+                [];
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                StudentSectionHeading(
+                  scene.title,
+                  subtitle:
+                      'Ruang ${productionScenes.indexWhere((item) => item.slug == slug) + 1} dari 13 · ${sceneProgressLabel(scene)}',
+                ),
+                const StudentEyebrow('DARI KONSEP KE PENGALAMAN'),
+                const SizedBox(height: 12),
+                StudentColumns(
+                  primary: StudentPanel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _Eyebrow('KESIAPAN BELAJAR'),
+                        const SizedBox(height: 9),
+                        Text(
+                          sceneAssessmentLabel(scene),
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          scene.unlocked == true
+                              ? 'Aktivitas berikutnya: ${nextActivityLabel(scene)}'
+                              : scene.unlocked == false
+                              ? 'Ruang ini terkunci sesuai persyaratan belajar.'
+                              : 'Kesiapan belum tersedia. Muat ulang untuk memeriksa ruang ini.',
+                        ),
+                        if (!scene.contractError &&
+                            ((scene.unlocked != false &&
+                                    scene.nextAction == 'continue_vr') ||
+                                (scene.unlocked == true &&
+                                    const [
+                                      'take_pretest',
+                                      'take_posttest',
+                                      'retake_posttest',
+                                      'launch_vr',
+                                      'continue_vr',
+                                    ].contains(scene.nextAction)))) ...[
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: () => _openAction(context, scene),
+                            child: Text(nextActivityLabel(scene)),
+                          ),
+                        ],
+                        if (scene.unlocked == null || scene.contractError) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton.icon(
+                            onPressed: () =>
+                                ref.invalidate(productionJourneyProvider),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Periksa status'),
+                          ),
+                        ],
+                        if (scene.pretestCompleted == true) ...[
+                          const SizedBox(height: 12),
+                          OutlinedButton(
+                            onPressed: () =>
+                                context.go('/assessments/${scene.slug}/pre'),
+                            child: const Text('Detail pretest'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  secondary: StudentPanel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const StudentEyebrow('CATATAN RUANG'),
+                        const SizedBox(height: 8),
+                        StudentFact(
+                          label: 'Pretest',
+                          value: studentPretestLabel(scene.pretestCompleted),
+                          icon: Icons.fact_check_outlined,
+                        ),
+                        const Divider(height: 1),
+                        StudentFact(
+                          label: 'Sesi VR',
+                          value: vrStatusLabel(scene.vrStatus),
+                          icon: Icons.view_in_ar_outlined,
+                        ),
+                        const Divider(height: 1),
+                        StudentFact(
+                          label: 'Posttest',
+                          value: studentPosttestLabel(scene.posttestPassed),
+                          icon: Icons.assignment_turned_in_outlined,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  'Tahap belajar Anda',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 10),
+                _StageStrip(
+                  scene: scene,
+                  hasMaterial: sceneMaterials.isNotEmpty,
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  'Materi yang tersedia untuk ruang ini',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 10),
+                materials.when(
+                  loading: () => const StudentAsyncState(
+                    message: 'Memuat materi ruang…',
+                    loading: true,
+                  ),
+                  error: (_, _) => StudentAsyncState(
+                    message: 'Materi ruang belum tersedia.',
+                    onRetry: () => ref.invalidate(edukasiProvider),
+                  ),
+                  data: (items) => sceneMaterials.isEmpty
+                      ? const StudentAsyncState(
+                          message:
+                              'Belum ada materi yang tersedia untuk ruang ini.',
+                        )
+                      : Column(
+                          children: [
+                            for (final item in sceneMaterials)
+                              _MaterialTile(item: item),
+                          ],
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+void _openAction(BuildContext context, LearnerScene scene) {
+  switch (scene.nextAction) {
+    case 'take_pretest':
+      context.go('/assessments/${scene.slug}/pre');
+    case 'take_posttest':
+    case 'retake_posttest':
+      context.go('/assessments/${scene.slug}/post');
+    case 'launch_vr':
+    case 'continue_vr':
+      context.go('/simulation/${scene.slug}');
+  }
+}
+
+LearnerScene? _currentScene(List<LearnerScene> scenes) {
+  // Navigation priority only. Review the existing session in the launch
+  // workspace; sessionIntent still validates identity/context before Resume.
+  for (final scene in scenes) {
+    if (!scene.contractError &&
+        scene.unlocked != false &&
+        scene.nextAction == 'continue_vr') {
+      return scene;
+    }
+  }
+  for (final scene in scenes) {
+    if (!scene.contractError &&
+        scene.unlocked == true &&
+        const [
+          'take_pretest',
+          'launch_vr',
+          'take_posttest',
+          'retake_posttest',
+        ].contains(scene.nextAction)) {
+      return scene;
+    }
+  }
+  for (final scene in scenes) {
+    if (scene.posttestPassed != true) return scene;
+  }
+  return null;
+}
+
+bool _visibleMaterial(LearningModule item) {
+  final raw =
+      '${item.status} ${item.title} ${item.description} ${item.shortSummary ?? ''}';
+  return !raw.contains('CONTENT_VALIDATION_REQUIRED') &&
+      item.status.toLowerCase() != 'locked';
+}
+
+class _Eyebrow extends StatelessWidget {
+  const _Eyebrow(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: const TextStyle(
+      fontSize: 11,
+      letterSpacing: 1.4,
+      color: StudentWebTheme.teal,
+      fontWeight: FontWeight.w700,
+    ),
+  );
+}
+
+class _ResponsivePanels extends StatelessWidget {
+  const _ResponsivePanels({required this.width, required this.children});
+  final double width;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns =
+          constraints.maxWidth >= 740 &&
+              MediaQuery.textScalerOf(context).scale(1) < 1.6
+          ? 2
+          : 1;
+      final tileWidth = (constraints.maxWidth - (columns - 1) * 14) / columns;
+      return Wrap(
+        spacing: 14,
+        runSpacing: 14,
+        children: [
+          for (final child in children)
+            SizedBox(width: tileWidth, child: child),
+        ],
+      );
+    },
+  );
+}
+
+class _StageStrip extends StatelessWidget {
+  const _StageStrip({required this.scene, required this.hasMaterial});
+  final LearnerScene scene;
+  final bool hasMaterial;
+
+  @override
+  Widget build(BuildContext context) {
+    final stages = <({String label, String status})>[
+      if (hasMaterial) (label: 'Belajar', status: 'Materi tersedia'),
+      (label: 'Pretest', status: studentPretestLabel(scene.pretestCompleted)),
+      (label: 'Simulasi', status: vrStatusLabel(scene.vrStatus)),
+      (label: 'Posttest', status: studentPosttestLabel(scene.posttestPassed)),
+      if (scene.posttestPassed == true) (label: 'Hasil', status: 'Tercatat'),
+      if (scene.nextAction == 'retake_posttest')
+        (label: 'Pengulangan', status: 'Tinjau opsi'),
+    ];
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final stage in stages)
+          Chip(
+            label: Text('${stage.label} · ${stage.status}'),
+            backgroundColor: StudentWebTheme.surface,
+            side: const BorderSide(color: StudentWebTheme.line),
+          ),
+      ],
+    );
+  }
+}
+
+class _MaterialTile extends StatelessWidget {
+  const _MaterialTile({required this.item});
+  final LearningModule item;
+  @override
+  Widget build(BuildContext context) => StudentPanel(
+    child: StudentItemLayout(
+      leading: Icon(
+        item.type == 'video'
+            ? Icons.play_circle_outline
+            : Icons.description_outlined,
+        color: StudentWebTheme.blue,
+      ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(item.title, style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            '${resourceTypeLabel(item.type)} · ${item.category}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+      ),
+      trailing: OutlinedButton(
+        onPressed: () => context.go('/knowledge'),
+        child: const Text('Lihat'),
+      ),
+    ),
+  );
+}

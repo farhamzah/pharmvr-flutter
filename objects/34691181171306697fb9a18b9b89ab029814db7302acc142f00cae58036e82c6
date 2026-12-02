@@ -1,0 +1,60 @@
+import type { Area } from '../rd-complex-r01/layout';
+
+export type CandidateId='analytical_sieve'|'roller_compactor'|'powder_flow'|'bulk_tap_density'|'moisture_loss'|'sugar_pan';
+export type Point=[number,number,number];
+type Setting={id:string;label:string;unit:string;initial:number;min:number;max:number};
+type Station={area:Area;at:Point;label:string;load:string;action:string;settings:Setting[]};
+const field=(id:string,label:string,unit:string,initial:number,min:number,max:number):Setting=>({id,label,unit,initial,min,max});
+export const candidates:Record<CandidateId,Station>={
+  analytical_sieve:{area:'testing',at:[3.5,0,-12.3],label:'Pengayak analitik',load:'Timbang dan muat contoh',action:'Mulai pengayakan',settings:[
+    field('initial_mass_g','Massa contoh','g',48,10,100),field('amplitude_mm','Amplitudo','mm',1.2,.2,2.6),field('aperture_um','Bukaan ayakan','µm',500,200,850),field('duration_s','Waktu','s',8,3,22)]},
+  roller_compactor:{area:'pilot',at:[-7.3,0,-15.9],label:'Roller compactor',load:'Muat hopper',action:'Mulai pemadatan',settings:[
+    field('feed_screw_rpm','Putaran ulir','rpm',15,4,30),field('roll_speed_rpm','Putaran rol','rpm',8,2,20),field('roll_gap_mm','Celah rol','mm',2,1,5),field('roll_force_kn','Gaya rol','kN',3,1,8)]},
+  powder_flow:{area:'testing',at:[5.5,0,-12.3],label:'Penguji aliran serbuk',load:'Muat corong',action:'Buka shutter dan catat waktu',settings:[
+    field('outlet_mm','Diameter orifis','mm',12,5,23),field('sample_mass_g','Massa contoh','g',50,10,95)]},
+  bulk_tap_density:{area:'testing',at:[7.5,0,-12.3],label:'Penguji densitas curah dan ketuk',load:'Isi silinder',action:'Rekam curah dan mulai ketukan',settings:[
+    field('sample_mass_g','Massa contoh','g',40,10,80),field('tap_count','Target ketukan','ketukan',20,5,40),field('tap_rate_per_min','Laju ketukan','per menit',120,50,180),field('stroke_height_mm','Langkah vertikal','mm',4,2,6)]},
+  moisture_loss:{area:'testing',at:[9.5,0,-12.3],label:'Penganalisis susut pengeringan',load:'Tara pan dan timbang',action:'Mulai pemanasan',settings:[
+    field('initial_mass_g','Massa awal','g',5,2,8),field('drying_temp_c','Setelan pemanas','°C',68,40,90)]},
+  sugar_pan:{area:'pilot',at:[-9.5,0,-20.6],label:'Pan salut gula',load:'Muat inti model',action:'Mulai penyalutan',settings:[
+    field('pan_speed_rpm','Putaran pan','rpm',12,3,20),field('syrup_flow_ml_min','Laju sirup','mL/min',10,0,24),field('inlet_temp_c','Udara masuk','°C',39,28,52)]},
+};
+export const stationIds=Object.keys(candidates) as CandidateId[];
+export type Run={values:Record<string,number>;elapsed:number;phase:'empty'|'ready'|'running'|'paused'|'complete'};
+export const newRun=(id:CandidateId):Run=>({values:Object.fromEntries(candidates[id].settings.map(item=>[item.id,item.initial])),elapsed:0,phase:'empty'});
+const round=(value:number)=>Math.round(value*100)/100;
+export function duration(id:CandidateId,v:Record<string,number>) {
+  switch(id) {
+    case 'analytical_sieve':return v.duration_s;
+    case 'powder_flow':return v.outlet_mm<=7?6:v.sample_mass_g/(v.outlet_mm*.57);
+    case 'bulk_tap_density':return 60*v.tap_count/v.tap_rate_per_min;
+    case 'moisture_loss':return 18;
+    case 'sugar_pan':return 14;
+    default:return 12;
+  }
+}
+export function report(id:CandidateId,run:Run) {
+  const v=run.values;const t=run.elapsed;
+  switch(id){
+    case 'analytical_sieve':{
+      const moved=v.initial_mass_g*Math.min(.8,v.aperture_um/1300+.12*v.amplitude_mm)*Math.min(1,t/v.duration_s);
+      return [['Massa lolos',round(moved),'g'],['Fraksi tertahan',round(v.initial_mass_g-moved),'g']];
+    }
+    case 'roller_compactor':return [['Pita tertampung',round(t*v.feed_screw_rpm*.045),'g'],
+      ['Indeks pemadatan',round(t>0?v.roll_force_kn/(v.roll_gap_mm+v.roll_speed_rpm/8):0),'indeks']];
+    case 'powder_flow':{
+      const flow=v.outlet_mm<=7?0:v.outlet_mm*.57;
+      return [['Serbuk terkumpul',round(Math.min(v.sample_mass_g,t*flow)),'g'],['Laju model',round(t>0?flow:0),'g/s']];
+    }
+    case 'bulk_tap_density':{
+      const count=Math.min(v.tap_count,Math.floor(t*v.tap_rate_per_min/60));
+      const bulk=v.sample_mass_g*2;const tapped=bulk*(1-.24*(1-Math.exp(-count*v.stroke_height_mm/42)));
+      return [['Volume curah',round(bulk),'mL'],['Volume ketuk',round(tapped),'mL'],['Densitas ketuk',round(v.sample_mass_g/tapped),'g/mL'],['Ketukan',count,'']];
+    }
+    case 'moisture_loss':{
+      const loss=.065*(1-Math.exp(-t*(v.drying_temp_c/700)));
+      return [['Massa aktual',round(v.initial_mass_g*(1-loss)),'g'],['Susut model',round(100*loss),'%']];
+    }
+    case 'sugar_pan':return [['Kenaikan massa model',round(t*v.syrup_flow_ml_min*.027),'%'],['Udara keluar model',round(t?Math.max(22,v.inlet_temp_c-(v.syrup_flow_ml_min/5)):22),'°C']];
+  }
+}

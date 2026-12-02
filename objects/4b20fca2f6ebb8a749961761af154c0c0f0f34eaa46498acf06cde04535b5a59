@@ -1,0 +1,997 @@
+{
+  "revision": "R03-B05",
+  "base": "R03-B04",
+  "baseManifestSHA256": "bca5f0b2b17610c14951ac61cfc40c4e0a39aa048482778f5ecc9967e4440b1d",
+  "sourceDelta": [
+    "xr/src/features/capsule-b04/CapsuleBay.tsx",
+    "xr/src/features/capsule-b04/experiment.ts",
+    "xr/src/features/coating-b05/CoatingBay.tsx",
+    "xr/src/features/coating-b05/bay.css",
+    "xr/src/features/coating-b05/coreTrial.ts",
+    "xr/src/features/coating-b05/machines.ts",
+    "xr/src/features/coating-b05/study.ts",
+    "xr/src/features/particle-b02/ParticleLab.tsx",
+    "xr/src/features/rd-complex-r01/store.ts",
+    "xr/src/features/rd-complex-r01/wetBayPlan.ts",
+    "xr/src/features/tablet-b03/trial.ts"
+  ],
+  "preview": "http://127.0.0.1:9005/",
+  "runtimeFiles": 164,
+  "typecheck": "tsc scoped, exit 0",
+  "rubric": {
+    "modules": 14,
+    "criteria": 72,
+    "activities": 108,
+    "links": 100
+  },
+  "modeCoverage": [
+    "Explorer",
+    "Practice",
+    "Assessment",
+    "Training"
+  ],
+  "localBrowser": "two coating methods completed",
+  "physicalDevices": "NOT RUN",
+  "scientificValidation": "PENDING",
+  "officialScore": false,
+  "privateStaging": "HOLD",
+  "production": "HOLD",
+  "files": {
+    "BUKA-PREVIEW.cmd": {
+      "size": 330,
+      "sha256": "a63311971782de18037be82f83c9f2a1631499bd31cfe3756b1c36f83a255429"
+    },
+    "MULAI.html": {
+      "size": 16957,
+      "sha256": "5a25fdb64898f13f9315f8f862308b5332a5ce35ce5c8ba6e1764892fe3ae77e"
+    },
+    "Matriks-kapasitas.csv": {
+      "size": 1891,
+      "sha256": "ca11110e65658452145cb6e2be7caeb2b0dfc769c4c10c3ab035c602bb2cb24c"
+    },
+    "PharmVR-R03-B05-Review.pdf": {
+      "size": 3372935,
+      "sha256": "f9bbfb90114bdd78a59d1648627ac7c206bfe35d214925fa1563a750800022cb"
+    },
+    "model/INDEX.json": {
+      "size": 571,
+      "sha256": "6140ee59158b32027d3e77ac8a184e3b26e4505ee69644fffa6250621d45a6a0"
+    },
+    "model/film.glb": {
+      "size": 355868,
+      "sha256": "bd640acaca7f2aaa2ba4da909360c11c5c9850c0279b935b3e09d32310fd88de"
+    },
+    "model/preparation.glb": {
+      "size": 90712,
+      "sha256": "79aa2fcd9be63126867eeb83e07379d51ce4639a9897cba4d43a38e4c0cdd244"
+    },
+    "model/sugar.glb": {
+      "size": 157620,
+      "sha256": "901db52d8344f5b0619f3f0f0e3d1195fe5a6684192a6c0468bac6dbce8720f7"
+    },
+    "preview.cjs": {
+      "size": 994,
+      "sha256": "272eb66b1e297b5348976f6963103403b30330c70ce185ae9316fa8cf395c9cb"
+    },
+    "qa/B02-NERACA.json": {
+      "size": 8457,
+      "sha256": "52c8cdc12e81059637b8d62cfa35b454e4babbf1d53050d046ffecdbf78763ac"
+    },
+    "qa/CONTOH-JURNAL-B04.json": {
+      "size": 6030,
+      "sha256": "dadf2ca0702127dfd0ce96d1fbf443b7d8d8af0c156fdf0a2b217941bc24dccd"
+    },
+    "qa/DOMAIN.json": {
+      "size": 21756,
+      "sha256": "a20d767b1563259de3e2c982423afe970e9d03af9a6679c369742ca8ec89f0ba"
+    },
+    "qa/FAKTOR-basah.json": {
+      "size": 3492,
+      "sha256": "dfa3edacca1205eca91bf9a9d01a1d635b489711e1570278d670f4b85f9f98fd"
+    },
+    "qa/FAKTOR-kering.json": {
+      "size": 3507,
+      "sha256": "94c365e8bf9ebee1d01bfd27287e69563be6ca664388860036ee3d13bddeb93d"
+    },
+    "qa/FAKTOR-langsung.json": {
+      "size": 3522,
+      "sha256": "e4ea52de926c404aadcbb0b3ba41206b3fcc75a569b47ae8ee6c958b095ff022"
+    },
+    "qa/S08-DOMAIN.json": {
+      "size": 20089,
+      "sha256": "41c36f1dad938c658e217d43ebebe497dbb3475a0428e0c3ed91adc2dfe2286d"
+    },
+    "qa/S10-DOMAIN.json": {
+      "size": 21899,
+      "sha256": "62cd8f927cb173ea6dc1ee6ce9afc39dcdc5a6344bc50eaf3b5aa13748d5a8ce"
+    },
+    "qa/S10-OBJEK.json": {
+      "size": 153,
+      "sha256": "6374ab957e702ab2f09e671db79b86bfc00801677b814d76e2fc6ab46df25c78"
+    },
+    "qa/S10-TRACE.json": {
+      "size": 3170,
+      "sha256": "b8033c349e85379929febd5ddb99be8026e95b20dc7dfb0bb366860fd519a53b"
+    },
+    "qa/S10-UI-JURNAL.json": {
+      "size": 9027,
+      "sha256": "d9a4e217be8d14501d096f748989901ba99c7caf37890ee647f513a22a2875e5"
+    },
+    "qa/S10-UI.json": {
+      "size": 684,
+      "sha256": "745c8d7074fae416cd5bd073d23e6c162cea0927a90173a8b91bb77495e07510"
+    },
+    "qa/TOOLING.json": {
+      "size": 94,
+      "sha256": "efd907ffdbc3124b3be3e8ace32dec7e70bdc3af59acc60be3a131b5cd9d6b6b"
+    },
+    "qa/TRIAL-basah.json": {
+      "size": 4404,
+      "sha256": "eeba0846556abddba9ca1a15ef60c8707b12a54099a8c271ac2575ddc70e2ae1"
+    },
+    "qa/TRIAL-kering.json": {
+      "size": 3229,
+      "sha256": "ce28cc3773bf3729db481b04fb9e54d358f2314d3ee8ad0dcf7c9c30a592b56a"
+    },
+    "qa/TRIAL-langsung.json": {
+      "size": 2912,
+      "sha256": "e2dde4e1d251c274c899562cd5d78f84cd3658fe8c2476e680e7f64cb851dc0d"
+    },
+    "qa/b02-contract.cjs": {
+      "size": 3100,
+      "sha256": "52a17d0311d8e8cc31b9b6232ff9b15db86c0cf59a27c7b0c1bfe915bc00c800"
+    },
+    "qa/b03-contract.cjs": {
+      "size": 5487,
+      "sha256": "7339c5f083491a68e6ad46751dbea6d802df05fa81fa403304bf185c6068fe42"
+    },
+    "qa/browser.cjs": {
+      "size": 7051,
+      "sha256": "683ab72f5f80408bf9bd8560c75f930eb1134327aee64184c631a17552bdb1ac"
+    },
+    "qa/direct.cjs": {
+      "size": 3118,
+      "sha256": "e36dcc0ad59227ec6248151dbddb0b1be649028bc8e5da83276100865804b05e"
+    },
+    "qa/export-b05.cjs": {
+      "size": 1824,
+      "sha256": "5d3b54b0e2402f76aae6f20c5e4b9b2580760ab8ca74186c67b8f6a7c9104339"
+    },
+    "qa/package.py": {
+      "size": 2771,
+      "sha256": "05d09c3a38b05c588812feaa8fd4314dc8352de9bdb5c77ce11391ab42137ac1"
+    },
+    "qa/photos.py": {
+      "size": 866,
+      "sha256": "0cf0048883b22c81c57be55883814a981926b3fdf8730dc11979d0b6f653096a"
+    },
+    "qa/print.cjs": {
+      "size": 940,
+      "sha256": "c2070e87355b559d08970932fb5ae53f45ca5086cc61162bf25d3ebbe77d1588"
+    },
+    "qa/references.py": {
+      "size": 1200,
+      "sha256": "4300ebadc97f64291ea89b56e3b3402a3acefc9a4b7ae0a63ba6e3a44b939130"
+    },
+    "qa/report.py": {
+      "size": 14034,
+      "sha256": "ab795d4b2e6d599ebf5775829d715cf6872eb019b0bdf2c50c680b182815f7ce"
+    },
+    "qa/trace.py": {
+      "size": 3144,
+      "sha256": "22e74a2f594c8c79a9a085d9d0de79341403dc2e13af299b9444bbb27efd2871"
+    },
+    "qa/verify-b04.cjs": {
+      "size": 4530,
+      "sha256": "40cb92710edddabc16a851c3658c364cd7ec6adadba2e3d3e078d83de03fd4fa"
+    },
+    "qa/verify.cjs": {
+      "size": 5986,
+      "sha256": "7cb457e188a65cfb7ce00b59e6d445417e6867ec6c5bbe79ea87aaaae6afeea1"
+    },
+    "ref/Bohle.jpg": {
+      "size": 60307,
+      "sha256": "79dba5999274d57a0d37348ad6571e287a92ef822bc511af7eec637597ed27f0"
+    },
+    "ref/Caleva.jpg": {
+      "size": 15425,
+      "sha256": "f9931be693f243edc6b1adc51ef528e95d69f3d4d9230c6f2bf787e8cb8a9ac8"
+    },
+    "ref/OEM.jpg": {
+      "size": 20529,
+      "sha256": "08a8164df0d50de66c30714f88ea3faa88d0fbc1ea898aa2eb0ad3903f39bf5a"
+    },
+    "ref/Shakti.jpg": {
+      "size": 12225,
+      "sha256": "38f4a60e906695d65a6b016418474f768ab134ceb7e49a53f7ca8b6687e6720f"
+    },
+    "ref/photo-locations.json": {
+      "size": 1702,
+      "sha256": "af2845807d5f466f92c2acbf71799f27f33ef8bad7894e9b57e8cff498dd4e3d"
+    },
+    "ref/photos.json": {
+      "size": 356,
+      "sha256": "e9ba6b21037f986e8c4ac19665fa63562ecda730ff60d6c46fcb68cf2d7b60a3"
+    },
+    "release/verified/assets/AirlockScene-C8qZE7_w.js": {
+      "size": 27331,
+      "sha256": "79ceab898e7059bd17a6f54768cc2cd7551eaf6886a50bf1bb21007b2c4badda"
+    },
+    "release/verified/assets/Billboard-Cum0erK8.js": {
+      "size": 673,
+      "sha256": "0c74a52427cea608d225b9131008ae7f4cf7ac0886c5dc787d8e08f80a87fc34"
+    },
+    "release/verified/assets/BlisterMachine-BXs0mFd_.js": {
+      "size": 48657,
+      "sha256": "b0ec3bb381cbd673faf553aebfa22c30ccc056650c4f376a575128f06d99ff5a"
+    },
+    "release/verified/assets/BlisteringRoomScene-ZJ1WwfHZ.js": {
+      "size": 41993,
+      "sha256": "241f3aa85624d5f70ccf5cd0e18de63f3a6bc49e62c79a609cdf88788156a9e7"
+    },
+    "release/verified/assets/CleanroomCeiling-DuSs-_1X.js": {
+      "size": 856,
+      "sha256": "2a200ac6472e807f0612b6a475e7646a91ff50bfa840ccb8e402d5afc349c7e0"
+    },
+    "release/verified/assets/CleanroomDoor-DDVq2e1M.js": {
+      "size": 4419,
+      "sha256": "2f4df1619912642f1b414f17db25a10d75de28e92a5f8c916a14189b93e793d7"
+    },
+    "release/verified/assets/CleanroomPressureMonitorSetV2-CvnPS5M6.js": {
+      "size": 12241,
+      "sha256": "84c89e279686eaf2b2e1d3131b4bb992a8065790e88682e364a3b20aa62c0019"
+    },
+    "release/verified/assets/CleanroomRecessedLighting-BaEVXZb2.js": {
+      "size": 7994,
+      "sha256": "cc9556e26718284aecdf6c89b15dcc415b3c092dc1fb9d4b2e4723c789a118bd"
+    },
+    "release/verified/assets/CoatingMachines-DfPCeMPw.js": {
+      "size": 42939,
+      "sha256": "8b1e5ab00dae536a889d75c77380d3eabc4659926c7479f178d3f4c01696ac69"
+    },
+    "release/verified/assets/CoatingRoomScene-bh-xd8IF.js": {
+      "size": 40672,
+      "sha256": "ecdd4d0008560cc2c3b4953a736093d81b2042f4f825243a2cb48aaa56712fb4"
+    },
+    "release/verified/assets/ContactShadows-DaP_w2wa.js": {
+      "size": 2085,
+      "sha256": "e7545ecdafd25e8398a70a33db2c000373a2b0fea87b1bf9dab7062737a2a76c"
+    },
+    "release/verified/assets/Edges-D8rQ4Kf9.js": {
+      "size": 743,
+      "sha256": "87f2dcffd2d264622ae358bdd04eabed5191b3780fd93d304518859568197842"
+    },
+    "release/verified/assets/EnvironmentalMonitoringSet-Drm93zED.js": {
+      "size": 2431,
+      "sha256": "b888d71625ff9bc60b776ab955ba4b09a262440a881767d239001e5d0d63cc44"
+    },
+    "release/verified/assets/EventDispatcher-FdowiOwe.js": {
+      "size": 820,
+      "sha256": "12dc5119936c36062c70fe05f5604f46f4515b995c7a5c2f32964dd07dd5dbde"
+    },
+    "release/verified/assets/ExhibitModel-0XumLBJp.js": {
+      "size": 14346,
+      "sha256": "202c8eceed186b804803a533d3273ed9426beb218a7452d103a942688edb8989"
+    },
+    "release/verified/assets/FactoryConnectionRoom-BjGTGgLu.js": {
+      "size": 800,
+      "sha256": "e1db3b32564bfe04d79e1402b68aaabeafc3ac4c7749b60a96ff569f7f089f93"
+    },
+    "release/verified/assets/FinalMixingRoomScene-CcQC8jhW.js": {
+      "size": 74584,
+      "sha256": "c8e2edf75d33e203d64c9b62f48c27cb6c97087f2fd5fa561584dbe315b0ec70"
+    },
+    "release/verified/assets/GalleryConnectionRoom-WPVGwaGI.js": {
+      "size": 50221,
+      "sha256": "f66522cb0eed793bf98cf9fe1e14227eded4ddc2cd7b4493d7719ac45921001e"
+    },
+    "release/verified/assets/GallerySpectrometer-D-2xGyaq.js": {
+      "size": 85397,
+      "sha256": "f5c41a6914315cb29003328bdfc8896fcec56dca4b09fd0ec104a76d9c6e5873"
+    },
+    "release/verified/assets/GmpStandardRoomScene-Dj8yYbw8.js": {
+      "size": 47800,
+      "sha256": "239231cfa6d18c1b0977beb176b85697203a36e5247f9a5be6f6b0819567ba3a"
+    },
+    "release/verified/assets/GoldenPressVisual-OEfnzPO4.js": {
+      "size": 7386,
+      "sha256": "9899bed35758d59f022d3d9f5a0442ca5725d929462298eb4fdfa88125d9aa75"
+    },
+    "release/verified/assets/GowningScene-BV_hAVMY.js": {
+      "size": 29006,
+      "sha256": "c006aaeda29b8e79d0d092564bd74cf79b1ced2e6e7446ebac7909efc45fd55b"
+    },
+    "release/verified/assets/GranulationMachines-aztD92B_.js": {
+      "size": 75905,
+      "sha256": "87771e319397e2386e65841905baa7e68e33b2c5d542702638fc337717ff9223"
+    },
+    "release/verified/assets/GranulationRoomScene-CzTImYN4.js": {
+      "size": 69805,
+      "sha256": "7f545140210eddd8ee063fed3fe076a9de126340b787df12e4b0345f2f53b7b7"
+    },
+    "release/verified/assets/HVACReturn-B0GtVWpG.js": {
+      "size": 1136,
+      "sha256": "fd03bf8b685dcd79277a8b06c0327b27a4bf4fbd5e47c773aaa80773b0141d94"
+    },
+    "release/verified/assets/HVACSupply-DDqjD0Qs.js": {
+      "size": 2762,
+      "sha256": "9c6cc4b28bbbb16e5e791bda19244f5048d063a831da7c0e79d27043940950a5"
+    },
+    "release/verified/assets/HygieneScene-CCfkvgEE.js": {
+      "size": 49228,
+      "sha256": "fafcaf562d2ff80ddcb6a32f13c8bd26aab36c21de187086e404f731c1b9f9a4"
+    },
+    "release/verified/assets/HygieneScene-DZlQgQ7Q.css": {
+      "size": 7593,
+      "sha256": "19da2971c0950b76112f0521d3d1d65a3b964da925420f88f66255abe7116458"
+    },
+    "release/verified/assets/InteractiveObject-Cp_rIA5m.js": {
+      "size": 783,
+      "sha256": "1f8398e753300bb60c5dc1ed35913218328d05bf4f7e5c45fd5d8566fb8ab1c1"
+    },
+    "release/verified/assets/KnowledgeHotspot-BCLfjtZa.js": {
+      "size": 3343,
+      "sha256": "929c8560842b9315b33740072c003e14e59d5c90554571cd70160e80f79fe6d8"
+    },
+    "release/verified/assets/LabRoomEquipment-B-6Ego35.js": {
+      "size": 8084,
+      "sha256": "ee1dadd26a194acb8400458af3db2bbe32e7c3e85e539d6a56c063e29c14f2ca"
+    },
+    "release/verified/assets/Line-D83uRhvS.js": {
+      "size": 19830,
+      "sha256": "6f778bef073bcbc0f07d2ca493ef8084d185569e368c8d5d5739087e969796ed"
+    },
+    "release/verified/assets/LobbyCpobOverviewPanel-C3JXY3Q2.js": {
+      "size": 6987,
+      "sha256": "030a383f961fb53aae7107a9c663f7800430daba4b00e3ffa116f79e7a1e47b4"
+    },
+    "release/verified/assets/LobbyScene-CorOcYkf.css": {
+      "size": 6910,
+      "sha256": "8ac174b8d724f26c63ad70f195ab00b325a5f014fbb4cce85bf50df0b53ec3b1"
+    },
+    "release/verified/assets/LobbyScene-fgwEUAQB.js": {
+      "size": 39216,
+      "sha256": "d5efb4774bece042232fa6d9f6e95ee581e34f3501527b4d25c88e8d8d874ed8"
+    },
+    "release/verified/assets/MobileSceneCompletionOverlay-NaptMBL0.js": {
+      "size": 7796,
+      "sha256": "00684bee11716a6909a7fb263d3bd9caa5cdc5fed525d761a331b02c29387b12"
+    },
+    "release/verified/assets/OpenSans-Regular-webfont-BoCUYWWE.woff": {
+      "size": 22660,
+      "sha256": "22e7a1b10c110072f5a0bfd16e2197a76b279ec879bcce8978fada1dc9ee5d40"
+    },
+    "release/verified/assets/OrbitControls-BzVn9xuE.js": {
+      "size": 14751,
+      "sha256": "37f09d9bab7bad450c0413566d01241798a3ac5b9ac28b0a5f4f82c5b88d8835"
+    },
+    "release/verified/assets/ParticleLab-Cz4JuWSA.js": {
+      "size": 112516,
+      "sha256": "5440de530061a3e503b3615b01f18b56f45d65172d9589364e8c330c1e194769"
+    },
+    "release/verified/assets/ParticleLab-R6pCmElx.css": {
+      "size": 5494,
+      "sha256": "6d0cb3938a262a51d87ef105ffd5e58483225ff2d858fb59b55e79375909f3fa"
+    },
+    "release/verified/assets/PerspectiveCamera-Bu0hFkQo.js": {
+      "size": 1457,
+      "sha256": "47f19b8bdcda36080a0625f42ac98a638cbf9fc989399d0fddb5e597e9d8c6b9"
+    },
+    "release/verified/assets/ProductionCorridorScene-DcUrkHoy.js": {
+      "size": 38056,
+      "sha256": "18a222d97e8c29911bde3e2745551ea93615a80863e337269721c1a137723ff3"
+    },
+    "release/verified/assets/ProductionHotspot-DUh2t5pn.js": {
+      "size": 10595,
+      "sha256": "769dde4cb1ef9ebc3479b039fcef1cd88c0ddeb254b19ae33ea7059831f08edd"
+    },
+    "release/verified/assets/ProductionRoomEquipment-Dj8950ej.js": {
+      "size": 48707,
+      "sha256": "660b35a1cd27f2e60d8580972a68c34c3a77efbefe1d8d9d775ea9f3b5ceb726"
+    },
+    "release/verified/assets/QAOfficeScene-CiLJZ-J3.js": {
+      "size": 69680,
+      "sha256": "554c50a81140bd1a9ec65d137fff5a399a2f2a3ab57b76087b6428146b20f31b"
+    },
+    "release/verified/assets/QAOfficeScene-DKsIWRhf.css": {
+      "size": 32744,
+      "sha256": "3ce188429db586ddf5376f659bf3740c774fc01963b7e2935914ef3a84c6a19f"
+    },
+    "release/verified/assets/QCLabScene-BcjnMeU8.js": {
+      "size": 133002,
+      "sha256": "66f49e7b8140e235e00b8bd81254b00c38797ec8f11546a1614e9ac95dd4f5f5"
+    },
+    "release/verified/assets/QCLabScene-CsNOjBCu.css": {
+      "size": 21712,
+      "sha256": "9e0f13c61a6f1e90961c8e144e9448ba4406df926e67ee6253a4e73d242ac603"
+    },
+    "release/verified/assets/RawMaterialWarehouseScene-D_LJ0RzD.js": {
+      "size": 58507,
+      "sha256": "2713a46cc8b0f7217fa4b020c00fd69e5db76b14bfec8173892a8ba4e5e2e83b"
+    },
+    "release/verified/assets/RoomEnvironment-DyEJFVJu.js": {
+      "size": 1921,
+      "sha256": "e3e0be1293d782c32f64cb7375bf882c6b46ebacbda3d3a3385a0b2ab2769585"
+    },
+    "release/verified/assets/Rooms-BXw4jeT0.js": {
+      "size": 16236,
+      "sha256": "27d51e4066213d95590a8f0faf4563d63661834d5034e9719f2c41694be282de"
+    },
+    "release/verified/assets/SceneActivityButton-BFPMJLRW.js": {
+      "size": 514,
+      "sha256": "bd8886428b34f67d8e942d08392036f6b9704e5bc7f7194b6238a077a85c320a"
+    },
+    "release/verified/assets/SceneNavigationPanel-DmCkJlW4.js": {
+      "size": 8923,
+      "sha256": "71518fe396ca22a9958984a38ae44e34072d28d0334f5c89729bd325ae2fc51d"
+    },
+    "release/verified/assets/SecondaryCartonerMachine-Cco0Joqn.js": {
+      "size": 40194,
+      "sha256": "61faaa7a00ca6b0d8b97459ee3591de7fc1294033036159a9114c9b0aa191398"
+    },
+    "release/verified/assets/SecondaryPackingRoomScene-D9JWHfi9.js": {
+      "size": 53595,
+      "sha256": "4e3445063ba654d0a58ebd5b8989f9be4e7890c047c402ea7996056b360bd41f"
+    },
+    "release/verified/assets/Sky-C6o-_Q01.js": {
+      "size": 747,
+      "sha256": "2182a4a2c94f7824c8331e273dae33b21e07531358b713d5a73c5cfcaa6cb26e"
+    },
+    "release/verified/assets/Sky-dhdwfbVB.js": {
+      "size": 6744,
+      "sha256": "0a1cbf3fd7ddaa1bb30e55684de2afaded05872d61f1e6788b0f901732bb6373"
+    },
+    "release/verified/assets/SmartObjectObserver-O7_5kMdY.js": {
+      "size": 8725,
+      "sha256": "7413d44cd239d2db12251c0f70820ee24ba59e28bd505d4f2e909095b4ddf187"
+    },
+    "release/verified/assets/StandardCleanroomShell-heLXChvG.js": {
+      "size": 10224,
+      "sha256": "23a7ad4de0410f87a00d0cdef29ef56d7cc64808800a8e7dc6e221b56e3d8aab"
+    },
+    "release/verified/assets/StandardExitCheckpointPanel-CcnPmAmi.js": {
+      "size": 9186,
+      "sha256": "009130206e3f193f56b994ef86ee0b35819283f561c8bc09bfced920bf0d4784"
+    },
+    "release/verified/assets/StaticSignMount-MJvlX47E.js": {
+      "size": 711,
+      "sha256": "3d7056f9a7a35b8afbbbf97145c8a8b883105240ff1610f62e981e0730cb551e"
+    },
+    "release/verified/assets/TabletPressPartStage-CnXMPn3h.js": {
+      "size": 3446,
+      "sha256": "99545a9211b16a1cbe9082b842841f98f4144d4bd9e16d0b1a6a905b2a9c2417"
+    },
+    "release/verified/assets/TablettingRoomScene-2awqjXmk.js": {
+      "size": 87887,
+      "sha256": "61d5878bcbb6cacc4e03f2397f591b3060bae70e1cdc42bf54d85c7a1e7d4a24"
+    },
+    "release/verified/assets/TablettingRoomScene-DytPialG.css": {
+      "size": 8203,
+      "sha256": "e2854c144bc1d845167597422fcf70c7ac22fe28defa78c9d3a41bc1fab1d534"
+    },
+    "release/verified/assets/TeleportPoint-iJNSZaHo.js": {
+      "size": 1718,
+      "sha256": "d02554ec96ad81cecc5f767e8ca8c2750e36b40fb389cbf5b8f8d921b6b02ba3"
+    },
+    "release/verified/assets/Texture-D78b9fzX.js": {
+      "size": 592,
+      "sha256": "ac4228ecd9c6ab1694dfdb370abb62a2d25d9d3518d59cbb7f637037602fadbe"
+    },
+    "release/verified/assets/TrainingRoomScene-CUilYVkR.css": {
+      "size": 3507,
+      "sha256": "43ebf0e1158ed38afd9b36d5641e4f8bbfd20f5e581d932cd02196bd68878dbf"
+    },
+    "release/verified/assets/TrainingRoomScene-WbPMI1t_.js": {
+      "size": 37640,
+      "sha256": "ff1fc32fe5f09551a48273585a032706ea837381250bccf3491379488cd3006c"
+    },
+    "release/verified/assets/VerticalBlurShader-GexZo4bo.js": {
+      "size": 2166,
+      "sha256": "277c7506c60f39105f0c4b5dcd585c800ac7b9aa8627af51abf3a6a0e42f24c3"
+    },
+    "release/verified/assets/WarehouseRoomScene-CcczVR0q.js": {
+      "size": 30720,
+      "sha256": "dac63ebcf27ccecd3829e0ee69f2af183d10f7f72a8be780b725e6c294a90d6b"
+    },
+    "release/verified/assets/WeighingProps-CdE-QbmB.js": {
+      "size": 20209,
+      "sha256": "101a1fb3cb88dc5df8e400cbff2ba3f36114fb14e19bc827b741b6b8ca825e77"
+    },
+    "release/verified/assets/WeighingRoomScene-DseC6RjF.js": {
+      "size": 23020,
+      "sha256": "95cc43ef8dcddeae60ada5d0a217a3ca4e022934cbf8db179852f45353bd0a50"
+    },
+    "release/verified/assets/WetBayFloorModels-DicamI1m.js": {
+      "size": 33278,
+      "sha256": "d3adb26f1ef0d586831eb74e4a99bd81aff3dd3ce919a148e34090f9085cf4f5"
+    },
+    "release/verified/assets/airlock-airshower-r01/pharmvr-airshower-r01.glb": {
+      "size": 2250772,
+      "sha256": "0cab5fe2fc8363027fc4b94bd48f50a4482de388ebcca0d6cd2a5c162561cb22"
+    },
+    "release/verified/assets/audio/lobby-ambient.mp3": {
+      "size": 2095036,
+      "sha256": "3c629cde0248bb6fbd7c4ad48f20327c48db592e4ece3d5fc11b7c0d1602f361"
+    },
+    "release/verified/assets/audio/tabletting/RECORDING-PROVENANCE.json": {
+      "size": 2160,
+      "sha256": "3f02834751aeaf82add821c0074d857c44803ab7abff3db51e5dccaefd7b2e03"
+    },
+    "release/verified/assets/audio/tabletting/recorded-lathe.mp3": {
+      "size": 281304,
+      "sha256": "15b6f982400efdcbd5473d84697a1e8ad0d2be3f5445dc27d02d3ebeaffd7523"
+    },
+    "release/verified/assets/audio/tabletting/recorded-tablets.mp3": {
+      "size": 30528,
+      "sha256": "7314c72e6d6dad69cd74cd9ad9f0f7261afaa5c28dc62e16c33f8d999f2348c2"
+    },
+    "release/verified/assets/audio/tabletting/recorded-ventilation.mp3": {
+      "size": 875232,
+      "sha256": "3704b5c38f8ea94b5ba209ae8039dded71e73a24a92b197380e09a4a8c83acbc"
+    },
+    "release/verified/assets/draco/LICENSE": {
+      "size": 14150,
+      "sha256": "a71fc5caaedee232c9f49b8ebf1647c5bb87ef5bbe800940ae61d4f245f41798"
+    },
+    "release/verified/assets/draco/NOTICE.md": {
+      "size": 472,
+      "sha256": "df0e4a2f108c4985557bd0e4621859fdf5de3fc4b74c4bdef6b75b21e964cebb"
+    },
+    "release/verified/assets/draco/THREE-LICENSE": {
+      "size": 1102,
+      "sha256": "a70d6dc2d2a6464ee9ee503b1881d5aa884abdec63b4c7064f0c5ad827a7d2b4"
+    },
+    "release/verified/assets/draco/draco_decoder.js": {
+      "size": 512498,
+      "sha256": "a47cd7c84911c5175bb0511c01ba41ddafb71873fd391f055def514398f5e7c4"
+    },
+    "release/verified/assets/draco/draco_decoder.wasm": {
+      "size": 192420,
+      "sha256": "a680d927bed9cb864ddbd63521868891af2bfbe755092761b4837487618df8ac"
+    },
+    "release/verified/assets/draco/draco_wasm_wrapper.js": {
+      "size": 58572,
+      "sha256": "f3ab54e2feabfe8bd37928b5f400bc10230dcc278c7e70bca5e025f63519d960"
+    },
+    "release/verified/assets/environment/potsdamer_platz_1k.hdr": {
+      "size": 1540678,
+      "sha256": "7afe4c2f9700ee78c7477c53fa355463d7dda1fdede401432d6b5f9ff0a95696"
+    },
+    "release/verified/assets/factory-equipment/processing-lab.jpg": {
+      "size": 283404,
+      "sha256": "ef5ac60c0484971be2fb018e6df798517b5f4c7b46270499817a5df841c85bf0"
+    },
+    "release/verified/assets/factory-equipment/production-core.jpg": {
+      "size": 254612,
+      "sha256": "af59812326143d0cb54488e06e65dccb47e9b4697cc6d89ecc2d588dad32e551"
+    },
+    "release/verified/assets/factory-equipment/quality-tools.jpg": {
+      "size": 235576,
+      "sha256": "6aaa005346218ba52e029ca357f3fd303e4881b56fca345fe78b53ee675cd186"
+    },
+    "release/verified/assets/factory-equipment/warehouse-tools.jpg": {
+      "size": 277119,
+      "sha256": "106eb43cdc0f03c6b9466ecc04d47c3ecafeed9c81cc18ccf90423f7224c8a4e"
+    },
+    "release/verified/assets/fonts/Inter.woff": {
+      "size": 30696,
+      "sha256": "e20fa0b4fd2dd26e4d14b3ac3cc922509c3a63fa5e910e90c614544aa042dd45"
+    },
+    "release/verified/assets/fonts/OFL.txt": {
+      "size": 4477,
+      "sha256": "3b0a5fca3d17942cde889069889dedbbbd075e9b599968c82a95f4d944e9b345"
+    },
+    "release/verified/assets/gowning-r01/gowning-kit-r01-final.glb": {
+      "size": 1513692,
+      "sha256": "d39d709e1c88b50943e6c9f9da9d4ba3df28e04d62ad409f82395922c08477f8"
+    },
+    "release/verified/assets/gowning-r02/OpenSans-Regular.woff": {
+      "size": 22660,
+      "sha256": "22e7a1b10c110072f5a0bfd16e2197a76b279ec879bcce8978fada1dc9ee5d40"
+    },
+    "release/verified/assets/gowning-r02/operator-and-garments-r02.glb": {
+      "size": 5194580,
+      "sha256": "7ff819e3bcb7ffc96b57075864e10434d765bc5cd46aa156d389e187332a5668"
+    },
+    "release/verified/assets/granulation-r01/dry-chassis.glb": {
+      "size": 159400,
+      "sha256": "5cd8591bbfbcda40f03b17c79ae9f842aeba6c9a673cd4dd716c43e51a8c1fe6"
+    },
+    "release/verified/assets/granulation-r01/fbd-skirt.glb": {
+      "size": 131284,
+      "sha256": "effe43061bfaa0d7df2f544f82ce7ac2f53ba31fb5852ab98da4253f04c8411e"
+    },
+    "release/verified/assets/granulation-r01/hsg-cabinet.glb": {
+      "size": 217000,
+      "sha256": "d2e8e74777c299eded8c54250881357383cb5758de47865d3635206084bfe580"
+    },
+    "release/verified/assets/granulation-r01/wet-chassis.glb": {
+      "size": 159400,
+      "sha256": "c30bbccc6b81a3f20f993967ada8878171b3ee87ef79b3df5ef54d681725c376"
+    },
+    "release/verified/assets/heroModels-COAIx5tq.js": {
+      "size": 7257,
+      "sha256": "ccd8809e90d85d21582a88f0b71b7088cf90252b6523b175d45f0ee660ae9222"
+    },
+    "release/verified/assets/hygiene-door-r04/stainless-door-r04.glb": {
+      "size": 966724,
+      "sha256": "ad8fd4eebe8ba7f9f7de98cd5d30c52cda3ec987e603a2da376f12def0ab76f3"
+    },
+    "release/verified/assets/hygiene-door-r04/stainless-door-r04.provenance.json": {
+      "size": 1193,
+      "sha256": "dc86a44e28fc8111aad0615806465756f66cbbf5146abc439ea194d5bfb680b3"
+    },
+    "release/verified/assets/hygiene-r02/entry-furniture.glb": {
+      "size": 3336060,
+      "sha256": "f89e586e83569419010fde4b08674064a226fc838b332a01b934f87d9fa12a50"
+    },
+    "release/verified/assets/hygiene-r03/process-and-door-r03-final.glb": {
+      "size": 2903820,
+      "sha256": "65a5d408dd55ae38a16441882f1ef24a206076172a2d1d70d8f02a1790621441"
+    },
+    "release/verified/assets/hygiene-r03/process-and-door-r03-final.provenance.json": {
+      "size": 371,
+      "sha256": "c20ca7fe105b7ab9d667e0981a795b397d231c188ff8d0c38ab9996932a78003"
+    },
+    "release/verified/assets/hygiene/basin-stainless-mr.png": {
+      "size": 155164,
+      "sha256": "f9b708ebb2652870b16183c692671c55a8de536f386e1c6684ee743dff33d10a"
+    },
+    "release/verified/assets/hygiene/fitting-stainless-mr.png": {
+      "size": 152872,
+      "sha256": "7a7c80b9e3c70d18fccc3dd2fc7e0fb7885b87252c834507066839ca2215f477"
+    },
+    "release/verified/assets/hygiene/hygiene-station-B.glb": {
+      "size": 2324792,
+      "sha256": "6aaf8935fadfe3afb773a28f5d87f5a356095ed59045fec7ea835afbbe99e332"
+    },
+    "release/verified/assets/hygiene/satin-stainless-mr.png": {
+      "size": 156770,
+      "sha256": "a44b8569e03492cd0850d2464edb5a03efe5d7a68e6ef8673f7a85b6c3d3c18b"
+    },
+    "release/verified/assets/hygiene/stainless-brush-normal.png": {
+      "size": 128549,
+      "sha256": "e654735a45e9332e429831a887dae4fe571d044fe91a0cd0ab572d24a179b263"
+    },
+    "release/verified/assets/index-BP8hZdSL.css": {
+      "size": 34907,
+      "sha256": "fe4ac991d2fcc00b0a64b780e982b2dbb5c685bb236a1d26cbacbf60f4bfbfc7"
+    },
+    "release/verified/assets/index-C-nj1ObU.js": {
+      "size": 2013731,
+      "sha256": "c86b29df1340e02e1bcea5aac4191783a10b061de83ff9068a89724531626d4b"
+    },
+    "release/verified/assets/learning-gallery-r01/blister.glb": {
+      "size": 3211476,
+      "sha256": "4e104319f6f4fae1119773d67e17a67779debfcc48a0077fe6763e63d8c2c14c"
+    },
+    "release/verified/assets/learning-gallery-r01/cartoner.glb": {
+      "size": 3279572,
+      "sha256": "cb14dc608eada49747bd5b689ca28155e2d5e221258017156428171444ec2cdf"
+    },
+    "release/verified/assets/learning-gallery-r01/coating.glb": {
+      "size": 1198836,
+      "sha256": "b101d497e0d5728259a173ae88232af7a2b3008089d57d0032c52285fc6aed44"
+    },
+    "release/verified/assets/learning-gallery-r01/disintegration.glb": {
+      "size": 1320440,
+      "sha256": "4dbbedeb58c0530c59abf8a76fbc5545810bdd15ee88b561dac31f5b075e8e81"
+    },
+    "release/verified/assets/learning-gallery-r01/dissolution.glb": {
+      "size": 1325936,
+      "sha256": "bc6c3d6475fe315575ef4f0ec39b71bafab58790d9c0ec616b586ec9fce77fe2"
+    },
+    "release/verified/assets/learning-gallery-r01/dry-sieve.glb": {
+      "size": 139368,
+      "sha256": "4cc4c4846bf4d6b711d677cac5ea2d3ac1aa3118951a7d0845401d941526e16c"
+    },
+    "release/verified/assets/learning-gallery-r01/fbd.glb": {
+      "size": 372960,
+      "sha256": "8894d5729fda96e61cd73597a9c2476ddc7c1e962c6da4af0832b3b74cd18e52"
+    },
+    "release/verified/assets/learning-gallery-r01/friability.glb": {
+      "size": 181904,
+      "sha256": "135139107de725cf3dae0dede4b36ce83149b63d60a3ea21b876490efbba2025"
+    },
+    "release/verified/assets/learning-gallery-r01/hardness.glb": {
+      "size": 142364,
+      "sha256": "a589a301060d4ffd5fa5a95276fc57500b849d1d1f31bbd27468c9d81716f026"
+    },
+    "release/verified/assets/learning-gallery-r01/hplc.glb": {
+      "size": 804128,
+      "sha256": "2f605176af7a07af0e7fd3c2b96bf2520e559a81a67796bfbdd6f4cee8c9b027"
+    },
+    "release/verified/assets/learning-gallery-r01/hsg.glb": {
+      "size": 452896,
+      "sha256": "5179c9069c759895f6717aaed58d7afbc1710386f6574dc59fd67f417a4fd95f"
+    },
+    "release/verified/assets/learning-gallery-r01/ibc-blender.glb": {
+      "size": 1024116,
+      "sha256": "087d56c7adfd132051f715d3ba024c148481fc4405f0b8006c418c198dac529d"
+    },
+    "release/verified/assets/learning-gallery-r01/pharma-equipment.glb": {
+      "size": 3050432,
+      "sha256": "723349cbe831576e299b0fb0c0b44d6c67bd695d523392e2cf953a7330c6b7a8"
+    },
+    "release/verified/assets/learning-gallery-r01/uv-vis.glb": {
+      "size": 134604,
+      "sha256": "41c1b71269c7d0dbd1bd240c9190315fc99fd939f572dcf9680a7f29807ab4df"
+    },
+    "release/verified/assets/learning-gallery-r01/wet-sieve.glb": {
+      "size": 448992,
+      "sha256": "7f23919f87b4f7299cdcc44afa702543c08e3fb58551cc0f99fa327aa8652105"
+    },
+    "release/verified/assets/lobby-bg.png": {
+      "size": 1839892,
+      "sha256": "5682563308a8943a70a5d5a0395f1a7484da19d4d69e8ba00290fe47aa08c892"
+    },
+    "release/verified/assets/logo.png": {
+      "size": 1325457,
+      "sha256": "f3d604ad03816ba97e7d5da03733467702da6cd07b7ec26ac7e08a594e72485f"
+    },
+    "release/verified/assets/models/pottanaman.glb": {
+      "size": 26661476,
+      "sha256": "b812d541af3d12ab615bb0171d3185964c38e5965dce2a478617bed05eca3097"
+    },
+    "release/verified/assets/models/vira_hologram.glb": {
+      "size": 10745360,
+      "sha256": "57d61236caf24865169c3736c1bfcd610090e884c6654df15632915271d33a50"
+    },
+    "release/verified/assets/packingFocus-C8sXRalb.js": {
+      "size": 1100,
+      "sha256": "389ab0219a0ce66784a0fc339b3fdd93a62d87c3742d7adfc3441192877646e9"
+    },
+    "release/verified/assets/pharmaMaterials-BpV9BCck.js": {
+      "size": 266,
+      "sha256": "eeea51df4e687ad89591c00703a79a7a062e16f497c5e73570baf616424141f1"
+    },
+    "release/verified/assets/pharmvr-display-mode-r01-300a5077658c709f.js": {
+      "size": 2478,
+      "sha256": "300a5077658c709f0a9ceff1282f13bf52deb695128c01b91cc2352c56221cf4"
+    },
+    "release/verified/assets/portal-previews/gallery.jpg": {
+      "size": 130435,
+      "sha256": "7cd7771f08b0099e2054fd4c4bcdc4eda086f1de92c3658ce68af2fd5d1d92ec"
+    },
+    "release/verified/assets/portal-previews/lobby.jpg": {
+      "size": 166484,
+      "sha256": "2a6fd778da201a9f80d185c5bb4877fc9f62206bbc506b23c6182b25ca8b73c8"
+    },
+    "release/verified/assets/production-kit/magnehelic-gauge-v1.svg": {
+      "size": 4144,
+      "sha256": "de9cb3a51dafd35c5b6c86005ba2d9a98b532d5a93813b2296ea5796981ef003"
+    },
+    "release/verified/assets/production-kit/magnehelic-gauge-v2.svg": {
+      "size": 11904,
+      "sha256": "9bfaa40a08a9c6ff193ab8c2f7ff1c33d9b8a05c5bfe5ce7fc7730f61aa008fa"
+    },
+    "release/verified/assets/roomEquipmentPreview-DFdta8lL.js": {
+      "size": 407,
+      "sha256": "dcb9d633d6f506f96670d6fa1938c530ea7771c15d552c57144b7e19afef1250"
+    },
+    "release/verified/assets/sceneActivityRun-BVe3uTPt.js": {
+      "size": 539,
+      "sha256": "21fa486bf2f8efbfef74e3d889267a4e41ede3db36015cf51a857774f989fa17"
+    },
+    "release/verified/assets/sceneEvidence-D2wChM4T.js": {
+      "size": 939,
+      "sha256": "48a2762a22f2ddd7fcb6092cfd4f055d2cedfed8cf108d64cdca86010b5f0546"
+    },
+    "release/verified/assets/sceneFlowService-BTlvnV7n.js": {
+      "size": 1807,
+      "sha256": "76efb6fa73b672accfdc120b771b879bdd533f21e81a7da58c64eaf76a9422aa"
+    },
+    "release/verified/assets/shapes-D1GguTt_.js": {
+      "size": 470,
+      "sha256": "6ea44667f822bd7a3cb3c7f7c853a561db7e32281b6c88fbc0b458bee74c477c"
+    },
+    "release/verified/assets/tablet-press-body-ByK-bT_w.glb": {
+      "size": 639824,
+      "sha256": "07dae22e1c0c075b288f053859011f0c003d6a4b664afd8388d35fcbdd4cb2e6"
+    },
+    "release/verified/assets/tablet-press-parts-3oWecrHB.glb": {
+      "size": 270888,
+      "sha256": "b19b9ff962be2dd52ff7b2bde7d55062955a6d57d25f2aa51fae495ddff7d2fb"
+    },
+    "release/verified/assets/tabletting-hero/asset-manifest.json": {
+      "size": 2671,
+      "sha256": "f63339dd326094462f9712eb29794d4a8b09c20dd3721065cd5aa01bd6883290"
+    },
+    "release/verified/assets/tabletting-hero/cleanroom-reflections.hdr": {
+      "size": 47057,
+      "sha256": "9f5f1e1d8f63519f0cb310bd78e0542a825b5e3a9af7748735376a28fa73a049"
+    },
+    "release/verified/assets/tabletting-hero/operator-hmi.glb": {
+      "size": 370952,
+      "sha256": "606c9dbe8975f4bbe6b07948bc207a0183f663378e8ea6f0cbc51842c2bbf977"
+    },
+    "release/verified/assets/tabletting-hero/press-body.glb": {
+      "size": 584776,
+      "sha256": "ecd90a141170c509f0ba9650ea4ced96eccfdd3ff76073a41a76688b3d0baeeb"
+    },
+    "release/verified/assets/tabletting-hero/process-train.glb": {
+      "size": 533872,
+      "sha256": "238894d54317ad8cde2baa82545f3fdbec01ec96fba95ba43ef74a764f5b901c"
+    },
+    "release/verified/assets/tabletting-hero/turret.glb": {
+      "size": 428448,
+      "sha256": "6e6b02591a053c31b3ca5ffbdb557bfa6efdc37a2702669a4e9386497928a37a"
+    },
+    "release/verified/assets/trackingService-BCr51kL2.js": {
+      "size": 2239,
+      "sha256": "ac51f4a6a9b2177f5363b4e1b12f6c22a913d3c5c82ad25dc5e151ae6a1ba6c1"
+    },
+    "release/verified/assets/useSimulationAudioStore-CLWaZ3qi.css": {
+      "size": 13299,
+      "sha256": "f8d672a290dc3f24d932dddfa1c991523c577555a881ff2b91c9e74fb9848540"
+    },
+    "release/verified/assets/useSimulationAudioStore-DU3OrwhL.js": {
+      "size": 30760,
+      "sha256": "ab3b08d42efc3f3497e5cb0c8c7d1fd895585a8a9581ee06509b431a00561b5b"
+    },
+    "release/verified/assets/vira.png": {
+      "size": 1523676,
+      "sha256": "6aaed546dcb43a5d5a36a4fd4a962b9db3741b138c050cbc47384765306b55b9"
+    },
+    "release/verified/assets/weighing-r01/OpenSans-Bold.woff": {
+      "size": 22432,
+      "sha256": "a0357cb694b5284870c77c0dbcaf33f238004800419288afde313317b0dbd0b7"
+    },
+    "release/verified/assets/weighing-r01/OpenSans-Regular.woff": {
+      "size": 22660,
+      "sha256": "22e7a1b10c110072f5a0bfd16e2197a76b279ec879bcce8978fada1dc9ee5d40"
+    },
+    "release/verified/assets/weighing-r01/dispensing-booth.glb": {
+      "size": 749216,
+      "sha256": "1e441973af35863ff194014db517981ef7127ad33377943da2909f99fdde7c1f"
+    },
+    "release/verified/assets/weighing-r01/pharma-equipment.glb": {
+      "size": 3050432,
+      "sha256": "723349cbe831576e299b0fb0c0b44d6c67bd695d523392e2cf953a7330c6b7a8"
+    },
+    "release/verified/fonts/OpenSans-APACHE-2.0.txt": {
+      "size": 9197,
+      "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47"
+    },
+    "release/verified/fonts/OpenSans-Regular-webfont.woff": {
+      "size": 22660,
+      "sha256": "22e7a1b10c110072f5a0bfd16e2197a76b279ec879bcce8978fada1dc9ee5d40"
+    },
+    "release/verified/fonts/QC-DejaVu-LICENSE.txt": {
+      "size": 4816,
+      "sha256": "d75938dec098f06f0ac3c00853065d94f020be1c3c62ef1dc2975ba15b4d9b0e"
+    },
+    "release/verified/fonts/QC-DejaVuSans.woff": {
+      "size": 26148,
+      "sha256": "8d8c7cd84d8075bd2d64ffd9d36abbfce8b58ab3106e3005333a995b19add4ac"
+    },
+    "release/verified/index.html": {
+      "size": 673,
+      "sha256": "1f8ab450e8ae849e27642c32ee660eb919ec07104d3039145f5e4ee47d56f462"
+    },
+    "review/01-sebelum.png": {
+      "size": 608560,
+      "sha256": "f069f51bcdbeafe81f679594d88c245b27cda5701f729801881cd8bebc78891f"
+    },
+    "review/02-sesudah.png": {
+      "size": 609812,
+      "sha256": "df19828171b91e8357786a273ccea102e57deaf6fb614502db3416e138883c46"
+    },
+    "review/03-film.png": {
+      "size": 428255,
+      "sha256": "22fb40cf5c3f739ed76ecb205c043ec30fa7ff2fd6a133472c96e320f6c976ff"
+    },
+    "review/04-film-drum.png": {
+      "size": 309655,
+      "sha256": "13797d6a7e5a08380783c2ec28111d4d2f8ba9894406c4b12b3caeeaab66f209"
+    },
+    "review/05-zona.png": {
+      "size": 550812,
+      "sha256": "15ec8237ebff58cfef37faddfe24064df71b1fed91c569bcf4ea938a9409e621"
+    },
+    "review/06-pan.png": {
+      "size": 288742,
+      "sha256": "9e8be5c8c1a0402f18219f4cccb9ea7917af73ec75dc5986a18779d1660d2d54"
+    },
+    "review/film-hasil.png": {
+      "size": 352431,
+      "sha256": "d3b354e4da99f2b49f088ade10878f806670111566a3a5fbb8c457de7d811db2"
+    },
+    "review/pan-etape-1.png": {
+      "size": 219590,
+      "sha256": "62754ec55e0183bcbc47ca9ea470af4b220c86b7e67c9903033468fed5fa26f6"
+    },
+    "review/pan-etape-2.png": {
+      "size": 219128,
+      "sha256": "0501e6c74701895eea45e95ffae10fa00110ed3e71ce0d5613573d26a4d4511d"
+    },
+    "review/pan-etape-3.png": {
+      "size": 219212,
+      "sha256": "e2dcdda6bc494153cdade6f3e15223b3e15293c90b7c15d63313b2e8ee1553da"
+    },
+    "review/pan-etape-4.png": {
+      "size": 219836,
+      "sha256": "90719615fd19c3456e2e0c9a7d5fa21d041ace8e69596782e998f59b6bb8c80a"
+    },
+    "review/pan-etape-5.png": {
+      "size": 222187,
+      "sha256": "78b0af5f2cd5f847109a9d591610b7d4edb005516ce2949e502eaf271bfe698e"
+    },
+    "review/pan-operasi-langsung.png": {
+      "size": 195820,
+      "sha256": "fadcb5d27ea96f1c5181ed98a62bb75a9e2a4d04e197af7e6e7ad5fa05727115"
+    },
+    "review/sentuh.png": {
+      "size": 136318,
+      "sha256": "f0c6a0f6546936937f9680633fc4f927e39c2e3a7666bb1b273d97dd486757a9"
+    },
+    "review/sugar-hasil.png": {
+      "size": 219013,
+      "sha256": "95bbb42f9b123d0a2684800c671d9d969ed070b186ac0044eb2c7608dc59fec3"
+    },
+    "xr/index.html": {
+      "size": 595,
+      "sha256": "9ba25f5e773b6fb373dfe88fc8b607615c2b2e5b129c455e746638c18849acb0"
+    },
+    "xr/package-lock.json": {
+      "size": 98664,
+      "sha256": "dfeb6aa573cb06234be5298605ffb30f051b20a5e2d5c50f77282fb5066a4645"
+    },
+    "xr/package.json": {
+      "size": 857,
+      "sha256": "c73a340c1b27d03e0ce97ddd556d2a4b81c5560af8c44206511ff2363a7c7a66"
+    },
+    "xr/src/features/capsule-b04/CapsuleBay.tsx": {
+      "size": 17425,
+      "sha256": "85d1686ba2dcffacbbe189a449f9105c5ae242d2a4e8df6db2d5a97a5cb4b883"
+    },
+    "xr/src/features/capsule-b04/experiment.ts": {
+      "size": 9585,
+      "sha256": "d1edacb232dbf4ffd7f97de57bc6fe768b216c5536370115cd0e12da5e5fcd28"
+    },
+    "xr/src/features/coating-b05/CoatingBay.tsx": {
+      "size": 17169,
+      "sha256": "92f9ac4604ce50cec620fdcc48e28d4f0ee78212c43aab65ddfae947ed122c14"
+    },
+    "xr/src/features/coating-b05/bay.css": {
+      "size": 1516,
+      "sha256": "f43dd873e8beaddad533ef2b9f0891fde19198fa5c21af4961293f2a9cf8c6ba"
+    },
+    "xr/src/features/coating-b05/coreTrial.ts": {
+      "size": 1673,
+      "sha256": "89725e17457fa366e859798abcfe03e24d9fdf56acea224134aeff205e7ef7b5"
+    },
+    "xr/src/features/coating-b05/machines.ts": {
+      "size": 7566,
+      "sha256": "b170a9528663b095a9b7d204340cfa6d36d0216248417f04549e800991b51ad5"
+    },
+    "xr/src/features/coating-b05/study.ts": {
+      "size": 11134,
+      "sha256": "da233cf9b9dc08914f427bc9ffb5733ef7582f237eb5cb6f649515fd1621ebb1"
+    },
+    "xr/src/features/particle-b02/ParticleLab.tsx": {
+      "size": 16937,
+      "sha256": "03c6eb294a6496bdb17adfcc8d30f527f12083edf31522ae2fd2b5c4f13a2d13"
+    },
+    "xr/src/features/rd-complex-r01/store.ts": {
+      "size": 4393,
+      "sha256": "ed07ab5c24421624115fdba66d36cf49c53ad35cbf759861885eec60495170ed"
+    },
+    "xr/src/features/rd-complex-r01/wetBayPlan.ts": {
+      "size": 2665,
+      "sha256": "fc5141e7eff621583b6b5b7414798f81d08d59442637f957d654927277fbd5f8"
+    },
+    "xr/src/features/tablet-b03/trial.ts": {
+      "size": 10973,
+      "sha256": "f5a4768dc83973aebfdc37c82233f8d18c8c34cc94a15d174a052047b82d0489"
+    },
+    "xr/tsconfig.b03.json": {
+      "size": 242,
+      "sha256": "f09ffd5e89023301612d189723e96b18d53a53c66821f80088c361b37441a2d0"
+    },
+    "xr/vite.config.ts": {
+      "size": 247,
+      "sha256": "39458964ae5822fbcd537742e79f4fbe2a3afffa08508d06082df82bbd4ff57f"
+    }
+  }
+}

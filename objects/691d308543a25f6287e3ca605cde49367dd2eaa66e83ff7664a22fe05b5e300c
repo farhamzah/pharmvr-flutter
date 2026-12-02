@@ -1,0 +1,149 @@
+enum RndPilotEvidence { pending, unavailableTechnical, invalid, valid }
+
+enum RndPilotGrade { notGraded, draft }
+
+enum RndPilotReadFailure { unauthenticated, denied, unavailable, technical }
+
+bool isRndPilotTrialId(String value) => _uuid.hasMatch(value);
+
+final _uuid = RegExp(
+  r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+);
+final _criterionId = RegExp(r'^S0[56]-R0[1-5]$');
+
+class RndPilotCriterion {
+  const RndPilotCriterion._({
+    required this.id,
+    required this.label,
+    required this.maximum,
+    required this.points,
+    required this.evidence,
+    required this.grade,
+    required this.evidenceCount,
+  });
+
+  final String id;
+  final String label;
+  final num maximum;
+  final num? points;
+  final RndPilotEvidence evidence;
+  final RndPilotGrade grade;
+  final int evidenceCount;
+
+  factory RndPilotCriterion._fromWire(String id, Object? raw) {
+    final wire = _map(raw);
+    final maximum = wire['max_points'];
+    final points = wire['points'];
+    final refs = wire['evidence_event_ids'];
+    final evidence = switch (wire['evidence_status']) {
+      'pending' => RndPilotEvidence.pending,
+      'unavailable_technical' => RndPilotEvidence.unavailableTechnical,
+      'invalid' => RndPilotEvidence.invalid,
+      'valid' => RndPilotEvidence.valid,
+      _ => _invalid(),
+    };
+    final grade = switch (wire['grade_status']) {
+      'not_graded' => RndPilotGrade.notGraded,
+      'draft' => RndPilotGrade.draft,
+      _ => _invalid(),
+    };
+    if (!_criterionId.hasMatch(id) ||
+        maximum is! num ||
+        !maximum.isFinite ||
+        maximum <= 0 ||
+        maximum > 100 ||
+        !wire.containsKey('points') ||
+        refs is! List ||
+        refs.length > 50 ||
+        refs.any((ref) => ref is! String || !isRndPilotTrialId(ref))) {
+      _invalid();
+    }
+    if (grade == RndPilotGrade.notGraded) {
+      if (points != null || wire['status'] != 'pending') _invalid();
+    } else if (evidence != RndPilotEvidence.valid ||
+        refs.isEmpty ||
+        points is! num ||
+        !points.isFinite ||
+        points < 0 ||
+        points > maximum ||
+        !const ['draft_auto', 'draft_reviewed'].contains(wire['status'])) {
+      _invalid();
+    }
+    return RndPilotCriterion._(
+      id: id,
+      label: _text(wire['label']),
+      maximum: maximum,
+      points: points as num?,
+      evidence: evidence,
+      grade: grade,
+      evidenceCount: refs.length,
+    );
+  }
+}
+
+/// Read model for the scoped draft endpoint. Archived course history uses its
+/// existing contract. A payload claiming official publication fails closed.
+class RndPilotResult {
+  const RndPilotResult._({
+    required this.id,
+    required this.hold,
+    required this.lotId,
+    required this.sampleId,
+    required this.criteria,
+  });
+
+  final String id;
+  final bool hold;
+  final String? lotId;
+  final String? sampleId;
+  final List<RndPilotCriterion> criteria;
+
+  factory RndPilotResult.fromWire(Object? raw, {required String trialId}) {
+    final envelope = _map(raw);
+    final wire = _map(envelope['data']);
+    final attainment = _map(wire['attainment']);
+    final criteria = _map(wire['criteria']);
+    final hold = wire['hold'];
+    if (!isRndPilotTrialId(trialId) ||
+        envelope['success'] != true ||
+        wire['contract_version'] != 'PHVR_RND_PILOT_DRAFT_1' ||
+        wire['id'] != trialId ||
+        wire['scenario_id'] != 'S05-S06-WET-COMPARISON' ||
+        wire['viewer_role'] != 'student' ||
+        wire['dataset_kind'] != 'SYNTHETIC' ||
+        wire['official_grade_available'] != false ||
+        wire['can_review'] != false ||
+        attainment['state'] != 'not_assessed' ||
+        !attainment.containsKey('value') ||
+        attainment['value'] != null ||
+        criteria.length != 10 ||
+        hold is! bool) {
+      _invalid();
+    }
+    return RndPilotResult._(
+      id: trialId,
+      hold: hold,
+      lotId: _optional(wire['lot_id']),
+      sampleId: _optional(wire['sample_id']),
+      criteria: List.unmodifiable(
+        criteria.entries.map(
+          (row) => RndPilotCriterion._fromWire(row.key, row.value),
+        ),
+      ),
+    );
+  }
+}
+
+Map<String, Object?> _map(Object? raw) {
+  if (raw is! Map<String, Object?>) _invalid();
+  return raw;
+}
+
+String _text(Object? raw) {
+  if (raw is! String || raw.isEmpty || raw.length > 160) _invalid();
+  return raw;
+}
+
+String? _optional(Object? raw) => raw == null ? null : _text(raw);
+
+Never _invalid() => throw const FormatException('Invalid R&D result contract.');

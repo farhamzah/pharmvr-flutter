@@ -1,0 +1,11 @@
+<?php
+
+namespace App\Services\Cms;
+
+final class CmsException extends \RuntimeException
+{
+    public function __construct(public readonly string $reason, public readonly int $status = 422)
+    {
+        parent::__construct('CMS operation unavailable.', $status);
+    }
+}

@@ -1,0 +1,16 @@
+<?php
+namespace App\Http\Controllers\Admin;
+use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Services\TechnicalLearningAccess;
+use Illuminate\Http\Request;
+final class TechnicalLearningAccessController extends Controller {
+ public function approve(Request $request,User $user,TechnicalLearningAccess $access){
+  abort_unless($access->enabled(),404);$access->approve($request,$user);
+  return back()->with('success','Izin uji teknis disetujui. Email tetap belum terverifikasi; hasil tidak masuk laporan resmi.');
+ }
+ public function revoke(Request $request,User $user,TechnicalLearningAccess $access){
+  abort_unless($access->enabled(),404);$access->revoke($request,$user);
+  return back()->with('success','Izin uji teknis dicabut. Riwayat hasil tetap tersimpan.');
+ }
+}

@@ -1,0 +1,100 @@
+from pathlib import Path
+from io import BytesIO
+import hashlib, json, zipfile
+from PIL import Image, ImageDraw, ImageFont
+from reportlab.pdfgen import canvas
+from reportlab.lib.colors import HexColor
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfbase import pdfmetrics
+
+root=Path(__file__).resolve().parents[1]
+old=root.parent/'PharmVR-P1-Wave14-R03-B06-20261201'
+review=root/'review'
+qa=root/'qa'
+def read(path): return json.loads(path.read_text(encoding='utf-8-sig'))
+def sha(path): return hashlib.sha256(path.read_bytes()).hexdigest()
+ui=read(qa/'S11-UI.json'); visual=read(qa/'VISUAL.json')
+assert ui['status']=='PASS' and ui['canvas']==1 and set(ui['passes'])=={'wurster','spray'} and visual[1]['millInterlock']
+refs=read(old/'ref/photos.json')
+for font,file in [('Sans','segoeui.ttf'),('Bold','segoeuib.ttf')]:
+    pdfmetrics.registerFont(TTFont(font,'C:/Windows/Fonts/'+file))
+pdf=root/'PharmVR-R03-B06-Revisi-Visual.pdf'
+W,H=900,595
+doc=canvas.Canvas(str(pdf),pagesize=(W,H))
+doc.setTitle('PharmVR | Pilot Plant 04 — Revisi visual B06')
+navy='#25394B'; ink='#25323b'; gray='#505960'
+def t(x,y,s,size=12,bold=False,color=ink):
+    doc.setFillColor(HexColor(color));doc.setFont('Bold' if bold else 'Sans',size);doc.drawString(x,y,s)
+def page(n,title,sub):
+    doc.setFillColor(HexColor('#f8f7f4'));doc.rect(0,0,W,H,fill=1,stroke=0)
+    t(32,561,'PHARMVR     /     PENGEMBANGAN FORMULASI     /     PILOT PLANT 04',10,True,navy)
+    t(32,517,title,27,True)
+    t(33,492,sub,12,False,gray)
+    t(32,18,'R03-B06  ·  Revisi visual lokal  ·  1 Desember 2026',9,False,gray)
+    t(839,18,str(n)+' / 4',9,True,navy)
+def photo(path,x,y,w,h,box=None):
+    im=Image.open(path).convert('RGB')
+    if box:im=im.crop(box)
+    scale=min(w/im.width,h/im.height);tw,th=im.width*scale,im.height*scale
+    doc.drawImage(ImageReader(im),x+(w-tw)/2,y+(h-th)/2,tw,th)
+def compare(key,box):
+    t(32,456,'Sebelum',13,True,navy);t(460,456,'Sesudah',13,True,navy)
+    for x,prefix in [(32,'sebelum'),(460,'sesudah')]:
+        photo(review/f'{prefix}-{key}.jpg',x,172,406,275,box)
+page(1,'Pilot Plant dan mill','Dua tampilan dari titik masuk mahasiswa, dengan ukuran browser dan arah pandang yang sama.')
+compare('masuk',(0,78,1440,890))
+t(32,147,'Ruang kerja',14,True);t(32,121,'Lantai epoksi abu hangat, panel dinding netral dan kaca observasi menghadap meja preparasi.')
+t(32,99,'Kisi udara, sambungan panel, rangka jendela dan bayangan kaki alat memberi petunjuk skala dan kedalaman.')
+t(32,65,'Pelindung mill dapat dibuka di engselnya. Penggerak diblokir selama pelindung terbuka.',11,False,gray)
+doc.showPage()
+rows=[
+ ('wurster','Fluid bed dengan insert Wurster','GPCG.Lab, Glatt','Glatt','Bowl bertumpu pada troli. Port inspeksi, klem, sambungan fluida dan panel dapat dibedakan saat didekati.'),
+ ('spray','Spray dryer dengan siklon eksternal','MOBILE MINOR, GEA','GEA','Jalur udara memakai siku melengkung. Ruang pengering, port inspeksi, siklon dan penampung terlihat terpisah.')]
+for n,(key,title,oem,ref,caption) in enumerate(rows,2):
+    page(n,title,'Sudut pandang yang sama melalui tombol Seluruh alat. Gambar dipotong dengan batas identik.')
+    compare(key,(85,60,1020,895))
+    photo(old/'ref'/f'{ref}.jpg',32,47,132,110)
+    t(182,140,'Acuan bentuk  ·  '+oem,13,True);t(182,114,caption,11)
+    t(182,89,'Foto pabrikan menjadi pembanding bentuk dan susunan komponen. Validasi kesetiaan model masih terbuka.',10,False,gray)
+    t(182,62,'Buka halaman resmi pabrikan',10,True,navy);doc.linkURL(refs[ref]['page'],(180,56,356,77),relative=0)
+    doc.showPage()
+page(4,'Hasil uji di browser','Uji dijalankan pada kandidat lokal yang disajikan di port 9006.')
+photo(review/'sesudah-mill-terbuka.jpg',32,255,395,213,(275,125,1100,895))
+photo(review/'sesudah-mill-tertutup.jpg',458,255,395,213,(275,125,1100,895))
+t(32,235,'Pelindung terbuka',11,True);t(458,235,'Pelindung tertutup',11,True)
+t(32,196,'Uji mahasiswa',14,True)
+t(32,170,'Kedua alat menyelesaikan percobaan A dan B, alokasi sampel dan ekspor jurnal. Alikuot A pulih setelah halaman dimuat ulang.')
+t(32,147,'Empat mode diperiksa. Potongan komponen dan animasi berjalan dalam satu kanvas. Emulasi sentuh memakai 412 × 891 piksel.')
+t(32,119,'Interval gambar p95 dalam sesi Chrome lokal, 45 interval per kegiatan',11,True)
+t(32,97,'  ·  '.join(f"{item['name'].capitalize()} {item['p95']:.1f} ms".replace('.',',') for item in ui['frames']),11)
+t(32,62,'Perangkat fisik Android, Cardboard dan Quest 3 belum diuji pada revisi ini. Penerimaan visual menunggu penilaian Owner dan ahli.',10,False,gray)
+doc.showPage();doc.save()
+font=ImageFont.truetype('C:/Windows/Fonts/segoeuib.ttf',20);board=Image.new('RGB',(1160,1008),'#f8f7f4');draw=ImageDraw.Draw(board)
+for row,(key,title) in enumerate([('masuk','Pilot Plant dan mill'),('wurster','Fluid bed Wurster'),('spray','Spray dryer')]):
+    for col,v in enumerate(['sebelum','sesudah']):
+        im=Image.open(review/f'{v}-{key}.jpg').crop((0,75,1440 if key=='masuk' else 1060,895))
+        im.thumbnail((566,292));x=col*580;y=row*336
+        draw.text((x+13,y+5),title+'  /  '+v,fill=navy,font=font)
+        board.paste(im,(x+(580-im.width)//2,y+36))
+board.save(review/'Perbandingan.jpg',quality=92)
+src=root/'xr/src'; parent=old/'xr/src'
+after={p.relative_to(src).as_posix():sha(p) for p in src.rglob('*') if p.is_file()}
+before={p.relative_to(parent).as_posix():sha(p) for p in parent.rglob('*') if p.is_file()}
+changed={k:after[k] for k in after if after[k]!=before.get(k)}
+dist=root/'release/owner'; files={p.relative_to(dist).as_posix():sha(p) for p in dist.rglob('*') if p.is_file()}
+manifest={'baseline':old.name,'scope':'Revisi presentasi lokal Pilot Plant 04','preview':'http://127.0.0.1:9006/',
+'index_sha256':files['index.html'],'changed_or_added_source':changed,'removed_source':sorted(before.keys()-after.keys()),
+'unchanged_source':sum(before.get(k)==v for k,v in after.items()),'runtime':files,'ui_test':ui,'matched_views':visual,
+'models':read(root/'model/INDEX.json'),'oem_reference':refs,'visual_acceptance':'Menunggu Owner dan ahli',
+'physical_devices':'NOT RUN','staging':'HOLD','production':'HOLD','official_score':'OFF'}
+mp=root/'MANIFEST-Visual-R02.json';mp.write_text(json.dumps(manifest,indent=2,ensure_ascii=False),encoding='utf-8')
+zip_path=root/'PharmVR-R03-B06-Laporan-dan-Bukti.zip'
+with zipfile.ZipFile(zip_path,'w',zipfile.ZIP_DEFLATED,6) as z:
+    for entry in [pdf,mp,*sorted(review.glob('sebelum-*.jpg')),*sorted(review.glob('sesudah-*.jpg')),review/'Perbandingan.jpg',
+        review/'sentuh.png',qa/'VISUAL.json',qa/'S11-UI.json',qa/'S11-UI-JURNAL.json',*sorted((root/'model').glob('*'))]:
+        z.write(entry,entry.relative_to(root))
+    for key in changed:z.write(src/key,'perubahan-src/'+key)
+with zipfile.ZipFile(zip_path) as z: assert z.testzip() is None
+print('PDF',pdf.stat().st_size,'ZIP',zip_path.stat().st_size,'source',len(changed),'runtime',len(files))
+

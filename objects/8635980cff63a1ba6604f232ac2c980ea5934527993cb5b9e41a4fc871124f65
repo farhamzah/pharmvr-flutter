@@ -1,0 +1,54 @@
+# PharmVR Wave 14 R03-A
+
+[Pratinjau R&D lokal](http://127.0.0.1:8845/rnd) dibuka pada Reception 00. Halaman pembuka juga menyediakan pintasan ke koridor dan ke meja 00B untuk peninjauan. Di menu simulasi, pilih **Peta tujuh ruang**. Untuk mencoba perjalanan kaki, dekati pintu petugas 00B, tekan **E** atau pilih tindakan di layar, lalu dekati meja verifikasi. Gunakan **MULAI-R03-A.cmd** dari folder proyek jika pratinjau ditutup.
+
+## Denah simulasi
+
+| Area | Ukuran dan fungsi pada pratinjau |
+| --- | --- |
+| 00 Reception & Orientation | 9,6 × 5 m dalam koordinat model. Proporsi disesuaikan agar luas konseptual 48 m² tercapai sambil mempertahankan posisi pintu Factory. Meja penerimaan, orientasi proyek, area prototipe dan penyimpanan APD melengkapi ruang. |
+| Koridor | Lebar dasar 4 m. Jalur personel, nomor di pintu dan penunjuk arah mengikuti posisi tujuh ruang yang ada. |
+| 00B Material & Sample Receiving | 6 × 5 m dalam koordinat model. Pintu petugas menghubungkan Reception. Port material tersedia di sisi servis dan dibatasi untuk transfer barang. Meja barcode, dokumen COA, rak HOLD dan rak distribusi terlihat di ruang 3D. |
+| 01–07 ruang inti | Posisi ruang dan stasiun sesuai ruang Wave 14 R02. Zoning dan dimensi usulan di atlas menjadi acuan tahap per ruang. |
+
+Port material dan rak 00B memperagakan alur penerimaan internal. Fungsi Warehouse dan BPR yang sudah ada tetap berjalan melalui rutenya. Pergerakan dari Warehouse ke 00B, teknis HVAC, klasifikasi kebersihan, clearance pemeliharaan, dan persetujuan fasilitas memerlukan penelaahan lebih lanjut.
+
+## Pemeriksaan 00B
+
+1. Dekati meja dan pilih **Periksa bahan dan sampel**.
+2. Pindai wadah. Baca lot di label dan pada COA, lalu cocokkan. Untuk lot berbeda, status berubah ke **HOLD** dan aksi distribusi terkunci.
+3. Pilih wadah lain. Bila identitas cocok, tempatkan wadah di rak distribusi. Status lokal hanya berlaku pada sesi latihan.
+
+Panel dan posisi wadah bereaksi pada keputusan, termasuk HOLD. Kegiatan ini adalah orientasi proses. Penilaian, bukti praktik resmi dan keputusan mutu tetap memakai sistem Wave 14 R02.
+
+## Audit ruang
+
+| Keputusan | Lingkup |
+| --- | --- |
+| KEEP | Tujuh ruang, identitas dan stasiun, pintu Factory, HSG/FBD hasil Wave 14 R02, mode belajar dan kewenangan server. |
+| REFINE | Material lantai koridor, penanda pintu, navigasi personel, denah dalam aplikasi dan keterbacaan pada layar sentuh. |
+| REBUILD | Reception yang sebelumnya berupa lorong pendek, serta 00B sebagai zona layanan baru dengan alur identitas sampel. |
+
+Penerimaan visual Owner dan validator menunggu review. Uji Android, Cardboard dan Meta Quest 3 pada perangkat fisik harus tercatat terpisah dari pengujian browser. Private staging dan Production HOLD. Skor akademik resmi OFF.
+
+## Bukti pada kandidat lokal tanggal 1 Desember 2026
+
+| Pemeriksaan | Hasil dan batas bukti |
+| --- | --- |
+| Reception dan perjalanan ke 00B | Chrome menampilkan peta tujuh ruang dengan satu kanvas dalam konteks HTTPS lokal. Pintu tertutup menahan petugas. Setelah dibuka, petugas bisa berjalan ke meja. Tamu ditolak dan akun Learning tidak memperoleh akses Assessment. |
+| Meja 00B | Wadah dengan lot berbeda masuk HOLD dan tombol penempatan terkunci. Wadah yang cocok dapat ditempatkan di rak distribusi. Statusnya bertahan sesudah jeda dan lanjut pada sesi yang sama. Interaksi pindai, cocokkan dan tempatkan juga berjalan melalui sentuhan pada emulasi ponsel potret. |
+| Perbandingan koridor | Cuplikan R02 dan R03-A diambil pada resolusi 1.365 × 950 dengan selisih posisi kamera kurang dari 9 cm dalam skala model dan sudut kurang dari 1°. Pengujian awal terhenti ketika membuka versi pembanding. Pengujian terarah kemudian berhasil menggunakan versi R02 dari server lokal. |
+| Cardboard | Pada emulasi ponsel lanskap, data orientasi sintetis mengaktifkan mode stereo. Simulasi memakai satu kanvas dan kembali ke kontrol sentuh setelah keluar. Kenyamanan headset, ketepatan orientasi nyata dan performa ponsel fisik masih memerlukan uji perangkat. |
+| Alur pembelajaran R02 | 16 pemeriksaan browser terintegrasi lulus dengan Laravel dan MariaDB lokal. Cakupan mencakup Gallery publik, akses Factory, latihan S07, bimbingan Vira, enam kriteria pada kasus S14-QBD, pemulihan progres dan pembacaan hasil draf mahasiswa. Uji tersebut mencakup kasus terpilih. Regresi rinci semua 14 modul dijadwalkan pada R03-F. |
+| Integritas akademik | Seluruh 631 berkas Laravel yang termasuk manifest, 17 berkas konten, katalog batch, serta 43 berkas Student Web cocok dengan R02. Laporan batch dapat menampilkan progres parsial. Perjalanan satu batch utuh di antarmuka belum dibuktikan pada R03-A. |
+| Performa | Dari 79 interval gambar di koridor Chrome lokal, median 7 ms dan persentil ke-95 sekitar 21 ms. Angka ini mewakili satu pengamatan pada komputer uji. |
+
+R02 menjadi acuan teknis tersimpan untuk perbandingan versi. R03-A masuk antrean peninjauan lokal. Penerimaan tampilan oleh Owner, pengujian Android fisik, Cardboard fisik dan Quest 3, serta diagnosis atau aktivasi private staging memiliki status tersendiri. R03-B dimulai dari bay granulasi basah ruang 04. Acuan HSG/FBD dan acuan instrumen ruang 05 tersedia dalam **ACUAN-R03-B-C.md**.
+
+## Acuan yang digunakan
+
+- ACG Shirwal memberi acuan fasilitas pengembangan sediaan padat dengan ruang kerja dan peralatan pilot. [ACG Laboratories](https://www.acg-world.com/laboratories)
+- Pusat GEA memisahkan penanganan bahan, pemrosesan, dan pengujian pengembangan. Pembagian itu menjadi acuan pemisahan fungsi virtual. [GEA Pharmaceutical Technology Center](https://www.gea.com/en/unitedstates/pharmaceutical-testing-development-scale-up-solid-dosage-forms/)
+- Render TRIA dipakai sebagai inspirasi reception dan penunjuk arah. [Pengumuman dan render dari TRIA](https://www.prnewswire.com/news-releases/vertex-pharmaceuticals-selects-tria-to-design-laboratory-and-office-for-new-268-000-sf-vcgt-research-site-301095035.html)
+- Proses barcode Lonza menjadi analogi pencatatan identitas dan serah terima sampel. [Lonza MODA](https://bioscience.lonza.com/lonza_bs/CH/en/moda-em-paperless-qc-microbiology)
+- Identitas, pemisahan status dan HOLD merujuk pada prinsip dokumentasi dan pencegahan kesalahan. [Peraturan BPOM 7/2024](https://jdih.pom.go.id/view/slide/1564/7/2024/d9729ab2b44f11074b29fd5566f7bc53) · [Perubahan BPOM 7/2025](https://klikcpob.pom.go.id/wp-content/uploads/2025/06/PerBPOM-7-Tahun-2025-Perubahan-PerBPOM-7-Tahun-2024-tentang-Standar-CPOB.pdf)

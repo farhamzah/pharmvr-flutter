@@ -1,0 +1,53 @@
+<?php
+
+namespace App\Services\Onboarding;
+
+use App\Models\User;
+use App\Models\Onboarding\AccountReview;
+use App\Jobs\Onboarding\{SendAccountApproved, SendSignupVerification};
+use App\Services\AdminAuditLogService;
+use Illuminate\Support\Facades\{DB, Queue};
+use Illuminate\Http\Request;
+
+final class AccountApprovalService
+{
+    public function decision(User $principal, int $id, array $input, ?Request $http = null): void
+    {
+        IdentityWriter::requireReady();
+        $approved = DB::transaction(function () use ($principal, $id, $input, $http) {
+            $pointer = AccountReview::find($id);
+            if (!$pointer) IdentityWriter::fail('REQUEST_UNAVAILABLE', 404);
+            $users = User::whereIn('id', [$principal->id, $pointer->user_id])->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $actor = $users->get($principal->id); $target = $users->get($pointer->user_id);
+            if (!$actor || !$actor->isActive() || !$actor->isAdmin() || !$actor->can('manage-users')
+                || (int)$actor->id === (int)$pointer->user_id) IdentityWriter::fail('ADMIN_REQUIRED', 403);
+            $row = AccountReview::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($row->status !== 'pending' || (int)$row->version !== (int)$input['expected_version']) IdentityWriter::fail('REQUEST_VERSION_CONFLICT', 409);
+            if (!$target || !$target->isStudent() || !$target->email_verified_at || $target->status !== User::STATUS_PENDING
+                || DB::table('cohort_user')->where('user_id', $target->id)->exists()) IdentityWriter::fail('ACCOUNT_REVIEW_CONFLICT', 409);
+            $status = match ($input['decision']) { 'approve' => 'approved', 'reject' => 'rejected', default => null };
+            if (!$status) IdentityWriter::fail('VALIDATION_FAILED', 422);
+            $row->update(['status' => $status, 'version' => $row->version + 1,
+                'decision_actor_id' => $actor->id, 'decision_at' => now(), 'reason' => $input['reason'] ?? null,
+                'notification_status' => $status === 'approved' && config('onboarding.mail_enabled') ? 'pending' : 'not_configured']);
+            if ($status === 'approved') $target->forceFill(['status' => User::STATUS_ACTIVE])->save();
+            app(AdminAuditLogService::class)->record($http, $actor, 'Student account '.$status,
+                AccountReview::class, $row->id, null, ['status' => 'pending', 'version' => (int)$input['expected_version']],
+                ['status' => $status, 'version' => (int)$row->version]);
+            return $status === 'approved' ? new SendAccountApproved($row->id, $row->version, app()->getLocale()) : null;
+        }, 3);
+        if ($approved && config('onboarding.mail_enabled')) {
+            DB::afterCommit(function () use ($approved) {
+                if (config('onboarding.queue_mail')) {
+                    try {
+                        Queue::connection('database')->push($approved, '', SendSignupVerification::QUEUE);
+                    } catch (\Throwable) {
+                        $approved->failed();
+                    }
+                    return;
+                }
+                $approved->handle();
+            });
+        }
+    }
+}

@@ -1,0 +1,27 @@
+import type {GalleryRun} from '../learning-gallery-r01/galleryEquipment';
+
+type ModelGuide = {
+  path: string;
+  distinguish: string;
+  check: (run: GalleryRun) => string;
+};
+
+export const modelGuides:Partial<Record<string,ModelGuide>>={
+  fbd:{
+    path:'Udara masuk → distributor → bed granul → kantong filter. Amati granul terangkat di ruang proses dan bed turun kembali ketika aliran berhenti.',
+    distinguish:'Massa awal batch dan setelan udara berasal dari HMI. Kadar air serta kondisi bed adalah respons model, dengan satuan yang ditampilkan di pembacaan.',
+    check:run=>!run.powered?'Periksa daya dan penguncian wadah sebelum memuat granul.':
+      !run.sample?'Cocokkan jumlah granul basah dan identitas batch, lalu muat wadah.':
+      !run.guardClosed?'Periksa penguncian wadah sebelum mengaktifkan aliran.':
+      'Catat pembacaan awal dan perubahan keadaan bed. Jika bed tidak terangkat, hentikan aliran lalu tinjau muatan, distributor dan filter.',
+  },
+  hplc:{
+    path:'Wadah fase gerak → pompa → injektor vial → kolom → detektor. Layar menampilkan kromatogram simulasi setelah fase analisis dimulai.',
+    distinguish:'Kesiapan aliran dan posisi autosampler menentukan interlock. Sinyal kromatogram adalah hasil model latihan; identitas sampel berasal dari dokumen.',
+    check:run=>!run.powered?'Nyalakan instrumen dan cocokkan identitas vial dengan dokumen.':
+      !run.flowReady?'Periksa kesiapan aliran fase gerak sebelum mulai.':
+      !run.sample?'Pasang vial latihan pada autosampler.':
+      !run.guardClosed?'Tutup autosampler sebelum memulai analisis latihan.':
+      'Bandingkan kromatogram dengan dokumen latihan. Simpan pembacaan asli jika sinyal tidak sesuai dan hentikan analisis untuk memeriksa penyebab.',
+  },
+};

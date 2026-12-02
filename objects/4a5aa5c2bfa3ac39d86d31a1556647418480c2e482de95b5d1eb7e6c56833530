@@ -1,0 +1,8 @@
+<section class="panel"><h2>{{ __('agent_j.ui.saved_content') }} <span class="read-tag">· {{ __('agent_j.ui.readonly') }}</span></h2>
+@php($module=$payload['module_id']??\App\Services\AgentJ\IntakePayload::MODULES[$payload['module']??'']??'GLOBAL')
+<div class="grid"><div><dt>{{ __('agent_j.module') }}</dt><dd>{{ $module==='GLOBAL'?__('agent_j.global'):__('agent_j.modules.'.$module) }} <small>({{ $module }})</small></dd></div><div><dt>{{ __('agent_j.section_name') }}</dt><dd>{{ $payload['section_name']??'' ?: (($payload['section_code']??'UNASSIGNED')==='UNASSIGNED'?__('agent_j.ui.unassigned'):$payload['section_code']) }}</dd></div></div>
+@php($fields=match($kind){'question'=>['stem','rationale'],'card'=>['topic','answer_short','answer_detail','alternative_questions'],'raw'=>['topic','raw_question','alternative_intent_candidates'],'reference'=>['title','publisher','source_url','discovery_note','version_seen']})
+@foreach($fields as $field)@if(!empty($payload[$field]))<h3>{{ __('agent_j.fields.'.$field) }}</h3><div class="content-text">{{ is_array($payload[$field])?implode("\n",$payload[$field]):$payload[$field] }}</div>@endif @endforeach
+@if($kind==='question')<h3>{{ __('agent_j.ui.options') }}</h3><ol class="options" type="A">@foreach($payload['options']??[] as $option)<li>{{ $option['text'] }}</li>@endforeach</ol><p>{{ __('agent_j.correct_key') }}: <strong>{{ $payload['correct_key']??'—' }}</strong></p>@endif
+@if(!empty($payload['collection_note']))<h3>{{ __('agent_j.collection_note') }}</h3><p class="content-text">{{ $payload['collection_note'] }}</p>@endif
+</section>

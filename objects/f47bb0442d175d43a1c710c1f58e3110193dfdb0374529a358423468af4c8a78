@@ -1,0 +1,11 @@
+# Paket konten lokal PharmVR · 29 November 2026
+
+[Copy Vira S05→S06](rnd-s05-s06-copy.v1.json) memuat teks tiga mode, sembilan tahap kasus, sembilan aksi kontrak, catatan identitas sampel dan pesan HOLD. Gunakan `stages[stage][mode]` dari mode pada sesi berizin. Saat Assessment gunakan teks Assessment dan pesan status yang ditetapkan. Jalur pengolahan hasil memakai Laravel sebagai sumber bukti dan nilai draf, sesuai [kontrak P1](../P1_LOCAL_CONTRACT.md).
+
+[Katalog konten 14 modul](curriculum-content.v1.json) memuat materi ringkas, rujukan, arahan Vira untuk tiap mode, 28 indikator operasional, 19 penempatan kasus normal/deviasi termasuk kasus bersama S05→S06, 72 pasangan kriteria dan bukti, deskriptor 0–4, serta keperluan validasi ahli. ID kasus bersama sengaja muncul pada kedua modul. Gunakan ID modul dan ID kasus sebagai pasangan kunci. Struktur yang dapat dibaca aplikasi disiapkan untuk integrasi bertahap. Data `evidenceKeys` adalah penanda semantik untuk kontrak, dengan sumber event nyata masih ditinjau bersama pemilik Laravel per kasus.
+
+Untuk irisan lokal yang pertama, bukti S05 `ready_evidence`, `server_run` dan `traceable_transfer` berasal dari pemeriksaan kesiapan, operasi serta serah terima yang disahkan server. Bukti S06 `receipt_trace`, `paired_raw_result` dan `comparison_reason` menaut penerimaan/verifikasi ulang, data dua sampel dan interpretasi. Nilai nyata pada UI mengikuti readback API, termasuk `null` untuk pending dan 0 sah. Kriteria lain tetap menunggu bukti yang disyaratkan. Dosen dapat menelaah deskriptor S06-R05 sebelum menjadikannya acuan draf.
+
+Jumlah master diverifikasi terhadap berkas asli P0. Ada 14 topik produk, empat topik riset (S05/S06/S07/S10), 72 kriteria, maksimum 100 poin tiap modul, 100% bobot produk, 99,5% subtotal RPS, serta S06 masing-masing 8% dan 7,5%. Katalog menyimpan referensi RPS dan status draf. Persetujuan pemetaan akademik, metode, parameter, toleransi serta kunci penilaian menunggu pengampu/validator terkait. Semua skenario memakai fixture sintetis atau berstatus siap menunggu fixture. Penggunaan skenario dan skor di luar irisan awal belum diuji.
+
+Jalankan `python build_curriculum_content.py --verify` dari folder ini untuk memeriksa ulang hasil. [Generator dan validasi master](build_curriculum_content.py) · [P0 master](../../PharmVR-P0-RnD-20261128/input/curriculum_master.json)

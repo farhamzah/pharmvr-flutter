@@ -1,0 +1,268 @@
+const assert = require('node:assert/strict');
+const {readFileSync,writeFileSync}=require('node:fs');
+const path=require('node:path');
+const {randomUUID}=require('node:crypto');
+const {chromium}=require(process.env.PHVR_W6_PLAYWRIGHT||
+  'C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const {startReleaseHost,names,origins,edgePort,distributions}=require('./release-host.cjs');
+
+const expectedPort=8824;
+const fixture = new URL(process.env.PHARMVR_RND_API);
+assert.equal(fixture.origin,`http://127.0.0.1:${expectedPort}`);
+assert.equal(process.env.PHVR_R02_BATCH_FIXTURE,'1');
+const secrets = JSON.parse(readFileSync(process.env.PHARMVR_RND_FIXTURE_AUTH,'utf8'));
+const roles={packing:secrets.fixture_batch_operator,warehouse:secrets.other_student,qc:secrets.teacher,qa:secrets.other_teacher};
+const review = process.argv.includes('review');
+const desk = origins.xr+'/batch/tablet';
+const base = '/api/v1/tablet-batch';
+const life = '/api/v1/vr/webxr/sessions';
+const stages=['hygiene','gowning','airlock','weighing','granulation','final_mixing','tabletting','coating','blistering'];
+const roomNames=['Higiene','Gowning','Airlock','Penimbangan','Granulasi','Final mixing','Tabletting','Coating','Primary Packing (Blister)'];
+const roomSteps=JSON.parse(readFileSync(path.join(__dirname,'../backend-main/qa/batch-room-steps.json'),'utf8'));
+assert.deepEqual(Object.keys(roomSteps),stages);
+const result={status:'STOP',browser:[],scene_browser:[],http:[],scope:'Real Laravel/MariaDB and compiled browser. The browser starts each actual room; canonical activity completions within the nine rooms are submitted as synthetic API evidence during this test.'};
+let stage='setup', browser,host,operator;
+
+async function call(label,status,role,uri,document){
+  const response=await fetch(fixture.origin+uri,{method:document?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(12000),
+    headers:{Accept:'application/json','Content-Type':'application/json',...(role?{Authorization:'Bearer '+roles[role]}:{})},
+    ...(document?{body:JSON.stringify(document)}:{})});
+  const wire=await response.json();
+  assert.equal(response.status,status,`${label} HTTP ${response.status}: ${String(wire.message??'').slice(0,140)}`);
+  result.http.push({label,status});
+  return wire.data;
+}
+
+async function open(role,id){
+  const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1420,height:970},serviceWorkers:'block'});
+  await context.addInitScript(({xr,token})=>{
+    if(location.origin===xr&&!localStorage.getItem('pharmvr_token'))localStorage.setItem('pharmvr_token',token);
+  },{xr:origins.xr,token:roles[role]});
+  const page=await context.newPage();
+  await page.goto(id?desk+'?batch='+id:desk);
+  await page.getByRole('heading',{name:'Alur batch tablet',exact:true}).waitFor();
+  if(id)await page.getByRole('region',{name:'Identitas batch'}).waitFor();
+  return page;
+}
+
+const proof=(label,details={})=>{result.browser.push({label,...details});console.log(label);};
+const screenshot=(page,label)=>page.screenshot({path:path.join(__dirname,'R02-BATCH-'+label+'.png')});
+const form=(page,name)=>page.getByRole('form',{name,exact:true});
+async function submit(page,title,values,status=201, suffix){
+  const panel=form(page,title);
+  await panel.waitFor();
+  for(const [name,value] of Object.entries(values)){
+    const field=panel.getByLabel(name,{exact:true});
+    if(value===true)await field.check();
+    else if(await field.evaluate(element=>element.tagName)==='SELECT')await field.selectOption(value);
+    else await field.fill(String(value));
+  }
+  const notice=page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).origin===origins.api&&
+    new URL(res.url()).pathname.startsWith(base+'/')&&(!suffix||new URL(res.url()).pathname.endsWith('/'+suffix)));
+  await panel.getByRole('button',{name:'Simpan '+title,exact:true}).click();
+  const response=await notice;
+  const wire=await response.json();
+  assert.equal(response.status(),status,wire.message);
+  return wire.data;
+}
+
+async function secondary(page,id){
+  const card=page.getByRole('region',{name:'Secondary Packing',exact:true});
+  const station=name=>card.getByRole('group',{name:'Stasiun Secondary',exact:true}).getByRole('button',{name,exact:true}).click();
+  const actions=card.getByRole('group',{name:'Tindakan stasiun',exact:true});
+  const click=(label)=>actions.getByRole('button',{name:label,exact:typeof label==='string'}).click();
+  const checks=actions.getByRole('button');
+  for(let i=0;i<(await checks.count())-1;i++)await checks.nth(i).click();
+  await click('Konfirmasi hasil line clearance');
+  await station('Terima blister');await click('Buka hatch Secondary');
+  await click(/^Terima kontainer SIM-TAB-001/);await click('Tutup hatch Secondary');
+  await station('Scanner material');
+  for(const title of [/^Pindai label blister/,/^Pindai karton/,/^Pindai leaflet/])await click(title);
+  await station('HMI cartoner');await click(/^Cetak uji · SIM-TAB-001/);
+  await click('Challenge: sampel cacat keluar ke reject');await click('START');await click('Proses satu karton');
+  await click(/^Ambil sampel IPC awal/);await station('Meja IPC');
+  await click('Letakkan sampel yang dibawa pada meja IPC');await click(/^Catat IPC awal · 35/);
+  await station('HMI cartoner');await click('START');
+  for(let i=0;i<28;i++){
+    await click('Proses satu karton');
+    const phase=await card.getAttribute('data-secondary-phase');
+    if(phase==='ipc_final')break;
+    const cycle=actions.getByRole('button',{name:'Proses satu karton',exact:true});
+    if(await cycle.isDisabled()){
+      await station('Accepted / reject');await click(/→ reject · leaflet tidak masuk$/);
+      await station('HMI cartoner');await click('START');
+    }
+  }
+  assert.equal(await card.getAttribute('data-secondary-phase'),'ipc_final');
+  await click(/^Ambil sampel IPC akhir/);await station('Meja IPC');
+  await click('Letakkan sampel yang dibawa pada meja IPC');await click(/^Catat IPC akhir · 35/);
+  await station('Accepted / reject');await click('Kembalikan sampel IPC akhir utuh ke accepted');
+  await station('Dokumen & FG');await click('Rekonsiliasi: gunakan catatan hitung A');
+  await station('Case packing');await click('Isi dan label satu case · 12 karton accepted');await click('Isi dan label satu case · 12 karton accepted');
+  await station('Palletizing');await click(/^Susun pallet · 2 case/);
+  await station('Dokumen & FG');await click('Lengkapi dokumen dan tanda tangan operator latihan');
+  await click('Serahkan produk + dokumen ke FG Karantina');
+  await screenshot(page,'SECONDARY');
+  const receive = page.waitForResponse(res=>res.request().method()==='POST'&&new URL(res.url()).pathname===base+'/'+id+'/bpr');
+  await card.getByRole('button',{name:'Terbitkan BPR',exact:true}).click();
+  const response=await receive, wire=await response.json();
+  assert.equal(response.status(),201,wire.message);
+  assert.equal(wire.data.accepted_cartons,24);
+  assert.equal(wire.data.record.counts.carton.rejected,1);
+  assert.equal(wire.data.record.counts.carton.sample,1);
+  assert.equal(wire.data.record.counts.carton.unused,4);
+  return wire.data;
+}
+
+async function main(){
+  host=await startReleaseHost();
+  const mapping=[...Object.values(names).map(name=>'MAP '+name+' 127.0.0.1:'+edgePort),'MAP * ~NOTFOUND'].join(',');
+  browser=await chromium.launch({headless:!review,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    args:['--no-proxy-server','--enable-unsafe-swiftshader','--host-resolver-rules='+mapping]});
+  if(review){
+    const pages=[];
+    for(const role of Object.keys(roles))pages.push(await open(role));
+    await pages[0].bringToFront();
+    console.log('Panel latihan batch R02 terbuka. Tutup panel operator produksi untuk mengakhiri pratinjau.');
+    await pages[0].waitForEvent('close',{timeout:0});
+    return;
+  }
+  stage='order and purchasing';
+  await call('anonymous batch list denied',401,null,base);
+  operator=await open('packing');
+  const created=await submit(operator,'Order',{'Rujukan dokumen':'SYN-ORD-R02','Permintaan karton':22},201,'order');
+  const id=created.batch,url=base+'/'+id;
+  await call('same Order safely replayed',200,'packing',url+'/order',{reference:'SYN-ORD-R02',requested_cartons:22});
+  await call('different duplicate Order blocked',409,'packing',url+'/order',{reference:'SYN-ORD-R02',requested_cartons:23});
+  const pipeline=(kind,revision,fields)=>({kind,command_id:randomUUID(),expected_revision:revision,...fields});
+  await call('packing cannot post warehouse receipt',403,'packing',url+'/upstream',pipeline('RM_RECEIVE',1,{source_reference:'SYN-ORD-R02'}));
+  await call('VR cannot skip documents',409,'packing',life+'/start',{scene_slug:'hygiene',tablet_batch_id:id});
+  await submit(operator,'PPIC',{'Rujukan dokumen':'SYN-PPIC-R02'},201,'upstream');
+  await submit(operator,'Purchasing',{'Rujukan dokumen':'SYN-PO-R02','Lot bahan baku':'SYN-RM-R02','Jumlah wadah':3},201,'upstream');
+  proof('Order, PPIC dan Purchasing disimpan lewat browser.',{batch:id});
+  stage='raw material receipt';
+  const wh=await open('warehouse',id);
+  const receiptBase={'Rujukan dokumen':'SYN-GRN-R02','Lot yang diterima':'SYN-RM-OTHER',
+    'Jumlah wadah yang diterima':3,'Rujukan pemeriksaan bahan':'SYN-COA-R02','Dokumen, lot dan jumlah sudah diperiksa':true};
+  await submit(wh,'Penerimaan bahan baku',receiptBase,422,'upstream');
+  await wh.getByText('Identitas lot, dokumen, dan jumlah kemasan bahan harus cocok dengan PO.',{exact:true}).waitFor();
+  await submit(wh,'Penerimaan bahan baku',{'Lot yang diterima':'SYN-RM-R02'},201,'upstream');
+  proof('Penerimaan bahan ditolak untuk lot salah dan diterima untuk PO yang cocok.');
+
+  stage='out of order VR session';
+  await call('out of order scene rejected',409,'packing',life+'/start',{scene_slug:'gowning',tablet_batch_id:id});
+  const sessionIds=[];
+  for(const [index,scene] of stages.entries()){
+    stage='browser room start: '+scene;
+    await operator.goto(desk+'?batch='+id);
+    const begin=operator.waitForResponse(response=>response.request().method()==='POST'&&
+      new URL(response.url()).origin===origins.api&&new URL(response.url()).pathname===life+'/start', {timeout:16000});
+    const [start]=await Promise.all([begin,operator.getByRole('button',{name:'Buka '+roomNames[index],exact:true}).click({timeout:12000})]);
+    assert.equal(start.request().postDataJSON().tablet_batch_id,id);
+    assert.equal(start.request().postDataJSON().scene_slug,scene);
+    const state=await start.json();
+    assert.ok([200,201].includes(start.status()),`${scene}: ${start.status()} ${state.message}`);
+    await operator.waitForURL('**/scene/'+scene);
+    const sid=state.data.session_id;
+    const route=life+'/'+sid;
+    sessionIds.push(sid);
+    result.scene_browser.push({scene,session:sid,status:start.status(),batch:id});
+    console.log('Browser started batch room '+scene+'.');
+    stage='VR activity evidence: '+scene;
+    if(scene==='hygiene'){
+      await call('unverified incomplete scene cannot advance the batch',422,'packing',route+'/finish',{});
+      await call('other actor cannot finalize bound scene',403,'warehouse',route+'/finish',{});
+    }
+    for(const step of roomSteps[scene]) {
+      await call(scene+' accepted '+step,201,'packing',route+'/step-complete',{step_slug:step,time_seconds:4});
+    }
+    const complete=await call(scene+' verified finish',200,'packing',route+'/finish',{});
+    assert.equal(complete.completion_verified,true);
+    assert.equal(complete.total_score,null);
+    if(scene==='hygiene')await call('readback of the same scene finish is idempotent',200,'packing',route+'/finish',{});
+  }
+  const beforePacking=await call('the nine bound stages advance to Secondary only once',200,'packing',url);
+  assert.deepEqual(beforePacking.history.filter(row=>row.kind==='SCENE').map(row=>row.record.session_id),sessionIds);
+  assert.equal(beforePacking.next_stage,'BPR');
+  proof('Sembilan rute ruang membuka sesi browser ber-UUID sama. Aktivitas dikirim lewat API uji.');
+
+  stage='Secondary Packing browser';
+  await operator.goto(desk+'?batch='+id);
+  await operator.getByRole('region',{name:'Secondary Packing',exact:true}).waitFor();
+  let batch=await secondary(operator,id);
+  assert.equal(batch.history.find(row=>row.kind==='BPR').record.carton_variance,2);
+  assert.equal(batch.history.find(row=>row.kind==='BPR').record.primary_session_id,sessionIds[8]);
+  const retryBody=batch.record;
+  await call('replay BPR does not duplicate transfer',200,'packing',url+'/bpr',retryBody);
+  proof('Rekonsiliasi Secondary lewat browser menerbitkan 24 karton, satu BPR dan rujukan Primary.',{cartons:24});
+
+  stage='FG quarantine and quality';
+  const command=(kind,fields)=>({kind,command_id:randomUUID(),expected_revision:batch.revision,lot:batch.lot,bpr:batch.bpr,...fields});
+  await call('early dispatch blocked',409,'warehouse',url+'/commands',command('DISPATCH',{reference:'SYN-EARLY-SHIP',count:24,documents_checked:true}));
+  await wh.goto(desk+'?batch='+id);
+  await submit(wh,'FG karantina',{'Rujukan dokumen':'SYN-FG-IN-R02','Jumlah karton dari BPR':20,
+    'Dokumen, lot dan jumlah sudah diperiksa':true},422,'commands');
+  batch=await submit(wh,'FG karantina',{'Jumlah karton dari BPR':24},201,'commands');
+  const qc=await open('qc',id), qa=await open('qa',id);
+  const initialValues={'Rujukan dokumen':'SYN-QC-FAILED','Rujukan metode':'SYN-METHOD-R02','Identitas sampel':'SYN-SAMPLE-R02A',
+    'Pembacaan dan bukti pengamatan':'Segel sampel rusak dan hasil pemeriksaan awal ditahan.','Hasil uji':'FAIL'};
+  batch=await submit(qc,'Pemeriksaan QC',initialValues,201,'commands');
+  const failedRevision=batch.revision;
+  const rawPassing=command('QC',{reference:'SYN-QC-DIRECT',method_reference:'SYN-METHOD-R02',sample_reference:'SYN-SAMPLE-R02B',
+    observed_result:'Pembacaan baru dicatat tanpa investigasi yang disetujui.',outcome:'PASS'});
+  await call('a direct FAIL to PASS replacement is blocked',409,'qc',url+'/commands',rawPassing);
+  await call('QA release while failure is open is blocked',409,'qa',url+'/commands',command('QA',{
+    reference:'SYN-QA-EARLY',outcome:'RELEASE',reason:'Percobaan pelulusan sebelum pengujian ulang.'}));
+  await qa.reload();
+  batch=await submit(qa,'Keputusan QA',{'Rujukan dokumen':'SYN-QA-HOLD','Dasar keputusan QA':'Tahan karena kegagalan yang masih perlu pemeriksaan.','Keputusan':'HOLD'},201,'commands');
+  await qc.reload();
+  batch=await submit(qc,'Investigasi QC',{'Rujukan dokumen':'SYN-QCI-R02','Temuan dan penyebab':'Segel rusak saat penanganan sampel pertama.',
+    'Koreksi dan alasan pemeriksaan ulang':'Dokumentasikan kondisi awal, gunakan sampel baru dan siapkan metode yang sama.'},201,'commands');
+  assert.equal(batch.history.find(row=>row.kind==='INVESTIGATE').record.linked_revision,failedRevision);
+  await call('stale revision cannot overwrite investigation',409,'qc',url+'/commands',{...rawPassing,command_id:randomUUID()});
+  await qa.reload();
+  await form(qa,'Izin uji ulang QA').waitFor();
+  await screenshot(qa,'INVESTIGASI');
+  batch=await submit(qa,'Izin uji ulang QA',{'Rujukan dokumen':'SYN-QA-PERMIT','Alasan QA menyetujui pemeriksaan ulang':
+    'Koreksi diperiksa. Gunakan sampel baru dengan metode awal dan simpan hasil asli.'},201,'commands');
+  const link=batch.quality.permit;
+  await call('cannot reuse the first sample identity',422,'qc',url+'/commands',command('QC_RETEST',{
+    linked_revision:link,reference:'SYN-QC-RETEST',method_reference:'SYN-METHOD-R02',sample_reference:'SYN-SAMPLE-R02A',
+    observed_result:'Pemeriksaan memakai referensi sampel lama yang tidak dapat diterima.',outcome:'PASS'}));
+  await qc.reload();
+  batch=await submit(qc,'Pemeriksaan ulang QC',{'Rujukan dokumen':'SYN-QC-RECHECK','Identitas sampel':'SYN-SAMPLE-R02B',
+    'Pembacaan dan bukti pengamatan':'Sampel baru utuh dan pemeriksaan ulang metode awal memenuhi hasil latihan.','Hasil uji':'PASS'},201,'commands');
+  assert.equal(batch.status,'QC_PASSED');
+  await call('warehouse cannot issue QA release',403,'warehouse',url+'/commands',command('QA',{
+    reference:'SYN-WH-NO','outcome':'RELEASE',reason:'Pemeriksaan kewenangan Warehouse dan QA.'}));
+  await qa.reload();
+  batch=await submit(qa,'Keputusan QA',{'Rujukan dokumen':'SYN-QA-PASS','Dasar keputusan QA':'Investigasi, izin dan hasil ulang diperiksa sebelum pelulusan.',
+    'Keputusan':'RELEASE'},201,'commands');
+  await wh.reload();
+  batch=await submit(wh,'Dispatch',{'Rujukan dokumen':'SYN-DISPATCH-R02','Dokumen, lot dan jumlah sudah diperiksa':true},201,'commands');
+  assert.equal(batch.status,'DISPATCHED');
+  assert.equal(batch.accepted_cartons,24);
+  assert.deepEqual(batch.history.map(row=>row.kind),['ORDER','PPIC','PURCHASE','RM_RECEIVE',...stages.map(()=> 'SCENE'),
+    'BPR','RECEIVE','QC','QA','INVESTIGATE','RETEST_PERMIT','QC_RETEST','QA','DISPATCH']);
+  const last=batch.history[batch.history.length-1];
+  await call('same dispatch replay cannot duplicate shipment',200,'warehouse',url+'/commands',last.record);
+  await screenshot(wh,'DISPATCH');
+  proof('Warehouse, QC dan QA menyimpan penerimaan, investigasi, izin, uji ulang, pelulusan dan pengiriman lewat browser.');
+  const final=await call('one server UUID and complete shared ledger',200,'packing',url);
+  assert.equal(final.batch,id);
+  assert.deepEqual(final.history,batch.history);
+  result.status='PASS_LINKED_LOCAL_BROWSER_AND_VR_API';
+  result.final={batch:id,lot:final.lot,bpr:final.bpr,cartons:24,revisions:final.revision,
+    orderedKinds:final.history.map(row=>row.kind),sceneSessions:sessionIds,qcFailurePreserved:failedRevision};
+  result.browser_full_physical_rooms='NOT RUN';
+}
+
+main().catch(error=>{
+  result.problem=String(error.message).split('\n').slice(0,4).join('\n');
+  result.stage=stage;
+  console.error(stage+': '+result.problem);process.exitCode=1;
+}).finally(async()=>{
+  if(!review)writeFileSync(path.join(__dirname,'R02-BATCH-RESULT.json'),JSON.stringify(result,null,2)+'\n');
+  if(browser)await browser.close();
+  host?.server.close();
+});

@@ -1,0 +1,31 @@
+"""Measure the VR solid of revolution, in scene metres. This is not an OEM capacity."""
+import json
+import math
+import re
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]
+hsg=(root/"xr/src/features/machine-explorer-r01/HsgMachine.tsx").read_text(encoding="utf-8")
+fbd=(root/"xr/src/features/rd-wave7-machines/DevelopmentDryer.tsx").read_text(encoding="utf-8")
+
+def points(source):
+    return [(float(r),float(y)) for r,y in re.findall(r"\[\s*([.\d]+)\s*,\s*([.\d]+)\s*\]",source)]
+
+def geometry(profile,scale):
+    assert all(b[1]>=a[1] for a,b in zip(profile,profile[1:]))
+    volume=sum(math.pi*(b[1]-a[1])*(a[0]**2+a[0]*b[0]+b[0]**2)/3 for a,b in zip(profile,profile[1:]))
+    return {"height_m": (profile[-1][1]-profile[0][1])*scale, "max_diameter_m": 2*max(r for r,_ in profile)*scale,
+            "integrated_L": volume*scale**3*1000}
+
+h_profile=points(hsg.split("const vesselProfile = [",1)[1].split("].map(",1)[0])
+inner_rim=h_profile.index((.635,1.69))
+inner_bottom=h_profile.index((.22,1.125))
+h_inner=list(reversed(h_profile[inner_rim:inner_bottom+1]))
+h_scale=float(re.search(r'B01.HSG.CompactGranulatorHead"[^>]*scale=\{([.\d]+)',hsg)[1])
+f_profile=points(fbd.split("const bowl:",1)[1].split("=",1)[1].split(";",1)[0])
+assert len(h_inner)==7 and len(f_profile)==7
+result={"method":"Circular frusta integrated from the modeled radius/height vertices. Local model, not measured OEM drawings or a fill line.",
+        "HSG_inner_to_rim_ignoring_blades_and_hub":geometry(h_inner,h_scale),
+        "FBD_outer_shell_between_lower_and_upper_bowl_seams":geometry(f_profile,1),
+        "FBD_limit":"Outer skin includes space below distributor; not product volume. Fluidization/freeboard, inputs and final moisture require separate verification."}
+(root/"capacity/GEOMETRI-BOWL-VR.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
+print(json.dumps(result))

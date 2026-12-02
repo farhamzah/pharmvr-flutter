@@ -1,0 +1,5 @@
+$ErrorActionPreference='Stop'
+$PSModuleAutoLoadingPreference='None'
+$program=[IO.File]::ReadAllText([IO.Path]::Combine([IO.Path]::GetDirectoryName($PSCommandPath),'diagnose_readonly.py'))
+$psi=[Diagnostics.ProcessStartInfo]::new();$psi.FileName='C:\Python313\python.exe';$psi.Arguments='-c "import sys,ast; s=sys.stdin.read(); ast.parse(s); assert len(s)>5000; print(1)"';$psi.UseShellExecute=$false;$psi.CreateNoWindow=$false;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$false
+$c=[Diagnostics.Process]::Start($psi);$c.StandardInput.Write($program);$c.StandardInput.Close();$result=$c.StandardOutput.ReadToEnd();$c.WaitForExit();if($c.ExitCode -ne 0 -or $result.Trim() -ne '1'){throw 'STDIN_TRANSPORT_FAIL'};$c.Dispose();[Console]::WriteLine('PASS_DOTNET_PROCESS_STDIN_PS51_NO_MODULES_NO_NETWORK')

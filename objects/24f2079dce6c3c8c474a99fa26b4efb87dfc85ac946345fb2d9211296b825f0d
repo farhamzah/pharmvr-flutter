@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "machine_id": "hsg",
+  "mode": "assessment",
+  "title": "Granulator Geser Tinggi",
+  "parts": [
+    {"id":"mixing_bowl","name_id":"Mangkuk pencampur","name_en":"Mixing bowl"},
+    {"id":"impeller","name_id":"Impeler utama","name_en":"Main impeller"},
+    {"id":"chopper","name_id":"Pencacah","name_en":"Chopper"},
+    {"id":"binder_inlet","name_id":"Saluran masuk cairan pengikat","name_en":"Binder inlet"},
+    {"id":"discharge_valve","name_id":"Katup buang produk","name_en":"Product discharge valve"},
+    {"id":"motor","name_id":"Motor penggerak","name_en":"Drive motor"},
+    {"id":"hmi","name_id":"Panel operator","name_en":"Human–machine interface"},
+    {"id":"safety_interlock","name_id":"Interlock keselamatan","name_en":"Safety interlock"},
+    {"id":"lid_guard","name_id":"Tutup dan pelindung","name_en":"Lid and guard"},
+    {"id":"load_sensor","name_id":"Pembacaan beban penggerak","name_en":"Drive load readout"}
+  ],
+  "parameters": [
+    {"id":"batch_load_kg","label":"Massa muatan","unit":"kg"},
+    {"id":"impeller_rpm","label":"Putaran impeler","unit":"rpm"},
+    {"id":"chopper_rpm","label":"Putaran pencacah","unit":"rpm"},
+    {"id":"binder_flow_ml_min","label":"Laju cairan pengikat","unit":"mL/min"},
+    {"id":"binder_added_ml","label":"Cairan pengikat terkumpul","unit":"mL"},
+    {"id":"wet_mass_time_s","label":"Waktu proses massa basah","unit":"s"},
+    {"id":"drive_load_nm","label":"Torsi penggerak","unit":"N·m"},
+    {"id":"impeller_current_a","label":"Arus penggerak impeler","unit":"A"}
+  ],
+  "commands": [
+    {"id":"start","label":"Mulai"},
+    {"id":"stop","label":"Hentikan"},
+    {"id":"set_parameters","label":"Pengaturan"},
+    {"id":"set_guard","label":"Pelindung"},
+    {"id":"dose_binder","label":"Penambahan pengikat"},
+    {"id":"observe","label":"Catat pengamatan"},
+    {"id":"acknowledge_alarm","label":"Akui alarm"},
+    {"id":"record_decision","label":"Catat keputusan"},
+    {"id":"discharge","label":"Keluarkan hasil"}
+  ],
+  "safety_messages": {
+    "guard_open":"Pelindung terbuka. Perintah gerak diblokir.",
+    "drive_not_stopped":"Penggerak masih aktif. Akses diblokir.",
+    "discharge_unavailable":"Katup buang tidak tersedia dalam keadaan ini.",
+    "hold_active":"HOLD aktif. Periksa status sesi dan dokumen kerja.",
+    "no_binder_flow":"Aliran pengikat tidak terdeteksi."
+  },
+  "vira": {"role":"pengawas_assessment","opening":"Kerjakan tugas sesuai dokumen kerja dan simpan catatan. Ikuti status serta alarm peralatan."}
+}

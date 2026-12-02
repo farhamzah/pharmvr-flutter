@@ -1,0 +1,24 @@
+﻿# Jalankan secara manual hanya bila izin penggunaan foto sesuai. Tidak diperlukan untuk membuka atlas.
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$dest = Join-Path $root 'foto-lokal'
+New-Item -ItemType Directory -Force -Path $dest | Out-Null
+$refs = Get-Content (Join-Path $root 'manifest-referensi-gambar.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$log = foreach ($r in $refs) {
+  $tmp = Join-Path $dest ($r.id + '.tmp')
+  try {
+    $u = [uri]$r.image_url
+    if ($u.Scheme -ne 'https') { throw 'HTTPS required' }
+    $response = Invoke-WebRequest -Uri $u -OutFile $tmp -PassThru -TimeoutSec 30 -UseBasicParsing
+    $type = [string]$response.Headers['Content-Type']
+    $ext = switch -Regex ($type) { 'image/jpeg' {'.jpg';break} 'image/png' {'.png';break} 'image/webp' {'.webp';break} 'image/avif' {'.avif';break} default {throw ('Unexpected content: '+$type)} }
+    $path=Join-Path $dest ($r.id+$ext)
+    Move-Item $tmp $path -Force
+    [pscustomobject]@{ID=$r.id;Status='DOWNLOADED';File=$path;SHA256=(Get-FileHash $path -Algorithm SHA256).Hash;Source=$r.page}
+  } catch {
+    Remove-Item $tmp -ErrorAction SilentlyContinue
+    [pscustomobject]@{ID=$r.id;Status='FAILED';File='';SHA256='';Source=$r.page;Error=$_.Exception.Message}
+  }
+}
+$log | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $dest 'hasil-unduh.json') -Encoding UTF8
+$log | Format-Table ID,Status,File

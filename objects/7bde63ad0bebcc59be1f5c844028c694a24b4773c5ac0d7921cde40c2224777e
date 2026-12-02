@@ -1,0 +1,248 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use stdClass;
+
+/**
+ * Assessment-only projection of a synthetic HSG console. The teaching catalog,
+ * the reference setpoints and the draft scoring engine are not dependencies.
+ */
+final class HsgAssessment
+{
+    public const CONTRACT = 'PHVR_HSG_ASSESSMENT_1';
+    public const SESSION_KEY = 'hsg_assessment';
+
+    private const PHASES = ['route', 'readiness', 'granulation', 'sample', 'transfer'];
+    private const PARTS = [
+        'mixing_bowl' => ['Mangkok pencampur', 'Mixing bowl'],
+        'impeller' => ['Impeler', 'Impeller'],
+        'chopper' => ['Pisau pencacah', 'Chopper'],
+        'binder_inlet' => ['Saluran masuk pengikat', 'Binder inlet'],
+        'discharge_valve' => ['Katup pelepasan', 'Discharge valve'],
+        'motor' => ['Motor penggerak', 'Drive motor'],
+        'hmi' => ['Panel kendali', 'Human-machine interface'],
+        'safety_interlock' => ['Interlock keselamatan', 'Safety interlock'],
+        'lid_guard' => ['Pelindung tutup', 'Lid guard'],
+        'load_sensor' => ['Sensor beban', 'Load sensor'],
+    ];
+    private const PARAMETERS = [
+        'batch_load_kg' => ['Massa muatan', 'kg', true],
+        'impeller_rpm' => ['Putaran impeler', 'rpm', true],
+        'chopper_rpm' => ['Putaran pisau pencacah', 'rpm', true],
+        'binder_flow_ml_min' => ['Laju pengikat', 'mL/min', true],
+        'binder_added_ml' => ['Volume pengikat tercatat', 'mL', false],
+        'wet_mass_time_s' => ['Waktu pencampuran basah', 's', true],
+        'drive_load_nm' => ['Torsi penggerak', 'N·m', false],
+    ];
+    private const SAFETY = [
+        ['code' => 'guard_open', 'label' => 'Pelindung terbuka. Interlock aktif.'],
+        ['code' => 'hmi_input_unavailable', 'label' => 'Pengaturan konsol belum lengkap.'],
+        ['code' => 'operation_locked', 'label' => 'Pengoperasian terkunci pada tahap ini.'],
+        ['code' => 'guard_locked', 'label' => 'Pelindung terkunci saat mesin berjalan.'],
+    ];
+
+    public function assertPhase(array $trial, bool $writing = false): void
+    {
+        $stage = $trial['stage'] ?? null;
+        abort_unless(($trial['mode'] ?? null) === 'assessment' && in_array($stage, self::PHASES, true), 404);
+        abort_if($writing && $stage !== 'granulation', 409, 'Pengoperasian terkunci pada tahap ini.');
+    }
+
+    public function parseOperation(mixed $body): array
+    {
+        $data = $this->objectFields($body, ['event_id', 'revision', 'action', 'input']);
+        if (!is_string($data['event_id']) || !Str::isUuid($data['event_id'])
+            || !is_int($data['revision']) || $data['revision'] < 0 || $data['revision'] > 128
+            || !is_string($data['action'])) {
+            $this->invalid();
+        }
+
+        $input = match ($data['action']) {
+            'set_parameters' => $this->settings($data['input']),
+            'set_guard' => $this->guardInput($data['input']),
+            'start', 'stop' => $this->objectFields($data['input'], []),
+            default => $this->invalid(),
+        };
+
+        return [
+            'event_id' => strtolower($data['event_id']),
+            'revision' => $data['revision'],
+            'action' => $data['action'],
+            'input' => $input,
+        ];
+    }
+
+    public function apply(array &$trial, array $operation): array
+    {
+        $this->assertPhase($trial, true);
+        $state = $this->state($trial);
+        abort_unless($operation['revision'] === $state['revision'], 409, 'Revisi konsol sudah berubah.');
+        abort_if($state['revision'] >= 128, 409, 'Batas rekaman konsol sesi tercapai.');
+
+        $action = $operation['action'];
+        $running = $state['run_state'] === 'running';
+        switch ($action) {
+            case 'set_parameters':
+                abort_if($running, 409, 'Pengaturan konsol terkunci saat mesin berjalan.');
+                $state['operator_setpoints'] = array_replace($state['operator_setpoints'], $operation['input']['values']);
+                break;
+            case 'set_guard':
+                abort_if($running, 409, 'Pelindung terkunci saat mesin berjalan.');
+                $state['guard_closed'] = $operation['input']['closed'];
+                break;
+            case 'start':
+                abort_if($running, 409, 'Mesin sudah berjalan.');
+                abort_if($state['revision'] >= 127, 409, 'Konsol memerlukan kapasitas untuk merekam penghentian.');
+                abort_unless($state['guard_closed'], 409, 'Pelindung terbuka. Interlock aktif.');
+                abort_unless($this->settingsPresent($state), 409, 'Pengaturan konsol belum lengkap.');
+                $state['run_state'] = 'running';
+                break;
+            case 'stop':
+                abort_unless($running, 409, 'Mesin sedang tidak berjalan.');
+                $state['run_state'] = 'stopped';
+                break;
+        }
+
+        $state['revision']++;
+        $trial[self::SESSION_KEY] = $state;
+
+        return [
+            'event_id' => $operation['event_id'],
+            'revision' => $state['revision'],
+            'observed_action' => $action,
+            'observed_input' => $operation['input'],
+            'observed_guard_closed' => $state['guard_closed'],
+            'observed_run_state' => $state['run_state'],
+            'source' => 'SYNTHETIC_SERVER_HMI',
+            'received_at' => now('UTC')->toISOString(),
+        ];
+    }
+
+    public function projection(array $trial): array
+    {
+        $this->assertPhase($trial);
+        $state = $this->state($trial);
+        $parts = [];
+        foreach (self::PARTS as $id => [$idLabel, $enLabel]) {
+            $parts[] = ['id' => $id, 'label_id' => $idLabel, 'label_en' => $enLabel];
+        }
+        $parameters = [];
+        foreach (self::PARAMETERS as $id => [$label, $unit, $editable]) {
+            $parameters[] = ['id' => $id, 'label' => $label, 'unit' => $unit, 'editable' => $editable];
+        }
+
+        return [
+            'contract_version' => self::CONTRACT,
+            'trial_id' => $trial['id'],
+            'mode' => 'assessment',
+            'machine_id' => 'hsg',
+            'scenario_id' => RndPilotLearning::SCENARIO,
+            'assessment_phase' => $trial['stage'],
+            'parts' => $parts,
+            'documents' => [[
+                'id' => 'S05-WORK-RECORD',
+                'title' => 'Lembar kerja simulasi S05',
+                'text' => 'Dokumen kerja pilot HSG. Rekaman ini memakai data simulasi dan identitas percobaan yang sedang dibuka.',
+            ]],
+            'safety' => self::SAFETY,
+            'hmi' => $state + [
+                'parameters' => $parameters,
+                'allowed_actions' => $this->allowedActions($trial, $state),
+            ],
+        ];
+    }
+
+    public function assertStationary(array $trial): void
+    {
+        abort_if($this->state($trial)['run_state'] === 'running', 409, 'Hentikan mesin sebelum melanjutkan.');
+    }
+
+    private function allowedActions(array $trial, array $state): array
+    {
+        if ($trial['stage'] !== 'granulation' || $state['revision'] >= 128) {
+            return [];
+        }
+        if ($state['run_state'] === 'running') {
+            return ['stop'];
+        }
+
+        return $state['revision'] < 127
+            ? ['set_parameters', 'set_guard', 'start']
+            : ['set_parameters', 'set_guard'];
+    }
+
+    private function state(array $trial): array
+    {
+        $saved = $trial[self::SESSION_KEY] ?? [];
+        $operator = [];
+        foreach (self::PARAMETERS as $id => [$label, $unit, $editable]) {
+            if ($editable) {
+                $operator[$id] = $saved['operator_setpoints'][$id] ?? null;
+            }
+        }
+
+        // Explicitly project only operational fields even if the persisted schema changes.
+        return [
+            'revision' => $saved['revision'] ?? 0,
+            'run_state' => $saved['run_state'] ?? 'idle',
+            'guard_closed' => $saved['guard_closed'] ?? false,
+            'operator_setpoints' => $operator,
+        ];
+    }
+
+    private function settingsPresent(array $state): bool
+    {
+        return !in_array(null, $state['operator_setpoints'], true);
+    }
+
+    private function settings(mixed $input): array
+    {
+        $data = $this->objectFields($input, ['values']);
+        if (!$data['values'] instanceof stdClass || get_object_vars($data['values']) === []) {
+            $this->invalid();
+        }
+        $values = get_object_vars($data['values']);
+        foreach ($values as $id => $value) {
+            if (!(self::PARAMETERS[$id][2] ?? false)
+                || (!is_float($value) && !is_int($value)) || !is_finite((float) $value)
+                || $value < 0 || $value > 1000000) {
+                $this->invalid();
+            }
+        }
+
+        return ['values' => $values];
+    }
+
+    private function guardInput(mixed $input): array
+    {
+        $data = $this->objectFields($input, ['closed']);
+        if (!is_bool($data['closed'])) {
+            $this->invalid();
+        }
+
+        return $data;
+    }
+
+    private function objectFields(mixed $input, array $fields): array
+    {
+        if (!$input instanceof stdClass) {
+            $this->invalid();
+        }
+        $data = get_object_vars($input);
+        if (count($data) !== count($fields) || array_diff(array_keys($data), $fields) !== []) {
+            $this->invalid();
+        }
+
+        return $data;
+    }
+
+    private function invalid(): never
+    {
+        throw ValidationException::withMessages(['input' => 'Data konsol HSG tidak valid.']);
+    }
+}

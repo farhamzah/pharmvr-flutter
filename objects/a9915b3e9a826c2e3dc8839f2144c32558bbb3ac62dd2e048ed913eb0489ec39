@@ -1,0 +1,10 @@
+<?php
+
+return [
+    // Opt-in release gate. Never open staging ingress until enabled and verified.
+    // Existing production behavior is unchanged by this local candidate.
+    'enabled' => env('ADMIN_MFA_ENABLED', false),
+    'challenge_seconds' => 300,
+    'max_attempts' => 5,
+    'proof_seconds' => 3600,
+];

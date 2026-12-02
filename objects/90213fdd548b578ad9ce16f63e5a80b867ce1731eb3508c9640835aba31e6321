@@ -1,0 +1,96 @@
+import 'package:flutter/material.dart';
+
+import '../core/config/student_web_config.dart';
+
+const _enabled = bool.fromEnvironment('PHVR_RND_MACHINE_EXPLORER_LINK');
+const _localXrOrigin = 'http://127.0.0.1:8790';
+const _explorerPath = '/machine-explorer.html';
+
+class StudentMachineExplorerLink extends StatefulWidget {
+  const StudentMachineExplorerLink({
+    required this.navigate,
+    this.config = StudentWebConfig.fromBuild,
+    this.currentOrigin,
+    this.enabled = _enabled,
+    super.key,
+  });
+
+  final Future<bool> Function(Uri) navigate;
+  final StudentWebConfig config;
+  final Uri? currentOrigin;
+  final bool enabled;
+
+  @override
+  State<StudentMachineExplorerLink> createState() =>
+      _StudentMachineExplorerLinkState();
+}
+
+class _StudentMachineExplorerLinkState
+    extends State<StudentMachineExplorerLink> {
+  bool _opening = false;
+  bool _failed = false;
+
+  Uri? _destination() {
+    final config = widget.config;
+    final origin = widget.currentOrigin ?? Uri.base;
+    if (!widget.enabled ||
+        !config.isStaging ||
+        !config.allowLoopback ||
+        !const {'localhost', '127.0.0.1', '::1'}.contains(origin.host)) {
+      return null;
+    }
+    try {
+      config.validate(currentOrigin: origin);
+      if (Uri.parse(config.xrOrigin).origin != _localXrOrigin) return null;
+      return Uri.parse(_localXrOrigin).replace(path: _explorerPath);
+    } on WebConfigurationException {
+      return null;
+    }
+  }
+
+  Future<void> _open(Uri destination) async {
+    if (_opening) return;
+    setState(() {
+      _opening = true;
+      _failed = false;
+    });
+    var opened = false;
+    try {
+      opened = await widget.navigate(destination);
+    } catch (_) {
+      // Keep the error message independent from URL and navigation exceptions.
+    } finally {
+      if (mounted) {
+        setState(() {
+          _opening = false;
+          _failed = !opened;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final destination = _destination();
+    if (destination == null) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        OutlinedButton.icon(
+          key: const ValueKey('student-machine-explorer'),
+          onPressed: _opening ? null : () => _open(destination),
+          icon: const Icon(Icons.precision_manufacturing_outlined),
+          label: Text(
+            _opening ? 'Membuka Explorer…' : 'Buka Machine Explorer HSG',
+          ),
+        ),
+        const Text('Pratinjau lokal sebagai tamu. Inspeksi ini tanpa nilai.'),
+        if (_failed)
+          Semantics(
+            liveRegion: true,
+            child: const Text('Explorer belum dapat dibuka. Silakan coba lagi.'),
+          ),
+      ],
+    );
+  }
+}

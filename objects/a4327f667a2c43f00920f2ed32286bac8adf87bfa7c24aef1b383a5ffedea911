@@ -1,0 +1,37 @@
+import type {GalleryRun} from '../learning-gallery-r01/galleryEquipment';
+import { fluidBedNextCheck } from './privateFbd';
+
+type ModelGuide = {
+  path: string;
+  distinguish: string;
+  check: (run: GalleryRun) => string;
+};
+
+export const modelGuides:Partial<Record<string,ModelGuide>>={
+  'wet-screen':{
+    path:'Massa basah masuk dari hopper, didorong rotor melewati ayakan, lalu turun ke wadah sebelum FBD.',
+    distinguish:'Amati perubahan gumpalan pada keluaran. Kesiapan pengeringan tetap dipertimbangkan di tahap FBD.',
+    check:run=>run.running?'Amati pola keluaran. Jika aliran tersumbat, hentikan alat sebelum memeriksa ayakan.':
+      'Periksa kondisi ayakan dan siapkan wadah yang sesuai dengan label lot.',
+  },
+  'dry-mill':{
+    path:'Granul kering → hopper → rotor → ayakan → fraksi lolos dan fraksi tertahan.',
+    distinguish:'Rotor memberi aksi mekanik pada bahan. Bukaan ayakan memberi batas klasifikasi. Bandingkan fraksi beberapa setelan dari sumber yang sama.',
+    check:run=>run.running?'Amati aliran menuju wadah. Tunggu rotor berhenti sebelum menilai fraksi.':
+      'Cocokkan ayakan dengan pengaturan latihan. Periksa guard dan penampung sebelum mulai.',
+  },
+  fbd:{
+    path:'Udara masuk ke plenum di bawah pelat distributor, naik melalui granul, melewati filter, lalu udara lembap keluar melalui saluran atas.',
+    distinguish:'Panah menunjukkan arah udara selama pengeringan. Jalur hijau muda menunjukkan udara setelah melewati filter. Pada model ini, aliran berhenti saat kelompok filter dibersihkan.',
+    check:fluidBedNextCheck,
+  },
+  hplc:{
+    path:'Wadah fase gerak → pompa → injektor vial → kolom → detektor. Layar menampilkan kromatogram simulasi setelah fase analisis dimulai.',
+    distinguish:'Kesiapan aliran dan posisi autosampler menentukan interlock. Sinyal kromatogram adalah hasil model latihan; identitas sampel berasal dari dokumen.',
+    check:run=>!run.powered?'Nyalakan instrumen dan cocokkan identitas vial dengan dokumen.':
+      !run.flowReady?'Periksa kesiapan aliran fase gerak sebelum mulai.':
+      !run.sample?'Pasang vial latihan pada autosampler.':
+      !run.guardClosed?'Tutup autosampler sebelum memulai analisis latihan.':
+      'Bandingkan kromatogram dengan dokumen latihan. Simpan pembacaan asli jika sinyal tidak sesuai dan hentikan analisis untuk memeriksa penyebab.',
+  },
+};

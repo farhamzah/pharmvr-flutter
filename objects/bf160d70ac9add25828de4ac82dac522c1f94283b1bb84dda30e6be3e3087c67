@@ -1,0 +1,40 @@
+# Preview XR lokal lanjutan · S05→S06
+
+Preview memakai host R&D Factory, satu Canvas dan tujuh ruang sebelumnya. Buka [R&D Pilot lokal](http://127.0.0.1:8765/p1-local.html) ketika Vite dan backend yang dipilih sudah berjalan. Jalur pembuktian dimulai dari percobaan Assessment baru. Dari Pilot 04, buka pintu, berjalan di koridor, buka pintu 05, kemudian gunakan workstation pengujian. Resume terpisah tetap tersedia untuk melanjutkan sesi yang sah.
+
+## Menjalankan preview
+
+1. Gunakan salah satu backend loopback. Untuk bukti teknis sintetis, jalankan `backend-fixture/tools/serve.ps1` pada 8766. Untuk kandidat integrasi Laravel utama, dari `backend-main` jalankan `php -S 127.0.0.1:8776 -t qa qa/server.php` setelah fixture berizin tersedia.
+2. Dari folder `xr`, atur variabel pengembangan lalu mulai Vite. Pilih port 8766 atau 8776 yang sesuai backend.
+
+```powershell
+$env:VITE_DEPLOYMENT_PROFILE='LOCAL_DEVELOPMENT'
+$env:VITE_RND_P1_LOCAL='true'
+$env:VITE_MAIN_APP_BASE_URL='http://127.0.0.1:8765'
+$env:RND_P1_LOCAL_API_PORT='8766'
+$env:VITE_API_BASE_URL='http://127.0.0.1:8766/api/v1'
+node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 8765 --strictPort
+```
+
+3. Masukkan token mahasiswa fixture yang sesuai. Token tetap dalam memori halaman dan tidak dicantumkan dalam bukti atau video. Mulai Assessment, jalankan proses, lalu transfer sampel.
+4. Saat menuju 05 dari 04, gunakan WASD dan ArrowLeft/ArrowRight atau seret untuk melihat. Arahkan pandangan ke pintu dan tekan E pada isyarat “Buka pintu.” Dekati workstation dan gunakan isyarat “Gunakan workstation.” Pada HP gunakan joystick, seret dan tombol aksi.
+
+## Kualifikasi
+
+Pintu 05 berada pada nilai Z yang lebih besar daripada pintu 04, sesuai layout industri yang sudah ada. Uji memakai pembacaan kamera saja untuk memeriksa pose dan gerak. Kamera, state pintu, lokasi pemain dan data percobaan tidak diubah oleh instrumen QA. Saat sampai di 05, uji mengikuti isyarat workstation sebelum menekan E. Collision meja tetap aktif.
+
+Preview berfungsi di loopback pengembangan dan memakai data sintetis. Nilai resmi tetap nonaktif. Source Factory staging tidak dipakai untuk deployment. Pengujian HP dan Meta Quest fisik perlu perangkat yang tersedia.
+
+## Bukti lintasan dan sesi
+
+Satu percobaan Assessment baru berjalan di Chrome desktop melalui Laravel fixture terisolasi. Browser membuka pintu 04, berjalan melalui koridor, membuka dan melewati pintu 05, lalu menjalankan skenario HOLD/koreksi dan dua pengukuran. Browser mempertahankan objek Canvas, ID sesi, lot dan alikuot yang sama. Pose dan putaran mesin saat jeda tetap stabil, lalu mesin melanjutkan gerak. [Hasil browser](qa/xr-real-result.json) · [Identitas percobaan](qa/xr-real-completed-trial.json)
+
+[Pintu 04](qa/xr-real-door-04-open.png) · [Jeda di koridor](qa/xr-real-corridor-paused.png) · [Pintu 05](qa/xr-real-door-05-open.png) · [Sudah masuk 05](qa/xr-real-entered-05.png) · [HOLD](qa/xr-real-desktop-hold.png) · [Readback](qa/xr-real-desktop-readback.png)
+
+Koneksi browser ke kandidat Laravel utama diuji terpisah. Browser memulai Assessment baru, memilih granulasi basah, mengonfirmasi kesiapan, lalu membuka jurnal percobaan yang sama. Endpoint hasil milik mahasiswa membaca percobaan itu dan mengembalikan status penilaian resmi nonaktif. [Bukti Laravel utama](qa/xr-main-smoke-result.json) · [Jurnal](qa/xr-main-smoke-main-granulation-readback.png)
+
+[Rekaman Chrome lintasan 04→05](qa/XR-DOORS-DEMO.webm) memperlihatkan pembukaan kedua pintu dan jeda di koridor di lingkungan simulasi lokal. Rekaman 117 detik berasal dari sesi demonstrasi terpisah. [Metadata rekaman](qa/XR-DOORS-DEMO.json) · [Hasil uji lintasan demonstrasi](qa/xr-fixture-walk-result.json)
+
+Build statis selesai dan menghasilkan 158 berkas. Manifest mencatat bahwa HTML pengembangan P1 dan endpoint percobaan lokal tidak tertanam di build statis. [Manifest sumber](XR-SOURCE-MANIFEST.json) · [Manifest build](XR-BUILD-MANIFEST.json)
+
+Pemeriksaan tipe selesai untuk 801 sumber. Di Chrome desktop, Factory Lobby merender satu Canvas dan membuka denah sembilan departemen. Denah R&D tetap memuat ruang 01–07 pada Canvas yang sama. Gerak WASD berfungsi setelah denah ditutup. Emulasi Pixel 7 membuktikan akses sentuh untuk menutup dan membuka kembali workstation P1. Pengujian berjalan lokal dengan nol permintaan API dan nol galat halaman. Cakupannya mencakup denah tujuh ruang dan kontrol terkait, sementara penelusuran setiap ruang serta uji perangkat fisik belum dilakukan. [Pemeriksaan tipe](qa/XR-TYPECHECK.json) · [Hasil regresi](qa/XR-REGRESSION-RESULT.json) · [Denah Factory](qa/regression-factory-map.png) · [Denah R&D](qa/regression-seven-room-map.png) · [Emulasi Pixel 7](qa/regression-android-pilot.png)

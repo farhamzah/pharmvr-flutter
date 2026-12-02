@@ -1,0 +1,45 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'../..'),build=require('../../xr/node_modules/esbuild');
+const code=build.buildSync({entryPoints:[path.join(root,'xr/src/features/tablet-b03/trial.ts')],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text;
+const mod=new (require('node:module'))(__filename);mod._compile(code,__filename);
+const {replay,sources,target,saveLog,readLog,develop}=mod.exports;
+const guards=[],routes=[], dir=__dirname;
+const reject=(title,fn)=>{assert.throws(fn);guards.push(title);};
+function route(name,formula){
+ const log={version:1,origin:{route:name,lot:'QA-B03-'+name,grams:2500,density:.50},events:[]};
+ const state=()=>replay(log),push=(kind,q)=>{const e={id:name+'-'+(log.events.length+1),kind,request:q};replay({...log,events:[...log.events,e]});log.events.push(e);};
+ function upstream(station,grams,extra={}){const m=state().study.materials.at(-1);push('particle',{station,grams,source:m.id,loss:1,binder:0,solventPercent:90,density:.5,evaporation:0,endpoint:false,moistureTarget:2,method:'SIM / neraca model B02',rate:3,minutes:15,fractions:[16,22,11],...extra});}
+ if(name==='basah'){upstream('hsg',2500,{binder:200,density:1});upstream('cw',800);upstream('fbd',790,{evaporation:49,endpoint:true});}
+ if(name==='kering'){upstream('bt',750);assert.equal(sources(state(),'blend').length,0);upstream('hw',700);}
+ const form={stage:'blend',source:sources(state(),'blend').at(-1).id,formula,grams:500,weighed:0,excipientLot:'EX-01',density:.5,bin:5,rpm:20,minutes:5,sample:3,loss:1,locked:true,identity:true,clean:true,loaded:true,tooling:'B',diameter:9,depth:7,pre:4,force:20,turns:8,ipcs:3,note:'Perbandingan trial '+name};
+ form.weighed=target(state(),form);
+ reject(name+' interlock',()=>push('development',{...form,locked:false}));
+ reject(name+' salah timbangan',()=>push('development',{...form,weighed:1}));
+ reject(name+' melebihi sisa',()=>push('development',{...form,grams:3000}));
+ push('development',form);
+ if(formula==='F-A'){const source=sources(state(),'lubricate')[0];const q={...form,stage:'lubricate',source:source.id,grams:source.grams,minutes:name==='basah'?10:2,excipientLot:'LUB-02'};q.weighed=target(state(),q);push('development',q);}
+ const base={...form,stage:'tablet',source:sources(state(),'tablet')[0].id,grams:200,weighed:0,sample:0,rpm:100,pre:1,force:45};
+ const before=state();
+ const settings={...base,rpm:40,pre:4,force:20};
+ const toolProof={};for(const tooling of ['B','D']){
+ const t=develop(before,{...settings,tooling}).results.at(-1);const total=t.goodCount+t.rejectCount+t.sampleCount;
+ assert.equal(total,(tooling==='B'?10:8)*settings.turns);toolProof[tooling]={units:total,turns:settings.turns};}
+ assert.throws(()=>develop(before,{...settings,tooling:'D',rpm:61}));fs.writeFileSync(path.join(dir,'TOOLING.json'),JSON.stringify(toolProof,null,2));
+ const variations=[['acuan',{}],['fill depth',{depth:8}],['gaya utama',{force:30}],['kecepatan',{rpm:70}],['prakompresi',{pre:1}]].map(([factor,patch])=>{
+ const result=develop(before,{...settings,...patch}).results.at(-1);return {factor,settings:result.settings,IPC:result.readings[0],reject:result.rejectCount};});
+ assert(variations[1].IPC.massMg>variations[0].IPC.massMg);assert(variations[2].IPC.breakingN>variations[0].IPC.breakingN);
+ fs.writeFileSync(path.join(dir,'FAKTOR-'+name+'.json'),JSON.stringify(variations,null,2));push('development',base);
+ const corrected={...base,rpm:35,pre:4,force:20,note:'Ulang dengan kecepatan dan gaya yang ditinjau; bandingkan reject dan IPC.'};push('development',corrected);
+ reject(name+' transaksi sama',()=>replay({...log,events:[...log.events,log.events.at(-1)]}));
+ assert.deepEqual(state(),replay(JSON.parse(JSON.stringify(log))));
+ const st=state();for(const e of st.results){assert.equal(e.input+e.addition,e.sample+e.loss+e.rest+e.rejected+e.saleable);assert(e.id.startsWith(log.origin.lot));}
+ const wholeIn=log.origin.grams*1000+st.study.transfers.reduce((a,e)=>a+1000*e.added,0)+st.results.reduce((a,e)=>a+e.addition,0);
+ const wholeOut=st.study.materials.reduce((a,e)=>a+Math.round(e.remaining*1000),0)+st.study.transfers.reduce((a,e)=>a+1000*(e.evaporation+e.loss),0)+st.lots.reduce((a,e)=>a+e.remaining,0)+st.results.reduce((a,e)=>a+e.loss+e.sample+e.saleable+e.rejected,0);
+ assert.equal(wholeIn,wholeOut);const [first,second]=st.results.slice(-2);assert(second.rejectCount<first.rejectCount);
+ fs.writeFileSync(path.join(dir,'TRIAL-'+name+'.json'),JSON.stringify(log,null,2));routes.push({route:name,formula,wholeInMg:wholeIn,wholeOutMg:wholeOut,upstream:st.study.transfers,steps:st.results});
+ return log;
+}
+(async()=>{const log=route('basah','F-A');route('kering','F-B');route('langsung','F-A');
+ const cache=new Map();global.localStorage={getItem:k=>cache.get(k)??null,setItem:(k,v)=>cache.set(k,v),removeItem:k=>cache.delete(k)};
+ Object.defineProperty(global,'navigator',{value:{locks:{request:async(k,f)=>f()}},configurable:true});await saveLog(null,log);assert.deepEqual(readLog(),log);await assert.rejects(()=>saveLog(null,log));guards.push('versi lama pada tab lain');
+ fs.writeFileSync(path.join(dir,'DOMAIN.json'),JSON.stringify({scope:'Domain lokal, penyimpanan memori untuk uji CAS',guards,routes},null,2));console.log('3 routes + complete lot balances + reload, '+guards.length+' guards');})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,53 @@
+"""Compare the published public XR responses with the last accepted staging receipt."""
+import argparse
+from hashlib import sha256
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+
+
+BASE = Path(__file__).resolve().parents[1]
+RECEIPT = BASE.parents[1] / ".artifacts/PHVR-OBE-INTEGRATION-R01/agent-0/gallery-packing-principles-stage-r01/FINAL-XR-BASELINE.json"
+BASE_URL = "https://xr-staging.pharmvr.cloud"
+
+
+def digest(raw):
+    return sha256(raw).hexdigest()
+
+
+def get(path, expected):
+    request = Request(BASE_URL + path, headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"})
+    with urlopen(request, timeout=12) as response:
+        actual = urlsplit(response.url)
+        assert actual.scheme == "https" and actual.netloc == urlsplit(BASE_URL).netloc
+        body = response.read(16 * 1024 * 1024)
+        result = dict(path=path, status=response.status, bytes=len(body), sha256=digest(body))
+        assert response.status == 200 and result["sha256"] == expected, result
+        return result
+
+
+def main():
+    parse = argparse.ArgumentParser()
+    parse.add_argument("--receipt", type=Path, default=RECEIPT)
+    args = parse.parse_args()
+    receipt = json.loads(args.receipt.read_text(encoding="utf-8-sig"))
+    release = json.loads(args.receipt.with_name("RELEASE.json").read_text(encoding="utf-8-sig"))
+    paths = ["/lobby", "/lobby/factory", "/learning-gallery?room=gallery&mode=free"]
+    checks = [get(path, receipt["xr_index_sha256"]) for path in paths]
+    module = release["normal_module"]
+    checks.append(get("/" + module, receipt["all_files"][module]["sha256"]))
+    payload = release["normal_payload"]
+    for leaf in payload:
+        if "packingprinciples" in leaf.lower() or "packing-principles" in leaf.lower():
+            checks.append(get("/" + leaf, receipt["all_files"][leaf]["sha256"]))
+    result = {"status": "PASS_CURRENT_PUBLIC_HTTPS_BYTES", "checks": checks,
+              "parent_pointer_in_accepted_receipt": receipt["xr_pointer"],
+              "receipt_sha256": digest(args.receipt.read_bytes()),
+              "actual_server_pointer_and_protected_internal_hashes": "VERIFY_ON_OPERATOR_PRECHECK"}
+    (BASE / "qa/W7-LIVE-PUBLIC-READBACK.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"status": result["status"], "checks": len(checks)}))
+
+
+if __name__ == "__main__":
+    main()

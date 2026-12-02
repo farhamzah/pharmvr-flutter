@@ -1,0 +1,251 @@
+"""Focused Laravel/Sanctum HTTP verification using synthetic fixture accounts."""
+
+import contextlib
+import json
+import os
+import pathlib
+import socket
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROUTE = "/api/v1/rnd-pilot/trials"
+HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+@contextlib.contextmanager
+def serve(environment="local", enabled=True):
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    env = os.environ | {
+        "APP_ENV": environment,
+        "APP_DEBUG": "false",
+        "PHARMVR_P1_LOCAL": "1" if enabled else "0",
+    }
+    with subprocess.Popen(
+        ["php", "-S", f"127.0.0.1:{port}", "-t", str(ROOT / "public"), str(ROOT / "public/index.php")],
+        cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ) as child:
+        try:
+            for _ in range(40):
+                if child.poll() is not None:
+                    raise RuntimeError("Laravel server stopped before serving")
+                try:
+                    with socket.create_connection(("127.0.0.1", port), .2):
+                        break
+                except OSError:
+                    time.sleep(.2)
+            else:
+                raise RuntimeError("Laravel listener did not become ready")
+            yield f"http://127.0.0.1:{port}"
+        finally:
+            child.terminate()
+            child.wait(timeout=10)
+
+
+def request(base, method, path, role=None, body=None, status=200, headers=None):
+    request_headers = {"Accept": "application/json"}
+    if role:
+        request_headers["Authorization"] = "Bearer " + TOKENS[role]
+    if headers:
+        request_headers.update(headers)
+    data = None
+    if body is not None:
+        request_headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode()
+    req = urllib.request.Request(base + ROUTE + path, data, request_headers, method=method)
+    try:
+        with HTTP.open(req, timeout=30) as response:
+            assert response.status == status, (method, path, response.status, status)
+            raw = response.read()
+            return json.loads(raw)["data"] if raw else response.headers
+    except urllib.error.HTTPError as error:
+        assert error.code == status, (method, path, error.code, status, error.read().decode()[:500])
+        return error.headers
+
+
+def event(base, state, action, evidence=None):
+    body = operation(state, action, evidence)
+    return send_event(base, state, body)
+
+
+def operation(state, action, evidence=None):
+    return {
+        "event_id": str(uuid.uuid4()),
+        "sequence": state["sequence"] + 1,
+        "action": action,
+        "input": {} if evidence is None else evidence,
+    }
+
+
+def send_event(base, state, body, status=200, role="student"):
+    return request(base, "POST", f"/{state['id']}/events", role, body, status)
+
+
+def trial(base, mode="assessment"):
+    return request(base, "POST", "", "student", {"mode": mode}, 201)
+
+
+def process(base, state):
+    state = event(base, state, "choose_route", {"route": "wet"})
+    state = event(base, state, "verify_readiness", {"equipment": True, "material": True})
+    state = event(base, state, "operate_wet")
+    state = event(base, state, "collect_sample")
+    return event(base, state, "transfer_sample")
+
+
+def test_and_finish(base, state):
+    state = event(base, state, "run_test", {"sample": "granule"})
+    state = event(base, state, "run_test", {"sample": "comparison"})
+    return event(base, state, "submit_interpretation", {"reason": "Perbandingan data kasus sintetis."})
+
+
+def review(base, state, reviewer="teacher", level=0, status=200):
+    body = {"review_id": str(uuid.uuid4()), "expected_revision": state["review_revision"],
+            "level": level, "note": "Tinjauan berdasarkan jejak bukti sintetis."}
+    result = request(base, "POST", f"/{state['id']}/reviews", reviewer, body, status)
+    return result, body
+
+
+def verify_access(base, state):
+    path = "/" + state["id"]
+    request(base, "GET", path, status=401)
+    request(base, "GET", path, "inactive", status=403)
+    for outsider in ["other_student", "other_teacher"]:
+        request(base, "GET", path, outsider, status=404)
+    teacher = request(base, "GET", path, "teacher")
+    assert teacher["viewer_role"] == "instructor" and not teacher["can_review"]
+    review(base, state, reviewer="student", status=403)
+    review(base, state, reviewer="other_teacher", status=404)
+    request(base, "POST", "", "teacher", {"mode": "assessment"}, 403)
+    request(base, "GET", path, "student", status=404, headers={"Host": "example.invalid"})
+    unexpected = request(
+        base, "OPTIONS", path, status=204,
+        headers={"Origin": "http://example.invalid", "Access-Control-Request-Method": "GET"},
+    )
+    assert not unexpected.get("Access-Control-Allow-Origin")
+    expected = request(
+        base, "OPTIONS", path, status=204,
+        headers={"Origin": "http://127.0.0.1:8767", "Access-Control-Request-Method": "GET"},
+    )
+    assert expected.get("Access-Control-Allow-Origin") == "http://127.0.0.1:8767"
+
+
+def verify_normal(base, initial):
+    state = process(base, initial)
+    assert state["stage"] == "receive" and state["lot_id"] and state["label"] == state["sample_id"]
+    state = event(base, state, "receive_sample", {"label": state["label"]})
+    state = test_and_finish(base, state)
+    assert state["stage"] == "complete" and state["sequence"] == 9 and not state["hold"]
+    assert not state["official_grade_available"] and state["dataset_kind"] == "SYNTHETIC"
+    assert state["measurements"]["granule"]["sample_id"] == state["sample_id"]
+    assert state["measurements"]["comparison"]["sample_id"] == state["comparison_sample_id"]
+    assert state["measurements"]["granule"]["sample_id"] != state["measurements"]["comparison"]["sample_id"]
+    assert state["measurements"]["granule"]["source"] == "SYNTHETIC_SERVER"
+    assert state["criteria"]["S05-R04"]["points"] == 25
+    assert len(state["criteria"]["S05-R04"]["evidence_event_ids"]) == 5
+    assert state["criteria"]["S06-R05"]["points"] is None
+    assert len(state["criteria"]) == 10
+
+    reviewed, body = review(base, state)
+    assert reviewed["review_revision"] == 1 and reviewed["can_review"]
+    assert reviewed["criteria"]["S06-R05"]["status"] == "draft_reviewed"
+    assert reviewed["criteria"]["S06-R05"]["points"] == 0
+    assert len(reviewed["reviews"][0]["evidence_event_ids"]) == 3
+    duplicate = request(base, "POST", f"/{state['id']}/reviews", "teacher", body)
+    assert len(duplicate["reviews"]) == 1 and duplicate["review_revision"] == 1
+    request(base, "POST", f"/{state['id']}/reviews", "teacher", body | {"note": "Change"}, 409)
+    request(base, "POST", f"/{state['id']}/reviews", "teacher", body | {"review_id": str(uuid.uuid4())}, 409)
+    second, _ = review(base, reviewed, level=3)
+    assert second["review_revision"] == 2 and second["reviews"][0]["level"] == 0
+    assert second["criteria"]["S06-R05"]["points"] == 11.25
+    learner = request(base, "GET", "/" + state["id"], "student")
+    assert not learner["can_review"] and learner["criteria"]["S06-R05"]["points"] == 11.25
+    return learner
+
+
+def verify_hold_and_retry(base):
+    state = trial(base)
+    choose_dry = operation(state, "choose_route", {"route": "dry"})
+    state = send_event(base, state, choose_dry)
+    assert state["stage"] == "route" and state["events"][0]["outcome"] == "reference_only"
+    duplicate = send_event(base, state, choose_dry)
+    assert duplicate["sequence"] == 1 and len(duplicate["events"]) == 1
+    send_event(base, state, choose_dry | {"input": {"route": "direct"}}, 409)
+    send_event(base, state, operation(state, "operate_wet"), 409)
+    state = event(base, state, "choose_route", {"route": "wet"})
+    blocked_readiness = operation(state, "verify_readiness", {"material": False, "equipment": True})
+    state = send_event(base, state, blocked_readiness)
+    assert state["stage"] == "readiness" and state["events"][-1]["outcome"] == "blocked"
+    send_event(base, state, operation(state, "operate_wet"), 409)
+    state = event(base, state, "verify_readiness", {"material": True, "equipment": True})
+    server_op = operation(state, "operate_wet")
+    send_event(base, state, server_op | {"input": {"score": 100, "result": "ok"}}, 422)
+    state = send_event(base, state, server_op)
+    assert state["events"][-1]["evidence"]["interlock_open"]
+    state = event(base, state, "collect_sample")
+    state = event(base, state, "transfer_sample")
+    wrong = operation(state, "receive_sample", {"label": "SIM-WRONG"})
+    state = send_event(base, state, wrong)
+    assert state["hold"] and state["stage"] == "receive" and state["events"][-1]["outcome"] == "hold"
+    send_event(base, state, operation(state, "run_test", {"sample": "granule"}), 409)
+    state = event(base, state, "correct_label", {"label": state["label"]})
+    assert not state["hold"] and state["events"][-1]["correction_ref"] == wrong["event_id"]
+    assert next(row for row in state["events"] if row["event_id"] == wrong["event_id"])["evidence"]["entered_label"] == "SIM-WRONG"
+    duplicate = send_event(base, state, wrong)
+    assert duplicate["sequence"] == state["sequence"] and len(duplicate["events"]) == len(state["events"])
+    state = test_and_finish(base, state)
+    assert state["criteria"]["S05-R04"]["status"] == "draft_auto"
+    assert state["criteria"]["S06-R05"]["points"] is None
+
+
+def verify_practice_and_training(base):
+    for mode in ["practice", "training"]:
+        state = process(base, trial(base, mode))
+        state = event(base, state, "receive_sample", {"label": state["label"]})
+        state = test_and_finish(base, state)
+        assert all(criterion["points"] is None for criterion in state["criteria"].values())
+        review(base, state, status=409)
+
+
+def verify_concurrent_retry(base):
+    state = trial(base)
+    body = operation(state, "choose_route", {"route": "wet"})
+    with serve() as parallel, ThreadPoolExecutor(2) as pool:
+        replies = [
+            pool.submit(send_event, origin, state, body) for origin in [base, parallel]
+        ]
+        versions = [future.result() for future in replies]
+    assert all(item["sequence"] == 1 and len(item["events"]) == 1 for item in versions)
+
+
+if __name__ == "__main__":
+    subprocess.run(["php", "tools/prepare.php"], cwd=ROOT, check=True)
+    TOKENS = json.loads((ROOT / "runtime/fixture-auth.json").read_text())
+    with serve() as origin:
+        initial = trial(origin)
+        verify_access(origin, initial)
+        print("PASS scope, authentication dan CORS", flush=True)
+        completed = verify_normal(origin, initial)
+        print("PASS alur normal, nilai pending/nol, review audit", flush=True)
+        verify_hold_and_retry(origin)
+        print("PASS salah label, HOLD, bukti/koreksi, idempotensi dan data palsu ditolak", flush=True)
+        verify_practice_and_training(origin)
+        print("PASS Training/Practice terpisah dari Assessment", flush=True)
+        verify_concurrent_retry(origin)
+        print("PASS retry simultan dua proses Laravel memakai SQLite yang sama", flush=True)
+    with serve() as restarted:
+        recovered = request(restarted, "GET", "/" + completed["id"], "student")
+        assert recovered == completed
+        print("PASS pemulihan bukti, status dan nilai setelah server dimulai ulang", flush=True)
+    for environment, enabled in [("local", False), ("production", True)]:
+        with serve(environment, enabled) as disabled:
+            request(disabled, "POST", "", "student", {"mode": "assessment"}, 404)
+            request(disabled, "POST", "", body={"mode": "assessment"}, status=404)
+    print("PASS flag default off dan produksi tidak punya akses", flush=True)

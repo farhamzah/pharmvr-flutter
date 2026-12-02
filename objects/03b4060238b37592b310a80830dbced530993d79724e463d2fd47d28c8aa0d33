@@ -1,0 +1,18 @@
+"""Offline byte-exact packaging. Does not start any child or connect."""
+import hashlib,json,sys
+from pathlib import Path
+H=Path(__file__).resolve().parent
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def write(name,s):
+ p=H/name;p.write_bytes(s.encode('utf-8'));return p
+replacements={'__CORE_SHA__':sha(H/'transport_core.ps1'),'__COLLECTOR_SHA__':sha(H/'W12-COLLECTOR.py'),'__VALIDATOR_SHA__':sha(H/'validate_receipt.py'),'__PYTHON_EXE__':sys.executable.replace("'","''")}
+s=(H/'owner_diagnostic.ps1.in').read_text()
+for a,b in replacements.items():s=s.replace(a,b)
+assert '__'not in s
+owner=write('OWNER-DIAGNOSTIC.ps1',s)
+s=(H/'parent.ps1.in').read_text().replace('__WRAPPER_SHA__',sha(owner));assert '__'not in s
+write('START-APPROVED-ONCE.ps1',s)
+files=['transport_core.ps1','W12-COLLECTOR.py','validate_receipt.py','OWNER-DIAGNOSTIC.ps1','START-APPROVED-ONCE.ps1']
+row={'status':'OFFLINE_PREPARED_NOT_APPROVED_OR_EXECUTED','required_new_consent':'W12_STG01_CONFIG_AND_SIX_ANON_GET_ONCE','files':{n:{'sha256':sha(H/n),'bytes':(H/n).stat().st_size}for n in files},'network_attempts':0}
+write('EXECUTION-PINS.json',json.dumps(row,indent=2)+'\n')
+print(json.dumps(row))

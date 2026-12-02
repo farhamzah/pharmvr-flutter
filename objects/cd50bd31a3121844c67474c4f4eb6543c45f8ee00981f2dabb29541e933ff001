@@ -1,0 +1,35 @@
+from pathlib import Path
+from zipfile import ZipFile,ZIP_DEFLATED
+import hashlib,json,re
+root=Path(__file__).resolve().parents[1]
+files={}
+def add(p):
+ p=root/p;assert p.is_file(),p
+ files[p.relative_to(root).as_posix()]=p
+for f in ['BUKA-PREVIEW.cmd','preview.cjs','MULAI.html','Matriks-kapasitas.csv','PharmVR-R03-B03-Review.pdf','ref/LM40.png','ref/XL100.png']:add(f)
+for folder in ['model','release/final','xr/src/features/tablet-b03']:
+ for f in (root/folder).rglob('*'):
+  if f.is_file():add(f)
+for f in ['xr/src/features/particle-b02/ParticleLab.tsx','xr/src/features/particle-b02/experiment.ts','xr/src/features/particle-b02/models.ts','xr/src/features/rd-complex-r01/RdSharedHost.tsx','xr/src/features/rd-complex-r01/store.ts','xr/src/features/rd-complex-r01/wetBayPlan.ts','xr/src/features/rd-complex-r01/World.tsx','xr/index.html','xr/.env.production','xr/vite.config.ts','xr/tsconfig.b03.json']:add(f)
+for f in (root/'review').glob('*.png'):
+ if f.name!='QA-diagnostic.png':add(f)
+for f in (root/'qa').glob('*'):
+ if f.is_file() and (f.suffix in ['.cjs','.json'] or f.name in ['type-final.txt','report.py','package.py']):add(f)
+b=json.loads(files['qa/BROWSER.json'].read_text());assert b['status']=='PASS' and not b['errors'] and len(b['runs'])==3
+assert all(r['restored'] for r in b['runs'])
+h=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+a=root/'release/final/index.html';assert a.read_bytes()==(root/'release/review/index.html').read_bytes()
+for x in re.findall(r'(?:href|src)="(/[^"]+)"',a.read_text()):assert (root/'release/final'/x[1:]).is_file()
+for name,p in files.items():
+ if name.startswith('release/final/'):
+  other=root/'release/review'/name.removeprefix('release/final/')
+  assert other.exists() and h(p)==h(other),name
+manifest={'revision':'R03-B03','scope':'kandidat preview lokal; review visual dan ilmiah terbuka','candidatePort':9003,'baseline':'R03-B02','officialScore':False,'privateStaging':'HOLD','production':'HOLD','physicalDevices':'NOT RUN','files':{n:{'bytes':p.stat().st_size,'sha256':h(p)} for n,p in sorted(files.items())}}
+receipt=root/'MANIFEST-R03-B03.json';receipt.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf8');add(receipt)
+archive=root/'PharmVR-R03-B03-Preview-dan-Bukti.zip'
+with ZipFile(archive,'w',ZIP_DEFLATED,compresslevel=3) as zipfile:
+ for n,p in sorted(files.items()):zipfile.write(p,n)
+with ZipFile(archive) as zipfile:
+ assert zipfile.testzip() is None
+ assert len(zipfile.namelist())==len(files)
+print(json.dumps({'files':len(files),'bytes':archive.stat().st_size,'sha256':h(archive)},indent=2))

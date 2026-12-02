@@ -1,0 +1,201 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use PragmaRX\Google2FA\Google2FA;
+
+final class AdminMfa
+{
+    public const PENDING = 'admin_mfa.pending';
+    public const PROOF = 'admin_mfa.proof';
+
+    public function enabled(): bool
+    {
+        return (bool) config('admin_mfa.enabled', false);
+    }
+
+    private function signature(string $value): string
+    {
+        return hash_hmac('sha256', $value, (string) config('app.key'));
+    }
+
+    private function passwordSignature(User $user): string
+    {
+        return $this->signature($user->getAuthPassword());
+    }
+
+    public function issue(User $user, Request $request): bool
+    {
+        $id = DB::transaction(function () use ($user, $request) {
+            $fresh = User::query()->lockForUpdate()->find($user->id);
+            if (!$fresh || !$fresh->isAdmin() || !$fresh->isActive()
+                || !hash_equals($user->getAuthPassword(), $fresh->getAuthPassword())) {
+                return null;
+            }
+            $credential = DB::table('admin_mfa_credentials')->where('user_id', $user->id)->lockForUpdate()->first();
+            if (!$credential) {
+                return null; // No password-only web enrollment or bypass.
+            }
+            DB::table('admin_mfa_challenges')->where('user_id', $user->id)->where('expires_at', '<=', now()->timestamp)->delete();
+            $id = (string) Str::uuid();
+            DB::table('admin_mfa_challenges')->insert([
+                'id' => $id, 'user_id' => $user->id,
+                'session_binding' => $this->signature($request->session()->getId()),
+                'password_signature' => $this->passwordSignature($fresh),
+                'credential_version' => $credential->version,
+                'expires_at' => now()->timestamp + (int) config('admin_mfa.challenge_seconds'),
+                'attempts' => 0, 'consumed_at' => null,
+            ]);
+            return $id;
+        }, 3);
+        if (!$id) {
+            return false;
+        }
+        $request->session()->put(self::PENDING, ['id' => $id, 'user_id' => $user->id]);
+        return true;
+    }
+
+    public function pending(Request $request): bool
+    {
+        $pending = $request->session()->get(self::PENDING);
+        return is_array($pending) && isset($pending['id'], $pending['user_id']);
+    }
+
+    /** Return proof metadata only after one atomic challenge + factor consumption. */
+    public function consume(Request $request, #[\SensitiveParameter] string $code, bool $recovery): ?array
+    {
+        if (!$this->pending($request)) {
+            return null;
+        }
+        $pending = $request->session()->get(self::PENDING);
+        return DB::transaction(function () use ($request, $pending, $code, $recovery) {
+            // All enrollment/revocation/verification paths lock user first.
+            $user = User::query()->lockForUpdate()->find($pending['user_id']);
+            if (!$user || !$user->isActive() || !$user->isAdmin()) {
+                return null;
+            }
+            $credential = DB::table('admin_mfa_credentials')->where('user_id', $user->id)->lockForUpdate()->first();
+            $challenge = DB::table('admin_mfa_challenges')->where('id', $pending['id'])->where('user_id', $user->id)->lockForUpdate()->first();
+            if (!$credential || !$challenge || $challenge->consumed_at !== null
+                || $challenge->expires_at <= now()->timestamp || $challenge->attempts >= (int) config('admin_mfa.max_attempts')
+                || !hash_equals($challenge->session_binding, $this->signature($request->session()->getId()))
+                || !hash_equals($challenge->password_signature, $this->passwordSignature($user))
+                || !hash_equals($challenge->credential_version, $credential->version)) {
+                return null;
+            }
+            DB::table('admin_mfa_challenges')->where('id', $challenge->id)->increment('attempts');
+            $updates = [];
+            if ($recovery) {
+                if (!preg_match('/\A[a-f0-9]{32}\z/', $code)) {
+                    return null;
+                }
+                $hashes = json_decode($credential->recovery_hashes, true, 512, JSON_THROW_ON_ERROR);
+                $found = null;
+                foreach ($hashes as $i => $hash) {
+                    if (hash_equals($hash, hash('sha256', $code))) {
+                        $found = $i;
+                    }
+                }
+                if ($found === null) {
+                    return null;
+                }
+                unset($hashes[$found]);
+                $updates['recovery_hashes'] = json_encode(array_values($hashes), JSON_THROW_ON_ERROR);
+            } else {
+                if (!preg_match('/\A[0-9]{6}\z/', $code)) {
+                    return null;
+                }
+                $counter = (new Google2FA)->verifyKeyNewer(
+                    Crypt::decryptString($credential->secret_ciphertext), $code,
+                    $credential->last_counter === null ? -1 : (int) $credential->last_counter,
+                    1, intdiv(now()->timestamp, 30),
+                );
+                if ($counter === false) {
+                    return null;
+                }
+                $updates['last_counter'] = $counter;
+            }
+            DB::table('admin_mfa_credentials')->where('user_id', $user->id)->update($updates);
+            DB::table('admin_mfa_challenges')->where('id', $challenge->id)->update(['consumed_at' => now()]);
+            return ['user' => $user, 'version' => $credential->version];
+        }, 3);
+    }
+
+    public function stamp(Request $request, User $user, string $version): void
+    {
+        $request->session()->forget(self::PENDING);
+        $request->session()->put(self::PROOF, [
+            'user_id' => $user->id, 'version' => $version,
+            'password_signature' => $this->passwordSignature($user),
+            'session_binding' => $this->signature($request->session()->getId()),
+            'verified_at' => now()->timestamp,
+        ]);
+    }
+
+    public function verified(Request $request): bool
+    {
+        $proof = $request->session()->get(self::PROOF);
+        $user = $request->user()?->fresh();
+        if (!$user || !$user->isAdmin() || !$user->isActive() || !is_array($proof)
+            || ($proof['user_id'] ?? null) !== $user->id || !is_int($proof['verified_at'] ?? null)
+            || $proof['verified_at'] > now()->timestamp
+            || $proof['verified_at'] + (int) config('admin_mfa.proof_seconds') <= now()->timestamp
+            || !hash_equals($this->passwordSignature($user), (string) ($proof['password_signature'] ?? ''))
+            || !hash_equals($this->signature($request->session()->getId()), (string) ($proof['session_binding'] ?? ''))) {
+            return false;
+        }
+        $version = DB::table('admin_mfa_credentials')->where('user_id', $user->id)->value('version');
+        return is_string($version) && hash_equals($version, (string) ($proof['version'] ?? ''));
+    }
+
+    public function cancel(Request $request): void
+    {
+        $pending = $request->session()->get(self::PENDING);
+        if (is_array($pending) && isset($pending['id'], $pending['user_id'])) {
+            DB::table('admin_mfa_challenges')->where('id', $pending['id'])->where('user_id', $pending['user_id'])
+                ->where('session_binding', $this->signature($request->session()->getId()))->delete();
+        }
+        $request->session()->forget([self::PENDING, self::PROOF]);
+    }
+
+    public function revoke(User $user): void
+    {
+        DB::transaction(function () use ($user) {
+            User::query()->whereKey($user->id)->lockForUpdate()->first();
+            DB::table('admin_mfa_credentials')->where('user_id', $user->id)->update(['version' => (string) Str::uuid()]);
+            DB::table('admin_mfa_challenges')->where('user_id', $user->id)->delete();
+        }, 3);
+    }
+
+    /** Private operator enrollment only. Caller must verify physical possession. */
+    public function enroll(int $userId, #[\SensitiveParameter] string $secret, #[\SensitiveParameter] string $code, bool $rotate = false): array
+    {
+        if (!preg_match('/\A[A-Z2-7]{32}\z/', $secret) || !preg_match('/\A[0-9]{6}\z/', $code)) {
+            throw new \InvalidArgumentException('MFA enrollment rejected.');
+        }
+        $counter = (new Google2FA)->verifyKeyNewer($secret, $code, -1, 1, intdiv(now()->timestamp, 30));
+        if ($counter === false) {
+            throw new \InvalidArgumentException('MFA enrollment rejected.');
+        }
+        return DB::transaction(function () use ($userId, $secret, $counter, $rotate) {
+            $user = User::query()->lockForUpdate()->findOrFail($userId);
+            if (!$user->isAdmin() || !$user->isActive()
+                || (!$rotate && DB::table('admin_mfa_credentials')->where('user_id', $userId)->exists())) {
+                throw new \InvalidArgumentException('MFA enrollment rejected.');
+            }
+            $codes = array_map(fn () => bin2hex(random_bytes(16)), range(1, 10));
+            DB::table('admin_mfa_credentials')->updateOrInsert(['user_id' => $userId], [
+                'secret_ciphertext' => Crypt::encryptString($secret),
+                'recovery_hashes' => json_encode(array_map(fn ($code) => hash('sha256', $code), $codes), JSON_THROW_ON_ERROR),
+                'version' => (string) Str::uuid(), 'last_counter' => $counter, 'confirmed_at' => now(),
+            ]);
+            DB::table('admin_mfa_challenges')->where('user_id', $userId)->delete();
+            return $codes;
+        }, 3);
+    }
+}

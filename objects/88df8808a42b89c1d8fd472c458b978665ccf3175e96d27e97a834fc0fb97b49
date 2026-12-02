@@ -1,0 +1,170 @@
+/// Explicit Web staging configuration. Contains no approved deployment domains.
+/// Build arguments select an environment; they do not confer Owner approval.
+class StudentWebConfig {
+  const StudentWebConfig({
+    this.environment = '',
+    this.apiBaseUrl = '',
+    this.apiOrigin = '',
+    this.webOrigin = '',
+    this.xrBaseUrl = '',
+    this.xrOrigin = '',
+    this.allowLoopback = false,
+  });
+
+  static const fromBuild = StudentWebConfig(
+    environment: String.fromEnvironment('APP_ENV'),
+    apiBaseUrl: String.fromEnvironment('API_BASE_URL'),
+    apiOrigin: String.fromEnvironment('APP_ENV') == 'production'
+        ? String.fromEnvironment('API_ORIGIN')
+        : String.fromEnvironment('STAGING_API_ORIGIN'),
+    webOrigin: String.fromEnvironment('APP_ENV') == 'production'
+        ? String.fromEnvironment('STUDENT_WEB_ORIGIN')
+        : String.fromEnvironment('STAGING_WEB_ORIGIN'),
+    xrBaseUrl: String.fromEnvironment('WEBXR_BASE_URL'),
+    xrOrigin: String.fromEnvironment('APP_ENV') == 'production'
+        ? String.fromEnvironment('WEBXR_ORIGIN')
+        : String.fromEnvironment('STAGING_WEBXR_ORIGIN'),
+    allowLoopback: bool.fromEnvironment('STAGING_ALLOW_LOOPBACK'),
+  );
+
+  final String environment,
+      apiBaseUrl,
+      apiOrigin,
+      webOrigin,
+      xrBaseUrl,
+      xrOrigin;
+  final bool allowLoopback;
+  bool get isStaging => environment == 'staging';
+  bool get isProduction => environment == 'production';
+  bool get isManaged => isStaging || isProduction;
+
+  static const _productionHosts = {
+    'pharmvr.cloud',
+    'www.pharmvr.cloud',
+    'admin.pharmvr.cloud',
+    'xr.pharmvr.cloud',
+    'pharmvr.pro',
+  };
+
+  /// Must run before any authentication/provider initialization on Web.
+  void validate({required Uri currentOrigin}) {
+    if (!{'', 'development', 'production', 'staging'}.contains(environment)) {
+      throw const WebConfigurationException('APP_ENV');
+    }
+    if (isProduction) {
+      if (apiBaseUrl != 'https://api.pharmvr.cloud/api/v1' ||
+          apiOrigin != 'https://api.pharmvr.cloud' ||
+          webOrigin != 'https://app.pharmvr.cloud' ||
+          xrBaseUrl != 'https://xr.pharmvr.cloud' ||
+          xrOrigin != 'https://xr.pharmvr.cloud' || allowLoopback ||
+          !currentOrigin.hasAuthority ||
+          currentOrigin.origin != webOrigin) {
+        throw const WebConfigurationException('PRODUCTION_ORIGINS');
+      }
+      return;
+    }
+    if (!isStaging && (apiOrigin.isNotEmpty || webOrigin.isNotEmpty ||
+        xrOrigin.isNotEmpty || allowLoopback)) {
+      throw const WebConfigurationException('APP_ENV');
+    }
+    if (!isStaging) {
+      if (apiBaseUrl.isNotEmpty) _url(apiBaseUrl, 'API_BASE_URL', api: true);
+      return;
+    }
+    final api = _url(apiBaseUrl, 'API_BASE_URL', api: true);
+    final approvedApi = _url(apiOrigin, 'STAGING_API_ORIGIN');
+    final web = _url(webOrigin, 'STAGING_WEB_ORIGIN');
+    final xr = _url(xrBaseUrl, 'WEBXR_BASE_URL');
+    final approvedXr = _url(xrOrigin, 'STAGING_WEBXR_ORIGIN');
+    if (api.origin != approvedApi.origin) {
+      throw const WebConfigurationException('STAGING_API_ORIGIN');
+    }
+    if (xr.origin != approvedXr.origin) {
+      throw const WebConfigurationException('STAGING_WEBXR_ORIGIN');
+    }
+    if (!currentOrigin.hasAuthority || currentOrigin.origin != web.origin) {
+      throw const WebConfigurationException('STAGING_WEB_ORIGIN');
+    }
+  }
+
+  Uri _url(String value, String field, {bool api = false}) {
+    final uri = Uri.tryParse(value);
+    if (value.isEmpty ||
+        value.trim() != value ||
+        value.contains('\\') ||
+        uri == null ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        !{'http', 'https'}.contains(uri.scheme) ||
+        (api ? uri.path != '/api/v1' : !{'', '/'}.contains(uri.path))) {
+      throw WebConfigurationException(field);
+    }
+    // Refuse noncanonical host spelling rather than letting URL normalization
+    // hide production or loopback aliases from the exact-origin checks.
+    final host = uri.host.toLowerCase();
+    final loopback =
+        host == 'localhost' || host == '127.0.0.1' || host == '::1';
+    if (host.endsWith('.') ||
+        host.contains('%') ||
+        host.endsWith('.localhost') ||
+        RegExp(r'^0x[0-9a-f]+$', caseSensitive: false).hasMatch(host) ||
+        (isStaging && _productionHosts.contains(host)) ||
+        (isStaging && loopback && !allowLoopback) ||
+        (!loopback &&
+            (host == '0.0.0.0' ||
+                host == '::' ||
+                RegExp(r'(?:^|\.)[0-9]+$').hasMatch(host) ||
+                host.contains(':'))) ||
+        (uri.scheme != 'https' &&
+            !(loopback && (!isStaging || allowLoopback)))) {
+      throw WebConfigurationException(field);
+    }
+    return uri;
+  }
+
+  String resolveApi({required Uri currentOrigin}) {
+    validate(currentOrigin: currentOrigin);
+    return _url(apiBaseUrl, 'API_BASE_URL', api: true).toString();
+  }
+
+  /// Staging assets may come only from the exact API or Web origin.
+  String resolveAsset(String raw, {required Uri currentOrigin}) {
+    validate(currentOrigin: currentOrigin);
+    final api = Uri.parse(apiBaseUrl);
+    final parsed = Uri.tryParse(raw);
+    if (parsed == null || parsed.userInfo.isNotEmpty || raw.contains('\\')) {
+      throw const WebConfigurationException('ASSET_URL');
+    }
+    final resolved = api.replace(path: '/').resolveUri(parsed);
+    if (!{api.origin, Uri.parse(webOrigin).origin}.contains(resolved.origin)) {
+      throw const WebConfigurationException('ASSET_URL');
+    }
+    return resolved.toString();
+  }
+
+  String validateHandoff(String raw, {required Uri currentOrigin}) {
+    validate(currentOrigin: currentOrigin);
+    final uri = Uri.tryParse(raw);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        uri.userInfo.isNotEmpty ||
+        uri.origin != Uri.parse(xrOrigin).origin ||
+        uri.hasFragment ||
+        !(uri.path == '/lobby' ||
+            RegExp(r'^/scene/[a-z0-9]+(?:-[a-z0-9]+)*$').hasMatch(uri.path))) {
+      throw const WebConfigurationException('WEBXR_HANDOFF_URL');
+    }
+    return uri.toString();
+  }
+}
+
+class WebConfigurationException implements Exception {
+  const WebConfigurationException(this.field);
+  final String field;
+  // Deliberately omit supplied URLs/queries: configuration errors can be logged.
+  @override
+  String toString() => 'Konfigurasi Student Web belum valid: $field.';
+}

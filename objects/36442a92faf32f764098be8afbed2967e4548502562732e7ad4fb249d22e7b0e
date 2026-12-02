@@ -1,0 +1,140 @@
+{
+  "schema": "PHVR_RND_EQUIPMENT_PREVIEW_1",
+  "scenario_id": "S11-SD",
+  "scenario_revision": "S11-SD-draft.1",
+  "module_id": "S11",
+  "linked_rubric_criteria": [
+    "S11-R01",
+    "S11-R02",
+    "S11-R03",
+    "S11-R04",
+    "S11-R05"
+  ],
+  "registry_sha256": "e781aeeadacf665b3de81335ad62d9b63e959f729fc634a22bb4900814b0d866",
+  "mode": "assessment",
+  "dataset_kind": "SYNTHETIC",
+  "evidence_authority": "local_preview",
+  "scientific_validation": "DRAFT",
+  "grade_status": "not_graded",
+  "official_grade_available": false,
+  "events": [
+    {
+      "sequence": 1,
+      "action": "inspect",
+      "status": "accepted",
+      "phase": "setup",
+      "facts": {
+        "part": "drying-chamber"
+      }
+    },
+    {
+      "sequence": 2,
+      "action": "prepare",
+      "status": "accepted",
+      "phase": "ready",
+      "facts": {
+        "prepared": true
+      }
+    },
+    {
+      "sequence": 3,
+      "action": "start",
+      "status": "accepted",
+      "phase": "running",
+      "facts": {
+        "airflow": "medium",
+        "feed": "medium",
+        "unit": "SIM_LEVEL"
+      }
+    },
+    {
+      "sequence": 4,
+      "action": "observe",
+      "status": "hold",
+      "phase": "running",
+      "facts": {
+        "symptom": "Aliran umpan tersendat",
+        "part": "atomizer"
+      }
+    },
+    {
+      "sequence": 5,
+      "action": "stop",
+      "status": "accepted",
+      "phase": "ready",
+      "facts": {
+        "retainedHold": true
+      }
+    },
+    {
+      "sequence": 6,
+      "action": "correct",
+      "status": "blocked",
+      "phase": "ready",
+      "facts": {
+        "reason": "Pemeriksaan bagian setelah kejadian belum tercatat."
+      }
+    },
+    {
+      "sequence": 7,
+      "action": "inspect",
+      "status": "accepted",
+      "phase": "ready",
+      "facts": {
+        "part": "atomizer"
+      }
+    },
+    {
+      "sequence": 8,
+      "action": "correct",
+      "status": "corrected",
+      "phase": "ready",
+      "facts": {
+        "inspectedPart": "atomizer"
+      },
+      "correctionFor": 4
+    },
+    {
+      "sequence": 9,
+      "action": "start",
+      "status": "accepted",
+      "phase": "running",
+      "facts": {
+        "airflow": "medium",
+        "feed": "medium",
+        "unit": "SIM_LEVEL"
+      }
+    },
+    {
+      "sequence": 10,
+      "action": "observe",
+      "status": "accepted",
+      "phase": "observed",
+      "facts": {
+        "observation": "POWDER_COLLECTED_IN_CYCLONE",
+        "airflow": "medium",
+        "feed": "medium",
+        "unit": "SIM_LEVEL"
+      }
+    },
+    {
+      "sequence": 11,
+      "action": "collect",
+      "status": "accepted",
+      "phase": "collected",
+      "facts": {
+        "result": "DRY_POWDER_SIM",
+        "dataSource": "SIMULATOR"
+      }
+    },
+    {
+      "sequence": 12,
+      "action": "submit",
+      "status": "accepted",
+      "phase": "complete",
+      "facts": {
+        "statement": "Bukti hasil dan kegiatan inspeksi tercatat dalam percobaan sintetis ini."
+      }
+    }
+  ]
+}

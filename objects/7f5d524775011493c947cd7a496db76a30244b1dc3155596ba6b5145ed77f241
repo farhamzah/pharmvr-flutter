@@ -1,0 +1,26 @@
+$ErrorActionPreference = 'Stop'
+$root = $PSScriptRoot
+$backend = Join-Path $root 'backend-main'
+$xr = Join-Path $root 'xr'
+$vite = Join-Path $xr 'node_modules/vite/bin/vite.js'
+
+if (-not (Test-Path -LiteralPath $vite -PathType Leaf)) {
+    throw 'Jalankan dari folder kandidat lokal yang memuat runtime WebXR.'
+}
+
+$env:VITE_DEPLOYMENT_PROFILE = 'LOCAL_DEVELOPMENT'
+$env:VITE_API_BASE_URL = 'http://127.0.0.1:8776/api/v1'
+$env:VITE_MAIN_APP_BASE_URL = 'http://127.0.0.1:8765'
+$env:VITE_RND_P1_LOCAL = 'true'
+$env:RND_P1_LOCAL_API_PORT = '8776'
+
+Write-Host 'Preview R&D memakai data sintetis dan loopback saja.'
+Write-Host 'http://127.0.0.1:8765/p1-local.html?learning=wave3'
+Push-Location -LiteralPath $backend
+try {
+    & python qa/run_mariadb.py -- node $vite $xr --host 127.0.0.1 --port 8765 --strictPort
+    if ($LASTEXITCODE -ne 0) { throw ('Preview berakhir dengan kode ' + $LASTEXITCODE) }
+}
+finally {
+    Pop-Location
+}

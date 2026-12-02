@@ -1,0 +1,27 @@
+{
+  "standardId": "PHVR-XR-INTERACTION-R01",
+  "profileVersion": "1.0.0",
+  "uiAddendum": "MOBILE-HUD-ADDENDUM-R01.md",
+  "scope": "Shared HUD for four normal presentations; no claim of all-room or physical-device conformance.",
+  "sharedOwners": {
+    "deviceSession": "SceneDeviceProvider reuses useSceneXRSession and useCardboardPreview; host mounts once. Boundary falls back only outside that host.",
+    "fullscreen": "Retained pharmvr-display-mode-r01-300a5077658c709f.js; shared HUD adds no second fullscreen action.",
+    "movementInput": "PremiumMoveStick; each room retains its mover, policy, collision, sensor and access guards.",
+    "screen": "SceneScreenPresenter with shared responsive sceneUI.css",
+    "xr": "SceneXRPresenter; room legacy SpatialPanel for its existing actions, shared side dock for Menu/Pause/Exit, shared modal replaces legacy dock while open. Exactly one pause presenter is selected in Canvas."
+  },
+  "adapters": [
+    {"scene": "Lobby Premium", "adapter": "useLobbyUIAdapter", "screen": "shared", "xr": "shared full presenter", "mover": "Arrival Experience unchanged", "status": "LOCAL_LAYOUT_AND_AFFECTED_INPUT_FIXTURE_REVIEWED"},
+    {"scene": "Factory Lobby", "adapter": "useRoomUIAdapter", "screen": "shared", "xr": "existing room SpatialPanel plus shared device dock; common modal replaces room panel", "mover": "FactoryMotion unchanged", "status": "LOCAL_LAYOUT_AND_SHARED_XR_MENU_EXIT_FIXTURE_REVIEWED"},
+    {"scene": "Learning Gallery and laboratory wing", "adapter": "useRoomUIAdapter", "screen": "shared", "xr": "existing room SpatialPanel plus shared device dock", "mover": "GalleryNavigation unchanged", "status": "LOCAL_LAYOUT_AND_RESUME_REJECTION_FIXTURE_REVIEWED"},
+    {"scene": "Training Center", "adapter": "useRoomUIAdapter", "screen": "shared; existing practice controls inside collapsible Task", "xr": "existing room SpatialPanel plus shared device dock", "mover": "GalleryNavigation unchanged", "status": "LOCAL_ADAPTER_LAYOUT_AND_TASK_REACHABILITY_FIXTURE_REVIEWED"},
+    {"scene": "Hygiene", "status": "EXISTING_ADAPTER_RETAINED_NOT_MIGRATED_IN_R04"},
+    {"scene": "Private Gowning / Airlock / Corridor runtime", "status": "PRIVATE_RUNTIME_53_FILES_RETAINED_NOT_MIGRATED_IN_R04", "limit": "Existing cross-document native XR boundary unchanged."},
+    {"scene": "QC / QA / Warehouse / PPIC / Purchasing / Engineering / manufacturing and packing rooms", "status": "EXISTING_ADAPTERS_RETAINED_GUIDANCE_ONLY_NOT_ALL_ROOM_PASS"}
+  ],
+  "retainedLimits": [
+    "Physical Quest NOT_TESTED. Cardboard physical retest remains pending; local orientation/raycast fixtures are not hardware PASS.",
+    "Parent dwell preferences and locomotion deviations are retained; profile declaration is not runtime conformance.",
+    "No authentication, handoff, prerequisites, learning records, backend or database authority is replaced by the HUD."
+  ]
+}

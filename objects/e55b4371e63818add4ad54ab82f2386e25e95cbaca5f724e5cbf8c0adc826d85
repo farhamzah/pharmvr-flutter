@@ -1,0 +1,21 @@
+"""Offline packaging only. Does not execute collector or SSH launcher."""
+import ast,hashlib,json
+from pathlib import Path
+H=Path(__file__).resolve().parent
+sha=lambda b:hashlib.sha256(b).hexdigest()
+parser=(H/'stg01_scope_parser.py').read_bytes();collector=(H/'diagnose_scope_readonly.py').read_text()
+start=collector.index('from stg01_scope_parser import (');end=collector.index('\n\nEDGE=',start)
+collector=collector[:start]+collector[end:]
+combined=parser+b'\n\n'+collector.encode();compile(combined,'<stg01-followup-readonly>','exec');(H/'STG01-FOLLOWUP-COLLECTOR.py').write_bytes(combined)
+prior=H.parents[2]/'PharmVR-P1-Wave10-20261130/release/d/OWNER-READONLY-DIAGNOSIS.ps1'
+old=prior.read_text();pin=sha(combined)
+wrapper="param([string]$ApprovedScope='')\nif($ApprovedScope -cne 'STG01_SCOPE_METADATA_READONLY_ONCE'){throw 'SPECIFIC_OWNER_CONSENT_AND_AUTOMATIC_REVIEW_REQUIRED'}\n"+old
+wrapper=wrapper.replace("'diagnose_readonly.py'","'STG01-FOLLOWUP-COLLECTOR.py'").replace('DIAGNOSTIC-STATUS.json','FOLLOWUP-STATUS.json').replace('SAFE-DIAGNOSTIC-RESULT.json','SAFE-FOLLOWUP-RESULT.json').replace('7e32476fa881f2766cece51aa162bf155f8605962baacb67a4ee573e0b8c51a8',pin).replace('PharmVR STG-01 - diagnosis read-only','PharmVR STG-01 - scope mapping read-only')
+wrapper=wrapper.replace("$text.StartsWith('{\"status\":\"READONLY_DIAGNOSTIC\"')", "($text.StartsWith('{\"status\":\"STG01_FOLLOWUP_UNRESOLVED\"') -or $text.StartsWith('{\"status\":\"STG01_STRUCTURAL_MAPPING_COMPLETE_NOT_HTTP_OR_CAUSE_PROOF\"'))")
+wrapper=wrapper.replace("if($code -eq 0 -and $safe.Length -eq 1)","if($code -eq 0 -and $safe.Length -eq 1 -and $safe[0].Length -le 262144)")
+wrapper=wrapper.replace('Diagnosis read-only saja. Masukkan sandi VPS pada prompt SSH native. Tidak ada sandi Learning, upload, HTTP probe atau perubahan VPS.','Diagnosis STG-01 hanya pemetaan tiga rute, header dan metadata log. Sandi VPS hanya pada prompt SSH native. Tidak ada upload, HTTP probe, pembacaan isi log/berkas sandi, perubahan atau aktivasi server.')
+(H/'OWNER-FOLLOWUP-READONLY.ps1').write_bytes(wrapper.encode())
+prior_sha=sha(prior.read_bytes())
+files=['stg01_scope_parser.py','diagnose_scope_readonly.py','STG01-FOLLOWUP-COLLECTOR.py','test_scope_parser.py','PARSER-TEST-RESULT.json','OWNER-FOLLOWUP-READONLY.ps1','STG01-FOLLOWUP-APPROVAL.md','STG01-OFFLINE-DISPOSITION.md','CHECK-WRAPPER-SYNTAX.ps1','LOCAL-ASSEMBLY-CHECK.json']
+packet={'status':'OFFLINE_PREPARATION_ONLY_SPECIFIC_CONSENT_PENDING','collector_sha256':pin,'collector_bytes':len(combined),'wrapper_sha256':sha(wrapper.encode()),'prior_wrapper_sha256':prior_sha,'scope_argument':'STG01_SCOPE_METADATA_READONLY_ONCE','remote_command':'python3 -IB -','transport':'One native Windows OpenSSH connection via existing .NET Process stdin; no upload/SCP, stderr native not logged. No retries.','bounds':{'exact_routes':3,'primary_configs':3,'direct_static_includes_max':8,'config_bytes_each_max':1048576,'total_config_bytes_max':4194304,'log_contents_read':0,'log_directives_per_kind_per_scope_max':8,'safe_local_output_chars_max':262144},'consent_required':True,'automatic_execution_review_required':True,'executed_remote':False,'SSH_or_noVNC_opened':False,'STG01_activation':'HOLD','STG02':'HOLD','STG03':'HOLD','production':'HOLD','official_score':'OFF','files':{n:{'sha256':sha((H/n).read_bytes()),'bytes':(H/n).stat().st_size}for n in files}}
+(H/'FOLLOWUP-PINS.json').write_bytes((json.dumps(packet,indent=2)+'\n').encode());print(json.dumps({'collector_sha256':pin,'wrapper_sha256':sha(wrapper.encode()),'pins_sha256':sha((H/'FOLLOWUP-PINS.json').read_bytes()),'remote_executed':False}))

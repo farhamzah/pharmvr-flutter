@@ -1,0 +1,38 @@
+# Integrasi private staging S05 → S06
+
+**Keputusan rilis gelombang ini: HOLD.** Panduan ini untuk persiapan Agent D dan verifikasi Owner. Lingkungan Production tetap **HOLD**.
+
+## Basis rilis yang ditinjau Agent D
+
+| Sistem | Receipt terakhir yang ditemukan |
+|---|---|
+| Laravel | `008-admin-approval-mail-r02-3a0903819892` · 588 file. Sumber Laravel yang dipakai pengujian lokal berawal dari basis ini. |
+| Student Web | `008-student-daftar-placement-94f108bbd990` · 43 file. Main JavaScript cocok dengan hasil GET publik terbaru. |
+| XR | `008-gallery-secondary-practice-77125f4f99b4` · 4.228 file. Entri normal dan bundle R&D cocok dengan hasil GET publik terbaru. |
+
+E2E XR diterima pada entri `p1-local.html` dengan pengaturan lokal. Backend memakai flag default OFF dengan cakupan local/testing. Student membangun tampilan readback melalui `PHVR_RND_PILOT_READBACK_UI=true`. Private staging masih memerlukan satu paket khusus yang mengikat ketiganya, otorisasi reviewer dan rute sesuai basis staging. Validasi pointer rollback staging dan database tujuan dilakukan dalam proses persetujuan rilis.
+
+## Ruang lingkup pengguna
+
+- Gunakan cohort sintetis atau reviewer yang telah disetujui. Akses Student harus cocok dengan akun, cohort, kelas, versi RPS, modul, dan kasus. Akses dosen harus berasal dari penugasan kelas melalui konfigurasi existing.
+- Buka R&D ruang 04 dan 05 melalui entri yang disetujui. Satu percobaan harus membawa ID, lot, sampel, label, dan catatan kejadian yang sama dari asal sampai pengujian.
+- Progres Student dapat menampilkan bukti milik akun. Dosen dapat meninjau hasil dan koreksi dengan jejak revisi. Nilai resmi dan penggunaan data penelitian tetap dinonaktifkan. S11, S13 dan stasiun latihan lain mengikuti gelombang terpisah.
+
+## Pemeriksaan sebelum pemasangan
+
+| Pemeriksaan | Bukti yang dibutuhkan |
+|---|---|
+| Baseline | Agent D cocokkan fingerprint source/API dan rute, skema dan versi MariaDB, XR manifest dan pointer, serta paket Student Web/Android terhadap staging aktif. Hasil GET di QA hanya memverifikasi rute dan byte yang dipublikasikan. |
+| Portabilitas | Paket terikat ke parent staging yang tepat. Rehearsal lokal memakai Laravel utama dan database MariaDB terisolasi. Konfirmasi kompatibilitas pengaturan timestamp dan riwayat migrasi staging sebelum keputusan pemasangan. |
+| Akun dan akses | Akun tanpa penugasan ditolak, Student kedua tidak dapat membuka ID milik orang lain, dan dosen di luar kelas tidak dapat meninjau. Akses reviewer dicatat sebelum pembukaan. |
+| Penilaian | Nilai numerik nol tetap terbaca sebagai nol. Status menunggu, gagal teknis, dan bukti tidak sah tetap mempunyai status sendiri. Nilai resmi tetap nonaktif. |
+| Perangkat | Uji browser Student dan XR dengan akun sintetis. Android fisik dan Quest fisik memerlukan perangkat berwenang dan bukti dari perangkat. |
+| Ruang existing | Uji kembali masuk dan keluar Factory, tujuh ruangan, tabrakan pintu, satu Canvas, jeda dan posisi lanjut, serta jalur yang tidak memakai S05–S06. |
+| Validasi | Validator menyetujui parameter, metode, deskriptor, batas kewenangan rekomendasi, cakupan reviewer, dan data latihan untuk sesi tersebut. |
+
+## Urutan dan pemulihan
+
+1. Catat pointer staging XR dan Student, konfigurasi rute, fingerprint Laravel, serta konfigurasi flag dan hasil cek kesehatan saat ini. Simpan perintah pemulihan pada paket operator yang akan disetujui.
+2. Dalam jendela yang disetujui, ikat backend, rute dan build Student ke baseline aktual. Aktifkan pintu masuk untuk reviewer. Verifikasi percobaan sintetis baru di ruang 04 lalu 05, dan baca kembali bukti melalui akun Student dan dosen yang tepat.
+3. Jika integritas, akses, atau kontinuitas gagal, tutup entri reviewer melalui flag, pulihkan pointer dan konfigurasi rute dari langkah 1, lalu periksa akses dan payload existing. Pertahankan catatan percobaan dalam penyimpanan uji untuk diagnosis. Rehearsal lokal flag-off/flag-on tercantum dalam `backend-main/qa/MARIADB-EVIDENCE-WAVE3.json`. Uji pemulihan pointer staging masih diperlukan di jalur yang disetujui.
+4. Agent D mencatat receipt, jangkauan, siapa yang menguji, dan batas bukti. Setiap pemasangan atau perubahan akses staging menunggu persetujuan yang ditetapkan Owner.

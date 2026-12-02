@@ -1,0 +1,14 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+(async()=>{const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--no-proxy-server','--enable-unsafe-swiftshader']});const evidence=[];
+try{
+ for(const touch of [false,true]){
+ const context=await browser.newContext({viewport:touch?{width:412,height:890}:{width:1280,height:820},hasTouch:touch,isMobile:touch,deviceScaleFactor:1});const p=await context.newPage();await p.goto('http://127.0.0.1:9003/');const entry=p.getByRole('button',{name:'Tablet development',exact:true});await entry.waitFor({timeout:45000});const canvas=p.locator('canvas');assert.equal(await canvas.count(),1);
+ if(!touch){await p.locator('#pharmvr-display-mode').click();await p.waitForFunction(()=>!!document.fullscreenElement);await p.locator('#pharmvr-display-mode').click();await p.waitForFunction(()=>!document.fullscreenElement);}
+ if(touch)await entry.tap();else await entry.click();
+ const d=p.getByRole('dialog',{name:'Meja pengembangan tablet'});await d.locator('h2').filter({hasText:'KORSCH'}).waitFor();
+ if(!touch){await d.getByRole('button',{name:'Tutup pengembangan'}).click();await d.waitFor({state:'hidden'});}
+ const rect=await canvas.boundingBox();const vp=p.viewportSize();assert(rect.width>=vp.width-1&&rect.height>=vp.height-1);
+ await p.screenshot({path:path.join(__dirname,'../review',touch?'XL100-touch.png':'XL100-utuh.png')});evidence.push({touchEmulation:touch,viewport:vp,rect,canvas:1,fullScreenToggle:touch?'not run':true});await context.close();
+ }
+ fs.writeFileSync(path.join(__dirname,'DISPLAY.json'),JSON.stringify(evidence,null,2));
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

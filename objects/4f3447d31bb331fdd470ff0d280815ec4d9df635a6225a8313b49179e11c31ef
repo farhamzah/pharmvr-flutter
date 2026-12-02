@@ -1,0 +1,95 @@
+import 'dart:typed_data';
+import 'package:flutter/widgets.dart';
+import 'student_profile_camera_stub.dart'
+    if (dart.library.js_interop) 'student_profile_camera_web.dart'
+    as platform;
+
+enum ProfileCameraFailureKind {
+  unsupported,
+  denied,
+  noDevice,
+  unreadable,
+  pending,
+  cancelled,
+  unavailable,
+}
+
+class ProfileCameraFailure implements Exception {
+  const ProfileCameraFailure(this.kind);
+  final ProfileCameraFailureKind kind;
+  String get message => switch (kind) {
+    ProfileCameraFailureKind.unsupported =>
+      'Kamera tidak tersedia di browser ini. Pilih foto dari perangkat.',
+    ProfileCameraFailureKind.denied =>
+      'Akses kamera tidak diizinkan. Periksa izin browser atau pilih foto dari perangkat.',
+    ProfileCameraFailureKind.noDevice =>
+      'Kamera tidak ditemukan. Hubungkan kamera atau pilih foto dari perangkat.',
+    ProfileCameraFailureKind.unreadable =>
+      'Kamera belum dapat digunakan. Tutup aplikasi kamera lain, lalu coba lagi.',
+    ProfileCameraFailureKind.pending =>
+      'Permintaan kamera sebelumnya masih menunggu izin. Selesaikan permintaan browser atau pilih foto dari perangkat.',
+    ProfileCameraFailureKind.cancelled => 'Pengambilan foto dibatalkan.',
+    ProfileCameraFailureKind.unavailable =>
+      'Kamera belum dapat dibuka. Coba lagi atau pilih foto dari perangkat.',
+  };
+  @override
+  String toString() => 'ProfileCameraFailure(${kind.name})';
+}
+
+class ProfileCameraPhoto {
+  ProfileCameraPhoto(Uint8List bytes) : _bytes = Uint8List.fromList(bytes);
+  final Uint8List _bytes;
+  Uint8List get bytes => Uint8List.fromList(_bytes);
+}
+
+abstract interface class StudentProfileCameraDriver {
+  bool get supported;
+  Widget buildPreview();
+  set onInterrupted(VoidCallback? callback);
+  Future<void> start();
+  Future<ProfileCameraPhoto> capture();
+  void stop();
+  void dispose();
+}
+
+abstract interface class StudentProfileCameraBroker {
+  StudentProfileCameraDriver createDriver();
+  void dispose();
+}
+
+StudentProfileCameraBroker createStudentProfileCameraBroker() =>
+    platform.createCameraBroker();
+
+// Permission prompts cannot be cancelled by JavaScript. Keep the single-flight
+// gate until settlement and stop any stream granted after logical cancellation.
+class ProfileCameraPermissionGate<T> {
+  bool _pending = false, _disposed = false;
+  bool get pending => _pending;
+  Future<T> request(
+    Future<T> Function() prompt, {
+    required bool Function() isCurrent,
+    required void Function(T) stop,
+  }) async {
+    if (_disposed) {
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.cancelled);
+    }
+    if (_pending) {
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.pending);
+    }
+    _pending = true;
+    try {
+      final stream = await prompt();
+      if (_disposed || !isCurrent()) {
+        stop(stream);
+        throw const ProfileCameraFailure(ProfileCameraFailureKind.cancelled);
+      }
+      return stream;
+    } finally {
+      _pending = false;
+    }
+  }
+
+  void dispose() {
+    _disposed = true;
+  }
+}

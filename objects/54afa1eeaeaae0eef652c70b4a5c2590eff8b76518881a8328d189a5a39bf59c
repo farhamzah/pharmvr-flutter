@@ -1,0 +1,22 @@
+# Konten dan tracker mutu · PharmVR Wave 5
+
+[Tracker peralatan dan Sub-CPMK](QUALITY-TRACKER.md) menunjukkan status tiap gate. [Data tracker mesin](machine-quality-tracker.v1.json) mengikat 615 sel status pada 41 peralatan. [Data tracker modul](module-case-tracker.v1.json) mempertahankan 14 modul, 18 kasus, 19 relasi, 72 kriteria dan 80 definisi bukti dari registry.
+
+| Kelompok | Berkas dan pemakaian |
+|---|---|
+| HSG | `hsg-machine-{explorer,training,practice,assessment}.v1.json` menambahkan delapan kelompok materi, tujuh langkah demonstrasi, studi tren aktual, telaah endpoint kasus, penyimpangan, kebersihan, ketertelusuran, dan materi mandiri sesuai mode. |
+| Enam kandidat | `candidate-machine-{explorer,training,practice,assessment}.v1.json` memberi acuan perangkat, bagian dan aksi yang berbeda bagi pengayak analitik, pemadat rol, alir serbuk, densitas curah/ketuk, susut pengeringan dan pan salut gula. |
+| Peralatan baseline | [Kartu kerja yang teridentifikasi pada source](source-observed-cards.md) memberi fokus spesifik untuk 34 mesin. Tray, sensor, aktuator dan panel yang diusulkan perlu dicocokkan dengan mesh dan referensi alat yang dipilih. |
+| Bukti | `CONTENT-QA-RECEIPT.v1.json` memuat pemeriksaan konsistensi isi dan hash. Bukti teknis terdahulu dan Wave 5 dibatasi lingkupnya dalam tracker. |
+
+## Pemisahan mode
+
+Gunakan nama bagian dan satuan yang sama dalam semua mode. Explorer menyediakan konsep dan visualisasi, Training memandu demonstrasi, dan Practice menyediakan bantuan saat diminta. Assessment hanya menerima label operasional, kontrol yang sah, pembacaan, dokumen kerja yang diizinkan dan pesan keselamatan. Host perlu menolak permintaan materi berbimbing selama sesi Assessment itu sendiri, termasuk panggilan langsung dan pergantian sesi. File Assessment di sini merupakan proyeksi label untuk integrasi.
+
+Tampilan merek menyebut **PharmVR**. Kanal ucapan Vira menggunakan **Pharm-vi-ar**. Cocokkan subtitle dengan bagian, keadaan alat atau segmen demonstrasi yang sedang aktif.
+
+## Referensi dan batas yang perlu divalidasi
+
+- HSG memakai GEA PMA bottom-drive sebagai arsitektur pembanding. Fitur nozel dan impeler/chopper dinilai dengan Glatt VG serta L.B. Bohle GMA. Studi inline torque membantu merancang kajian endpoint dan skenario, dengan konteks formula serta alat penelitian tersebut. Geometri teknik asli, koefisien respons dan batas alarm masih perlu persetujuan. [GEA PMA](https://www.gea.com/en/products/granulators/high-shear-granulators/high-shear-mixer-granulators/) · [Glatt VG](https://processtechnologypharma.glatt.com/products/high-shear-granulator/high-shear-granulator-vg/) · [Bohle GMA](https://www.lbbohle.com/pharma-machines-processes/granulation-systems/high-shear-granulator-gma) · [Studi primer endpoint](https://pmc.ncbi.nlm.nih.gov/articles/PMC10300204/)
+- Enam calon model dibedakan berdasarkan lintasan material dan metode ukur. Ukuran, toleransi dan alarm perlu disahkan pada model, konfigurasi dan metode yang dipilih. [RETSCH AS 200 control](https://www.retsch.com/products/sieving/sieve-shakers/as-200-control/) · [Bohle BRC](https://www.lbbohle.com/pharma-machines-processes/granulation-systems/dry-granulator-brc) · [SOTAX PF1](https://www.sotax.com/physicaltesting/powder_flow_tester/powder_flow_tester_pf1) · [SOTAX TD1](https://www.sotax.com/physicaltesting/tapped_density_tester/tapped_density_tester_td1) · [METTLER TOLEDO HE53](https://www.mt.com/us/en/home/library/user-manuals/laboratory-weighing/um-HE53.html) · [IMA GS](https://imagroup.com/machines/gs-coating/)
+- Data pembacaan fixture perlu ditandai **SIMULASI SINTETIS** di panel. Batas masukan aplikasi melindungi integritas teknis. Rentang kerja, metode perbandingan hasil, validasi ilmiah, dan scoring resmi mengikuti review yang berwenang.

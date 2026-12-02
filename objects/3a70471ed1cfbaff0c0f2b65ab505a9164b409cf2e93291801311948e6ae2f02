@@ -1,0 +1,80 @@
+html, body, #root {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+}
+.pilot-entry {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  padding: 18px;
+  color: #173e54;
+  background: #e9f0ed;
+  font-family: Segoe UI, Arial, sans-serif;
+}
+.pilot-entry form {
+  width: min(460px, 100%);
+  box-sizing: border-box;
+  padding: clamp(18px, 5vw, 36px);
+  border-radius: 16px;
+  background: #f6faf7;
+  border: 1px solid #bed0ca;
+}
+.pilot-entry label {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+.pilot-entry label.pilot-checkbox {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 10px;
+}
+.pilot-entry button, .pilot-entry input, .pilot-workspace input {
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid #688a93;
+  border-radius: 8px;
+  font: inherit;
+}
+.pilot-entry button {
+  margin-top: 16px;
+  color: white;
+  background: #164f60;
+  cursor: pointer;
+}
+.pilot-workspace .pilot-status {
+  color: #3d6570;
+  font-size: .86rem;
+}
+.pilot-workspace dt {
+  font-weight: 650;
+}
+.pilot-workspace dd {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.pilot-workspace .pilot-ids {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border: 1px solid #b8cdd1;
+  border-radius: 10px;
+}
+.pilot-workspace table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.pilot-workspace th, .pilot-workspace td {
+  padding: 8px;
+  text-align: left;
+  border-bottom: 1px solid #bfd1ce;
+}
+@media (max-width: 450px) {
+  .pilot-workspace > header {flex-direction: column;}
+  .pilot-workspace .pilot-ids {grid-template-columns: 1fr;}
+}

@@ -1,0 +1,188 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pharmvrpro/core/models/user.dart';
+import 'package:pharmvrpro/core/network/dio_provider.dart';
+import 'package:pharmvrpro/features/auth/presentation/providers/auth_provider.dart';
+import 'package:pharmvrpro/features/learning_results/domain/models/rnd_pilot_result.dart';
+import 'package:pharmvrpro/features/learning_results/presentation/widgets/rnd_pilot_progress_section.dart';
+
+const _id = '41242196-233c-4d4c-ae45-caba5e838119';
+const _event = '47a39c83-af2e-4c22-901d-d1cd0367aad9';
+
+Map<String, Object?> _wire({
+  String viewer = 'student',
+  bool official = false,
+  String zeroGrade = 'draft',
+  String zeroEvidence = 'valid',
+}) => {
+  'success': true,
+  'data': {
+    'id': _id,
+    'contract_version': 'PHVR_RND_PILOT_DRAFT_1',
+    'scenario_id': 'S05-S06-WET-COMPARISON',
+    'viewer_role': viewer,
+    'can_review': false,
+    'official_grade_available': official,
+    'dataset_kind': 'SYNTHETIC',
+    'hold': true,
+    'lot_id': 'LOT-1',
+    'sample_id': 'SAMPLE-1',
+    'attainment': {'state': 'not_assessed', 'value': null},
+    'criteria': {
+      for (final module in ['S05', 'S06'])
+        for (var index = 1; index <= 5; index++)
+          '$module-R0$index': {
+            'label': 'Kriteria $module $index',
+            'max_points': 25,
+            'status': index == 1 ? 'draft_reviewed' : 'pending',
+            'grade_status': index == 1 ? zeroGrade : 'not_graded',
+            'points': index == 1 ? 0 : null,
+            'evidence_status': switch (index) {
+              1 => zeroEvidence,
+              2 => 'unavailable_technical',
+              3 => 'invalid',
+              4 => 'valid',
+              _ => 'pending',
+            },
+            'evidence_event_ids': index == 1 ? [_event] : [],
+          },
+    },
+  },
+};
+
+class _Auth extends AuthNotifier {
+  @override
+  AuthState build() => const AuthState(
+    sessionGeneration: 3,
+    isAuthenticated: true,
+    token: 'local-student-token',
+    user: User(id: 1, name: 'Student', email: '', role: 'student'),
+  );
+
+  void closeSession() => state = const AuthState(sessionGeneration: 4);
+}
+
+void main() {
+  test(
+    'draft read model preserves valid zero, unavailable, invalid and pending',
+    () {
+      final result = RndPilotResult.fromWire(_wire(), trialId: _id);
+      expect(result.hold, isTrue);
+      expect(result.criteria[0].points, 0);
+      expect(result.criteria[1].points, isNull);
+      expect(
+        result.criteria[1].evidence,
+        RndPilotEvidence.unavailableTechnical,
+      );
+      expect(result.criteria[2].evidence, RndPilotEvidence.invalid);
+      expect(result.criteria[3].grade, RndPilotGrade.notGraded);
+    },
+  );
+
+  test(
+    'parser rejects another role, cross-trial results and purported official scores',
+    () {
+      for (final raw in [
+        _wire(viewer: 'teacher'),
+        _wire(official: true),
+        _wire(zeroGrade: 'final'),
+        _wire(zeroEvidence: 'unavailable_technical'),
+        _wire(zeroEvidence: 'invalid'),
+      ]) {
+        expect(
+          () => RndPilotResult.fromWire(raw, trialId: _id),
+          throwsFormatException,
+        );
+      }
+      expect(
+        () => RndPilotResult.fromWire(_wire(), trialId: _event),
+        throwsFormatException,
+      );
+    },
+  );
+
+  testWidgets(
+    'shared section uses existing signed Dio and clears readback at session end',
+    (tester) async {
+      final container = ProviderContainer(
+        overrides: [authProvider.overrideWith(_Auth.new)],
+      );
+      addTearDown(container.dispose);
+      final dio = container.read(dioProvider);
+      var delivered = Completer<void>();
+      final seen = <RequestOptions>[];
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) async {
+            seen.add(options);
+            await delivered.future;
+            handler.resolve(
+              Response<Object?>(
+                requestOptions: options,
+                statusCode: 200,
+                data: _wire(),
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: RndPilotProgressSection(initialTrialId: _id),
+              ),
+            ),
+          ),
+        ),
+      );
+      if (!rndPilotResultsEnabled) {
+        expect(find.text('Hasil percobaan R&D'), findsNothing);
+        expect(seen, isEmpty);
+        return;
+      }
+      expect(find.text(_id), findsOneWidget);
+      expect(seen, isEmpty);
+      await tester.tap(find.text('Tampilkan hasil'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(seen, hasLength(1));
+      expect(seen.single.path, '/me/learning-results/rnd-pilot/$_id');
+      expect(seen.single.method, 'GET');
+      expect(
+        seen.single.headers['Authorization'],
+        'Bearer local-student-token',
+      );
+      delivered.complete();
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Nilai draf 0 / 25 berdasarkan unjuk kerja'),
+        findsNWidgets(2),
+      );
+      expect(
+        find.text('Bukti tidak tersedia karena kegagalan teknis'),
+        findsNWidgets(2),
+      );
+      expect(find.text('Bukti tidak sah'), findsNWidgets(2));
+      expect(find.text('Belum dinilai'), findsNWidgets(4));
+      expect(find.text('Nilai final belum diterbitkan'), findsOneWidget);
+      delivered = Completer<void>();
+      await tester.tap(find.text('Tampilkan hasil'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(seen, hasLength(2));
+      expect(find.text('Nilai final belum diterbitkan'), findsNothing);
+      (container.read(authProvider.notifier) as _Auth).closeSession();
+      delivered.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Hasil percobaan R&D'), findsNothing);
+      expect(find.text('Nilai final belum diterbitkan'), findsNothing);
+    },
+  );
+}

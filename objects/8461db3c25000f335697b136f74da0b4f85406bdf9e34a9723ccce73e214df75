@@ -1,0 +1,37 @@
+param([switch]$Verify, [switch]$Dashboards, [switch]$Scoring, [switch]$StagingContract)
+
+$ErrorActionPreference = 'Stop'
+if ((@($Verify,$Dashboards,$Scoring,$StagingContract) | Where-Object { $_ }).Count -gt 1) {
+  throw 'Pilih satu jenis review atau pengujian.'
+}
+foreach ($flag in @('BROWSER_LOGIN','RELEASE_ORIGINS','XR_REVIEWER','HSG_ASSESSMENT','HSG_WORKFLOW',
+    'ANALYTIC_DRAFT','CONTEXTUAL_DRAFT','METHOD_AWARE_REPEAT','OBJECT_ASSESSMENT','OPERATOR_RECORDS','FULL_DRAFT_OBE')) {
+  [Environment]::SetEnvironmentVariable("PHARMVR_RND_QA_$flag", '1', 'Process')
+}
+$env:PHARMVR_RND_QA_APP_ENV = 'local'
+$env:PHARMVR_RND_QA_STAGING_REVIEWER = '0'
+$env:PHARMVR_RND_QA_PRIVATE_STAGING_OBJECT = '0'
+$env:PHARMVR_RND_QA_PRIVATE_DRAFT_OBE = '0'
+$env:PHARMVR_RND_QA_HSG_FLOW_DEVIATION = '0'
+$env:PHARMVR_RND_QA_OBJECT_DEVIATION = '0'
+$reviewArgs = @((Join-Path $PSScriptRoot 'qa/wave6-release-browser.cjs'), 'wave12-product')
+if (!$Verify) { $reviewArgs += 'review' }
+if ($Dashboards) { $reviewArgs += 'dashboards' }
+if ($Scoring) { $reviewArgs = @('python','qa/W11-native.py','--wave12') }
+elseif ($StagingContract) {
+  $env:PHARMVR_RND_QA_APP_ENV = 'staging'
+  $env:PHARMVR_RND_QA_STAGING_REVIEWER = '1'
+  $env:PHARMVR_RND_QA_PRIVATE_STAGING_OBJECT = '1'
+  $env:PHARMVR_RND_QA_PRIVATE_DRAFT_OBE = '1'
+  $env:PHARMVR_RND_QA_PRIVATE_DRAFT_OBE_COHORT = '1'
+  $env:PHARMVR_RND_QA_PRIVATE_DRAFT_OBE_EXPIRY = [DateTime]::UtcNow.AddMinutes(45).ToString('yyyy-MM-ddTHH:mm:ssZ')
+  $reviewArgs = @('python','qa/W12-staging-obe.py')
+} else {
+  $reviewArgs = @('node') + $reviewArgs
+}
+$port = if ($Scoring) { 8818 } elseif ($StagingContract) { 8819 } else { 8817 }
+Push-Location -LiteralPath (Join-Path $PSScriptRoot 'backend-main')
+try {
+  & python qa/run_mariadb.py --port $port -- @reviewArgs
+  if ($LASTEXITCODE -ne 0) { throw 'Preview Wave 12 berhenti. Periksa bukti lokal.' }
+} finally { Pop-Location }

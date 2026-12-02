@@ -1,0 +1,26 @@
+const assert=require('node:assert/strict');
+const {readTechnicalTrainingAccess,readRndReviewerAccess}=require('../xr/src/core/auth/webxrAccess.ts');
+const now=Date.parse('2026-11-29T01:00:00Z');
+const user={role:'student',id:2};
+const scope={
+  contract_version:'PHVR_TECHNICAL_LEARNING_ACCESS_1',allowed:true,subject_id:2,
+  grant_id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',data_purpose:'technical_fixture',cohort_id:3,module_id:10,
+  rps_version_id:4,rps_document_hash:'a'.repeat(64),assignment_revision:2,end:'unset',
+  expires_at:'2026-11-29T03:00:00+00:00',official_grade_available:false,
+};
+function envelope(scene,extra={}){
+  return {success:true,data:{account_status:'active',email_verified:false,access_tier:'unverified',
+    official_learning_allowed:false,demo_access:false,
+    technical_learning_access:{...scope,scene_slug:scene,...extra}}};
+}
+const training='training_room',rnd='rnd-s05-s06-technical-pilot';
+assert.equal(readTechnicalTrainingAccess(user,envelope(training),now)?.scene_slug,training);
+assert.equal(readRndReviewerAccess(user,envelope(rnd),now)?.scene_slug,rnd);
+assert.equal(readTechnicalTrainingAccess(user,envelope(rnd),now),null);
+assert.equal(readRndReviewerAccess(user,envelope(training),now),null);
+assert.equal(readRndReviewerAccess({role:'instructor',id:2},envelope(rnd),now),null);
+assert.equal(readRndReviewerAccess(user,envelope(rnd,{subject_id:9}),now),null);
+assert.equal(readRndReviewerAccess(user,envelope(rnd,{allowed:false}),now),null);
+assert.equal(readRndReviewerAccess(user,envelope(rnd,{official_grade_available:true}),now),null);
+assert.equal(readRndReviewerAccess(user,envelope(rnd),now+3*60*60*1000),null);
+console.log('Original Training and scoped R&D grants pass; mismatched, expired and official-grade projections denied.');

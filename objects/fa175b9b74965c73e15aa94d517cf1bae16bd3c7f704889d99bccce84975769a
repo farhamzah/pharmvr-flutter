@@ -1,0 +1,137 @@
+"""Recommendations for the 45 criteria originally assigned to a reviewer."""
+
+DETERMINISTIC = "DETERMINISTIC_CANDIDATE"
+HYBRID = "HYBRID_CANDIDATE"
+HUMAN = "HUMAN_REVIEW"
+
+
+def proposed(method, checks, review, approval):
+    return {
+        "recommendedMethod": method,
+        "candidateChecks": checks,
+        "reviewerWork": review,
+        "needsApproval": approval,
+        "status": "METHOD_APPROVAL_PENDING",
+        "ruleRef": None,
+        "autoScoreAvailable": False,
+    }
+
+
+RECOMMENDATIONS = {
+    "S01-R01": proposed(HYBRID, "Check selected form–purpose and documented material-function links for the three forms.",
+                        "Judge assumptions and how the formula explains intended performance.", "Form applicability and acceptable alternatives."),
+    "S01-R03": proposed(HYBRID, "Validate selected material → function → process-stage links against signed case alternatives.",
+                        "Judge why the participant selected that route and when alternatives are appropriate.", "Process rationale errors and acceptable alternative chains."),
+    "S02-R01": proposed(HUMAN, "Check that the cited study and material pair exist for the attempt.",
+                        "Interpret proposed mechanisms, competing explanations and uncertainty.", "Adequacy of study evidence and reviewer exemplars for conflicting results."),
+    "S02-R02": proposed(DETERMINISTIC, "Match a versioned pair–risk–effect selection to the three versioned study packets.",
+                        "Review disputes and unanticipated but scientifically valid categories.", "Approved finite pair and risk mapping, accepted alternates and ambiguity handling."),
+    "S02-R03": proposed(HYBRID, "Check comparability of the selected study conditions and provenance, plus the cited result identifier.",
+                        "Judge evidence sufficiency and how comparability changes the conclusion.", "Study comparator fields and intentionally inconclusive results."),
+    "S02-R04": proposed(HYBRID, "Validate option choice, HOLD or follow-up decision against the case conditions and retained evidence.",
+                        "Judge reasoning and proposed verification plan.", "Decision matrix, evidence requirements and competing options."),
+    "S03-R01": proposed(HYBRID, "Match characteristics and mixing/segregation mechanisms to the case and sample plan.",
+                        "Judge why those factors affect the actual result and where the evidence is weak.", "Material categories, sampling scope and plausible factor combinations."),
+    "S03-R02": proposed(DETERMINISTIC, "Match case form, preparation method and labeling/portioning class, including permissible alternative workflows.",
+                        "Review cases falling outside the signed method/labeling map.", "Accepted workflow for pulvis/pulveres, alternative equipment and exact label checks."),
+    "S03-R05": proposed(HYBRID, "Compare reported sampling results to actual outcomes and match a bounded repeat/HOLD decision.",
+                        "Judge sampling adequacy and interpretation of heterogeneity.", "Sampling design, oracle for validity/comparability and alternate corrective decisions."),
+    "S04-R01": proposed(DETERMINISTIC, "Match equipment mechanism and expected qualitative effects for both milling and sieving from approved choices.",
+                        "Review unresolved variants and unexpected but defensible interpretations.", "Schema for mechanism/effect equivalences and particle distribution ambiguity."),
+    "S04-R02": proposed(HYBRID, "Compare selected equipment and screen configuration with case material and PSD objective.",
+                        "Judge selection rationale, alternative methods and constraints.", "Machine scope, expected setup variants and evidence of feasibility."),
+    "S04-R05": proposed(HYBRID, "Recompute versioned before/after distribution comparison and verify that the action cites both measurements.",
+                        "Judge whether the chosen correction and interpretation are justified.", "PSD metrics, rounding, paired comparison conditions and corrective outcomes."),
+    "S05-R01": proposed(DETERMINISTIC, "Classify wet, dry and direct compression from phase sequences, expected mechanism and next process stage.",
+                        "Review scientific ambiguity outside the signed route vocabulary.", "One case-specific route matrix including direct compression as a non-granulation comparator."),
+    "S05-R02": proposed(HYBRID, "Match selected route/objective and case readiness with accepted alternatives.",
+                        "Judge scientific rationale, constraints and comparison to alternative routes.", "Contextual route options and conditions for rejection or equivalence."),
+    "S05-R03": proposed(HYBRID, "Validate ordered draft stages, equipment roles and control checkpoints against actual process context.",
+                        "Judge design and the consequences of changing conditions or controls.", "Process design graph, accepted fault response paths and scale applicability."),
+    "S05-R05": proposed(HYBRID, "Verify original lot, process outcome, sampling and transfer events and match condition-appropriate decision.",
+                        "Judge what the outcome means and what cannot be concluded.", "Acceptable lab decisions and objective traceability requirements."),
+    "S06-R01": proposed(HYBRID, "Match four attribute-method-material class selections and check recorded limitations selected from the case.",
+                        "Judge how the explanation links principle, sample and limitation.", "Method classes, attribute boundaries and alternate sample applicability."),
+    "S06-R02": proposed(HYBRID, "Check whether the selected method is possible for each paired sample under the same signed revision.",
+                        "Judge comparison quality, limits and method-choice rationale.", "Valid test equipment, sample classes, restrictions and accepted alternatives."),
+    "S06-R05": proposed(HUMAN, "Check references to both valid measurement records and record HOLD or corrective facts for reviewer display.",
+                        "Judge scientific interpretation, limits and support from the two actual results.", "Exemplars for levels 0–4 and calibrated human review. Keep current reviewer flow."),
+    "S07-R01": proposed(HYBRID, "Check structured associations of final mix, tooling and mechanism with observed press conditions.",
+                        "Judge systems explanation of material, compression and effect.", "Contrastive examples and case-specific definitions of effect and risk."),
+    "S07-R05": proposed(HYBRID, "Recompute comparison from authentic IPC data and verify held units and recheck links.",
+                        "Judge diagnosis, correction and remaining uncertainty after recheck.", "IPC methods, limits, approved defect causes and alternate actions."),
+    "S08-R01": proposed(DETERMINISTIC, "Match stages, operator role, risks and mechanisms across the semiautomatic filler and automatic comparator.",
+                        "Review legitimate variants outside the signed exercise matrix.", "Device model, permitted alternative sequence and matching risk categories."),
+    "S08-R02": proposed(HYBRID, "Match selected shell and fill IDs to compatible choices in the case profile.",
+                        "Judge trade-offs, expected handling issues and risks.", "Shell and fill compatibility matrix and exceptions."),
+    "S08-R05": proposed(HYBRID, "Check labeled units, IPC data and stable retest reference and match outcome categories.",
+                        "Judge diagnosis and suitability of correction.", "Unit and sample rules, permissible corrective paths and rejection logic."),
+    "S09-R01": proposed(DETERMINISTIC, "Match method objective, form and applicability across tablet and capsule cases.",
+                        "Review disputed applicability when the approved profiles do not cover the scope.", "Sufficient breadth of approved method/concept pairs for both forms."),
+    "S09-R02": proposed(HYBRID, "Validate method panel prerequisites for each form and flag duplicated or invalid test identities.",
+                        "Judge justification and alternative methods under study conditions.", "Approved panel, unique valid method identity and cap policy."),
+    "S09-R04": proposed(HUMAN, "Provide deduplicated original and repeat result references and structured decision as review context.",
+                        "Judge interpretation across two forms and decisions under conflicting or incomplete results.", "Example interpretations and treatment of invalid/repeat evidence."),
+    "S10-R01": proposed(DETERMINISTIC, "Match approved film and sugar process classes, phases and purpose plus the qualitative effect of phase choices.",
+                        "Review scientific alternatives beyond the bounded exercise.", "Two signed mechanism/phase maps. Retain 70/30 as activity mix, not rubric weight."),
+    "S10-R02": proposed(HYBRID, "Validate material-method-phase links from both case profiles and alternatives.",
+                        "Judge choice rationale and compatibility constraints.", "Permitted materials, formulations and phase alternatives for film and sugar."),
+    "S10-R05": proposed(HYBRID, "Match observed defect, actual phase and run evidence to fault and recheck catalog.",
+                        "Judge competing causes and whether the intervention addresses actual evidence.", "Defect taxonomy, false positives and decision mapping."),
+    "S11-R01": proposed(HYBRID, "Match the two technologies to their stream direction, mechanism and expected output classes.",
+                        "Judge explanation of when each technology fits and what the observation cannot support.", "Verified diagrams, alternative stream configurations and equipment scope."),
+    "S11-R02": proposed(HYBRID, "Match technology-specific material and configuration choices to the signed fixture catalog.",
+                        "Judge material rationale, assumptions and risks in both cases.", "Signed material, nozzle/configuration, collector and sample impact profiles."),
+    "S11-R04": proposed(HYBRID, "Check original fault, HOLD or recovery choice and corrective event linkage for each machine.",
+                        "Judge fault hypothesis and correction rationale where multiple causes remain plausible.", "Qualified fluidization/atomization symptoms, recovery paths and acceptance gate."),
+    "S11-R05": proposed(HUMAN, "Provide source-verified sample IDs and result references for both cases as evidence.",
+                        "Judge mechanistic comparison, uncertainty and decision from particle evidence.", "Method and attribute limits and calibrated sample-comparison examples."),
+    "S12-R01": proposed(HYBRID, "Check structured condition and qualitative effect selection for each form/profile.",
+                        "Judge applicability and limitations of comparing profiles.", "Form-specific valid appraisal and signed profiles."),
+    "S12-R02": proposed(HYBRID, "Validate apparatus and method reference for each form and the allowed comparison scope.",
+                        "Judge method rationale and relevant exceptions.", "Applicable monographs or source method with version, equipment and case restrictions."),
+    "S12-R05": proposed(HYBRID, "Check that report fields link actual times, paired observations, method, calculations and decision references.",
+                        "Judge clarity, reporting of invalid conditions and limits of comparison.", "Report oracle, edge cases, invalidity handling and expected comparison wording."),
+    "S13-R01": proposed(HYBRID, "Check form–mold–basis identity and reproduce approved preparation calculation versions for both forms.",
+                        "Judge basis choice and assumptions, especially deviations and mold suitability.", "Verified basis system, calibration, calculation template and acceptable alternatives."),
+    "S13-R06": proposed(HYBRID, "Match affected units to cavity, batch and form, and check method and recorded results.",
+                        "Judge adequacy of evaluation and decisions when methods differ by form.", "Form-specific evaluation methods, applicability and decision tolerances."),
+    "S13-R07": proposed(HYBRID, "Validate observed defect, affected cavity ID, HOLD action and linked recheck evidence.",
+                        "Judge cause reasoning and decision to release or retain units.", "Validated defects, recovery paths and recheck decision rules."),
+    "S14-R01": proposed(HYBRID, "Validate structured QTPP→CQA associations and fixture context.",
+                        "Judge prioritization rationale, uncertainty and implications per form.", "Approved attribute mappings and plausible alternatives."),
+    "S14-R02": proposed(HYBRID, "Check two factor selections and hazard links against the approved case matrix.",
+                        "Judge risk prioritization, assumptions and why these factors were selected.", "Two-factor case profiles, risk examples and alternate relationships."),
+    "S14-R04": proposed(HUMAN, "Show source-linked model outputs, version and run references as reviewer evidence.",
+                        "Judge effects and uncertainty, validity of the model and implications of the conclusion.", "Case model and exemplars of incomplete, contradictory and credible interpretations."),
+    "S14-R05": proposed(HYBRID, "Check independent confirmation and a linked decision, and compare against the signed fixture response.",
+                        "Judge appropriateness of controls and follow-up when confirmation diverges.", "Valid confirmation comparisons and permitted adjustments."),
+    "S14-R06": proposed(HUMAN, "Verify that the reflection references the relevant three forms and original run evidence.",
+                        "Judge transfer justification, scope limits and independent reflection.", "Reviewer calibration examples and evidence sufficiency for transfer claims."),
+}
+
+
+def build_review(registry):
+    eligible = {
+        criterion_id for criterion_id, criterion in registry["criteriaById"].items()
+        if criterion["legacyAuthority"] == "REVIEWER"
+    }
+    if eligible != RECOMMENDATIONS.keys() or len(eligible) != 45:
+        raise ValueError(f"Reviewer coverage mismatch: {sorted(eligible.symmetric_difference(RECOMMENDATIONS))}")
+    recommendations = {}
+    summary = {DETERMINISTIC: 0, HYBRID: 0, HUMAN: 0}
+    for criterion_id, review in RECOMMENDATIONS.items():
+        criterion = registry["criteriaById"][criterion_id]
+        summary[review["recommendedMethod"]] += 1
+        recommendations[criterion_id] = {
+            "criterionId": criterion_id, "moduleId": criterion["moduleId"],
+            "label": criterion["label"], "maxPoints": criterion["maxPoints"],
+            "evidenceKeys": criterion["evidenceKeys"], **review,
+        }
+    return {
+        "contractVersion": "pharmvr.rnd.reviewer-method-review.v1",
+        "state": "PROPOSED_FOR_ACADEMIC_REVIEW",
+        "reviewedCount": len(recommendations),
+        "summary": summary,
+        "recommendationsByCriterionId": recommendations,
+    }

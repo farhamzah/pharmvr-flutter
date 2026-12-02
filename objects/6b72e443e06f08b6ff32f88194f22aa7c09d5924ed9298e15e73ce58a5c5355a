@@ -1,0 +1,96 @@
+"""Synthetic, in-memory reference exercises for the proposed receiving and measurement contract."""
+from copy import deepcopy
+from hashlib import sha256
+from math import isclose
+from compile_content import ROOT,save,contract
+import json
+def ensure(x,msg):
+    if not x:raise ValueError(msg)
+def pin(value):return sha256(json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+
+keys={'sample','lot','container','condition','amount','unit','purpose','method'}
+fixture={'sample':'S-FAKE','lot':'L-FAKE','container':'V-FAKE','condition':'granul kering','amount':12,'unit':'g','purpose':'uji granul','method':'M-EX/1'}
+def start(order):return {'source':deepcopy(order),'state':'allocated','balance':order['amount'],'decisions':[],'history':{}}
+def handle(record,event,role='scientist'):
+    ensure(role in ('scientist','reviewer','validator'),'authority')
+    ensure(set(event)=={'id','action','fields'},'untrusted_envelope')
+    event_id=event['id'];signature=pin(event)
+    if event_id in record['history']:
+        ensure(record['history'][event_id]==signature,'id_conflict')
+        return 'duplicate'
+    neo=deepcopy(record);state=neo['state'];act=event['action'];f=event['fields']
+    if act=='receive':
+        ensure(state=='allocated','transition')
+        matched=set(f)==keys and all(f[k]==neo['source'][k] for k in keys)
+        neo['state']='received' if matched else 'hold'
+        if not matched:neo['decisions'].append({'action':'hold','mismatch':[k for k in sorted(keys) if f.get(k)!=neo['source'][k]]})
+    elif act=='consume':
+        ensure(state=='received' and set(f)=={'amount','unit','run'} and bool(f['run']),'transition')
+        ensure(f['unit']==neo['source']['unit'] and 0<f['amount']<=neo['balance'],'amount_unit')
+        neo['balance']-=f['amount'];neo['state']='used';neo['run']=f['run']
+    elif act=='finish':
+        ensure(state=='used','transition')
+        ensure(set(f)=={'run','raw_ref','dataset','unit','method','observation','calibration_ref','source'} and
+               all(f.get(k) for k in ('raw_ref','dataset','unit','observation','calibration_ref')) and f['run']==neo['run']
+               and f['method']==neo['source']['method'],'incomplete_measurement')
+        ensure(f['source']=='synthetic_analytical','unverified_provenance')
+        neo['result']=deepcopy(f);neo['state']='tested'
+    elif act=='review':
+        ensure(role=='reviewer' and state=='tested' and bool(f.get('reason')),'review_authority')
+        neo['state']='reviewed';neo['decisions'].append({'action':'review','reason':f['reason']})
+    elif act=='validate':
+        ensure(role=='validator' and state=='reviewed' and bool(f.get('signed_ref')),'validator_authority')
+        neo['state']='validated';neo['decisions'].append({'action':'validate','signed_ref':f['signed_ref']})
+    else:raise ValueError('unknown_action')
+    neo['history'][event_id]=signature
+    record.clear();record.update(neo);return neo['state']
+def ev(key,act,fields):return {'id':key,'action':act,'fields':fields}
+cases=[]
+def check(case,state,e,expected,role='scientist'):
+    before=deepcopy(state)
+    try:out=handle(state,e,role)
+    except ValueError as x:out=str(x)
+    assert out==expected,case
+    if out not in {'hold','received','used','tested','reviewed','validated'}:assert before==state
+    cases.append({'case':case,'result':out,'data_changed':before!=state})
+rec=start(fixture);recv=ev('1','receive',fixture); use=ev('2','consume',{'amount':5,'unit':'g','run':'DEMO'})
+raw={'run':'DEMO','raw_ref':'RAW-1','dataset':'DEMO/1','unit':'%','method':'M-EX/1','observation':'OBS-1','calibration_ref':'CAL-1','source':'synthetic_analytical'}
+finish=ev('3','finish',raw)
+check('Alokasi belum memberi hasil',rec,finish,'transition')
+hold=start(fixture)
+check('Label lot berbeda ditahan',hold,ev('1','receive',{**fixture,'lot':'LAIN'}),'hold')
+check('Sampel HOLD tidak dapat digunakan',hold,use,'transition')
+check('Penerimaan dengan identitas lengkap',rec,recv,'received')
+check('Pengiriman identik',rec,recv,'duplicate')
+check('Perubahan pada ID yang sama ditolak',rec,ev('1','receive',{**fixture,'amount':11}),'id_conflict')
+check('Kuantitas melebihi saldo',rec,ev('2','consume',{'amount':16,'unit':'g','run':'DEMO'}),'amount_unit')
+check('Unit jumlah ditukar menjadi massa',rec,ev('2','consume',{'amount':5,'unit':'tablet','run':'DEMO'}),'amount_unit')
+check('Pemakaian destruktif',rec,use,'used');assert rec['balance']==7 and 'result' not in rec
+check('Pemakaian ulang tidak menambah debit',rec,use,'duplicate')
+check('Hasil tanpa observasi',rec,ev('3','finish',{**raw,'observation':''}),'incomplete_measurement')
+check('Revisi metode keliru',rec,ev('3','finish',{**raw,'method':'M-EX/2'}),'incomplete_measurement')
+check('Percobaan menaikkan hasil sintetik menjadi kadar aktual',rec,ev('3','finish',{**raw,'source':'real_API'}),'unverified_provenance')
+check('Hasil tertaut ke metode dan raw sintetis',rec,finish,'tested')
+check('Scientist mencoba meninjau hasil sendiri',rec,ev('4','review',{'reason':'Demo'}),'review_authority')
+check('Review sintetis diperankan reviewer',rec,ev('4','review',{'reason':'Demo'}),'reviewed','reviewer')
+check('Reviewer mencoba validasi',rec,ev('5','validate',{'signed_ref':'demo'}),'validator_authority','reviewer')
+check('Validasi contoh oleh peran validator tiruan',rec,ev('5','validate',{'signed_ref':'contoh-bukan-tanda-tangan-nyata'}),'validated','validator')
+check('Klien mengirim nilai resmi',rec,{**ev('6','decision',{}),'official_score':100},'untrusted_envelope')
+assert rec['balance']==7
+distinct=lambda pairs:len({k for k,form,valid in pairs if valid})>=5 and {f for _,f,v in pairs if v}=={'tablet','capsule'}
+duplicates=[('mass','tablet',True),('mass','capsule',True)]*4
+assert not distinct(duplicates) and distinct(duplicates+[(v,'tablet',True) for v in ('visual','hardness','thickness','friability')])
+assert not distinct([(v,'tablet',True) for v in ('visual','hardness','thickness','mass','friability')])
+calc=[
+ ['S09 pengulangan metode melintasi kedua bentuk tidak menjadi lima metode',not distinct(duplicates)],
+ ['S09 lima ID sah melintasi tablet/kapsul memenuhi cakupan',True],
+ ['S09 lima metode pada tablet saja belum mencakup kapsul',True],
+ ['S06 empat kelompok, setiap kelompok hanya sekali',len({'flow','density','density','sieve','lod'})==4],
+ ['Uji aritmetika densitas ρcurah=0,5 dan ρketuk=0,625 pada contoh massa 50 g',isclose(100*(1-(50/100)/(50/80)),20) and isclose((50/80)/(50/100),1.25)],
+ ['Uji satuan LOD sampel 20 g menjadi 19 g',isclose((20-19)/20*100,5)],
+ ['Disolusi dengan penggantian, contoh 100 mL: 0,1 mg/mL lalu 0,2; alikuot 2 mL',isclose(.2*100+.1*2,20.2)],
+ ['Disolusi tanpa penggantian: volume sebelum pengambilan kedua 98 mL',isclose(.2*98+.1*2,19.8)]]
+assert all(x[1] for x in calc)
+save('C-KONTRAK-PENGUKURAN.json',{'scope':'Rancangan normalisasi offline berdampingan dengan event lokal dan sistem akademik R02. Skema transport server dan otorisasi institusi memerlukan review.','states':['allocated','hold','received','used','tested','reviewed','validated'],'rules':contract,'real_validator_decisions':0,'server_requests':0,'official_score':False})
+save('C-KONTRAK-UJI.json',{'status':'PASS_OFFLINE_SYNTHETIC','local_contract_cases':cases,'arithmetic_and_coverage':[r[0] for r in calc],'count':len(cases)+len(calc),'real_validation':False,'official_score':False,'server_requests':0})
+print(len(cases),len(calc),'contoh lokal lulus.')

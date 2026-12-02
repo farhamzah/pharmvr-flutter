@@ -1,0 +1,297 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+/** Builds workbench facts from admitted operations or explicitly identified synthetic observations. */
+final class OperatorRecordEvidence
+{
+    public function __construct(
+        private readonly ObjectAssessment $objects,
+        private readonly Wave10Evidence $wave10,
+    ) {}
+
+    public function context(string $case, array $state, array $events, array $latest = []): array
+    {
+        if ($state['stage'] !== 'complete' || $state['hold']) {
+            return [];
+        }
+        $wave10 = Wave10OperatorForms::supports($case);
+        if ($wave10) {
+            if (($state['fixture_snapshot'][Wave10Evidence::SNAPSHOT_KEY] ?? null) !== Wave10Evidence::VERSION
+                || !ObjectAssessment::captured($state) || $case !== $state[ObjectAssessment::KEY]['case']) {
+                return [];
+            }
+            $rows = $this->objects->acceptedSequence($state, $events);
+            if ($rows === null) {
+                return [];
+            }
+        } else {
+            $rows = $this->legacyRows($state, $events);
+        }
+        $view = [
+            'facts' => [], 'observations' => [], 'rows' => $rows, 'samples' => [], 'anchor_refs' => [],
+            'case' => $case, 'lot' => $state['lot_id'], 'trial' => $state['id'], 'revision' => $state['fixture_snapshot']['scenario_version'],
+        ];
+        if (!is_string($view['lot'])) {
+            return [];
+        }
+        if ($wave10) {
+            return $this->wave10->context($view, $events, $latest);
+        }
+
+        return match ($case) {
+            'S01-FORM' => $this->formulation($view),
+            'S02-COMPAT' => $this->compatibility($view),
+            'S03-POWDER' => $this->powder($view),
+            'S04-PSD' => $this->sizeReduction($view),
+            'S05-DRY-DIRECT' => $this->dry($view),
+            'S06-FOUR-METHODS' => $this->fourMethods($view),
+            'S07-PRESS' => $this->tablets($view),
+            OperatorRecordCatalog::WET => $this->wet($view, $state),
+            default => [],
+        };
+    }
+
+    private function legacyRows(array $state, array $events): array
+    {
+        $rows = [];
+        foreach ($events as $event) {
+            if ($event['outcome'] === 'accepted') {
+                $action = ObjectAssessment::captured($state) ? ($event['evidence']['operation_id'] ?? '') : $event['action'];
+                $rows[$action] = $event;
+            }
+        }
+        return $rows;
+    }
+
+    private function formulation(array $view): array
+    {
+        $refs = $this->refs($view, ['form', 'scan', 'function', 'weigh']);
+        if ($refs === []) {
+            return [];
+        }
+        $document = 'SIM-COA-' . $view['trial'];
+        $apiLabel = 'SIM-LABEL-API-' . $view['trial'];
+        $view['documents'] = ['filler' => $document, 'api' => $apiLabel];
+        $view['anchor_refs'] = $refs;
+        $view['observations'][] = $this->observation($document, 'COA cakupan simulasi', 'document',
+            'Eksipien F | identitas wadah cocok dengan dokumen kasus. Hasil timbang: '
+            . $view['rows']['weigh']['input']->value . ' g simulasi.');
+        $view['observations'][] = $this->observation($refs[0], 'Catatan formula', 'document',
+            'Bahan awal API A dan eksipien F. Bentuk yang dicatat di meja: ' . $view['rows']['form']['input']->value . '.');
+        $view['observations'][] = $this->observation($apiLabel, 'Label wadah API A', 'document', 'Wadah API A · identitas bahan dari kasus formulasi.');
+        $this->fact($view, 'material_checks', ['materialId' => 'filler', 'lotId' => $view['lot'],
+            'documentRef' => $document, 'matched' => true], [$refs[1]]);
+
+        return $view;
+    }
+
+    private function compatibility(array $view): array
+    {
+        $refs = $this->refs($view, ['register', 'storage', 'hold', 'read', 'interpret']);
+        if ($refs === []) {
+            return [];
+        }
+        $view['anchor_refs'] = $refs;
+        $view['studies'] = [];
+        // These are stimulus readings for the case, not real material data or a pass criterion.
+        $pairs = [
+            'api_api' => ['API A–API B', 34, 37],
+            'api_excipient' => ['API A–eksipien F', 35, 44],
+            'packaging' => ['API A–kemasan P', 36, 39],
+        ];
+        foreach ($pairs as $id => [$name, $control, $challenged]) {
+            $study = 'SIM-STUDY-' . $id . '-' . $view['trial'];
+            $view['studies'][$id] = $study;
+            $view['observations'][] = $this->observation($study, $name, 'reading',
+                strtoupper($view['rows']['read']['input']->value) . " | pembanding {$control} · kondisi uji {$challenged} (SIM_INDEX).");
+        }
+        $this->fact($view, 'study_record', ['studyRefs' => array_values($view['studies']), 'caseRecordRef' => $refs[4],
+            'sourceRevision' => $view['revision']], $refs);
+
+        return $view;
+    }
+
+    private function powder(array $view): array
+    {
+        $refs = $this->refs($view, ['method', 'measure', 'load', 'mix', 'pair', 'report']);
+        if ($refs === []) {
+            return [];
+        }
+        $view['anchor_refs'] = $refs;
+        $view['split_samples'] = [$view['lot'] . '-PORTION-A', $view['lot'] . '-PORTION-B'];
+        $method = $view['rows']['method']['input']->value;
+        $this->fact($view, 'portion_labels', ['lotId' => $view['lot'], 'unitIds' => $view['split_samples'],
+            'labelRevision' => $view['revision']], [$refs[4], $refs[5]]);
+        $this->fact($view, 'mixer_history', ['runId' => $refs[3], 'machineId' => $method,
+            'operations' => $this->operations($view, ['measure', 'load', 'mix', 'pair'])], array_slice($refs, 1, 4));
+        foreach ($view['split_samples'] as $index => $sample) {
+            $observed = 40 + $index * ($method === 'Drum' ? 5 : 3);
+            $view['observations'][] = $this->observation($sample, 'Porsi ' . ($index + 1), 'sample',
+                "{$observed} SIM_INDEX · pembacaan sintetis dari contoh campuran.");
+        }
+
+        return $view;
+    }
+
+    private function sizeReduction(array $view): array
+    {
+        $refs = $this->refs($view, ['sample', 'screen', 'guard', 'grind', 'classify', 'reconcile']);
+        if ($refs === []) {
+            return [];
+        }
+        $view['anchor_refs'] = $refs;
+        $configuration = $view['rows']['screen']['input']->value;
+        $profile = $view['revision'] . '-' . $configuration;
+        $this->fact($view, 'config_readback', ['machineId' => 'mill', 'configRevision' => $profile,
+            'setupValid' => true, 'eventRef' => $refs[1]], [$refs[1], $refs[2]]);
+        $before = [20, 32, 48];
+        $after = $configuration === 'fine' ? [48, 33, 19] : [33, 41, 26];
+        $readings = static fn (array $values): array => array_map(
+            static fn (int $value): array => ['value' => $value, 'unit' => 'SIM_INDEX'], $values,
+        );
+        $this->fact($view, 'paired_distribution', ['sampleId' => 'SIM-PSD-' . $view['trial'], 'methodRevision' => $profile,
+            'before' => $readings($before), 'after' => $readings($after), 'resultRefs' => [$refs[0], $refs[4], $refs[5]]],
+            [$refs[0], $refs[4], $refs[5]], 'SERVER_DERIVATION');
+        $view['observations'][] = $this->observation($refs[5], 'Fraksi halus · sedang · kasar', 'reading',
+            'Sebelum ' . implode(' / ', $before) . ' · sesudah ' . implode(' / ', $after) . ' (SIM_INDEX).');
+
+        return $view;
+    }
+
+    private function dry(array $view): array
+    {
+        $refs = $this->refs($view, ['split', 'lock', 'compact', 'mill', 'transfer']);
+        if ($refs === []) {
+            return [];
+        }
+        $view['anchor_refs'] = $refs;
+        $sample = 'SIM-DRY-' . $view['trial'];
+        $this->fact($view, 'ready_evidence', ['materialReady' => true, 'equipmentReady' => true, 'eventRef' => $refs[1]],
+            [$refs[0], $refs[1]]);
+        $this->fact($view, 'server_run', ['runId' => $refs[2], 'lotId' => $view['lot'], 'routeId' => 'dry',
+            'operations' => $this->operations($view, ['lock', 'compact', 'mill'])], array_slice($refs, 1, 3));
+        $this->fact($view, 'traceable_transfer', ['lotId' => $view['lot'], 'sampleId' => $sample,
+            'fromRoom' => '04', 'toRoom' => 'record', 'eventRef' => $refs[4]], [$refs[4]]);
+        $view['observations'][] = $this->observation($sample, 'Fraksi granulasi kering', 'sample',
+            'Kompaksi, milling dan pencatatan pemisahan tercatat pada lot.');
+        $view['observations'][] = $this->observation('SIM-DIRECT-' . $view['trial'], 'Bahan pembanding kempa langsung', 'sample',
+            'Fraksi pembanding dipisahkan tanpa melalui tahap granulasi.');
+
+        return $view;
+    }
+
+    private function fourMethods(array $view): array
+    {
+        $refs = $this->refs($view, ['receive', 'flow', 'tap', 'sieve', 'dry', 'compare']);
+        if ($refs === []) {
+            return [];
+        }
+        $granule = 'SIM-GRANULE-' . $view['trial'];
+        $powder = 'SIM-POWDER-' . $view['trial'];
+        $view['samples'] = [$granule => 'Granul · ' . $granule, $powder => 'Serbuk · ' . $powder];
+        $view['receipt'] = $granule;
+        $view['anchor_refs'] = $refs;
+        [$bulkGranule, $tapGranule, $bulkPowder, $tapPowder] = [43, 38, 46, 37];
+        $mass = 25;
+        $bulk = [$mass / $bulkGranule, $mass / $bulkPowder];
+        $tapped = [$mass / $tapGranule, $mass / $tapPowder];
+        $pack = [
+            'flow' => ['flow', [14, 21], 'granul 14 s · serbuk 21 s (simulasi)'],
+            'density' => ['tap', array_map(static fn (float $v): float => round($v, 3), $bulk), sprintf(
+                '25 g per sampel. Volume curah/ketuk granul %d/%d mL; serbuk %d/%d mL. Densitas curah %.3f / %.3f g/mL; ketuk %.3f / %.3f g/mL.',
+                $bulkGranule, $tapGranule, $bulkPowder, $tapPowder, ...[...$bulk, ...$tapped],
+            )],
+            'sieve' => ['sieve', [62, 39], 'Fraksi ayakan tercatat granul 62% · serbuk 39% (simulasi).'],
+            'lod' => ['dry', [3, 5], 'Massa awal 20 g. Massa akhir granul 19,4 g; serbuk 19,0 g. Susut massa 3% / 5%.'],
+        ];
+        $observations = [];
+        $measureRefs = [];
+        foreach ($pack as $methodId => [$operation, $results, $text]) {
+            $row = $view['rows'][$operation];
+            $method = 'SIM-' . strtoupper($methodId) . '-DRAFT-1';
+            $view['observations'][] = $this->observation($row['event_id'], OperatorRecordCatalog::METHODS[$methodId], 'reading', $text);
+            $measureRefs[] = $row['event_id'];
+            foreach ([$granule, $powder] as $index => $sample) {
+                $observations[] = [
+                    'observationRef' => $row['event_id'] . '-' . ($index + 1),
+                    'sampleId' => $sample, 'methodRevision' => $method, 'reading' => ['value' => $results[$index], 'unit' => 'SIM_INDEX'],
+                    'elapsedMs' => $row['evidence']['elapsed_ms'], 'valid' => true,
+                ];
+            }
+        }
+        // The frozen criterion catalog uses SIM_INDEX. Units and density calculation are separately shown in observations.
+        $view['paired'] = ['granuleSampleId' => $granule, 'comparisonSampleId' => $powder, 'observations' => $observations];
+        $view['pair_refs'] = $measureRefs;
+        $view['observations'][] = $this->observation($refs[0], 'Label pada lembar penerimaan', 'document', $granule);
+
+        return $view;
+    }
+
+    private function tablets(array $view): array
+    {
+        $refs = $this->refs($view, ['mix', 'clear', 'guard', 'compress', 'ipc', 'record']);
+        if ($refs === [] || $view['rows']['guard']['input']->value !== 'closed'
+            || !is_string($view['rows']['ipc']['evidence']['sample_id'] ?? null)) {
+            return [];
+        }
+        $view['anchor_refs'] = $refs;
+        $this->fact($view, 'mix_record', ['lotId' => $view['lot'], 'machineId' => 'final_blend_station',
+            'operations' => $this->operations($view, ['mix', 'clear'])], [$refs[0], $refs[1]]);
+        $this->fact($view, 'press_config', ['toolRevision' => 'SIM-PRESS-DRAFT-1', 'setupRef' => $refs[2], 'readbackRef' => $refs[3],
+            'setupValid' => true], [$refs[2], $refs[3]]);
+        $view['ipc_refs'] = [$refs[4], $refs[5]];
+        $force = $view['rows']['compress']['input']->value;
+        $view['observations'][] = $this->observation($refs[4], 'Catatan IPC batch simulasi', 'reading',
+            "Setelan kompresi operator {$force} kN. Bandingkan contoh rekaman permukaan dan ejeksi di meja IPC.");
+        $view['observations'][] = $this->observation($refs[5], 'Contoh pembanding cacat', 'document',
+            'Contoh capping: pemisahan di bagian mahkota. Contoh sticking: residu pada perkakas. Contoh terpisah dari hasil batch.');
+
+        return $view;
+    }
+
+    private function wet(array $view, array $state): array
+    {
+        $refs = $this->refs($view, ['choose_route', 'verify_readiness', 'operate_wet', 'transfer_sample', 'run_test', 'submit_interpretation']);
+        if ($refs === [] || !is_string($state['sample_id']) || !is_string($state['comparison_sample_id'])) {
+            return [];
+        }
+        $view['anchor_refs'] = $refs;
+        $view['samples'] = [$state['sample_id'] => 'Granul', $state['comparison_sample_id'] => 'Serbuk pembanding'];
+        foreach ($state['measurements'] as $role => $reading) {
+            $view['observations'][] = $this->observation($reading['evidence_event_id'], $role === 'granule' ? 'Granul' : 'Serbuk', 'reading',
+                $reading['value'] . ' ' . $reading['unit']);
+        }
+
+        return $view;
+    }
+
+    private function refs(array $view, array $actions): array
+    {
+        if (array_diff($actions, array_keys($view['rows'])) !== []) {
+            return [];
+        }
+
+        return array_map(static fn (string $action): string => $view['rows'][$action]['event_id'], $actions);
+    }
+
+    private function operations(array $view, array $actions): array
+    {
+        return array_map(static fn (string $id): array => [
+            'operationId' => $id, 'sequence' => $view['rows'][$id]['sequence'],
+            'elapsedMs' => $view['rows'][$id]['evidence']['elapsed_ms'], 'eventRef' => $view['rows'][$id]['event_id'],
+        ], $actions);
+    }
+
+    private function fact(array &$view, string $key, array $value, array $refs, string $source = 'SERVER_EVENT'): void
+    {
+        $view['facts'][$key] = ['source' => $source, 'value' => $value, 'refs' => $refs];
+    }
+
+    private function observation(string $id, string $label, string $kind, string $value): array
+    {
+        return compact('id', 'label', 'kind', 'value');
+    }
+}

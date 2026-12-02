@@ -1,0 +1,25 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Onboarding;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Onboarding\RequestClassRequest;
+use App\Services\Onboarding\{IdentityWriter, ClassRequestService, OnboardingProjection};
+use Illuminate\Http\Request;
+
+class ClassRequestController extends Controller
+{
+    public function me(Request $request, OnboardingProjection $projection)
+    {
+        return IdentityWriter::respond($projection->for($request->user()));
+    }
+    public function store(RequestClassRequest $request, ClassRequestService $service)
+    {
+        $result = $service->request($request->user(), $request->validated('class_code'));
+        return IdentityWriter::respond($result['data'], __('onboarding.class_request_saved'), $result['created'] ? 201 : 200);
+    }
+    public function withdraw(RequestClassRequest $request, int $requestId, ClassRequestService $service)
+    {
+        return IdentityWriter::respond($service->withdraw($request->user(), $requestId, (int)$request->validated('expected_version')), __('onboarding.withdrawn'));
+    }
+}

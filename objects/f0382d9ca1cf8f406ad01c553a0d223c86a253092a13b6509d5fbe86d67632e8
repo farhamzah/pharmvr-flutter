@@ -1,0 +1,55 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const gaze=require('../../PharmVR-P1-Wave14-R03-B02-20261201/qa/b01-gaze.cjs');
+const base=process.env.C_QA_URL||'http://127.0.0.1:9008/',root=path.dirname(__dirname),key='pharmvr.rnd.analytical.c.v1';
+const sample=JSON.parse(fs.readFileSync(path.join(__dirname,'science/R03C-PILOT-TRANSFER-EXAMPLE.json')));
+const mode=process.argv[2]||'pilot';
+const R={status:'IN PROGRESS',case:mode,steps:[],errors:[],hardware:'Chrome otomatis; perangkat Android, Cardboard dan Quest fisik belum diuji'};
+const file=path.join(__dirname,'C-'+mode.toUpperCase()+'.json'),log=s=>{R.steps.push(s);fs.writeFileSync(file,JSON.stringify(R,null,2));};
+(async()=>{const b=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--enable-unsafe-swiftshader']});
+const mobile=mode==='stereo'||mode==='touch', ctx=await b.newContext(mobile?{viewport:mode==='stereo'?{width:850,height:412}:{width:412,height:850},hasTouch:true,isMobile:true,deviceScaleFactor:1,userAgent:'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36'}:{viewport:{width:1366,height:800}});
+const p=await ctx.newPage();p.setDefaultTimeout(20000);p.on('pageerror',e=>R.errors.push(e.message));
+try{
+if(mode==='pilot')await p.addInitScript(s=>{if(!localStorage.getItem('pharmvr.rnd.b03.local.v1'))localStorage.setItem('pharmvr.rnd.b03.local.v1',JSON.stringify(s));},sample.b07Log);
+if(mode==='stereo'){
+ await gaze.observeScene(p);const cd=await ctx.newCDPSession(p);await cd.send('Emulation.setDeviceMetricsOverride',{width:850,height:412,deviceScaleFactor:1,mobile:true,screenOrientation:{type:'landscapePrimary',angle:90}});
+}
+await p.goto(base+(mode==='pilot'?'?zone=sampling':'?lab=prep'));
+R.entry=await p.locator('script[type=module]').getAttribute('src');
+const action=id=>p.locator('[data-scene-action="'+id+'"]:visible').first(),btn=name=>p.getByRole('button',{name,exact:true}),dlg=p.getByRole('dialog',{name:'Buku kerja Ruang 05'}),d=name=>dlg.getByRole('button',{name,exact:true}),l=name=>dlg.getByLabel(name,{exact:true});
+if(mode==='stereo'){
+ await action('menu').waitFor({timeout:75000});await action('menu').tap();await action('settings').tap();await action('stereo:enter').tap();
+ await p.evaluate(async()=>{for(let i=0;i<8;i++){window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha:0,beta:89,gamma:0}));await new Promise(r=>setTimeout(r,80));}});
+ await action('stereo:exit').waitFor();if(await action('resume').isVisible())await action('resume').tap();
+ const pick=async id=>{await p.waitForFunction(id=>{let ok=false;window.b01GazeScene().scene.traverse(n=>{if(n.userData.interactableId===id&&!n.userData.disabled)ok=true;});return ok;},id);await p.evaluate(id=>{let t;window.b01GazeScene().scene.traverse(n=>{if(n.userData.interactableId===id)t=n.userData;});t.onClick();},id);};
+ await pick('c-balance-part-0');await pick('c-ui-next');await pick('c-ui-prev');await pick('c-ui-close');log('Mode stereo: target pan neraca, ganti halaman dan tutup memakai respons objek 3D.');R.roll=await p.evaluate(()=>{const a=window.b01GazeScene().camera.matrixWorld.elements;return Math.atan2(a[1],a[5])*180/Math.PI;});assert.ok(Math.abs(R.roll)<5);
+}else{
+ if(mode==='pilot'){await btn('Proyek dan zona').waitFor({timeout:75000});await btn('Proyek dan zona').click();await p.getByRole('button',{name:/Ruang 05.*Penerimaan sampel/}).click();log('Pintu masuk melalui proyek dan zona di meja sampling 04.');}
+ await btn('Ruang 05 · Buku kerja').waitFor({timeout:75000});await btn('Ruang 05 · Buku kerja').click();
+ if(mode==='touch'){
+ await d('Densitas curah dan ketuk').tap();await d('Lihat bagian dalam').tap();await l('Mode pembelajaran').selectOption('Training');await d('Demonstrasi Vira').tap();await dlg.locator('output').filter({hasText:'Vira'}).waitFor();log('Bagian internal dan demonstrasi Vira dari layar sentuh emulasi.');
+ await p.screenshot({path:path.join(root,'review/operations/touch-training.jpg'),type:'jpeg'});const s=await dlg.boundingBox();assert.ok(s.width<=412&&s.x>=0);R.width=s.width;
+ }else{
+ const source=mode==='pilot'?sample.sample.id:'SIM-C/TABLET/BALANCE';
+ const actualMode=mode==='pilot'?'Practice':'Assessment';
+ await l('Mode pembelajaran').selectOption(actualMode);await d('Penerimaan sampel').click();await l('Metode yang dituju').selectOption('balance');await l('Wadah dialokasikan').selectOption(source);
+ if(mode==='pilot'){await d('Pindai label wadah').click();}else{
+ assert.equal(await d('Pindai label wadah').count(),0);
+ const v=label=>dlg.locator('.c-read').filter({has:dlg.locator('b').getByText(label,{exact:true})});
+ const read=async name=>{const kv=await dlg.locator('.c-read').evaluateAll(nodes=>Object.fromEntries(nodes.map(n=>[n.querySelector('b').textContent,n.querySelector('span').textContent])));return kv[name];};
+ await l('ID pada wadah').fill(source);await l('Lot induk pada wadah').fill((await read('Wadah / lot induk')).split(' / ')[1]);await l('Lot asal trial').fill(await read('Lot akar trial'));
+ const total=(await read('Kondisi dan jumlah')).split(' · ');await l('Kondisi teramati').fill(total[0]);
+ if(await l('Massa label (mg)').count())await l('Massa label (mg)').fill(total[1].split(' ')[0]);
+ if(await l('Jumlah label (unit)').count())await l('Jumlah label (unit)').fill(total[2].split(' ')[0]);
+ await l('Tujuan pada label').fill((await read('Tujuan / versi asal')).split(' · ')[0]);await l('Revisi metode pada permintaan').fill(await read('Metode penerimaan'));
+ }
+ await d('Periksa dan terima').click();await dlg.locator('output').filter({hasText:'Diterima'}).waitFor();await d('Ke instrumen').click();await l('Lembar kerja').selectOption('Sampel dan kontrol');await l('Alikuot diterima').selectOption(source);if(mode==='assessment')assert.equal(await l('Jumlah yang dikeluarkan (unit)').inputValue(),'');await l('Jumlah yang dikeluarkan (unit)').fill('1');await d('Keluarkan untuk pengujian').click();await dlg.locator('output').filter({hasText:'Alikuot dikeluarkan'}).waitFor();log('Identitas diterima dan satu unit dikeluarkan.');assert.equal(await l('Mode pembelajaran').count(),0);assert.ok((await dlg.innerText()).includes('Mode percobaan terkunci'));
+ const line=fs.readFileSync(path.join(root,'xr/src/features/analytical-c/instruments.ts'),'utf8').split('\n').find(s=>s.startsWith(' balance:'));
+ for(const x of [...line.matchAll(/part\('[^']*','[^']*','([^']+)'\)/g)])await d(x[1]).click();
+ await d('Baca instrumen').click();if(mode==='pilot'){assert.equal(await d('Lihat lembar akuisisi').count(),0);}else{await d('Lihat lembar akuisisi').click();assert.equal(await d('Transfer pembacaan instrumen').count(),0);}
+ await l('Massa netto setiap unit (mg)').fill(mode==='pilot'?'202':'249');await l('Interpretasi dan alasan').fill('Observasi uji lokal satu unit. Nilai ini belum cukup untuk menilai variasi antarunit.');await d('Catat hasil pengujian').click();await dlg.locator('output').filter({hasText:'Pengujian tercatat'}).waitFor();
+ const t=await p.evaluate(k=>JSON.parse(localStorage.getItem(k)).tests.at(-1),key);R.result=t;assert.equal(t.sourceId,source);assert.equal(t.quantity,1);assert.equal(t.mode,actualMode);assert.ok(t.result.values.length);log('Observasi manual, interpretasi serta identitas sumber tersimpan pada browser.');
+ }
+}
+assert.equal(await p.locator('canvas').count(),1);assert.deepEqual(R.errors,[]);R.status='PASS';
+}catch(e){R.status='STOP';R.error=e.message;R.text=(await p.locator('body').innerText()).slice(-1000);}finally{fs.writeFileSync(file,JSON.stringify(R,null,2));await b.close();}if(R.status!=='PASS')process.exitCode=1;})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Console\Commands\AgentJ;
+
+use App\Services\AgentJ\{IntakeException, IntakePayload, IntakeStore, PinnedPackageImporter};
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+
+final class ImportPrivateCollection extends Command
+{
+    protected $signature = 'agent-j:import {packages* : Absolute private paths to pinned packages} {--confirm-private-staging}';
+    protected $description = 'Import pinned private RAW/DRAFT collections; no publication or active learning writes.';
+
+    public function handle(PinnedPackageImporter $importer, IntakeStore $store): int
+    {
+        try {
+            IntakePayload::require($this->option('confirm-private-staging') && DB::connection()->getDriverName() === 'mysql'
+                && DB::connection()->getDatabaseName() === 'phvr_staging_008', 'STAGING_IDENTITY_REQUIRED');
+            $paths = $this->argument('packages');
+            IntakePayload::require(count($paths) <= 3, 'INVALID_PACKAGE_COUNT');
+            // Validate every archive before any insert; all specified batches share one transaction.
+            $data = array_map(fn ($path) => $importer->inspect($path), $paths);
+            $result = DB::transaction(function () use ($data, $store) {
+                $batches = [];
+                foreach ($data as $p) { $batches[] = $store->importRecords($p['hash'], $p['kind'], $p['records']); }
+                return ['imports' => $batches, 'readback' => $store->readback()];
+            }, 3);
+            $this->line(json_encode($result, JSON_THROW_ON_ERROR));
+            return self::SUCCESS;
+        } catch (\Throwable $e) {
+            $this->error($e instanceof IntakeException ? $e->reason : 'PRIVATE_IMPORT_FAILED');
+            return self::FAILURE;
+        }
+    }
+}

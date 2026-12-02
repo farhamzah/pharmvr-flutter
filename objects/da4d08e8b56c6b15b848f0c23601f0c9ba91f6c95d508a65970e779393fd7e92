@@ -1,0 +1,45 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Services\AdminMfa;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+final class AdminMfaController extends Controller
+{
+    public function show(Request $request, AdminMfa $mfa)
+    {
+        abort_unless($mfa->enabled(), 404);
+        if (!$mfa->pending($request)) {
+            return redirect()->route('login');
+        }
+        return response()->view('admin.auth.mfa')->header('Cache-Control', 'no-store, private')
+            ->header('Referrer-Policy', 'no-referrer');
+    }
+
+    public function verify(Request $request, AdminMfa $mfa)
+    {
+        abort_unless($mfa->enabled(), 404);
+        $pending = $request->session()->get(AdminMfa::PENDING, []);
+        $key = 'admin-mfa-factor:'.hash('sha256', (string) ($pending['user_id'] ?? $request->ip()));
+        abort_if(\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($key, 5), 429, __('Too Many Attempts.'),
+            ['Retry-After' => \Illuminate\Support\Facades\RateLimiter::availableIn($key)]);
+        \Illuminate\Support\Facades\RateLimiter::hit($key, 60);
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:64'],
+            'method' => ['required', 'in:totp,recovery'],
+        ]);
+        $result = $mfa->consume($request, $data['code'], $data['method'] === 'recovery');
+        if (!$result) {
+            // Never flash a factor, raw exception, or secret back to the session.
+            return redirect()->route('admin.mfa.show', $data['method'] === 'recovery' ? ['method' => 'recovery'] : [])->withErrors(['code' => __('admin_mfa.invalid')]);
+        }
+        Auth::guard('web')->login($result['user'], false);
+        $request->session()->regenerate();
+        $request->session()->regenerateToken();
+        $mfa->stamp($request, $result['user'], $result['version']);
+        return redirect()->route('admin.dashboard');
+    }
+}

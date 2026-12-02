@@ -1,0 +1,107 @@
+"""Technical QA for detached research streams. Uses the guarded synthetic Laravel fixture."""
+import json
+import os
+from pathlib import Path
+import subprocess
+import urllib.error
+import urllib.request
+
+BASE = os.environ["PHARMVR_RND_API"]
+assert BASE.startswith("http://127.0.0.1:")
+fixture = Path(os.environ["PHARMVR_RND_FIXTURE_AUTH"])
+keys = json.loads(fixture.read_text(encoding="utf-8"))
+requester = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+cases = []
+
+
+def request(name, stream, expected, actor="fixture_research_admin", record=None, path_override=None):
+    url = BASE + (path_override or "/api/v1/admin/research-review/" + stream + ("/export" if record is None else "/records"))
+    headers = {"Accept":"application/json"}
+    if actor:
+        headers["Authorization"] = "Bearer " + keys[actor]
+    body = None if record is None else json.dumps(record).encode()
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+    try:
+        response = requester.open(urllib.request.Request(url, data=body, headers=headers), timeout=12)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        state = response.status
+        result = json.loads(response.read())
+        if state in (200,201) and not path_override:
+            assert "no-store" in response.headers.get("Cache-Control","")
+    if state != expected:
+        raise AssertionError(f"{name}: expected {expected}, saw {state}, validation fields {sorted(result.get('errors',{}))}")
+    cases.append(name)
+    return result
+
+
+base = {
+    "synthetic":True, "protocol_version":"PHVR-W13-SYNTHETIC-R01", "instrument_version":"W13-SIM-COG-01",
+    "scenario_version":"S07-PRESS-draft.1", "participant":"SYN-A1B2C3D4", "class_code":"SYN-CLASS-01",
+    "device":"desktop", "phase":"pre", "measure":"Q01", "status":"answered", "value":"B", "revision":1,
+}
+request("signed-in student denied research export", "cognitive", 403, actor="student")
+request("instructor denied research export", "cognitive", 403, actor="teacher")
+request("admin outside researcher allowlist denied", "cognitive", 403, actor="fixture_nonresearch_admin")
+request("guest denied research export", "cognitive", 401, actor=None)
+report = request("ordinary authentication path is still reachable", "", 200, actor="student",
+                 path_override="/api/v1/auth/me")
+assert report["success"] is True
+
+received = request("synthetic cognitive pretest recorded", "cognitive", 201, record=base)
+assert request("exact retry is idempotent", "cognitive", 200, record=base)["id"] == received["id"]
+request("conflicting retry rejected", "cognitive", 409, record=base | {"value":"C"})
+request("out-of-order revision rejected", "cognitive", 409, record=base | {"value":"C","revision":3,"correction":"TRANSCRIPTION"})
+second = request("correction appends revision", "cognitive", 201, record=base | {"value":"C","revision":2,"correction":"TRANSCRIPTION"})
+assert second["id"] != received["id"]
+request("revision cannot transfer study context", "cognitive", 409,
+        record=base | {"device":"non_vr","revision":3,"correction":"TRANSCRIPTION"})
+request("interrupted test can keep null without scoring", "cognitive", 201,
+        record=base | {"measure":"Q02","status":"interrupted","value":None})
+request("out-of-blueprint item rejected", "cognitive", 422, record=base | {"measure":"Q26"})
+request("instrument revision mismatch rejected", "cognitive", 422, record=base | {"instrument_version":"W13-SIM-COG-02"})
+request("non-synthetic input rejected", "cognitive", 422, record=base | {"synthetic":False})
+request("nonprotocol identity field rejected", "cognitive", 422, record=base | {"full_name":"synthetic-value"})
+
+camil = base | {"instrument_version":"W13-SIM-CAMIL-01","phase":"post","measure":"C01","value":4}
+request("CAMIL is recorded with its own instrument", "camil", 201, record=camil)
+request("non-VR CAMIL entry rejected", "camil", 422, record=camil | {"device":"non_vr"})
+
+observation = base | {"instrument_version":"W13-SIM-OBS-01","phase":"media_a","measure":"P01","status":"observed","value":4}
+request("first observer recorded", "procedural", 201, record=observation)
+request("independent second observer recorded", "procedural", 201, actor="fixture_second_observer", record=observation | {"value":3})
+request("not observed distinguishes null", "procedural", 201, record=observation | {"measure":"P02","status":"not_observed","value":None})
+request("invalid observed score rejected", "procedural", 422, record=observation | {"measure":"P03","value":0})
+
+fidelity = base | {
+    "instrument_version":"W13-SIM-FID-01","phase":"orientation","measure":"E0001","status":"recorded","value":None,
+    "event":"orientation_completed","elapsed_seconds":60,"assistance":"orientation"
+}
+request("orientation recorded independently", "fidelity", 201, record=fidelity)
+request("approved test harness logs elapsed duration and light help", "fidelity", 201,
+        record=fidelity | {"phase":"media_a","measure":"E0002","event":"help","elapsed_seconds":203,"planned_seconds":900,"assistance":"light"})
+request("help without category rejected", "fidelity", 422,
+        record=fidelity | {"phase":"media_a","measure":"E0003","event":"help","assistance":"none"})
+request("technical incident is metadata without score", "fidelity", 201,
+        record=fidelity | {"phase":"media_a","measure":"E0003","event":"technical_incident","assistance":"technical"})
+
+exports = {stream:request(f"{stream} export stays scoped", stream, 200) for stream in ("cognitive","camil","procedural","fidelity")}
+assert all(all(row["data"]["stream"] == stream for row in payload["rows"]) for stream,payload in exports.items())
+assert [row["data"]["revision"] for row in exports["cognitive"]["rows"]] == [1,2,1]
+assert [row["data"]["value"] for row in exports["cognitive"]["rows"]] == ["B","C",None]
+assert [row["data"]["observer_code"] for row in exports["procedural"]["rows"]] == ["O-1","O-2","O-1"]
+assert [row["data"]["value"] for row in exports["procedural"]["rows"]] == [4,3,None]
+assert len(exports["camil"]["rows"])==1 and len(exports["fidelity"]["rows"])==3
+assert all(row["data"]["synthetic"] for payload in exports.values() for row in payload["rows"])
+extra = subprocess.run(["php", "qa/W13-research-readback.php"], check=True, text=True, capture_output=True, timeout=20)
+readback = json.loads(extra.stdout)
+assert readback["export_audit_rows"] == 4 and readback["synthetic_records"] == 10
+assert readback["default_disabled"] and readback["outside_local_disabled"]
+summary = {"status":"PASS_W13_LOCAL_RESEARCH_SEPARATION", "request_checks":len(cases), "checks":cases,
+           "streams":["cognitive","camil","procedural","fidelity"], "synthetic_only":True,
+           "product_auth_preexisting":True, "official_score":False, "readback":readback}
+out = Path(__file__).resolve().parents[2] / "qa/W13-RESEARCH-HTTP.json"
+out.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+print(f"PASS {len(cases)} loopback request checks and synthetic DB readback.")

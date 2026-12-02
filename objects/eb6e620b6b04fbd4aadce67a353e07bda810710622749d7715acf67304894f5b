@@ -1,0 +1,118 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('../xr/node_modules/typescript');
+const input=fs.readFileSync(path.join(__dirname,'../xr/src/features/rd-wave5-stations/model.ts'),'utf8');
+const compiled=ts.transpileModule(input,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+const model={exports:{}};
+new Function('exports',compiled)(model.exports);
+const {advanceRun,densityReading,duration,editParameter,moistureReading,newRun,operate,operatingHint,
+  powderReading,report,rollReading,sieveReading,stationIds,sugarReading}=model.exports;
+const proof=[];
+const start=(id,state=newRun(id))=>{
+  assert.equal(operate(id,state,'start'),state);
+  if(id==='moisture_loss'){
+    assert.equal(operate(id,state,'load'),state);
+    state=operate(id,state,'tare');
+  }
+  state=operate(id,state,'load');
+  assert.equal(state.phase,'loaded');
+  assert.equal(operate(id,state,'start'),state);
+  state=operate(id,state,'secure');
+  return operate(id,state,'start');
+};
+const finish=(id,state)=>{
+  for(let i=0;i<500&&state.phase==='running';i++)state=advanceRun(id,state,.2);
+  return state;
+};
+for(const id of stationIds){
+  let state=start(id);
+  assert.equal(state.phase,'running');
+  state=advanceRun(id,state,1);
+  const paused=operate(id,state,'pause');
+  assert.equal(advanceRun(id,paused,3),paused);
+  assert.equal(editParameter(id,paused,Object.keys(paused.values)[0],5),paused);
+  assert.equal(operate(id,paused,'pause').elapsed,1);
+}
+proof.push('All six share enforced preparation and a pause that holds time and readings.');
+
+const sieve=finish('analytical_sieve',start('analytical_sieve'));
+assert.equal(sieve.phase,'complete');
+const fractions=sieveReading(sieve);
+assert.deepEqual(fractions,{coarse:22.07,middle:15.93,fine:10,loss:0,lowerAperture:280});
+for(const aperture of [200,850])for(const amplitude of [.2,2.6]){
+  const id='analytical_sieve';
+  const initial=editParameter(id,editParameter(id,newRun(id),'aperture_um',aperture),'amplitude_mm',amplitude);
+  const value=sieveReading(finish(id,start(id,initial)));
+  assert.ok(Math.min(value.coarse,value.middle,value.fine)>=0);
+  assert.equal(Math.round((value.coarse+value.middle+value.fine)*100),4800);
+}
+proof.push('Sieve conserves mass to 0.01 g and preserves ordered meshes across permitted setting extremes.');
+
+const roller='roller_compactor';
+const active=start(roller);
+const first=rollReading(advanceRun(roller,active,.8));
+const mid=rollReading(advanceRun(roller,active,3));
+const result=rollReading(finish(roller,active));
+assert.ok(first.screw>0&&first.compacted===0);
+assert.ok(mid.ribbon>0&&mid.milled===0);
+assert.equal(result.milled,60);
+assert.equal(result.balance,60);
+assert.ok(duration(roller,start(roller,editParameter(roller,newRun(roller),'feed_screw_rpm',30)))<duration(roller,active));
+proof.push('Compactor stages screw feed, compression ribbon, and processed mass with no mass creation.');
+
+const flow='powder_flow';
+const stall=powderReading(finish(flow,start(flow,editParameter(flow,newRun(flow),'outlet_mm',6))));
+assert.equal(stall.collected,0);
+assert.equal(stall.rate,null);
+assert.equal(stall.noFlow,true);
+const heap=powderReading(finish(flow,start(flow,{...newRun(flow),method:'repose'})));
+assert.ok(Math.abs(heap.angle-Math.atan2(heap.height,heap.radius)*180/Math.PI)<.00001);
+assert.equal(heap.noFlow,false);
+const freeFlow=powderReading(finish(flow,start(flow)));
+assert.equal(freeFlow.collected,50);
+assert.ok(Math.abs(freeFlow.rate-12*.57)<.000001);
+proof.push('Stall yields zero collected with unavailable flow, and independent repose computes from the heap geometry.');
+
+const density='bulk_tap_density';
+const tap=finish(density,start(density));
+const densities=densityReading(tap);
+assert.equal(densities.count,20);
+assert.ok(densities.tapped<densities.bulk);
+assert.ok(Math.abs(densities.carr-(densities.tapDensity-densities.bulkDensity)/densities.tapDensity*100)<1e-10);
+assert.ok(Math.abs(densities.hausner-densities.tapDensity/densities.bulkDensity)<1e-10);
+proof.push('Tapped count, compressibility index, and Hausner use the same observed volumes.');
+
+const moisture='moisture_loss';
+const heated=start(moisture);
+assert.equal(report(moisture,advanceRun(moisture,heated,4)).find(row=>row[0].includes('LOD'))[1],null);
+const dried=finish(moisture,heated);
+assert.equal(moistureReading(dried).stable,true);
+assert.ok(dried.cycleTime<duration(moisture,heated));
+assert.ok(moistureReading(dried).mass<5);
+proof.push('Moisture endpoint requires persistence across two windows. LOD remains unavailable before it.');
+
+const sugar='sugar_pan';
+let batch=start(sugar);
+for(let index=0;index<5;index++){
+  batch=finish(sugar,batch);
+  assert.equal(batch.phase,'inspection');
+  assert.equal(batch.stage,index);
+  assert.equal(sugarReading(batch).wet,0);
+  assert.equal(operate(sugar,batch,'start'),batch);
+  batch=operate(sugar,batch,'inspect');
+  if(index<4){
+    assert.equal(batch.phase,'ready');
+    const noSyrup=editParameter(sugar,batch,'syrup_flow_ml_min',0);
+    assert.equal(Boolean(operatingHint(sugar,noSyrup)),index<3);
+    batch=operate(sugar,batch,'start');
+  }
+}
+assert.equal(batch.phase,'complete');
+assert.equal(batch.outcomes.length,5);
+assert.equal(batch.outcomes[4],0);
+proof.push('Coating advances only after inspection, blocks a zero application supply, and allows polishing without syrup.');
+
+const results={status:'PASS',proof,assessment:'No official scoring or validation in these simulations.'};
+fs.writeFileSync(path.join(__dirname,'W6-SIX-model-result.json'),JSON.stringify(results,null,2)+'\n');
+console.log(JSON.stringify(results));

@@ -1,0 +1,20 @@
+<?php
+namespace App\Http\Controllers\Admin;
+use App\Http\Controllers\Controller;
+use App\Services\AdminRoomPreviewCatalog;
+use Illuminate\Http\Request;
+
+final class RoomPreviewController extends Controller
+{
+    public function __invoke(Request $request,AdminRoomPreviewCatalog $catalog)
+    {
+        $filters=$request->validate(['search'=>'nullable|string|max:120','availability'=>'nullable|in:all,ready,pending']);
+        $allRooms=collect($catalog->all());$rooms=$allRooms;
+        if (!empty($filters['search'])) {
+            $term=mb_strtolower(trim($filters['search']));
+            $rooms=$rooms->filter(function($room)use($term){$key='room_preview.'.$room['id'];$label=__($key);return str_contains(mb_strtolower(($label===$key?$room['label']:$label).' '.$room['label']),$term);});
+        }
+        if (($filters['availability']??'all')!=='all') $rooms=$rooms->filter(fn($room)=>$room['direct']===(($filters['availability']??'')==='ready'));
+        return view('admin.room-preview.index',['rooms'=>$rooms->values(),'total'=>$allRooms->count(),'directCount'=>$allRooms->where('direct',true)->count()]);
+    }
+}

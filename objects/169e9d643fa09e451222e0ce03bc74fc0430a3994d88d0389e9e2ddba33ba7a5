@@ -1,0 +1,7 @@
+import hashlib,runpy
+from pathlib import Path
+H=Path(__file__).resolve().parent;W11=H.parents[2]/'PharmVR-P1-Wave11-20261130/release/d'
+prior=(W11/'STG01-FOLLOWUP-COLLECTOR.py').read_bytes();assert hashlib.sha256(prior).hexdigest()=='303d7f1a0123ed7e51abf118ab4d4d951b1b4649d61f6f5057dc4e7ccd12912c'
+s=prior.decode();s=s[:s.rindex("if __name__=='__main__':")];new=(H/'diagnose_w12.py').read_bytes();raw=s.encode()+b'\n\n'+new;compile(raw,'<W12-collector>','exec');(H/'W12-COLLECTOR.py').write_bytes(raw)
+n=runpy.run_path(str(H/'W12-COLLECTOR.py'),run_name='offline_definitions_only');assert callable(n['collect_w12'])and raw.isascii()
+print('W12_COLLECTOR_DEFINITIONS_ONLY_NO_COLLECT '+hashlib.sha256(raw).hexdigest())

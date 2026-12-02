@@ -1,0 +1,386 @@
+import '../../../../core/network/authoritative_fields.dart';
+
+enum AssessmentDataPurpose { technicalFixture, ordinaryLearning, unknown }
+
+class AssessmentContextFailure implements Exception {
+  const AssessmentContextFailure();
+  @override
+  String toString() => 'Konteks kelas/RPS belum dapat ditampilkan.';
+}
+
+typedef ContextCohort = ({int id, String name});
+typedef ContextCourse = ({int id, String code, String title});
+typedef ContextRpsVersion = ({
+  int id,
+  int number,
+  String? state,
+  String? documentHash,
+  String? approvedHash,
+});
+typedef ContextRubricReference = ({
+  String id,
+  String versionHash,
+  String reviewStatus,
+});
+
+class _Read {
+  static Never bad() => throw const ContractDataException('learning_context');
+  static Map<String, dynamic> map(Object? value) {
+    if (value is! Map || value.keys.any((k) => k is! String)) bad();
+    return Map<String, dynamic>.from(value);
+  }
+
+  static int integer(Object? value, {bool zero = false}) {
+    if (value is! int || value < (zero ? 0 : 1)) bad();
+    return value;
+  }
+
+  static String text(Object? value) {
+    if (value is! String || value.trim().isEmpty) bad();
+    return value;
+  }
+
+  static bool boolean(Object? value) {
+    if (value is! bool) bad();
+    return value;
+  }
+
+  static String hash(Object? value) {
+    if (value is! String || !RegExp(r'^[a-f0-9]{64}$').hasMatch(value)) bad();
+    return value;
+  }
+
+  static AssessmentDataPurpose purpose(Object? value, {bool own = false}) =>
+      switch (value) {
+        'technical_fixture' => AssessmentDataPurpose.technicalFixture,
+        'ordinary_learning' => AssessmentDataPurpose.ordinaryLearning,
+        null || 'unknown' when !own => AssessmentDataPurpose.unknown,
+        _ => bad(),
+      };
+  static ContextCohort cohort(Object? raw) {
+    final v = map(raw);
+    return (id: integer(v['id']), name: text(v['name']));
+  }
+
+  static ContextCourse course(Object? raw) {
+    final v = map(raw);
+    return (
+      id: integer(v['id']),
+      code: text(v['code']),
+      title: text(v['title']),
+    );
+  }
+
+  static ContextRpsVersion version(Object? raw, {required bool current}) {
+    final v = map(raw);
+    final state = v['state'];
+    if ((current || state != null) && state != 'working' && state != 'active') {
+      bad();
+    }
+    final document = v['document_hash'] == null
+        ? null
+        : hash(v['document_hash']);
+    final approved = v['approved_hash'] == null
+        ? null
+        : hash(v['approved_hash']);
+    if (current &&
+        (document == null ||
+            state == 'working' && approved != null ||
+            state == 'active' && (approved == null || approved != document))) {
+      bad();
+    }
+    return (
+      id: integer(v['id']),
+      number: integer(v['number']),
+      state: state as String?,
+      documentHash: document,
+      approvedHash: approved,
+    );
+  }
+}
+
+/// Only an explicit choice from fresh own discovery supplies these four hints.
+class AssessmentContextSelector {
+  AssessmentContextSelector._(
+    this.cohortId,
+    this.courseId,
+    this.assignmentRevision,
+    this.versionHash,
+  );
+  final int cohortId;
+  final int courseId;
+  final int assignmentRevision;
+  final String versionHash;
+  Map<String, dynamic> toJson() => {
+    'cohort_id': cohortId,
+    'course_id': courseId,
+    'expected_assignment_revision': assignmentRevision,
+    'expected_version_hash': versionHash,
+  };
+  bool matches(AssessmentContextChoice c) =>
+      c.cohort.id == cohortId &&
+      c.course.id == courseId &&
+      c.assignmentRevision == assignmentRevision &&
+      c.version.documentHash == versionHash;
+}
+
+class AssessmentContextChoice {
+  const AssessmentContextChoice._(
+    this.cohort,
+    this.course,
+    this.assignmentRevision,
+    this.version,
+    this.workingMode,
+    this.selectableForAssessment,
+  );
+  final ContextCohort cohort;
+  final ContextCourse course;
+  final int assignmentRevision;
+  final ContextRpsVersion version;
+  final bool workingMode;
+  final bool selectableForAssessment;
+  bool get officialGradeAvailable => false;
+  AssessmentContextSelector select() {
+    if (!selectableForAssessment) _Read.bad();
+    return AssessmentContextSelector._(
+      cohort.id,
+      course.id,
+      assignmentRevision,
+      _Read.hash(version.documentHash),
+    );
+  }
+
+  factory AssessmentContextChoice.fromJson(Object? raw) {
+    final v = _Read.map(raw);
+    final version = _Read.version(v['version'], current: true);
+    final working = _Read.boolean(v['working_mode']);
+    if (working != (version.state == 'working') ||
+        v['official_grade_available'] != false ||
+        v['binding_state'] != 'class_assigned_instrument_unbound') {
+      _Read.bad();
+    }
+    return AssessmentContextChoice._(
+      _Read.cohort(v['cohort']),
+      _Read.course(v['course']),
+      _Read.integer(v['assignment_revision'], zero: true),
+      version,
+      working,
+      _Read.boolean(v['selectable_for_assessment']),
+    );
+  }
+}
+
+class OwnAssessmentContexts {
+  const OwnAssessmentContexts.unavailable()
+    : featureAvailable = false,
+      dataPurpose = AssessmentDataPurpose.unknown,
+      selection = 'context_unavailable',
+      contexts = const [];
+  OwnAssessmentContexts._(
+    this.dataPurpose,
+    this.selection,
+    List<AssessmentContextChoice> values,
+  ) : featureAvailable = true,
+      contexts = List.unmodifiable(values);
+  final bool featureAvailable;
+  final AssessmentDataPurpose dataPurpose;
+  final String selection;
+  final List<AssessmentContextChoice> contexts;
+  AssessmentContextChoice? find(AssessmentContextSelector? selector) {
+    if (selector == null) return null;
+    for (final c in contexts) {
+      if (selector.matches(c)) return c;
+    }
+    return null;
+  }
+
+  factory OwnAssessmentContexts.fromJson(Object? raw) {
+    final v = _Read.map(raw);
+    final meta = _Read.map(v['meta']);
+    if (v['success'] != true ||
+        meta['contract_version'] != 'PHVR_OBE_RUNTIME_CONTEXT_2' ||
+        v.containsKey('contract_version') &&
+            v['contract_version'] != meta['contract_version']) {
+      _Read.bad();
+    }
+    final data = _Read.map(v['data']);
+    final list = data['contexts'];
+    if (list is! List) _Read.bad();
+    final contexts = list.map(AssessmentContextChoice.fromJson).toList();
+    final keys = contexts.map((c) => (c.cohort.id, c.course.id)).toSet();
+    if (keys.length != contexts.length) _Read.bad();
+    final purpose = _Read.purpose(data['data_purpose'], own: true);
+    final expected = contexts.length > 1
+        ? 'required'
+        : contexts.length == 1
+        ? 'single'
+        : purpose == AssessmentDataPurpose.technicalFixture
+        ? 'technical_fixture'
+        : 'unbound';
+    if (data['selection'] != expected) _Read.bad();
+    return OwnAssessmentContexts._(purpose, expected, contexts);
+  }
+}
+
+/// Historical display snapshot. Never rebuilt from today's class/RPS discovery.
+class SavedAssessmentLearningContext {
+  SavedAssessmentLearningContext._({
+    required this.schemaVersion,
+    required this.state,
+    required this.cohort,
+    required this.course,
+    required this.assignmentRevision,
+    required this.rpsVersion,
+    required this.dataPurpose,
+    required this.workingMode,
+    required this.runtimeCapture,
+    required List<ContextRubricReference> rubricRefs,
+    required this.capturedAt,
+  }) : rubricRefs = List.unmodifiable(rubricRefs);
+  final int schemaVersion;
+  final String state;
+  final ContextCohort? cohort;
+  final ContextCourse? course;
+  final int? assignmentRevision;
+  final ContextRpsVersion? rpsVersion;
+  final AssessmentDataPurpose dataPurpose;
+  final bool? workingMode;
+  final String runtimeCapture;
+  final List<ContextRubricReference> rubricRefs;
+  final DateTime? capturedAt;
+  factory SavedAssessmentLearningContext.fromJson(Object? raw) {
+    final v = _Read.map(raw);
+    final schema = v['schema_version'];
+    if (schema is! int || schema != 1 && schema != 2) _Read.bad();
+    final state = v['state'];
+    if (!{
+      'class_assigned_instrument_unbound',
+      'unbound',
+      'technical_fixture',
+      'legacy_unbound',
+      'context_unavailable',
+    }.contains(state)) {
+      _Read.bad();
+    }
+    final cohort = v['cohort'] == null ? null : _Read.cohort(v['cohort']);
+    final course = v['course'] == null ? null : _Read.course(v['course']);
+    final version = v['rps_version'] == null
+        ? null
+        : _Read.version(v['rps_version'], current: schema == 2);
+    final revision = v['assignment_revision'] == null
+        ? null
+        : _Read.integer(v['assignment_revision'], zero: true);
+    final bound = [
+      cohort,
+      course,
+      version,
+      revision,
+    ].where((v) => v != null).length;
+    if (bound != 0 && bound != 4 ||
+        state == 'class_assigned_instrument_unbound' && bound != 4) {
+      _Read.bad();
+    }
+    final working = schema == 1 && v['working_mode'] == null
+        ? null
+        : _Read.boolean(v['working_mode']);
+    if (version?.state != null &&
+        working != null &&
+        working != (version!.state == 'working')) {
+      _Read.bad();
+    }
+    final instrument = _Read.map(v['instrument']);
+    if (!{
+          'immutable_attempt_snapshot',
+          'unavailable',
+        }.contains(instrument['runtime_capture']) ||
+        instrument['academic_release'] != null ||
+        instrument['binding_state'] != 'unbound') {
+      _Read.bad();
+    }
+    final rawRefs = v['rubric_refs'];
+    if (rawRefs is! List) _Read.bad();
+    final refs = <ContextRubricReference>[];
+    for (final rawRef in rawRefs) {
+      final ref = _Read.map(rawRef);
+      final id = _Read.text(ref['id']);
+      if (!RegExp(
+            r'^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$',
+          ).hasMatch(id) ||
+          !{
+            'working_unreviewed',
+            'version_approved',
+          }.contains(ref['review_status'])) {
+        _Read.bad();
+      }
+      refs.add((
+        id: id,
+        versionHash: _Read.hash(ref['version_hash']),
+        reviewStatus: ref['review_status'] as String,
+      ));
+    }
+    final rawTime = v['captured_at'];
+    final time = rawTime is String ? DateTime.tryParse(rawTime) : null;
+    if (rawTime != null && time == null) _Read.bad();
+    return SavedAssessmentLearningContext._(
+      schemaVersion: schema,
+      state: state as String,
+      cohort: cohort,
+      course: course,
+      assignmentRevision: revision,
+      rpsVersion: version,
+      dataPurpose: _Read.purpose(v['data_purpose']),
+      workingMode: working,
+      runtimeCapture: instrument['runtime_capture'] as String,
+      rubricRefs: refs,
+      capturedAt: time,
+    );
+  }
+}
+
+class AssessmentAcademicContext {
+  AssessmentAcademicContext._(this.learningContext, List<String> reasons)
+    : officialGradeBlockReasons = List.unmodifiable(reasons);
+  final SavedAssessmentLearningContext learningContext;
+  final List<String> officialGradeBlockReasons;
+  bool get officialGradeAvailable => false;
+  String get attainmentState => 'not_assessed';
+  num? get attainmentValue => null;
+  String get attainmentLabel => 'Belum dinilai';
+  static AssessmentAcademicContext? fromResultIfPresent(
+    Map<String, dynamic> result,
+  ) {
+    const keys = {
+      'learning_context',
+      'official_grade_available',
+      'official_grade_block_reasons',
+      'attainment',
+    };
+    if (!keys.any(result.containsKey)) return null;
+    if (!keys.every(result.containsKey) ||
+        result['official_grade_available'] != false) {
+      _Read.bad();
+    }
+    final attainment = _Read.map(result['attainment']);
+    if (!attainment.containsKey('value') ||
+        attainment['state'] != 'not_assessed' ||
+        attainment['value'] != null ||
+        attainment['label_id'] != 'Belum dinilai') {
+      _Read.bad();
+    }
+    final reasons = result['official_grade_block_reasons'];
+    const allowed = {
+      'ACADEMIC_BINDING_UNAVAILABLE',
+      'RUBRIC_UNBOUND',
+      'WEIGHT_REVIEW_REQUIRED',
+      'WORKING_NOT_ACADEMICALLY_APPROVED',
+    };
+    if (reasons is! List ||
+        reasons.any((r) => r is! String || !allowed.contains(r))) {
+      _Read.bad();
+    }
+    return AssessmentAcademicContext._(
+      SavedAssessmentLearningContext.fromJson(result['learning_context']),
+      List<String>.from(reasons),
+    );
+  }
+}

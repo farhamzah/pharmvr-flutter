@@ -1,0 +1,78 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/dio_provider.dart';
+import '../../../../core/network/session_task.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../data/repositories/module_learning_progress_repository.dart';
+import '../../domain/models/module_learning_progress.dart';
+
+final moduleLearningProgressRepositoryProvider =
+    Provider<ModuleLearningProgressRepository>((ref) {
+      return ModuleLearningProgressRepository(ref.watch(dioProvider));
+    });
+
+/// One authorized read, no automatic retry or learning write.
+/// Consumers must show loading on reload/refresh (both skipLoading flags false),
+/// never render a previous identity's AsyncValue.value while a new read loads.
+final moduleLearningProgressProvider = FutureProvider.autoDispose
+    .family<ModuleLearningProgress, String>((ref, moduleSlug) async {
+      final identity = ref.watch(
+        authProvider.select(
+          (s) => (
+            s.isAuthenticated,
+            s.sessionGeneration,
+            s.user?.id,
+            s.user?.role,
+            s.token,
+          ),
+        ),
+      );
+      if (!identity.$1 ||
+          identity.$3 == null ||
+          identity.$5 == null ||
+          identity.$5!.isEmpty) {
+        throw const ModuleProgressFailure(
+          ModuleProgressFailureKind.authentication,
+        );
+      }
+      final task = SessionTask(ref);
+      final cancel = CancelToken();
+      ref.onDispose(() => cancel.cancel());
+      bool current() {
+        if (!task.isCurrent) return false;
+        final now = ref.read(authProvider);
+        return now.isAuthenticated &&
+            now.sessionGeneration == identity.$2 &&
+            now.user?.id == identity.$3 &&
+            now.user?.role == identity.$4 &&
+            now.token == identity.$5;
+      }
+
+      try {
+        final result = await ref
+            .watch(moduleLearningProgressRepositoryProvider)
+            .getForModule(moduleSlug, cancelToken: cancel)
+            .timeout(
+              const Duration(seconds: 15),
+              onTimeout: () {
+                cancel.cancel();
+                throw const ModuleProgressFailure(
+                  ModuleProgressFailureKind.network,
+                );
+              },
+            );
+        if (!current()) {
+          throw const ModuleProgressFailure(
+            ModuleProgressFailureKind.cancelled,
+          );
+        }
+        return result;
+      } catch (_) {
+        if (!current()) {
+          throw const ModuleProgressFailure(
+            ModuleProgressFailureKind.cancelled,
+          );
+        }
+        rethrow;
+      }
+    }, retry: (_, _) => null);

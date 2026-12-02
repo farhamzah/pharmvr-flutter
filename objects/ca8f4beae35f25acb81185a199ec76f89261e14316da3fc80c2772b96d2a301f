@@ -1,0 +1,174 @@
+import { memo } from 'react';
+import { Blocks, CanvasSign } from '../../components/lobby/AtriumPrimitives';
+import { Plate, ScreenFrame, Solid } from '../factory-room-review-r01/leaf/ppic/PremiumPrimitives';
+import { centreName, facilityFixtures as f, reception, receiving } from './facilityPlan';
+import { segments } from './layout';
+import { isRdReceptionSegment } from './rdConnection';
+import { useRd } from './store';
+
+type V = [number, number, number];
+type Block = { p: V; s: V };
+type Fixture = typeof f.receivingBench;
+const roomDepth = reception.maxZ - reception.minZ;
+const supportWidth = receiving.maxX - reception.minX;
+const supportX = (reception.minX + receiving.maxX) / 2;
+const supportZ = (reception.minZ + reception.maxZ) / 2;
+const chrome = '#76888c';
+const teal = '#126066';
+const slate = '#1f3c45';
+const ivory = '#e9e6db';
+const ochre = '#ad783b';
+const white = '#f6f7f0';
+const supportWalls = segments.filter(isRdReceptionSegment);
+
+function top({x,z,w,d}: Fixture, height: number, thickness: number): Block {
+  return { p: [x,height,z], s: [w,thickness,d] };
+}
+
+function cabinets(box: Fixture, height: number, count: number): Block[] {
+  return Array.from({length:count},(_,i)=>({
+    p:[box.x-box.w*.47+box.w*(i+.5)*.94/count,height/2,box.z],
+    s:[box.w*.94/count-.035,height,box.d*.97],
+  }));
+}
+
+const supports: Block[] = [f.receivingBench,f.holdRack,f.readyRack].flatMap(box=>
+  [-1,1].flatMap(x=>[-1,1].map(z=>({p:[box.x+x*(box.w/2-.08),.44,box.z+z*(box.d/2-.07)],s:[.075,.88,.075]}))));
+const lights: Block[] = [-3,-.95,.95,3.15,6.31,8.85,10].map(x=>({
+  p:[x,3.56,supportZ],s:[.20,.028,3.7],
+}));
+const plates: Block[] = [
+  { p: [-3,2.34,6.126], s: [3.42,.91,.06] },
+  { p: [3.32,2.04,6.13], s: [2.38,.48,.05] },
+  { p: [receiving.maxX-.195,1.48,f.dock.z], s: [.20,1.15,1.6] },
+];
+
+export const FacilityArchitecture = memo(function FacilityArchitecture(){
+  return <group name="R03A Reception and Receiving">
+    <Blocks color={ivory} items={[
+      {p:[0,-.074,supportZ],s:[reception.maxX-reception.minX,.15,roomDepth]},
+      {p:[supportX,3.70,supportZ],s:[supportWidth,.17,roomDepth]},
+      ...supportWalls.filter(wall=>!wall.glass).map(wall=>({p:[wall.x,1.81,wall.z] as V,s:[wall.w,3.62,wall.d] as V})),
+    ]}/>
+    <Blocks color="#bac8c6" roughness={.42} items={[
+      {p:[7.8,-.073,supportZ],s:[6,.15,roomDepth]},
+      ...supportWalls.map(wall=>({p:[wall.x,.135,wall.z] as V,s:[wall.w,.27,wall.d+.013] as V})),
+      {p:[-3,.52,6.14],s:[3.45,1.05,.18]},
+    ]}/>
+    <Blocks color={slate} items={[...plates,
+      ...supportWalls.filter(wall=>wall.glass).flatMap(wall=>[
+        {p:[wall.x,3.23,wall.z] as V,s:[.15,.19,wall.d] as V},
+        {p:[wall.x,1.12,wall.z] as V,s:[.09,.075,wall.d] as V},
+      ]),
+      {p:[0,3.17,6.04],s:[4.05,.45,.20]},
+      {p:[f.receptionCounter.x,.11,f.receptionCounter.z],s:[f.receptionCounter.w-.12,.22,f.receptionCounter.d-.10]},
+    ]}/>
+    {supportWalls.filter(wall=>wall.glass).map(wall=><mesh key={wall.z} position={[wall.x,1.70,wall.z]}>
+      <boxGeometry args={[.038,2.85,wall.d]}/>
+      <meshStandardMaterial color="#99bdc3" transparent opacity={.23} roughness={.24} depthWrite={false}/>
+    </mesh>)}
+    <Blocks color={chrome} metalness={.58} roughness={.35} items={[...supports,
+      top(f.holdRack,.90,.045),top(f.readyRack,.90,.045),
+      {p:[f.dock.x,.85,f.dock.z],s:[f.dock.w,.08,f.dock.d]},
+      {p:[f.cart.x,.20,f.cart.z],s:[f.cart.w,.07,f.cart.d]},
+      {p:[f.cart.x,.72,f.cart.z],s:[f.cart.w,.06,f.cart.d]},
+      {p:[9.44,.97,6.58],s:[.56,.070,.39]},
+    ]}/>
+    <Blocks color={white} roughness={.53} items={[
+      ...cabinets(f.ppeCabinet,2.05,2),...cabinets(f.receivingBench,.76,3),
+      top(f.prototypeCase,1.16,.065),
+      {p:[f.prototypeCase.x,.57,f.prototypeCase.z],s:[1.92,1.14,.56]},
+    ]}/>
+    <Blocks color="#a58466" roughness={.64} items={[
+      ...cabinets(f.receptionCounter,.98,1),top(f.receptionBench,.44,.11),
+      {p:[-3.42,.20,10.25],s:[1.89,.4,.47]},
+      ...Array.from({length:20},(_,i)=>({p:[-4.25+i*.132,.65,7.936] as V,s:[.071,.67,.035] as V})),
+    ]}/>
+    <Blocks color="#25363d" roughness={.38} items={[
+      {p:[-3.35,1.32,7.36],s:[.63,.36,.06]},{p:[-3.35,1.15,7.36],s:[.12,.2,.19]},
+      {p:[7.58,1.06,6.63],s:[.15,.25,.22]},
+      {p:[6.35,.97,6.67],s:[.31,.043,.24]},
+      {p:[8.61,1.06,6.65],s:[.28,.24,.32]},{p:[8.61,1.15,6.82],s:[.22,.02,.10]},
+      {p:[3.25,1.19,10.297],s:[.029,.18,.028]},{p:[3.90,1.19,10.297],s:[.029,.18,.028]},
+      ...[-1,1].flatMap(x=>[-1,1].map(z=>({p:[f.cart.x+x*.27,.11,f.cart.z+z*.35] as V,s:[.15,.18,.16] as V}))),
+    ]}/>
+    <Blocks color="#696454" roughness={.78} items={[
+      {p:[f.receptionCounter.x,.009,f.receptionCounter.z+.07],s:[f.receptionCounter.w+.14,.014,f.receptionCounter.d+.14]},
+      {p:[f.receptionBench.x,.009,f.receptionBench.z],s:[f.receptionBench.w+.13,.012,f.receptionBench.d+.10]},
+    ]}/>
+    <Blocks color="#cec9bb" roughness={.66} items={[
+      ...[-3.2,-1.65,1.65,3.1].map(x=>({p:[x,.007,supportZ] as V,s:[.013,.009,4.84] as V})),
+      ...[6.6,8.23,9.86].map(z=>({p:[0,.007,z] as V,s:[9.45,.009,.012] as V})),
+      {p:[-3,1.88,6.144],s:[3.4,.028,.047]},
+    ]}/>
+    <Plate at={[f.receptionCounter.x,1.05,f.receptionCounter.z]} size={[f.receptionCounter.w,.077,f.receptionCounter.d]} radius={.14} color="#f1eddf" roughness={.43}/>
+    <Plate at={[f.receivingBench.x,.91,f.receivingBench.z]} size={[f.receivingBench.w,.058,f.receivingBench.d]} radius={.07} color="#c8d1cf" metalness={.63} roughness={.30}/>
+    <ScreenFrame at={[7.58,1.29,6.61]} size={[.64,.34]}>
+      <CanvasSign text="R&D  /  REGISTRASI" sub="Pindai ID pada wadah" position={[0,0,.102]} width={.61} height={.29} bg="#163b3e" fg="#d7f4e7"/>
+    </ScreenFrame>
+    <Solid at={[6.37,1.09,6.63]} size={[.087,.22,.081]} rotation={[.24,0,0]} color="#2f454b" radius={.022}/>
+    <Solid at={[6.37,1.198,6.66]} size={[.26,.079,.173]} color="#31464a" radius={.021}/>
+    <Solid at={[6.37,1.174,6.753]} size={[.18,.029,.019]} color="#963d35" radius={.005}/>
+    <mesh position={[3.39,1.43,6.49]}>
+      <boxGeometry args={[1.99,.47,.59]}/>
+      <meshPhysicalMaterial color="#badbd4" transparent opacity={.22} roughness={.23} depthWrite={false}/>
+    </mesh>
+    <Blocks color={teal} roughness={.48} items={[
+      {p:[-.76,.011,8.7],s:[.07,.018,4.8]},{p:[.76,.011,8.7],s:[.07,.018,4.8]},
+      {p:[f.receptionCounter.x,.82,7.91],s:[2.6,.024,.026]},
+      {p:[f.readyRack.x,1.10,f.readyRack.z-.292],s:[1.45,.12,.020]},
+    ]}/>
+    <Blocks color={ochre} roughness={.5} items={[
+      {p:[9.78,.014,8.1],s:[1.36,.019,.075]},
+      {p:[9.13,.013,8.49],s:[.075,.020,.82]},
+      {p:[f.holdRack.x,1.10,f.holdRack.z-.292],s:[1.45,.12,.020]},
+    ]}/>
+    <Blocks color="#fcf7dc" roughness={.35} items={lights}/>
+    <CanvasSign text={centreName} sub="PHARMVR   /   RECEPTION 00" position={[-3,2.34,6.167]}
+      width={3.3} height={.86} bg={slate} fg="#f4f3e7"/>
+    <CanvasSign text="Prototipe & orientasi" sub="Pengarahan proyek  •  Penyiapan APD" position={[3.32,2.04,6.17]}
+      width={2.25} height={.43} bg={slate} fg="#e9f5f1"/>
+    <CanvasSign text="01–07  ·  RUANG PENGEMBANGAN" sub="Jalur personel" position={[0,3.17,6.153]}
+      width={3.9} height={.32} bg={slate} fg="#f5faf5"/>
+    <CanvasSign text="VERIFIKASI LOT & COA" sub="Identitas  •  Barcode  •  Registrasi" position={[7.67,1.94,6.09]}
+      width={2.35} height={.39} bg={slate}/>
+    <CanvasSign text="PORT MATERIAL" sub="Dari jalur servis" position={[receiving.maxX-.305,1.82,f.dock.z]}
+      width={1.24} height={.33} rotation={[0,-Math.PI/2,0]} bg="#674b32"/>
+    <CanvasSign text="TAHAN / HOLD" position={[f.holdRack.x,1.1,10.254]} width={1.30} height={.13} rotation={[0,Math.PI,0]} bg="#694d31"/>
+    <CanvasSign text="SIAP DISTRIBUSI" position={[f.readyRack.x,1.1,10.254]} width={1.30} height={.13} rotation={[0,Math.PI,0]} bg={teal}/>
+    <CanvasSign text="APD" position={[3.58,1.60,10.313]} width={.7} height={.27} rotation={[0,Math.PI,0]}/>
+  </group>;
+});
+
+function SampleJar({at,color,reference}:{at:V;color:string;reference?:string}){
+  return <group position={at}>
+    <mesh position={[0,.115,0]}>
+      <cylinderGeometry args={[.10,.095,.23,16]}/>
+      <meshStandardMaterial color="#dddfd4" roughness={.48}/>
+    </mesh>
+    <mesh position={[0,.24,0]}>
+      <cylinderGeometry args={[.106,.106,.046,16]}/>
+      <meshStandardMaterial color={color} roughness={.5}/>
+    </mesh>
+    <mesh position={[0,.118,.096]}>
+      <boxGeometry args={[.136,.10,.008]}/>
+      <meshStandardMaterial color="#f6f8f4"/>
+    </mesh>
+    {reference&&<CanvasSign text={reference} sub="▏▌▏▍▏▏▌▍" position={[0,.116,.101]}
+      width={.128} height={.074} bg="#f6f8f4" fg="#263d41"/>}
+  </group>;
+}
+
+export function ReceivingContainers(){
+  const status = useRd(s=>s.receiving.status);
+  return <group name="R03A Local sample locations">
+    {status.map((value,index)=>{
+      const at:V = value==='hold' ? [f.holdRack.x+.22*index,.93,10.52] :
+        value==='distributed' ? [f.readyRack.x+.22*index,.93,10.52] :
+        [6.72+.31*index,.95,6.83];
+      return <SampleJar key={index} at={at} reference={'SIM-R03-00'+(index+1)} color={value==='hold'?ochre:value==='distributed'?teal:slate}/>;
+    })}
+    <SampleJar at={[3.08,1.21,6.53]} color={teal}/>
+    <SampleJar at={[3.49,1.21,6.53]} color={chrome}/>
+  </group>;
+}

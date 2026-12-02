@@ -1,0 +1,15 @@
+<?php
+
+namespace App\Models\Cms;
+
+use Illuminate\Database\Eloquent\Model;
+
+final class RevisionState extends Model
+{
+    protected $table = 'cms_revision_states';
+    protected $primaryKey = 'revision_id';
+    public $incrementing = false;
+    public $timestamps = false;
+    protected $fillable = ['revision_id', 'state', 'lock_version', 'last_audit_event_id'];
+    protected $casts = ['lock_version' => 'integer'];
+}

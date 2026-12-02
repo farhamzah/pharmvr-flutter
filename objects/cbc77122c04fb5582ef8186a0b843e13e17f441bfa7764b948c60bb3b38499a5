@@ -1,0 +1,73 @@
+from pathlib import Path
+import json,html,sys
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import A4,landscape
+from reportlab.lib.colors import HexColor
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Paragraph
+from reportlab.lib.styles import ParagraphStyle
+from PIL import Image
+P=Path(__file__).resolve().parents[1];Q=P/'qa';Z=P/'review/ruang';O=P/'review/operations';A=P/'academic'
+def load(p):return json.loads(p.read_text(encoding='utf-8-sig'))
+r=load(Q/'D-BROWSER-OPERATIONS.json'); wb=load(A/'D-MASTER-READBACK.json'); z=load(Q/'D-ROOM-WALK.json')
+for nm,file,fallback in [('Reg','segoeui.ttf','arial.ttf'),('Bold','segoeuib.ttf','arialbd.ttf'),('Head','georgia.ttf','times.ttf')]:
+    f=Path('C:/Windows/Fonts')/file
+    pdfmetrics.registerFont(TTFont(nm,str(f if f.exists() else Path('C:/Windows/Fonts')/fallback)))
+W,H=landscape(A4);c=canvas.Canvas(str(P/'LAPORAN-R03-D.pdf'),pagesize=(W,H));c.setTitle('PharmVR · Formulation Science | Laporan R03-D');c.setAuthor('PharmVR · Pengembangan R&D')
+ink='#233a46';muted='#4e656e';accent='#1c6373';paper='#f7f7f3'
+def tx(x,y,s,f='Reg',sz=12,col=ink):
+    c.setFillColor(HexColor(col));c.setFont(f,sz);c.drawString(x,y,s)
+def p(x,y,width,s,size=12,color=ink,face='Reg',leading=None):
+    obj=Paragraph(html.escape(s),ParagraphStyle('body',fontName=face,fontSize=size,leading=leading or size*1.46,textColor=HexColor(color),spaceAfter=0))
+    _,h=obj.wrap(width,999);obj.drawOn(c,x,y-h);return y-h
+def photo(file,x,top,width,height,cap):
+    file=Path(file);im=Image.open(file);sw,sh=im.size;scale=min(width/sw,height/sh);w,h=sw*scale,sh*scale
+    c.setFillColor(HexColor('#e4e8e5'));c.roundRect(x,top-height,width,height,3,fill=1,stroke=0)
+    c.drawImage(str(file),x+(width-w)/2,top-height+(height-h)/2,width=w,height=h)
+    return p(x,top-height-5,width,cap,9,muted)
+def frame(ch,title,sub,num):
+    c.setFillColor(HexColor(paper));c.rect(0,0,W,H,fill=1,stroke=0)
+    tx(34,H-36,'PHARMVR   /   WAVE 14 R03-D', 'Bold',10,accent)
+    tx(500,H-36,ch,'Bold',10,accent)
+    tx(34,H-86,title,'Head',29);p(35,H-101,W-70,sub,12,muted)
+    c.setStrokeColor(HexColor('#c9d2d0'));c.line(34,33,W-34,33)
+    tx(34,18,'Formulation Science & Pharmaceutical Development   ·   Kandidat lokal untuk penelaahan Owner   ·   2 Desember 2026','Reg',8,muted);tx(W-50,17,str(num),'Bold',10,accent)
+def start(s):return p(467,s,335,'',12)
+def notes(segments,x=467,y=446,width=335):
+    for title,body in segments:
+        y=p(x,y,width,title,13,accent,'Bold')-3
+        y=p(x,y,width,body,11.15)-17
+    assert y>23,y
+def two(a,b,caption1,caption2):
+    photo(a,34,451,410,164,caption1);photo(b,34,242,410,164,caption2)
+def num(v):return str(v).replace('.',',')
+def link(x,y,text,url):
+    tx(x,y,text,'Bold',11,accent);c.linkURL(url,(x,y-3,x+len(text)*6.6,y+14),relative=0)
+def page(section,title,sub,n):frame(section,title,sub,n)
+op=r['cases'];q=op[2];powder=next(v for v in op if 'portions' in v);el=op[-1]['link']
+page('DOSSIER OWNER   /   02.12.2026','Formulation Science & Development','Satu proyek, tiga laboratorium pengembangan dan satu meja keputusan. Kandidat lokal untuk penelaahan Owner.',1)
+photo(Z/'after-formula.jpg',34,446,518,278,'Ruang 03. Meja kerja formulasi skala kecil dengan persiapan, pencampuran, pencetakan dan pendinginan.')
+notes([('Dari brief ke hasil','Mulai dengan rancangan produk dan respons yang ingin diukur. Pilih komponen, bandingkan kontrol, siapkan prototipe, lalu telusuri hasilnya.'),('Bukti teknis','Sepuluh pemeriksaan alur di Chrome mencakup D01–D04. Foto membandingkan sembilan sudut R03-C dan R03-D.'),('Masuk ke fasilitas','Pada preview pilih Buku kerja pengembangan. Explorer untuk melihat, Training memberi arahan Vira, dan Practice untuk mencoba.')],567,441,236)
+link(35,103,'Buka preview lokal ruang desain','http://127.0.0.1:9009/?dev=design');c.showPage()
+page('D01    /    ROOM 01','Rancang dan uji prediksi formula','Pertanyaan trial, target mutu produk, CQA dan komposisi dicatat pada setiap versi formula.',2)
+two(Z/'after-design.jpg',O/'doe-qbd.jpg','Workstation formula, papan eksperimen dan ruang diskusi.','Buku kerja eksperimen sintetis dan interpretasi peneliti.')
+notes([('Formula dan risiko','Proyek D-QA-01 mempertahankan F1 dan F2. Atribut bahan dan parameter proses ditautkan dengan hipotesis serta rencana pemeriksaan.'),('Rancangan dua faktor','Empat kombinasi faktorial digunakan untuk fitting. Tiga titik pusat memberi pembanding variasi. Peneliti menyimpan hipotesis sebelum menjalankan konfirmasi pada kombinasi tersendiri.'),('Hasil satu run',f"Model {q['method']}. Prediksi {num(q['prediction'])}, pengamatan {num(q['observed'])}, selisih {num(q['residual'])} satuan indeks sintetis. Angka ini hanya berlaku untuk run yang tercatat."),('Penelaahan pengampu','Periksa apakah pilihan faktor dan strategi kontrol cukup untuk meminta mahasiswa menjelaskan ketidakpastian dan batas transfer.')]);c.showPage()
+page('D02    /    ROOM 02','Bandingkan dua metode karakterisasi','Analisis API–API, API–eksipien dan produk–kemasan menggunakan data sintetis berversi D-COMP-SYN/1.',3)
+two(Z/'after-preform.jpg',O/'02-ftir.jpg','Ruang 02. Wadah penerimaan, preparasi serta permukaan kerja instrumen.','Spektrum ATR-FTIR dari lima spesimen studi, lengkap dengan sumbu dan satuan.')
+notes([('Kontrol pembanding','Setiap studi mengikat identitas pada wadah, dua lot dan kondisi penyimpanan. Pengguna merekam blanko, komponen A dan B, pasangan awal dan pasangan terpapar.'),('Pembacaan instrumen','DSC menghasilkan 71 titik aliran panas spesifik (W/g) terhadap suhu. ATR-FTIR menghasilkan 61 titik absorbansi terhadap bilangan gelombang. Ketiga studi menghasilkan 30 seri pengukuran.'),('Keputusan ilmiah','Pergeseran puncak mengajukan hipotesis. Pengguna harus mendokumentasikan argumen, keterbatasan dan pemeriksaan lanjutan sebelum menutup studi.'),('Pemeriksaan teknis','Uji pertama menahan akuisisi sampel sampai baseline direkam. Studi produk–kemasan dikerjakan dalam Assessment tanpa arahan Vira.')]);c.showPage()
+page('D03    /    ROOM 03','Serbuk curah, sepuluh porsi dan dua cetakan','Laboratorium ini mempertahankan ukuran batch pengembangan, identitas sumber dan catatan per prototipe.',4)
+two(Z/'after-mixer.jpg',Z/'after-mould.jpg','Blender dan meja kerja serbuk. Alat dapat dipilih langsung dari ruangan.','Cetakan sepuluh rongga dengan area keluaran dan pendingin di dekatnya.')
+notes([('Pulvis dan pulveres','Latihan memulai pulvis 50 g. Sepuluh massa masukan memberi jumlah 49,78 g dan sisa belum dialokasikan 0,22 g. Tiap wadah memperoleh identitas P01–P10 yang tertaut ke lot dan run.'),('Suppositoria dan ovula','Dua siklus terpisah mencakup pemilihan basis, penimbangan, peleburan, pencampuran, pengisian, mini chiller, pengeluaran dan pencatatan.'),('Troubleshooting','Pada skenario suppositoria, sistem menahan pengeluaran hasil. Pengguna mengoreksi kondisi dan memeriksa ulang sebelum melanjutkan. Pada ovula, siklus normal selesai.'),('Batas model','Penelaah memeriksa representasi basis dan geometri, kalibrasi rongga serta rasional model pendinginan sebelum penggunaan ilmiah.')]);c.showPage()
+page('D04    /    ROOM 07','Telusuri keputusan ke sampelnya','Riwayat formula dan eksperimen tersimpan di browser ini. Kegiatan per kompetensi juga dapat dijalankan secara modular.',5)
+two(Z/'after-review.jpg',O/'04-review.jpg','Meja telaah hasil dan diskusi keputusan pengembangan.','Catatan keputusan yang kembali ke formula, alikuot dan versi metode.')
+notes([('Asal bahan',f"Pada QA, lot {el['lot']} berasal dari jurnal peristiwa Pilot B07 yang telah tersedia. Operator menerima wadah {el['aliquot']} melalui antarmuka Ruang 05."),('Hasil eksperimen',f"Mode Practice mencatat satu unit placebo 202 mg pada metode {el['method']}. LIMS menyimpan nilai mentah dan hasil dengan asal pengamatan, lalu ELN memeriksa kecocokan lot."),('Keputusan peneliti','F2 mencatat keputusan lanjut trial dengan alasan untuk mengulang pada alikuot independen. Referensi ke studi, run dan hasil pengujian tetap dapat ditelusuri.'),('Cakupan bukti','Jalur dari penerimaan wadah ke pengukuran dan telaah diuji di Chrome. Bagian Pilot menggunakan jurnal QA terdahulu. Koneksi API R&D dan sinkronisasi antarperangkat belum diuji.')]);c.showPage()
+page('RUANG 05    /    S06, S09, S12','Bandingkan bukti sesuai metode','Hasil bersatuan disimpan bersama sumber dan revisi. Nilai akademik resmi tetap OFF.',6)
+sc=next(d for d in sorted((Q/'science').glob('D-CORRECTIONS-*/03-granul-hasil.png')) if d.exists())
+two(sc,Z/'after-dsc.jpg','Kurva disolusi granul dari percobaan browser; empat titik waktu.','Sudut pembanding instrumen DSC di laboratorium preformulasi.')
+notes([('S06 · serbuk dan granul','Empat keluarga metode mencakup alir, densitas curah/ketuk, distribusi ukuran dan susut pengeringan. Pengampu menelaah pemetaan observasi bersatuan ke rubrik sebelum aktivasi.'),('S09 · evaluasi sediaan','Inspeksi visual dilakukan pada tablet dan kapsul. Keduanya dihitung sebagai satu keluarga. Cakupan lokal memerlukan sedikitnya lima keluarga metode dan kedua bentuk.'),('S12 · pembanding granul','Tablet dan kapsul merupakan praktik utama. LIMS baru menunjukkan lengkap setelah granul dicatat. Contoh Practice granul 500 mg menghasilkan 18,00%, 45,12%, 72,42% dan 90,90% pada 5, 10, 20 dan 35 menit.'),('Histori','Sebanyak 21 dataset lama tetap dapat dibaca. Observasi ini memerlukan validasi metode dan persetujuan kontrak akademik sebelum digunakan untuk skor.')]);c.showPage()
+page('PENELAAHAN    /    LINGKUP PENERIMAAN','Apa yang sudah dibuktikan','Bukti teknis lokal, penilaian ahli, kesiapan penelitian dan penerapan produksi memiliki status masing-masing.',7)
+notes([('Ruang dan navigasi','Empat ruang, empat belas pendekatan kerja dan lima ruas perjalanan diuji secara geometris. Dalam Chrome pengguna berjalan dari 01 ke 02, membuka dua pintu dan mengklik DSC, ATR-FTIR serta cetakan.'),('Pembelajaran','RPS–OBE, CAMIL, TPACK, Cognitive Apprenticeship dan CPOB/GMP dipetakan ke 14 Sub-CPMK. Empat mode dan Vira tersedia. Bukti efektivitas tetap memerlukan penelitian.'),('Pemeriksaan perangkat','Pengujian browser dan emulasi dirinci dalam tanda terima D-DEVICE. Android, Cardboard dan Meta Quest 3 fisik, kenyamanan dan performa pada perangkat sasaran belum diuji.')],34,444,363)
+notes([('Master akademik','71 sheet mencakup 63 induk dan delapan tambahan D. Seluruh 908 formula berada di sel semula. Matriks mempertahankan 72 kriteria, 108 aktivitas, 13 tugas, 100 relasi skenario dan 70 relasi landasan.'),('Temuan visual','Header memakai judul ruang yang tepat. Subjudul dan petunjuk global di ruang 01–03 masih memakai teks Pilot Plant. Skala, instalasi dan representasi OEM tetap menunggu tinjauan Owner dan ahli.'),('Rilis dan persetujuan','B02 menunggu langkah persetujuan khusus melalui Agent D. B07, R03-C dan R03-D adalah antrean terpisah. Kandidat ini untuk review lokal. Produksi HOLD dan skor akademik resmi OFF.')],433,444,366)
+c.showPage();c.save()
+

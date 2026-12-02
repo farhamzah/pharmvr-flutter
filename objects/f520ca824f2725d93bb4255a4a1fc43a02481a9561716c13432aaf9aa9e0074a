@@ -1,0 +1,51 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/session_task.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../data/repositories/assessment_repository.dart';
+import '../../domain/models/assessment_learning_context.dart';
+
+final ownAssessmentContextsProvider =
+    FutureProvider.autoDispose<OwnAssessmentContexts>((ref) async {
+      final identity = ref.watch(
+        authProvider.select(
+          (s) => (
+            s.isAuthenticated,
+            s.sessionGeneration,
+            s.user?.id,
+            s.user?.role,
+            s.token,
+          ),
+        ),
+      );
+      if (!identity.$1 ||
+          identity.$3 == null ||
+          identity.$4?.toLowerCase() != 'student' ||
+          identity.$5 == null ||
+          identity.$5!.isEmpty) {
+        throw const AssessmentContextFailure();
+      }
+      final task = SessionTask(ref);
+      final cancel = CancelToken();
+      ref.onDispose(() => cancel.cancel());
+      bool current() {
+        if (!task.isCurrent) return false;
+        final now = ref.read(authProvider);
+        return now.isAuthenticated &&
+            now.sessionGeneration == identity.$2 &&
+            now.user?.id == identity.$3 &&
+            now.user?.role == identity.$4 &&
+            now.token == identity.$5;
+      }
+
+      try {
+        final value = await ref
+            .watch(assessmentRepositoryProvider)
+            .getOwnLearningContexts(cancelToken: cancel);
+        if (!current()) throw const AssessmentContextFailure();
+        return value;
+      } catch (_) {
+        if (!current()) throw const AssessmentContextFailure();
+        rethrow;
+      }
+    }, retry: (_, _) => null);

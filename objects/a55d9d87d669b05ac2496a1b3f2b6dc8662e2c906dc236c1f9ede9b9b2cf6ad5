@@ -1,0 +1,58 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+
+import '../core/network/api_exception.dart';
+import '../core/network/authoritative_fields.dart';
+
+/// Safe Intro-only copy. Never renders response bodies or exception strings.
+String studentAssessmentIntroErrorMessage(Object error) {
+  final cause = error is DioException ? error.error : error;
+  final status = error is DioException
+      ? error.response?.statusCode ??
+            (cause is ApiException ? cause.statusCode : null)
+      : error is ApiException
+      ? error.statusCode
+      : null;
+  if (status == 401) {
+    return 'Sesi Anda telah berakhir. Silakan masuk kembali. (HTTP 401)';
+  }
+  if (status == 403) {
+    return 'Akses ke asesmen ini belum diizinkan. (HTTP 403)';
+  }
+  if (status == 404) {
+    return 'Asesmen tidak ditemukan. Silakan coba lagi atau kembali ke daftar asesmen. (HTTP 404)';
+  }
+  if (status == 409) {
+    return 'Status asesmen telah berubah. Coba lagi untuk memuat status terbaru. (HTTP 409)';
+  }
+  if (status == 429) {
+    return 'Permintaan terlalu sering. Tunggu sebentar, lalu coba lagi. (HTTP 429)';
+  }
+  if (status != null && status >= 500 && status < 600) {
+    return 'Server sedang mengalami gangguan. Silakan coba lagi. (HTTP $status)';
+  }
+  if (cause is ContractDataException ||
+      cause is FormatException ||
+      cause is TypeError) {
+    return 'Format data asesmen belum sesuai. Silakan coba lagi atau laporkan kendala ini.';
+  }
+  if (error is DioException &&
+          {
+            DioExceptionType.connectionTimeout,
+            DioExceptionType.receiveTimeout,
+            DioExceptionType.sendTimeout,
+          }.contains(error.type) ||
+      cause is TimeoutException ||
+      status == 408) {
+    return 'Waktu tunggu habis. Periksa koneksi internet, lalu coba lagi.';
+  }
+  if (error is DioException && error.type == DioExceptionType.connectionError ||
+      cause is NetworkException) {
+    return 'Tidak dapat terhubung ke server. Periksa koneksi internet, lalu coba lagi.';
+  }
+  if (error is DioException && error.type == DioExceptionType.cancel) {
+    return 'Pemuatan asesmen dibatalkan. Silakan coba lagi jika sesi Anda masih aktif.';
+  }
+  return 'Detail asesmen belum dapat dimuat. Silakan coba lagi.';
+}

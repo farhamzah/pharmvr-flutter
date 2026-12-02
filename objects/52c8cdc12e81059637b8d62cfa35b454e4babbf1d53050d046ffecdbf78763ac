@@ -1,0 +1,323 @@
+{
+  "status": "PASS",
+  "scope": "uji fungsi domain lokal",
+  "guards": [
+    "volume 2,5 L diluar rentang",
+    "bias liter=kg",
+    "seluruh muatan ke CW",
+    "sampel basah ke AS",
+    "FBD dibawah minimum",
+    "pelarut tidak tersedia",
+    "klaim endpoint terlalu dini",
+    "parsial ke analisis granul akhir",
+    "laju bukan kg/batch",
+    "pita langsung analisis",
+    "pemakaian ganda",
+    "jalur langsung melalui HSG",
+    "fraksi tidak rekonsiliasi"
+  ],
+  "routes": [
+    {
+      "profile": "RND-B/1.0",
+      "route": "basah",
+      "lot": "DEMO-basah",
+      "density": 0.5,
+      "materials": [
+        {
+          "id": "DEMO-basah/01",
+          "lot": "DEMO-basah",
+          "parent": null,
+          "condition": "premiks",
+          "grams": 2500,
+          "remaining": 0,
+          "water": 0
+        },
+        {
+          "id": "DEMO-basah/02",
+          "lot": "DEMO-basah",
+          "parent": "DEMO-basah/01",
+          "condition": "granul basah",
+          "grams": 2699,
+          "remaining": 1899,
+          "water": 179.93333333333334
+        },
+        {
+          "id": "DEMO-basah/03",
+          "lot": "DEMO-basah",
+          "parent": "DEMO-basah/02",
+          "condition": "granul basah tersizing",
+          "grams": 799,
+          "remaining": 9,
+          "water": 53.26666666666666
+        },
+        {
+          "id": "DEMO-basah/04",
+          "lot": "DEMO-basah",
+          "parent": "DEMO-basah/03",
+          "condition": "kering parsial",
+          "grams": 783,
+          "remaining": 0,
+          "water": 46.60714285714285
+        },
+        {
+          "id": "DEMO-basah/05",
+          "lot": "DEMO-basah",
+          "parent": "DEMO-basah/04",
+          "condition": "granul endpoint lokal",
+          "grams": 739,
+          "remaining": 689,
+          "water": 3.6022683397683295
+        },
+        {
+          "id": "DEMO-basah/06",
+          "lot": "DEMO-basah",
+          "parent": "DEMO-basah/05",
+          "condition": "sampel analitik",
+          "grams": 49,
+          "remaining": 49,
+          "water": 0.2388513513513507
+        }
+      ],
+      "transfers": [
+        {
+          "id": "T1",
+          "source": "DEMO-basah/01",
+          "child": "DEMO-basah/02",
+          "lot": "DEMO-basah",
+          "destination": "hsg",
+          "condition": "granul basah",
+          "input": 2500,
+          "added": 200,
+          "loss": 1,
+          "evaporation": 0,
+          "output": 2699,
+          "basis": "SIM / neraca model · estimasi volume aditif 5.20 L"
+        },
+        {
+          "id": "T2",
+          "source": "DEMO-basah/02",
+          "child": "DEMO-basah/03",
+          "lot": "DEMO-basah",
+          "destination": "cw",
+          "condition": "granul basah tersizing",
+          "input": 800,
+          "added": 0,
+          "loss": 1,
+          "evaporation": 0,
+          "output": 799,
+          "basis": "SIM / neraca model"
+        },
+        {
+          "id": "T3",
+          "source": "DEMO-basah/03",
+          "child": "DEMO-basah/04",
+          "lot": "DEMO-basah",
+          "destination": "fbd",
+          "condition": "kering parsial",
+          "input": 790,
+          "added": 0,
+          "loss": 1,
+          "evaporation": 6,
+          "output": 783,
+          "basis": "SIM / neraca model · basis umpan basah konservatif pada simulasi"
+        },
+        {
+          "id": "T4",
+          "source": "DEMO-basah/04",
+          "child": "DEMO-basah/05",
+          "lot": "DEMO-basah",
+          "destination": "fbd",
+          "condition": "granul endpoint lokal",
+          "input": 783,
+          "added": 0,
+          "loss": 1,
+          "evaporation": 43,
+          "output": 739,
+          "basis": "SIM / neraca model · basis umpan basah konservatif pada simulasi � target trial 2% basis basah"
+        },
+        {
+          "id": "T5",
+          "source": "DEMO-basah/05",
+          "child": "DEMO-basah/06",
+          "lot": "DEMO-basah",
+          "destination": "as",
+          "condition": "sampel analitik",
+          "input": 50,
+          "added": 0,
+          "loss": 1,
+          "evaporation": 0,
+          "output": 49,
+          "basis": "SIM / neraca model",
+          "fractions": [
+            16,
+            22,
+            11
+          ]
+        }
+      ]
+    },
+    {
+      "profile": "RND-B/1.0",
+      "route": "kering",
+      "lot": "DEMO-kering",
+      "density": 0.5,
+      "materials": [
+        {
+          "id": "DEMO-kering/01",
+          "lot": "DEMO-kering",
+          "parent": null,
+          "condition": "premiks",
+          "grams": 2500,
+          "remaining": 1750,
+          "water": 0
+        },
+        {
+          "id": "DEMO-kering/02",
+          "lot": "DEMO-kering",
+          "parent": "DEMO-kering/01",
+          "condition": "pita kompak",
+          "grams": 749,
+          "remaining": 49,
+          "water": 0
+        },
+        {
+          "id": "DEMO-kering/03",
+          "lot": "DEMO-kering",
+          "parent": "DEMO-kering/02",
+          "condition": "granul hasil mill",
+          "grams": 699,
+          "remaining": 649,
+          "water": 0
+        },
+        {
+          "id": "DEMO-kering/04",
+          "lot": "DEMO-kering",
+          "parent": "DEMO-kering/03",
+          "condition": "sampel analitik",
+          "grams": 49,
+          "remaining": 49,
+          "water": 0
+        }
+      ],
+      "transfers": [
+        {
+          "id": "T1",
+          "source": "DEMO-kering/01",
+          "child": "DEMO-kering/02",
+          "lot": "DEMO-kering",
+          "destination": "bt",
+          "condition": "pita kompak",
+          "input": 750,
+          "added": 0,
+          "loss": 1,
+          "evaporation": 0,
+          "output": 749,
+          "basis": "SIM / neraca model · analog laktosa 3 kg/jam × 15 menit"
+        },
+        {
+          "id": "T2",
+          "source": "DEMO-kering/02",
+          "child": "DEMO-kering/03",
+          "lot": "DEMO-kering",
+          "destination": "hw",
+          "condition": "granul hasil mill",
+          "input": 700,
+          "added": 0,
+          "loss": 1,
+          "evaporation": 0,
+          "output": 699,
+          "basis": "SIM / neraca model"
+        },
+        {
+          "id": "T3",
+          "source": "DEMO-kering/03",
+          "child": "DEMO-kering/04",
+          "lot": "DEMO-kering",
+          "destination": "as",
+          "condition": "sampel analitik",
+          "input": 50,
+          "added": 0,
+          "loss": 1,
+          "evaporation": 0,
+          "output": 49,
+          "basis": "SIM / neraca model",
+          "fractions": [
+            16,
+            22,
+            11
+          ]
+        }
+      ]
+    },
+    {
+      "profile": "RND-B/1.0",
+      "route": "langsung",
+      "lot": "DEMO-langsung",
+      "density": 0.5,
+      "materials": [
+        {
+          "id": "DEMO-langsung/01",
+          "lot": "DEMO-langsung",
+          "parent": null,
+          "condition": "premiks",
+          "grams": 2500,
+          "remaining": 1950,
+          "water": 0
+        },
+        {
+          "id": "DEMO-langsung/02",
+          "lot": "DEMO-langsung",
+          "parent": "DEMO-langsung/01",
+          "condition": "sampel analitik",
+          "grams": 49,
+          "remaining": 49,
+          "water": 0
+        },
+        {
+          "id": "DEMO-langsung/03",
+          "lot": "DEMO-langsung",
+          "parent": "DEMO-langsung/01",
+          "condition": "umpan kempa langsung",
+          "grams": 499,
+          "remaining": 499,
+          "water": 0
+        }
+      ],
+      "transfers": [
+        {
+          "id": "T1",
+          "source": "DEMO-langsung/01",
+          "child": "DEMO-langsung/02",
+          "lot": "DEMO-langsung",
+          "destination": "as",
+          "condition": "sampel analitik",
+          "input": 50,
+          "added": 0,
+          "loss": 1,
+          "evaporation": 0,
+          "output": 49,
+          "basis": "SIM / neraca model",
+          "fractions": [
+            16,
+            22,
+            11
+          ]
+        },
+        {
+          "id": "T2",
+          "source": "DEMO-langsung/01",
+          "child": "DEMO-langsung/03",
+          "lot": "DEMO-langsung",
+          "destination": "press",
+          "condition": "umpan kempa langsung",
+          "input": 500,
+          "added": 0,
+          "loss": 1,
+          "evaporation": 0,
+          "output": 499,
+          "basis": "SIM / neraca model"
+        }
+      ]
+    }
+  ]
+}

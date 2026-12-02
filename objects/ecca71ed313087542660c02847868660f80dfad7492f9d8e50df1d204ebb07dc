@@ -1,0 +1,40 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const base=path.resolve(__dirname,'..'),{chromium,observe,settle}=require(path.join(base,'../PharmVR-P1-Wave14-R03-B07-20261202/qa/b07-zones-browser.cjs'));
+const old=process.argv.includes('--old'),dev=process.argv.includes('--dev'),url='http://127.0.0.1:'+(dev?9018:9008);
+const result={status:'RUNNING',url,console:[],errors:[],snapshots:[]};
+async function snapshot(page,stage){
+ const data=await page.evaluate(()=>{
+  const w=window.zoneWorld(),cam=w.camera,d=cam.getWorldDirection(cam.position.clone()),delta=cam.position.clone().multiplyScalar(-1).dot(d);
+  const panel=document.querySelector('[data-c-workbook]'),layer=document.querySelector('.c-layer'),shortcut=document.querySelector('.c-short-layer');
+  return {focus:cam.position.toArray(),originAhead:delta>0,canvas:document.querySelectorAll('canvas').length,canvasHasContext:!w.gl.getContext().isContextLost(),
+   station:panel?.querySelector('h2')?.textContent??null,layerDisplay:layer?getComputedStyle(layer).display:null,shortcutDisplay:shortcut?getComputedStyle(shortcut).display:null, visibleText:document.body.innerText.slice(-425),instrument:!!w.scene.getObjectByName('C.instrument.flow')};
+ });
+ result.snapshots.push({stage,...data});return data;
+}
+async function run(){
+ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--disable-renderer-backgrounding']});
+ try{
+  const page=await browser.newPage({viewport:{width:1366,height:800}});await observe(page);page.on('pageerror',e=>result.errors.push(e.message));
+  page.on('console',m=>{if(m.type()==='error')result.console.push(m.text().slice(0,110));});
+  await page.goto(url+'/?lab=intake');await page.waitForFunction(()=>!!window.zoneWorld?.().scene.getObjectByName('C.instrument.flow'),null,{timeout:65000});
+  result.entry=await page.locator('script[type=module][src]').last().getAttribute('src');
+  await page.getByRole('button',{name:'Ruang 05 · Buku kerja',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Buku kerja Ruang 05'});
+  await snapshot(page,'intake map');
+  await dialog.getByRole('button',{name:'Uji alir serbuk',exact:true}).click();await settle(page,10);
+  const flow=await snapshot(page,'south-facing instrument');
+  assert.equal(flow.originAhead,false);assert.equal(flow.station,'Uji alir serbuk');assert.ok(flow.instrument&&flow.canvasHasContext&&flow.canvas===1);
+  if(old){assert.equal(flow.layerDisplay,'none');}
+  else{
+   assert.ok(flow.layerDisplay!=='none');await dialog.getByLabel('Lembar kerja',{exact:true}).selectOption('Komponen');
+   await dialog.getByRole('button',{name:'Lihat bagian dalam',exact:true}).click();
+   await dialog.getByRole('button',{name:'Tutup buku kerja'}).click();await settle(page,5);const closed=await snapshot(page,'south-facing shortcut');
+   assert.ok(closed.shortcutDisplay&&closed.shortcutDisplay!=='none');
+   await page.getByRole('button',{name:'Ruang 05 · Buku kerja',exact:true}).click();
+   await dialog.getByRole('button',{name:'Kromatografi cair',exact:true}).click();await settle(page,8);
+   const hplc=await snapshot(page,'north-facing instrument');assert.ok(hplc.originAhead&&hplc.layerDisplay!=='none');await dialog.getByLabel('Lembar kerja',{exact:true}).selectOption('Sampel dan kontrol');
+  }
+  assert.deepEqual(result.errors,[]);result.status=old?'ORIGINAL REPRODUCED':'PASS';
+ }catch(e){result.status='STOP';result.error=String(e);throw e;}
+ finally{fs.writeFileSync(path.join(__dirname,'C-WORKBOOK-DIRECTION-'+(old?'INITIAL':dev?'DEV':'CANDIDATE')+'.json'),JSON.stringify(result,null,2)+'\n');await browser.close();}
+}
+run().then(()=>console.log(result.status)).catch(e=>{console.error(e);process.exitCode=1;});

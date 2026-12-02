@@ -1,0 +1,15 @@
+"""All native launches below are LOCAL mock Python, never OpenSSH."""
+import hashlib,json,subprocess,sys
+from pathlib import Path
+H=Path(__file__).resolve().parent;W11=H.parents[2]/'PharmVR-P1-Wave11-20261130/release/d';raw=(W11/'OWNER-FOLLOWUP-READONLY.ps1').read_text();mock=H/'mock_native.py';result=[]
+for mode in ['good','no_output','bad_output','nonzero','exit_early','bad_hash','missing_executable']:
+ d=H/'w11-mocks'/mode;d.mkdir(parents=True,exist_ok=False);source=(W11/'STG01-FOLLOWUP-COLLECTOR.py').read_bytes();(d/'STG01-FOLLOWUP-COLLECTOR.py').write_bytes(source if mode!='bad_hash'else b'not the approved collector')
+ s=raw.replace('$psi.FileName="$env:WINDIR\\System32\\OpenSSH\\ssh.exe"',"$psi.FileName='"+str(Path(sys.executable)if mode!='missing_executable'else H/'does-not-exist.exe')+"'")
+ original=next(x for x in s.splitlines()if x.startswith(' $psi.Arguments='));s=s.replace(original," $psi.Arguments='\""+str(mock)+'" '+mode+"'")
+ assert 'OpenSSH'not in s and 'root@'not in s
+ (d/'mock_old_wrapper.ps1').write_bytes(s.encode())
+ p=subprocess.run(['C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',str(d/'mock_old_wrapper.ps1'),'-ApprovedScope','STG01_SCOPE_METADATA_READONLY_ONCE'],capture_output=True,timeout=15)
+ status=d/'FOLLOWUP-STATUS.json';state=json.loads(status.read_bytes())if status.exists()else None
+ result.append({'mock':mode,'WinPS_process_exit':p.returncode,'safe_state':state,'safe_result_saved':(d/'SAFE-FOLLOWUP-RESULT.json').exists(),'runtimeexception_class_visible':'System.Management.Automation.RuntimeException'in p.stdout.decode(errors='replace'),'raw_stdout_stderr_exported':False})
+out={'status':'W11_LOCAL_MOCK_REPRODUCTION','WindowsPowerShell':'5.1 explicit executable','transport_targets':'LOCAL_PYTHON_ONLY_NO_SSH','old_logic_changes':'Only executable/arguments to local mock, per-case file folders; original code body retained','cases':result,'actual_W11_cause':'NOT_PROVEN_FROM_GENERIC_CONSOLE_AND_STALE_STATUS'}
+(H/'W11-LOCAL-REPRODUCTION.json').write_bytes((json.dumps(out,indent=2)+'\n').encode());print(json.dumps(out))

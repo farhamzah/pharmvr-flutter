@@ -1,0 +1,11 @@
+@php
+    $photoUrl=null;
+    foreach ([$photoUser->profile?->avatar_url, $photoUser->avatar_url] as $storedPhoto) {
+        if (!is_string($storedPhoto) || trim($storedPhoto)==='' || preg_match('/[\x00-\x20\x7f]/',$storedPhoto)) continue;
+        if (preg_match('/^[a-z][a-z0-9+.-]*:/i',$storedPhoto) && !preg_match('#^https?://#i',$storedPhoto)) continue;
+        $resolved=\App\Services\AssetUrlService::resolve($storedPhoto);$parts=is_string($resolved)?parse_url($resolved):false;
+        if ($parts && in_array(strtolower($parts['scheme']??''),['http','https'],true) && !empty($parts['host']) && !isset($parts['user']) && !isset($parts['pass']) && !preg_match('/[\x00-\x20\x7f]/',$resolved) && filter_var($resolved,FILTER_VALIDATE_URL)) {$photoUrl=$resolved;break;}
+    }
+    $initial=preg_match('/[\p{L}\p{N}]/u',trim((string)($photoUser->name ?? '')),$initialMatch) ? mb_strtoupper($initialMatch[0]) : '?';
+@endphp
+<span class="usu-avatar {{ !empty($large) ? 'large' : '' }}" data-avatar aria-hidden="true"><span>{{ $initial }}</span>@if($photoUrl)<img src="{{ $photoUrl }}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" data-avatar-image>@endif</span>

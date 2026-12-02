@@ -1,0 +1,58 @@
+"""Portable side-by-side links to primary OEM material and candidate-only local captures."""
+from compile_content import C,ROOT,read,sha,save,oem
+from pathlib import Path
+from html import escape
+from urllib.parse import quote
+import re
+def h(v):return escape(str(v))
+def a(url,label):return f'<a href="{escape(url,quote=True)}">{h(label)}</a>'
+src=C/'xr/src/features/analytical-c/instruments.ts'
+catalogue={m[0]:m[1:] for m in re.findall(r"(\w+):\{label:'([^']+)',ref:'([^']+)',zone:'([^']+)'",src.read_text(encoding='utf-8'))}
+ids=['balance',None,'flow','density','sieve','lod','dimensions','breaking','friability','capsule','disintegration','dissolution','hplc','uv']
+assert set(ids)-{None}==set(catalogue)
+extra={
+ 'balance':('https://www.mt.com/gb/en/home/phased_out_products/Laboratory_Weighing_Solutions/analytical-balances/XPR205D5-30469150.html','Halaman varian XPR205D5 dari METTLER TOLEDO'),
+ 'capsule':('https://www.mt.com/gb/en/home/phased_out_products/Laboratory_Weighing_Solutions/analytical-balances/XPR205D5-30469150.html','Pembanding sistem timbang XPR'),
+ 'flow':('https://www.copleyscientific.com/wp-content/uploads/2025/01/Powder-Testing-Workstation%E2%84%A2-PTW-and-Powder-Testing-Assistant%E2%84%A2-PTA-100i-Spreads.pdf#page=2','Brosur bergambar PTW, hlm. 2'),
+ 'uv':('https://www.thermofisher.com/order/catalog/product/fr/en/840-300300','Foto produk GENESYS 150'),
+ 'disintegration':('https://www.erweka.com/products/physical-testers/disintegration-testers/zt-320/','Alternatif pada atlas Owner · ERWEKA ZT 320'),
+ 'dissolution':('https://www.copleyscientific.com/pharmaceutical-testing/tablet-dissolution-testing/disi-series/','Alternatif pada atlas Owner · Copley DISi')}
+# Tautan asli dari elemen gambar di halaman produk, termasuk CDN resmi yang dirujuk produsen.
+direct_photo={
+    'flow':'https://epi3qu5ar3p.exactdn.com/wp-content/uploads/2024/10/ptw_036-FlowabilityFunnelTimerGrounding-AMENDED.jpg?strip=all',
+    'density':'https://epi3qu5ar3p.exactdn.com/wp-content/uploads/2020/01/JV_007_B1.png?strip=all',
+    'sieve':'https://www.retsch.com/assets/images/f/main_as200control-egfg3qkn0hqcev3.png',
+    'breaking':'https://www.sotax.com/fileadmin/_processed_/c/2/csm_MT50_front_big_7265c47433.jpg',
+    'friability':'https://www.erweka.com/assets/images/r/main_tar-ii-0fpeg8w5b5ybgvg.png',
+    'disintegration':'https://epi3qu5ar3p.exactdn.com/wp-content/uploads/2020/01/DTG_001-1.png?strip=all',
+    'dissolution':'https://www.erweka.com/assets/images/k/main_dt950-t8m4n0txxcndb8k.png',
+}
+rows=[]
+for r,ident in zip(oem,ids):
+    model=catalogue.get(ident)
+    capture=C/'review/operations'/f'{ident}-parts.jpg' if ident else None
+    row={'id':ident,'station':model[0] if model else 'Aksesori sampling pembanding','runtime_reference':model[1] if model else None,
+         'oem':r[1],'url':r[5],'source_kind':'Manual resmi (PDF)' if '.pdf' in r[5].lower() else 'Halaman produk OEM',
+         'additional':extra.get(ident),'direct_oem_photo':direct_photo.get(ident),'comparison':r[3],'learning_evidence':r[4],
+         'screenshot':'../'+str(capture.relative_to(C)).replace('\\','/') if capture and capture.is_file() else None,
+         'screenshot_sha256':sha(capture) if capture and capture.is_file() else None}
+    rows.append(row)
+cards=[]
+for r in rows:
+    proof=a(r['url'],r['source_kind']+' · '+r['oem'])
+    if r['additional']:proof+=' · '+a(*r['additional'])
+    if r['direct_oem_photo']:proof+=' · '+a(r['direct_oem_photo'],'Buka foto asli produsen')
+    if r['screenshot']:
+        image='<figure><a href="'+r['screenshot']+'"><img loading="lazy" src="'+r['screenshot']+'" alt="Tangkapan layar komponen simulator '+h(r['station'])+'"></a><figcaption>Simulator PharmVR R03-C · '+h(r['station'])+'</figcaption></figure>'
+    else:image='<p class="quiet">Tangkapan layar simulator tersendiri belum tersedia pada paket ini.</p>' if r['id'] else '<p class="quiet">Aksesori ini tercantum sebagai rujukan teknik sampling.</p>'
+    note='Konfigurasi pada layar: '+r['runtime_reference'] if r['runtime_reference'] else 'Acuan tambahan untuk persiapan dan pengambilan sampel.'
+    cards.append('<article><h2>'+h(r['station'])+'</h2><p class="quiet">'+h(note)+'</p><h3>Referensi OEM</h3><p>'+proof+'</p><p>'+h(r['comparison'])+'</p><h3>Tampilan simulator lokal</h3>'+image+'<p>'+h(r['learning_evidence'])+'</p></article>')
+out=ROOT/'ACUAN-INSTRUMEN-R03-C.html'
+page='''<!DOCTYPE html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Acuan visual instrumen · Ruang 05</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f3;color:#102a32;font:16px/1.5 system-ui,sans-serif}header,main{max-width:1300px;margin:auto;padding:24px clamp(15px,3vw,40px)}h1{font-size:clamp(29px,4vw,46px);line-height:1.08;margin:.35em 0}p{margin:.6em 0}header p{max-width:86ch}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:16px}article{border:1px solid #d5e0db;background:#fff;border-radius:10px;padding:18px}h2{margin:0 0 .15em;font-size:22px}h3{font-size:15px;margin:15px 0 3px}.quiet,figcaption{color:#536a70;font-size:14px}a{color:#00625b;text-underline-offset:3px}figure{margin:8px 0}img{display:block;width:100%;height:auto;background:#e6efec}small{color:#40595d}@media print{.grid{display:block}article{break-inside:avoid;margin-bottom:12px}img{max-height:220px;object-fit:contain}}
+</style><header><small>PharmVR · Prototype Testing & Analytical Development</small><h1>Acuan visual instrumen Ruang 05</h1><p>Bandingkan komponen dan cara kerja 13 stasiun simulator dengan materi asli produsen. Setiap tautan OEM membuka halaman produk atau manual. Gambar di bagian simulator diambil dari aplikasi lokal. Kesesuaian OEM, validasi metode dan penerimaan ahli masih menunggu.</p>'''+a('BUKA-AKADEMIK-R03-C.html','Kembali ke telaah akademik')+'</header><main class="grid">'+''.join(cards)+'</main></html>'
+page=page.replace('Gambar di bagian simulator diambil dari aplikasi lokal.', 'Foto OEM dibuka di situs produsen. Hak gambar tetap pada penerbit. Paket ini menyertakan tangkapan dari aplikasi lokal untuk pembandingan.')
+out.write_text(page,encoding='utf-8')
+assert all((ROOT/r['screenshot']).is_file() for r in rows if r['screenshot'])
+save('C-ACUAN-OEM.json',{'scope':'13 stasiun dan satu aksesori tambahan. URL resmi pabrikan; hak gambar tetap pada penerbit. Tangkapan layar opsional berasal dari simulator.','board':out.name,'references':rows})
+print(out.name,len(catalogue),'stasiun;',sum(bool(r['screenshot']) for r in rows),'tangkapan layar lokal,',sha(out))

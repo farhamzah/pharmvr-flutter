@@ -1,0 +1,33 @@
+const fs=require('node:fs'), path=require('node:path'), assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url');
+const {chromium}=require(process.env.PHVR_W6_PLAYWRIGHT||'C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+(async()=>{
+  const root=path.resolve(__dirname,'..');
+  const pageUrl=pathToFileURL(path.join(root,'capacity/LEMBAR-UJI-PROFIL.html')).href;
+  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true,args:['--disable-gpu','--no-proxy-server']});
+  try{
+    const page=await browser.newPage({viewport:{width:390,height:850}});
+    const remote=[];
+    await page.route(/^https?:/,async r=>{remote.push(r.request().method());await r.abort();});
+    await page.goto(pageUrl);
+    await page.getByRole('button',{name:'Muat contoh aritmetika dari matriks'}).click();
+    const result=page.locator('#answer');
+    assert.match(await result.innerText(),/1,0323 kg/);
+    assert.match(await result.innerText(),/0,0777 kg/);
+    await page.locator('[name=end]').fill('1');await page.locator('[name=mix]').fill('10');
+    assert.match(await result.innerText(),/HOLD · di luar rentang massa/);
+    await page.locator('[name=density]').fill('0');
+    assert.match(await result.innerText(),/harus positif/);
+    await page.locator('[name=density]').fill('');
+    assert.match(await result.innerText(),/Lengkapi enam isian/);
+    await page.getByRole('button',{name:'Muat contoh aritmetika dari matriks'}).click();
+    await page.locator('[name=end]').fill('50');
+    assert.match(await result.innerText(),/memerlukan penambahan air/);
+    await page.locator('[name=profile]').selectOption('C');
+    await page.locator('[name=end]').fill('1');await page.locator('[name=mix]').fill('6');
+    assert.match(await result.innerText(),/HOLD · di luar rentang massa/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    assert.deepEqual(remote,[]);
+    fs.writeFileSync(path.join(__dirname,'R02-LEMBAR-UJI.json'),JSON.stringify({status:'PASS',checks:['mass_balance_reference','overload_hold','zero_density','missing_density','no_evaporation_possible','binder_pushes_C_over_maximum','phone_width','offline'],officialScore:false},null,2));
+  } finally {await browser.close();}
+})().catch(e=>{console.error(e.message);process.exitCode=1;});

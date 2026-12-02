@@ -1,0 +1,11 @@
+const { randomBytes } = require('node:crypto');
+const { spawn } = require('node:child_process');
+
+const cwd = process.argv[2];
+const ticket = randomBytes(32).toString('hex');
+const args = ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '8800', '--strictPort'];
+if (!process.argv.includes('--no-open')) args.push('--open', '/review-wave5.html#review=' + ticket);
+const child = spawn(process.execPath,args,{cwd,env:{...process.env,PHVR_W5_REVIEW_TICKET:ticket},stdio:'inherit',windowsHide:true});
+child.on('error',()=>{process.exitCode=1;});
+child.on('exit', code=>{process.exitCode=code??0;});
+process.once('SIGINT',()=>child.kill());

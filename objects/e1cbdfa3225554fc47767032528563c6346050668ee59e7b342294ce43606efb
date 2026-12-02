@@ -1,0 +1,164 @@
+"""Evidence key schemas. All structured sources still require server attestation."""
+
+ACTOR = "ACTOR_RESPONSE"
+SERVER = "SERVER_EVENT"
+DERIVED = "SERVER_DERIVATION"
+REVIEW = "ASSIGNED_REVIEWER"
+TEXT = "text"
+REF = "reference"
+BOOL = "boolean"
+COUNT = "count"
+NUMBER = "number"
+REFS = "reference_list"
+TIMES = "relative_time_list"
+QUANTITY = "quantity"
+QUANTITIES = "quantity_list"
+OPERATIONS = "operations"
+RESULTS = "measurements"
+DECISION = "decision"
+
+
+def key(source, scoring, validity, **properties):
+    return {
+        "source": source,
+        "shape": {"type": "object", "required": list(properties), "additionalProperties": False,
+                  "properties": {name: ATOMS[kind] for name, kind in properties.items()}},
+        "unit": (
+            "PER_VALUE_REQUIRE_SIM_INDEX_FOR_SYNTHETIC_QUANTITIES"
+            if any(kind in {QUANTITY, QUANTITIES, RESULTS} for kind in properties.values())
+            else "RELATIVE_MILLISECONDS" if any(kind in {OPERATIONS, TIMES} for kind in properties.values())
+            else "COUNT_OR_ORDINAL" if any(kind == COUNT for kind in properties.values())
+            else "DIMENSIONLESS"
+        ),
+        "validityCondition": validity,
+        "scoringUse": scoring,
+        "approvalState": "DRAFT_VALIDATION_REQUIRED",
+        "autoScoreAvailable": False,
+    }
+
+
+AUTO = "FACT_CANDIDATE"
+HYBRID = "STRUCTURED_CONTEXT_FOR_REVIEW"
+HUMAN = "REVIEW_ONLY"
+TRACE = "TRACE_ONLY"
+ATOMS = {
+    TEXT: {"type": "string", "format": "bounded_text", "minLength": 1, "maxLength": 2000},
+    REF: {"type": "string", "format": "reference", "minLength": 1, "maxLength": 96},
+    BOOL: {"type": "boolean"},
+    COUNT: {"type": "integer", "minimum": 0},
+    NUMBER: {"type": "number", "finite": True},
+    REFS: {"type": "array", "items": {"type": "string", "format": "reference", "minLength": 1, "maxLength": 96}, "minItems": 1, "maxItems": 96, "uniqueItems": True},
+    TIMES: {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 1, "maxItems": 96},
+    DECISION: {"type": "string", "enum": ["HOLD", "RECHECK", "CONTINUE", "REJECT", "REPEAT", "INSUFFICIENT_DATA", "REVIEW"]},
+    QUANTITY: {"type": "object", "format": "synthetic_quantity", "required": ["value", "unit"], "additionalProperties": False,
+               "properties": {"value": {"type": "number", "finite": True}, "unit": {"type": "string", "enum": ["SIM_INDEX"]}}},
+}
+ATOMS[QUANTITIES] = {"type": "array", "minItems": 1, "maxItems": 96, "items": ATOMS[QUANTITY]}
+ATOMS[OPERATIONS] = {"type": "array", "minItems": 1, "maxItems": 96, "items": {
+    "type": "object", "additionalProperties": False, "required": ["operationId", "sequence", "elapsedMs", "eventRef"],
+    "properties": {"operationId": ATOMS[REF], "sequence": ATOMS[COUNT], "elapsedMs": ATOMS[COUNT], "eventRef": ATOMS[REF]},
+}}
+ATOMS[RESULTS] = {"type": "array", "minItems": 1, "maxItems": 96, "items": {
+    "type": "object", "additionalProperties": False,
+    "required": ["observationRef", "sampleId", "methodRevision", "reading", "elapsedMs", "valid"],
+    "properties": {"observationRef": ATOMS[REF], "sampleId": ATOMS[REF], "methodRevision": ATOMS[REF],
+                   "reading": ATOMS[QUANTITY], "elapsedMs": ATOMS[COUNT], "valid": ATOMS[BOOL]},
+}}
+
+KEYS = {
+    # S01
+    "form_selection": key(ACTOR, HYBRID, "Form and formula IDs belong to the selected case revision.", formId=REF, formulaId=REF, supportingRefs=REFS),
+    "process_reason": key(ACTOR, HUMAN, "Rationale references selected formula, materials or process records.", statement=TEXT, evidenceRefs=REFS),
+    "material_checks": key(SERVER, AUTO, "Material identity and lot compare against the pinned document; mismatches are retained.", materialId=REF, lotId=REF, documentRef=REF, matched=BOOL),
+    "function_map": key(ACTOR, HYBRID, "Both material and function are selected from the case catalog.", materialId=REF, functionId=REF, documentRef=REF),
+    # S02
+    "mechanism_notes": key(ACTOR, HUMAN, "Mechanism is an authored claim linked to a specific study.", pairId=REF, mechanismId=REF, explanation=TEXT, studyRefs=REFS),
+    "risk_pairs": key(ACTOR, HYBRID, "Pair, hazard and comparison context resolve in the approved case.", pairId=REF, riskId=REF, conditionRef=REF),
+    "study_comparison": key(ACTOR, HYBRID, "Sources resolve to different study records with known revision and conditions.", studyRefs=REFS, comparable=BOOL, reason=TEXT),
+    "mitigation_options": key(ACTOR, HYBRID, "Selected action relates to the stored pair and its evidence.", riskRef=REF, optionId=REF, decision=DECISION, explanation=TEXT),
+    "study_record": key(SERVER, AUTO, "Archived comparison belongs to the attempt and resolves to source evidence.", studyRefs=REFS, caseRecordRef=REF, sourceRevision=REF),
+    # S03
+    "blend_reason": key(ACTOR, HUMAN, "Statement names the selected material and method context.", blendPlanRef=REF, rationale=TEXT, evidenceRefs=REFS),
+    "method_choice": key(ACTOR, HYBRID, "Form, method and test objective are selectable in case and safe to compare.", formId=REF, methodId=REF, objectiveId=REF),
+    "portion_labels": key(SERVER, AUTO, "Labels derive from one source lot; item identifiers are unique within the run.", lotId=REF, unitIds=REFS, labelRevision=REF),
+    "recipe_sequence": key(SERVER, AUTO, "Readback is the actual trace of the pinned technical recipe, not requested order.", recipeRevision=REF, lotId=REF, operations=OPERATIONS),
+    "mixer_history": key(SERVER, AUTO, "Run trace uses authorized controls and verified state changes.", runId=REF, machineId=REF, operations=OPERATIONS),
+    "homogeneity_decision": key(ACTOR, HYBRID, "Only case-linked sampling records may justify the decision.", sampleRefs=REFS, decision=DECISION, reason=TEXT),
+    # S04
+    "mechanism_map": key(ACTOR, AUTO, "Mechanism and effect choices are restricted to approved case vocabulary; no credit for action count.", machineId=REF, mechanismId=REF, effectId=REF),
+    "device_choice": key(ACTOR, HYBRID, "Role of mill or sieve is compared with linked target context.", machineId=REF, objectiveId=REF, reason=TEXT),
+    "config_readback": key(SERVER, AUTO, "A real fixture readback is bound to machine revision and state, not the requested setup.", machineId=REF, configRevision=REF, setupValid=BOOL, eventRef=REF),
+    "operation_log": key(SERVER, AUTO, "Only actual authorized simulator operations and their linked run are captured.", machineId=REF, runId=REF, operations=OPERATIONS),
+    "paired_distribution": key(DERIVED, HYBRID, "Two distributions share comparable method, unit and original/after provenance.", sampleId=REF, methodRevision=REF, before=QUANTITIES, after=QUANTITIES, resultRefs=REFS),
+    # S05
+    "route_comparison": key(ACTOR, AUTO, "Each case route and mechanism is a closed response with evidence; approved alternatives are required before scoring.", routeId=REF, operationClassId=REF, mechanismId=REF, nextStepId=REF),
+    "route_reason": key(ACTOR, HYBRID, "Route objective and voluntary explanation refer to the same case revision.", routeId=REF, objectiveId=REF, reason=TEXT),
+    "process_design": key(ACTOR, HYBRID, "Ordered controls resolve to the case catalog and are distinguishable from executed operations.", routeId=REF, proposedSteps=REFS, riskRef=REF, reason=TEXT),
+    "ready_evidence": key(SERVER, AUTO, "Actual readiness gates and their trace come from the server, including failed checks.", materialReady=BOOL, equipmentReady=BOOL, eventRef=REF),
+    "server_run": key(SERVER, AUTO, "Operation result and lot are generated only after authorized fixture transition.", runId=REF, lotId=REF, routeId=REF, operations=OPERATIONS),
+    "traceable_transfer": key(SERVER, AUTO, "Lot and sample refer to one case attempt; transfer receipt remains identifiable after reroute or correction.", lotId=REF, sampleId=REF, fromRoom=REF, toRoom=REF, eventRef=REF),
+    "outcome_review": key(ACTOR, HYBRID, "Justification resolves to the original operation and transfer or deviation record.", decision=DECISION, evidenceRefs=REFS, reason=TEXT),
+    # S06
+    "test_principle": key(ACTOR, HYBRID, "Attribute–method linkage is chosen for a defined sample class; full rationale stays reviewable.", attributeId=REF, methodId=REF, sampleClassId=REF, explanation=TEXT),
+    "method_selection": key(ACTOR, HYBRID, "Method belongs to a case-supported fixture and identified sample.", methodId=REF, sampleId=REF, reason=TEXT),
+    "receipt_trace": key(SERVER, AUTO, "Original entry, result and expected server label refer to the incoming sample; wrong labels remain stored.", sampleId=REF, submittedLabel=REF, labelMatched=BOOL, eventRef=REF),
+    "repeat_trace": key(SERVER, AUTO, "Correction or repeat points to an earlier event from the same attempt without overwriting it.", originalEventRef=REF, repeatEventRef=REF, sampleId=REF, accepted=BOOL),
+    "paired_raw_result": key(SERVER, HYBRID, "Two roles reference distinct samples, same attempt and compatible synthetic method; preserve raw readings and validity.", granuleSampleId=REF, comparisonSampleId=REF, observations=RESULTS),
+    "comparison_reason": key(ACTOR, HUMAN, "Free interpretation must point to exact sample output; do not infer quality from length or keywords.", resultRefs=REFS, explanation=TEXT),
+    # S07
+    "compression_principle": key(ACTOR, HYBRID, "Material and tooling choices are classifiable; rationale belongs to the same case.", materialId=REF, toolingId=REF, mechanismId=REF, explanation=TEXT),
+    "mix_record": key(SERVER, AUTO, "Final mix trace belongs to the released batch identity used by the pilot case.", lotId=REF, machineId=REF, operations=OPERATIONS),
+    "press_config": key(SERVER, AUTO, "Actual tooling and readback are tied to an authenticated start attempt.", toolRevision=REF, setupRef=REF, readbackRef=REF, setupValid=BOOL),
+    "press_trace": key(SERVER, AUTO, "Trace includes the actual machine interlocks and affected units after change in state.", runId=REF, lotId=REF, operations=OPERATIONS),
+    "ipc_review": key(ACTOR, HYBRID, "QC result references must be from this compression run and not overwritten when a repeat is attached.", resultRefs=REFS, decision=DECISION, rationale=TEXT),
+    # S08
+    "capsule_principle": key(ACTOR, AUTO, "Machine class, process stage and control role are closed case choices; coverage of both machines needs approval.", machineClassId=REF, processStepId=REF, mechanismId=REF, riskId=REF),
+    "shell_fill_selection": key(ACTOR, HYBRID, "Shell and fill are cases in the same source revision.", shellId=REF, fillId=REF, rationale=TEXT),
+    "filler_config": key(SERVER, AUTO, "Actual setup is tied to equipment revision and fixture acknowledgement.", machineId=REF, setupRevision=REF, readbackRef=REF, setupValid=BOOL),
+    "filler_trace": key(SERVER, AUTO, "Trace is server-observed and identifies the batch and units tested.", runId=REF, lotId=REF, operations=OPERATIONS, unitRefs=REFS),
+    "capsule_ipc": key(ACTOR, HYBRID, "Unit observation and QC reading must belong to the tested lot.", unitRefs=REFS, resultRefs=REFS, decision=DECISION, reason=TEXT),
+    # S09
+    "qc_principle": key(ACTOR, AUTO, "Form, objective, method and applicability selection must come from case items.", formId=REF, objectiveId=REF, methodId=REF, conditionId=REF),
+    "method_panel": key(ACTOR, HYBRID, "Panel is versioned and typed; repeats must not count as distinct method choices.", formId=REF, methodIds=REFS, justification=TEXT),
+    "unique_valid_tests": key(DERIVED, AUTO, "Server counts distinct valid method identities for tablet/capsule; repeats and invalid data do not increase count.", testRefs=REFS, formIds=REFS, distinctCount=COUNT, testSetRevision=REF),
+    "qc_interpretation": key(ACTOR, HUMAN, "References preserve both forms and raw result validity.", resultRefs=REFS, decision=DECISION, explanation=TEXT),
+    "qc_report": key(DERIVED, AUTO, "Report traces original and repeat results to the method, sample and report revision.", reportRevision=REF, sampleRefs=REFS, resultRefs=REFS, repeatRefs=REFS),
+    # S10
+    "coat_principle": key(ACTOR, AUTO, "Process, phase, purpose and signal choices resolve to one of the two signed scenario profiles.", processId=REF, phaseId=REF, objectiveId=REF, signalId=REF),
+    "coat_method": key(ACTOR, HYBRID, "Coating materials and method both belong to the selected form and phase.", materialId=REF, methodId=REF, choiceReason=TEXT),
+    "coat_config": key(SERVER, AUTO, "Setpoint selection is not evidence without actual pan phase readback.", machineId=REF, phaseId=REF, setupRevision=REF, readbackRef=REF),
+    "coat_trace": key(SERVER, AUTO, "Authorized operations follow their case mode and share a single lot/sample lineage.", lotId=REF, sampleId=REF, operations=OPERATIONS),
+    "coat_defect_review": key(ACTOR, HYBRID, "Defect evidence points to a phase, inspection artifact and retained failed event when present.", defectId=REF, phaseId=REF, decision=DECISION, supportingRefs=REFS, rationale=TEXT),
+    # S11
+    "technology_mechanism": key(ACTOR, HYBRID, "Technology, stream and component choices have validated alternatives; no real process values.", technologyId=REF, feedClassId=REF, mechanismId=REF, outputClassId=REF, explanation=TEXT),
+    "material_setup": key(ACTOR, HYBRID, "Material and equipment selections are in the technology-specific fixture.", technologyId=REF, materialRef=REF, configurationId=REF, explanation=TEXT),
+    "machine_trace": key(SERVER, AUTO, "Server trace must belong to FBC or spray dryer instance and refer to recorded run and sample.", machineId=REF, lotId=REF, sampleId=REF, operations=OPERATIONS),
+    "diagnosis": key(ACTOR, HYBRID, "Action retains symptom, original failed event and recheck link when the case exposes a fault.", incidentRef=REF, symptomId=REF, causeCandidateId=REF, decision=DECISION, evidenceRefs=REFS, explanation=TEXT),
+    "particle_review": key(ACTOR, HUMAN, "Interpretation compares referenced output and uncertainty; particle facts alone are not a whole grade.", sampleRefs=REFS, resultRefs=REFS, decision=DECISION, explanation=TEXT),
+    # S12
+    "dissolution_principle": key(ACTOR, HYBRID, "Choice references approved apparatus context, profile and form; theory remains explainable.", formId=REF, conditionId=REF, effectId=REF, explanation=TEXT),
+    "dissolution_method": key(ACTOR, HYBRID, "Versioned method choice is linked to form and preserved guidance, not an invented tolerance.", formId=REF, methodId=REF, methodReference=REF, reason=TEXT),
+    "timed_samples": key(SERVER, AUTO, "Record unique vessel sample identity and actual elapsed times, including invalid or repeated points.", sampleId=REF, methodRevision=REF, observations=RESULTS),
+    "profile_calculation": key(DERIVED, AUTO, "Calculation links method revision, inputs and ordered observation references; no unvalidated conversion.", methodRevision=REF, observationRefs=REFS, profileValues=QUANTITIES),
+    "dissolution_record": key(ACTOR, HYBRID, "Report must contain method, raw references and explicit decision for relevant forms.", reportRef=REF, methodRefs=REFS, timesMs=TIMES, resultRefs=REFS, reason=TEXT),
+    # S13
+    "basis_preparation": key(ACTOR, HYBRID, "Each form has a matching mold, basis, and sourced or synthetic calculator revision.", formId=REF, basisId=REF, moldId=REF, calculationRef=REF, rationale=TEXT),
+    "melt_record": key(SERVER, AUTO, "Authorized phase trace keeps case and equipment revision without real thermal limits.", equipmentId=REF, phaseRef=REF, operations=OPERATIONS),
+    "mixing_record": key(SERVER, AUTO, "Log uses ordered phase operations on the identified batch and mold context.", batchId=REF, phaseRef=REF, operations=OPERATIONS),
+    "cavity_fill": key(SERVER, AUTO, "Cavity identity must be one of the selected 10 mold slots; unit and batch stay immutable.", moldId=REF, cavityId=REF, unitId=REF, fillStatusId=REF, eventRef=REF),
+    "cooling_gate": key(SERVER, AUTO, "Actual release gate is generated from the synthetic cooling state, including blocking reasons.", chillerId=REF, batchId=REF, releaseReady=BOOL, eventRef=REF),
+    "unit_evaluation": key(ACTOR, HYBRID, "Both forms remain identity-linked, with numeric observations from verified evidence and narrative kept separate.", unitRefs=REFS, methodRef=REF, resultRefs=REFS, decision=DECISION, reason=TEXT),
+    "shape_diagnosis": key(ACTOR, HYBRID, "Symptom and decisions reference the same cavity and affected unit; original HOLD is immutable.", cavityId=REF, unitId=REF, defectId=REF, decision=DECISION, reason=TEXT),
+    "batch_document": key(DERIVED, AUTO, "Traceability covers selected form, lot and all cavity inspections without cross-form merging.", batchId=REF, formId=REF, cavityRefs=REFS, resultRefs=REFS, documentRevision=REF),
+    # S14
+    "qtpp_cqa_map": key(ACTOR, HYBRID, "Target and attribute are structured and linked; impact justification stays human.", formId=REF, targetId=REF, attributeId=REF, reason=TEXT),
+    "risk_factor_register": key(ACTOR, HYBRID, "Factor and risk IDs derive from the versioned case, not a universal score cutoff.", factorIds=REFS, riskIds=REFS, modelRevision=REF, explanation=TEXT),
+    "doe_design": key(ACTOR, AUTO, "Design slots and confirmation run are distinct and mapped to two factors.", factorIds=REFS, factorialRunRefs=REFS, centerRunRefs=REFS, confirmationRef=REF),
+    "model_analysis": key(ACTOR, HYBRID, "Model outputs and actual evidence references preserve model version and uncertainty context.", modelRevision=REF, resultRefs=REFS, interpretation=TEXT),
+    "confirmation_control": key(ACTOR, HYBRID, "Decision links independent confirmation and chosen control path to run design.", confirmationRef=REF, controlId=REF, decision=DECISION, reason=TEXT),
+    "reflection_transfer": key(ACTOR, HUMAN, "Reflection compares agreed forms and makes evidence scope explicit.", formIds=REFS, evidenceRefs=REFS, reflection=TEXT),
+    # Cross-case deviation proof.
+    "incident": key(SERVER, TRACE, "Fault and original event are append-only under the same attempt.", incidentId=REF, faultCode=REF, originalEventRef=REF),
+    "decision": key(ACTOR, TRACE, "Decision points to evidence in the same attempt and recording does not grant credit.", incidentId=REF, decision=DECISION, rationale=TEXT),
+    "recheck": key(SERVER, TRACE, "Recheck references a retained original incident and distinct check event.", incidentId=REF, originalEventRef=REF, newEventRef=REF, cleared=BOOL),
+}

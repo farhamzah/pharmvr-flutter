@@ -1,0 +1,7 @@
+const fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
+const base=path.resolve(__dirname,'..'),es=require(path.join(base,'xr/node_modules/esbuild'));
+const source=es.buildSync({absWorkingDir:base,entryPoints:['qa/b07-routes.ts'],bundle:true,platform:'node',format:'cjs',nodePaths:[path.join(base,'xr/node_modules')],write:false}).outputFiles[0].text;
+const scope=new Module('b07-routes');scope._compile(source,path.join(__dirname,'b07-routes.generated.cjs'));
+const out=scope.exports.validate();
+fs.writeFileSync(path.join(__dirname,'B07-ROUTES.json'),JSON.stringify(out,null,2)+'\n');
+console.log(out.status,out.zones.length+' zones',out.hardware.length-1+' machines plus premix receiver',out.trolley.length+' trolley routes');

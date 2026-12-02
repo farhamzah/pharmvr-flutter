@@ -1,0 +1,97 @@
+const assert=require('node:assert/strict');
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+
+async function sample(page,cdp,windowId){
+  const [web,{bounds}]=await Promise.all([page.evaluate(()=>{
+    const rectangle=e=>{if(!e)return null;const b=e.getBoundingClientRect();return [b.x,b.y,b.width,b.height];};
+    const label=e=>e?e.tagName.toLowerCase()+(e.id?'#'+e.id:''):null;
+    const control=document.getElementById('pharmvr-display-mode'),canvas=document.querySelector('canvas'),r=control?.getBoundingClientRect();
+    return {available:[innerWidth,innerHeight],outer:[outerWidth,outerHeight],screen:[screen.width,screen.height],screenArea:[screen.availWidth,screen.availHeight],
+      windowXY:[screenX,screenY],devicePixelRatio,fullscreen:Boolean(document.fullscreenElement),fullscreenElement:label(document.fullscreenElement),
+      displayModeFullscreen:matchMedia('(display-mode:fullscreen)').matches,fullscreenEnabled:document.fullscreenEnabled,
+      focused:document.hasFocus(),hidden:document.hidden,active:label(document.activeElement),pointerLock:label(document.pointerLockElement),
+      root:rectangle(document.documentElement),host:rectangle(document.querySelector('main.rd-shell')),canvas:rectangle(canvas),backing:canvas?[canvas.width,canvas.height]:null,
+      visual:window.visualViewport?[visualViewport.width,visualViewport.height,visualViewport.scale]:null,
+      control:r?{rect:rectangle(control),hit:label(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),
+        label:control.getAttribute('aria-label'),pressed:control.getAttribute('aria-pressed'),disabled:control.disabled,title:control.title}:null,
+      events:window.b01DisplayEvents?.slice(-10)||[]};
+  }),cdp.send('Browser.getWindowBounds',{windowId})]);
+  return {...web,nativeBounds:bounds};
+}
+const within=(a,b,tolerance=2)=>Math.abs(a-b)<=tolerance;
+function matches(s,full){
+  return s.fullscreen===full&&s.canvas&&within(s.canvas[0],0)&&within(s.canvas[1],0)&&
+    within(s.canvas[2],s.available[0])&&within(s.canvas[3],s.available[1])&&
+    (!full||within(s.available[0],s.screen[0])&&within(s.available[1],s.screen[1]));
+}
+async function stable(read,full,diagnose,timeout=5800){
+  const until=Date.now()+timeout;
+  let lastKey='',since=0;
+  do{
+    const state=await read(),key=JSON.stringify([state.available,state.canvas,state.fullscreen,state.nativeBounds]);
+    if(!diagnose.length||diagnose.at(-1).key!==key)diagnose.push({key,state});
+    if(matches(state,full)){
+      if(lastKey===key&&Date.now()-since>=520)return state;
+      if(lastKey!==key){lastKey=key;since=Date.now();}
+    }else{lastKey='';since=0;}
+    await delay(145);
+  }while(Date.now()<until);
+  throw Error('Tidak mencapai ukuran kanvas dan viewport yang stabil untuk fullscreen='+full);
+}
+module.exports=async function verifyOwnerWindow(page,write,{testNavigation=false}={}){
+  const bridge=await require('./b01-local-window-sync.cjs').keepPreviewWindowInSync(page);
+  const cdp=await page.context().newCDPSession(page),{windowId}=await cdp.send('Browser.getWindowForTarget');
+  const bounds=windowState=>cdp.send('Browser.setWindowBounds',{windowId,bounds:{windowState}});
+  const read=()=>sample(page,cdp,windowId);
+  const diagnostic={},states={};
+  const method='native_document_click_with_local_preview_listener';
+  let phase='placement';
+  await page.evaluate(()=>{
+    window.b01DisplayEvents=[];
+    for(const type of ['fullscreenchange','fullscreenerror','resize']){
+      (type==='resize'?window:document).addEventListener(type,()=>{window.b01DisplayEvents.push({type,t:Math.round(performance.now()),full:Boolean(document.fullscreenElement),width:innerWidth,height:innerHeight});});
+    }
+  });
+  const save=(status,reason)=>write('B01-LAYAR-OWNER',{status,phase,method,reason,states,diagnostic,nativeSyncEvents:bridge.events});
+  try{
+    await page.bringToFront();
+    await bounds('normal');
+    await cdp.send('Browser.setWindowBounds',{windowId,bounds:{width:1024,height:718}});
+    await page.waitForFunction(()=>outerWidth<1250&&innerWidth<1100&&innerHeight<720,null,{timeout:6000});
+    states.windowed=await stable(read,false,diagnostic.windowed=[]);
+    await bounds('maximized');
+    await page.waitForFunction(width=>innerWidth>width,states.windowed.available[0],{timeout:6000});
+    states.maximized=await stable(read,false,diagnostic.maximized=[]);
+    assert.equal(states.maximized.control.hit,'button#pharmvr-display-mode');
+    phase='enter';
+    await page.getByRole('button',{name:'Layar penuh',exact:true}).click();
+    states.fullscreen=await stable(read,true,diagnostic.enter=[]);
+    assert.equal(states.fullscreen.control.pressed,'true');
+    phase='exit';
+    await page.getByRole('button',{name:'Keluar layar penuh',exact:true}).click();
+    await page.waitForFunction(()=>!document.fullscreenElement,null,{timeout:4000});
+    await page.waitForFunction(dim=>Math.abs(innerHeight-dim[1])<=2&&Math.abs(innerWidth-dim[0])<=2,states.maximized.available,{timeout:5800});
+    states.returned=await stable(read,false,diagnostic.exit=[]);
+    assert.deepEqual(states.returned.available,states.maximized.available);
+    assert.equal(states.returned.nativeBounds.windowState,'maximized');
+    if(testNavigation){
+      phase='second_document';
+      const url=new URL(page.url());url.searchParams.set('view','bench');
+      await page.goto(url.href);
+      await page.locator('[data-rd-area="pilot"]').waitFor({state:'attached'});
+      await page.getByRole('button',{name:'Layar penuh',exact:true}).click();
+      states.nextFullscreen=await stable(read,true,diagnostic.nextEnter=[]);
+      await page.getByRole('button',{name:'Keluar layar penuh',exact:true}).click();
+      await page.waitForFunction(dim=>!document.fullscreenElement&&Math.abs(innerHeight-dim[1])<=2,states.maximized.available,{timeout:5800});
+      states.nextReturned=await stable(read,false,diagnostic.nextExit=[]);
+      assert.deepEqual(states.nextReturned.available,states.maximized.available);
+      assert.equal(states.nextReturned.nativeBounds.windowState,'maximized');
+    }
+    phase='complete';save('PASS');
+  }catch(error){
+    diagnostic.failure=await read().catch(()=>null);
+    save('STOP',error.message);
+    if(await page.evaluate(()=>Boolean(document.fullscreenElement)))await page.getByRole('button',{name:'Keluar layar penuh',exact:true}).click().catch(()=>{});
+    await bounds('maximized').catch(()=>{});
+  }finally{await cdp.detach();}
+};

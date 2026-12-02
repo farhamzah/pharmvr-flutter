@@ -1,0 +1,518 @@
+part of 'student_web_pages.dart';
+
+enum _LearnView { all, rooms, materials }
+
+/// An expandable presentation of existing providers. This page neither adds
+/// module identities nor calculates assessment/VR permission.
+class StudentLearnPage extends ConsumerStatefulWidget {
+  const StudentLearnPage({super.key});
+
+  @override
+  ConsumerState<StudentLearnPage> createState() => _StudentLearnPageState();
+}
+
+class _StudentLearnPageState extends ConsumerState<StudentLearnPage> {
+  final _search = TextEditingController();
+  _LearnView _view = _LearnView.all;
+  String get _query => _search.text.trim().toLowerCase();
+  bool _matches(String text) => text.toLowerCase().contains(_query);
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final journey = ref.watch(productionJourneyProvider);
+    final materials = ref.watch(edukasiProvider);
+    final showRooms = _view != _LearnView.materials;
+    final showMaterials = _view != _LearnView.rooms;
+    return StudentPageLayout(
+      children: [
+        const StudentEyebrow('PEMBELAJARAN PHARMVR'),
+        const SizedBox(height: 8),
+        const StudentSectionHeading(
+          'Modul & ruang belajar',
+          subtitle:
+              'Pilih materi, jelajahi ruang, atau lanjutkan aktivitas belajar Anda.',
+        ),
+        TextField(
+          key: const ValueKey('learn-search'),
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            labelText: 'Cari pembelajaran',
+            hintText: 'Modul, ruang, atau materi',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _query.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Hapus pencarian',
+                    onPressed: () => setState(_search.clear),
+                    icon: const Icon(Icons.close),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (value, label) in const [
+              (_LearnView.all, 'Semua'),
+              (_LearnView.rooms, 'Ruang & simulasi'),
+              (_LearnView.materials, 'Modul & materi'),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: _view == value,
+                selectedColor: StudentWebTheme.paleTeal,
+                materialTapTargetSize: MaterialTapTargetSize.padded,
+                onSelected: (_) => setState(() => _view = value),
+              ),
+          ],
+        ),
+        const SizedBox(height: 24),
+        if (_query.isEmpty && _view == _LearnView.all) ...[
+          StudentColumns(
+            primary: journey.when(
+              skipLoadingOnRefresh: false,
+              loading: () => const StudentAsyncState(
+                message: 'Memeriksa aktivitas belajar Anda…',
+                loading: true,
+              ),
+              error: (_, _) => StudentAsyncState(
+                message: 'Aktivitas belajar belum dapat dimuat.',
+                onRetry: () => ref.invalidate(productionJourneyProvider),
+              ),
+              data: (scenes) => _LearnCurrentRoom(
+                scene: _currentScene(scenes),
+                unavailable: scenes.isEmpty,
+              ),
+            ),
+            secondary: const _LearnTrainingFeature(),
+          ),
+          const SizedBox(height: 28),
+        ] else if (showRooms &&
+            _matches(
+              'Pengenalan CPOB Produksi tablet nonsteril Training Room',
+            )) ...[
+          const _LearnTrainingFeature(),
+          const SizedBox(height: 24),
+        ],
+        if (showRooms) ...[
+          _LearnSectionHeader(
+            title: 'Ruang belajar',
+            description:
+                'Buka materi dan aktivitas setiap ruang sesuai akses Anda.',
+            action: TextButton.icon(
+              onPressed: () => ref.invalidate(productionJourneyProvider),
+              icon: const Icon(Icons.refresh),
+              label: const Text('Perbarui status'),
+            ),
+          ),
+          journey.when(
+            skipLoadingOnRefresh: false,
+            loading: () => const StudentAsyncState(
+              message: 'Memuat ruang belajar…',
+              loading: true,
+            ),
+            error: (_, _) => StudentAsyncState(
+              message: 'Status ruang belum dapat dimuat.',
+              onRetry: () => ref.invalidate(productionJourneyProvider),
+            ),
+            data: (scenes) {
+              if (scenes.isEmpty) {
+                return StudentAsyncState(
+                  message: 'Daftar ruang belum tersedia.',
+                  onRetry: () => ref.invalidate(productionJourneyProvider),
+                );
+              }
+              final visible = [
+                for (final (index, scene) in scenes.indexed)
+                  if (_matches('${scene.title} ${scene.slug}')) (index, scene),
+              ];
+              if (visible.isEmpty) {
+                return const StudentAsyncState(
+                  message: 'Tidak ada ruang yang sesuai dengan pencarian.',
+                );
+              }
+              return _LearnGrid(
+                children: [
+                  for (final (index, scene) in visible)
+                    _LearnRoomCard(scene: scene, number: index + 1),
+                ],
+              );
+            },
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => context.go('/journey'),
+              icon: const Icon(Icons.route_outlined),
+              label: const Text('Lihat perjalanan produksi'),
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+        if (showMaterials) ...[
+          _LearnSectionHeader(
+            title: 'Modul & materi',
+            description: 'Bahan belajar yang tersedia dari pustaka PharmVR.',
+            action: TextButton.icon(
+              onPressed: () => context.go('/knowledge'),
+              icon: const Icon(Icons.library_books_outlined),
+              label: const Text('Buka Pengetahuan'),
+            ),
+          ),
+          materials.when(
+            skipLoadingOnRefresh: false,
+            loading: () => const StudentAsyncState(
+              message: 'Memuat modul dan materi…',
+              loading: true,
+            ),
+            error: (_, _) => StudentAsyncState(
+              message: 'Modul dan materi belum dapat dimuat.',
+              onRetry: () => ref.invalidate(edukasiProvider),
+            ),
+            data: (items) {
+              // Shared repository can return a local fallback on HTTP failure.
+              // A fallback must never appear as an actual available course.
+              if (items.any((item) => item.sourceType == 'local_fallback')) {
+                return StudentAsyncState(
+                  message: 'Layanan materi belum tersedia. Silakan coba lagi.',
+                  onRetry: () => ref.invalidate(edukasiProvider),
+                );
+              }
+              final visible = items
+                  .where(
+                    (item) =>
+                        _visibleMaterial(item) &&
+                        _matches('${item.title} ${item.category} ${item.code}'),
+                  )
+                  .toList();
+              if (visible.isEmpty) {
+                return StudentAsyncState(
+                  message: _query.isEmpty
+                      ? 'Belum ada modul atau materi yang tersedia.'
+                      : 'Tidak ada materi yang sesuai dengan pencarian.',
+                );
+              }
+              return _LearnGrid(
+                children: [
+                  for (final item in visible) _LearnMaterialCard(item: item),
+                ],
+              );
+            },
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _LearnSectionHeader extends StatelessWidget {
+  const _LearnSectionHeader({
+    required this.title,
+    required this.description,
+    required this.action,
+  });
+  final String title;
+  final String description;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final heading = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(description, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        );
+        if (box.maxWidth < 600 ||
+            MediaQuery.textScalerOf(context).scale(1) >= 1.6) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [heading, const SizedBox(height: 8), action],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: heading),
+            const SizedBox(width: 16),
+            action,
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class _LearnGrid extends StatelessWidget {
+  const _LearnGrid({required this.children});
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final columns =
+          box.maxWidth >= 700 && MediaQuery.textScalerOf(context).scale(1) < 1.6
+          ? 2
+          : 1;
+      return Wrap(
+        spacing: 14,
+        runSpacing: 14,
+        children: [
+          for (final child in children)
+            SizedBox(
+              width: (box.maxWidth - (columns - 1) * 14) / columns,
+              child: child,
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class _LearnCurrentRoom extends StatelessWidget {
+  const _LearnCurrentRoom({required this.scene, required this.unavailable});
+  final LearnerScene? scene;
+  final bool unavailable;
+
+  @override
+  Widget build(BuildContext context) => StudentTaskPanel(
+    eyebrow: 'AKTIVITAS SAAT INI',
+    title: scene?.title ?? 'Jelajahi pembelajaran',
+    status: unavailable
+        ? 'Status aktivitas belum tersedia.'
+        : scene == null
+        ? 'Buka kembali materi dan hasil belajar yang sudah tercatat.'
+        : sceneProgressLabel(scene!),
+    action: FilledButton.icon(
+      key: const ValueKey('learn-current-room'),
+      onPressed:
+          scene?.unlocked == true &&
+              !scene!.contractError &&
+              studentModuleContext(scene!.slug) != null
+          ? () => context.go('/module/${scene!.slug}')
+          : () => context.go('/journey'),
+      icon: const Icon(Icons.arrow_forward),
+      label: Text(
+        scene?.unlocked == true &&
+                !scene!.contractError &&
+                studentModuleContext(scene!.slug) != null
+            ? 'Buka ruang ${scene!.title}'
+            : 'Lihat perjalanan produksi',
+      ),
+    ),
+    secondary: scene == null
+        ? null
+        : Text(
+            '${studentPretestLabel(scene!.pretestCompleted)} · ${studentPosttestLabel(scene!.posttestPassed)}',
+            style: const TextStyle(color: StudentWebTheme.cyan, height: 1.6),
+          ),
+  );
+}
+
+/// An existing supported module, kept separate from the production sequence.
+class _LearnTrainingFeature extends StatelessWidget {
+  const _LearnTrainingFeature();
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: EdgeInsets.all(MediaQuery.sizeOf(context).width < 500 ? 20 : 26),
+    decoration: BoxDecoration(
+      color: StudentWebTheme.paleTeal,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: StudentWebTheme.line),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Row(
+          children: [
+            Icon(Icons.school_outlined, color: StudentWebTheme.teal),
+            SizedBox(width: 10),
+            Expanded(child: StudentEyebrow('MODUL PENGENALAN')),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Text('Pengenalan CPOB', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        const Text('Produksi tablet nonsteril · Training Room'),
+        const SizedBox(height: 10),
+        const Text(
+          'Periksa detail pretest dan kesiapan simulasi sebelum memulai.',
+        ),
+        const SizedBox(height: 18),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            FilledButton.icon(
+              onPressed: () =>
+                  context.go(trainingModuleContext.simulationRoute),
+              icon: const Icon(Icons.view_in_ar_outlined),
+              label: const Text('Periksa Training Room'),
+            ),
+            TextButton(
+              onPressed: () => context.go(trainingModuleContext.pretestRoute),
+              child: const Text('Detail pretest'),
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class _LearnRoomCard extends StatelessWidget {
+  const _LearnRoomCard({required this.scene, required this.number});
+  final LearnerScene scene;
+  final int number;
+
+  @override
+  Widget build(BuildContext context) {
+    final supported = studentModuleContext(scene.slug) != null;
+    final unknown = !supported || scene.contractError || scene.unlocked == null;
+    final canOpen = supported && scene.unlocked == true && !scene.contractError;
+    return StudentPanel(
+      key: ValueKey('learn-room-${scene.slug}'),
+      padding: const EdgeInsets.all(22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: StudentWebTheme.canvas,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  number.toString().padLeft(2, '0'),
+                  style: const TextStyle(
+                    color: StudentWebTheme.teal,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  scene.title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: StudentStatusPill(
+              supported ? sceneProgressLabel(scene) : 'Detail belum tersedia',
+              icon: unknown
+                  ? Icons.help_outline
+                  : scene.unlocked == false
+                  ? Icons.lock_outline
+                  : Icons.info_outline,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            '${studentPretestLabel(scene.pretestCompleted)} · ${studentPosttestLabel(scene.posttestPassed)}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            key: ValueKey('learn-open-${scene.slug}'),
+            onPressed: canOpen
+                ? () => context.go('/module/${scene.slug}')
+                : null,
+            icon: Icon(
+              canOpen
+                  ? Icons.arrow_forward
+                  : unknown
+                  ? Icons.help_outline
+                  : scene.unlocked == false
+                  ? Icons.lock_outline
+                  : Icons.help_outline,
+            ),
+            label: Text(
+              canOpen
+                  ? 'Buka ruang ${scene.title}'
+                  : unknown
+                  ? 'Belum dapat dibuka'
+                  : scene.unlocked == false
+                  ? 'Ruang terkunci'
+                  : 'Belum dapat dibuka',
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LearnMaterialCard extends StatelessWidget {
+  const _LearnMaterialCard({required this.item});
+  final LearningModule item;
+  @override
+  Widget build(BuildContext context) => StudentPanel(
+    key: ValueKey('learn-material-${item.id}'),
+    padding: const EdgeInsets.all(22),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              item.type == 'video'
+                  ? Icons.play_circle_outline
+                  : item.type == 'module'
+                  ? Icons.menu_book_outlined
+                  : Icons.description_outlined,
+              color: StudentWebTheme.teal,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                item.type == 'module'
+                    ? 'Modul belajar'
+                    : resourceTypeLabel(item.type),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Text(item.title, style: Theme.of(context).textTheme.titleMedium),
+        if ((item.shortSummary ?? item.description).isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(item.shortSummary ?? item.description),
+        ],
+        if (item.category.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(item.category, style: Theme.of(context).textTheme.bodySmall),
+        ],
+        const SizedBox(height: 14),
+        TextButton.icon(
+          onPressed: () => context.go('/knowledge'),
+          icon: const Icon(Icons.arrow_forward),
+          label: const Text('Lihat di Pengetahuan'),
+        ),
+      ],
+    ),
+  );
+}

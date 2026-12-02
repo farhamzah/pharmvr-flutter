@@ -1,0 +1,95 @@
+from pathlib import Path
+import json,html
+from PIL import Image,ImageChops
+b=Path(__file__).resolve().parents[1]
+def read(name): return json.loads((b/'qa'/name).read_text(encoding='utf-8'))
+d=read('S08-DOMAIN.json'); br=read('B04-BROWSER.json'); h=read('HASIL-IPC-UI.json'); trace=read('S08-TRACE.json'); upstream=read('B04-UPSTREAM-UI.json')
+def photo(f,cap):return '<figure><img src="'+f+'" alt="'+html.escape(cap,quote=True)+'"><figcaption>'+cap+'</figcaption></figure>'
+def pair(a,z):return '<div class="pair">'+a+z+'</div>'
+def table(headers,rows):return '<table><thead><tr>'+''.join('<th>'+h+'</th>' for h in headers)+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+str(c)+'</td>' for c in row)+'</tr>' for row in rows)+'</tbody></table>'
+def href(url,label):return '<a href="'+url+'">'+label+'</a>'
+def page(label,title,content):
+ pages.append('<section class="sheet"><header>PHARMVR &nbsp; / &nbsp; FORMULATION DEVELOPMENT CENTER <span>R03-B04 &nbsp; / &nbsp; 01.12.2026</span></header><div class="kicker">'+label+'</div><h1>'+title+'</h1>'+content+'<footer>Pilot Plant 04 · simulasi lokal untuk penelaahan <span>'+str(len(pages)+1)+' / 6</span></footer></section>')
+def call(s):return '<div class="call">'+s+'</div>'
+def sub(s):return '<h2>'+s+'</h2>'
+pages=[]
+sa='https://www.acg-world.com/machinery/encapsulation/solid-filling/sa-9';aft='https://www.acg-world.com/machinery/encapsulation/solid-filling/aft-lab'
+cat='https://www.acg-world.com/sites/default/files/2025-11/Encapsulation%20Catalogue.pdf#page=6'
+spec='https://www.acg-world.com/sites/default/files/2023-08/ACG%20website_AFT%20LAB_NH_e2_310523.pdf'
+vol='https://www.acg-world.com/sites/default/files/2025-06/ACG%20Capsules%20Update%20Brochure%20Pharma%20For%20Email%201.2.pdf#page=29'
+for name in ['SA9','AFT']:
+ im=Image.open(b/('ref/'+name+'.webp')).convert('RGBA')
+ white=Image.new('RGB',im.size,'white');white.paste(im,mask=im.getchannel('A'))
+ diff=ImageChops.difference(white,Image.new('RGB',white.size,'white')).convert('L').point(lambda x:255 if x>24 else 0)
+ bbox=diff.getbbox()
+ if bbox:white=white.crop((max(0,bbox[0]-22),max(0,bbox[1]-22),min(white.width,bbox[2]+22),min(white.height,bbox[3]+22)))
+ white.thumbnail((900,650));white.save(b/('ref/'+name+'-detail.jpg'),quality=93)
+page('Ruang dan alur','Pengembangan kapsul keras',
+ '<p class="lead">Dari pemilihan cangkang hingga rekonsiliasi hasil, mahasiswa bekerja sebagai formulator. SA 9 menjadi alat utama studi semiotomatis. AFT LAB memperlihatkan padanan proses pada mesin indeks otomatis.</p>'+
+ photo('review/Zona-kapsul.png','Sesudah B04. Meja preparasi, SA 9 dan AFT LAB menempati satu zona di Pilot Plant 04. Gunakan “Lihat zona” untuk kembali ke sudut ini.')+
+ pair(photo('review/B03-masuk-sebelum.png','Sebelum · tampilan masuk kandidat B03.'),photo('review/B04-masuk-sesudah.png','Sesudah · tampilan masuk dengan akses Pengembangan kapsul.'))+
+ sub('Cara meninjau')+'<p>Buka preview, pilih <b>Pengembangan kapsul</b>, lalu coba <b>Cutaway</b> dan <b>Fokus bagian</b>. Ganti mesin ke AFT LAB untuk melihat tamping. Untuk mencoba penimbangan dan penampungan, pilih <b>Training</b> dan buka lot di meja partikel.</p>'+call('Persetujuan visual, ilmiah, dan penggunaan pada perangkat fisik masih terbuka. Private staging dan Production berstatus HOLD. Skor akademik resmi OFF.'))
+page('Referensi mesin','Dua arsitektur pengisian',
+ pair(photo('ref/SA9-detail.jpg','ACG SA 9 · foto resmi ACG. Area kosong di tepi dipangkas.'),photo('ref/AFT-detail.jpg','ACG AFT LAB · foto resmi ACG. Area kosong di tepi dipangkas.'))+
+ pair(photo('review/SA9-utuh.png','Model lokal SA 9 · meja terbuka, ring dan stasiun terpisah.'),photo('review/AFT-utuh.png','Model lokal AFT LAB · kabinet dengan pelindung, turret dan HMI.'))+
+ table(['Aspek','SA 9 · semiotomatis','AFT LAB · otomatis'],[
+ ['Lintasan','Orientasi dan pemisahan, perpindahan ring, penakaran, penutupan, ejeksi.','Indeks delapan stasiun, segmen cangkang, tamping, penutupan dan ejeksi.'],
+ ['Kapasitas katalog','Ukuran 00 hingga 21.600/jam; 0 hingga 25.200/jam; 1–5 hingga 28.800/jam.','Contoh konfigurasi 4 hingga 6.000/jam; 2 hingga 12.000/jam; 1 hingga 25.000/jam. Konfigurasi dan kit memengaruhi laju.'],
+ ['Selubung model, m (lebar × tinggi × dalam)','1,35 × 1,61 × 0,87','1,00 × 1,80 × 0,87']])+
+ '<p>Selubung diukur dari model GLB termasuk kaki. Dimensi pabrik, susunan tooling rinci dan skema vakum perlu dicocokkan dengan gambar teknik/manual konfigurasi. Jumlah kapsul per trial dipilih tersendiri.</p><p class="sources">'+href(sa,'Foto dan produk SA 9')+' · '+href(cat,'Katalog enkapsulasi ACG, hlm. 6')+' · '+href(aft,'Foto dan produk AFT LAB')+' · '+href(spec,'Lembar AFT LAB')+'</p>')
+page('Metode trial','Menentukan ukuran dan massa pengisi',
+ '<p class="lead">Tentukan kebutuhan volume isi menggunakan massa target dan densitas bahan pada keadaan pengisian yang dipilih. Densitas, aliran, dan kemampuan penataan partikel dapat berubah antarformula.</p>'+
+ table(['Ukuran cangkang','00','0','1','2'],[['Volume nominal body (mL)','0,95','0,68','0,50','0,37']])+
+ '<p class="sources">'+href(vol,'Brosur cangkang ACG · tabel dimensi dan volume')+'</p>'+
+ call('<b>Contoh trial inert</b><br>250 mg isi bersih = 0,250 g. Pada 0,50 g/mL, volume hitung = 0,50 mL. Ukuran 0 menyediakan 0,68 mL nominal. Ukuran 1 tepat pada volume hitung dan menyisakan margin nominal nol.')+
+ sub('Neraca penimbangan sebelum mulai')+
+ '<p>Siapkan 26 ekuivalen isi untuk 24 cangkang dengan target komponen sumber 100 mg per unit. Timbang 2.600 mg komponen dari lot sumber dan 3.900 mg pengisi dari lot beridentitas. Jumlah serbuk tersedia 6.500 mg. Selisih ekuivalen dipakai untuk mengamati sisa, hold-up dan kehilangan.</p>'+
+ table(['Tahap','Keputusan mahasiswa','Bukti yang tersimpan'],[
+ ['Pilih bahan','Ambil premiks langsung atau granul kering yang memenuhi status transfer.','Lot induk, wadah dan massa sumber.'],
+ ['Siapkan','Pilih ukuran, ring, densitas dan pengisi; periksa identitas dan kebersihan.','Alikuot cangkang, lot pengisi dan massa ditimbang.'],
+ ['Operasikan SA 9','Orientasi → pisahkan → isi → kunci → IPC → tampung.','Checkpoint urut, sampel, catatan investigasi, keluaran per unit.'],
+ ['Bandingkan AFT LAB','Pilih tamping atau turret; amati animasi dan cutaway.','Demonstrasi mekanisme; latihan batch utama tetap pada SA 9.']])+
+ pair(photo('review/SA9-ring.png','Ring dan pasangan cap/body diperbesar untuk inspeksi.'),photo('review/AFT-tamping.png','Fokus pin tamping dan delapan posisi turret.')))
+def num(a):return f'{a:,}'.replace(',','.')
+page('Bukti operasi browser','Satu trial sampai penampungan',
+ '<p class="lead">Kasus gagal mengunci. Percobaan dimulai dari premiks melalui antarmuka, dilanjutkan setelah halaman dimuat ulang pada tahap cap/body telah terpisah. Hasil berikut berasal dari berkas yang diunduh lewat tombol IPC.</p>'+
+ call('<b>Lot '+h['parent']+'</b> &nbsp; → &nbsp; '+h['source']+' &nbsp; → &nbsp; '+h['trial']+'<br>Alikuot cangkang '+h['shellAliquot']+' · pengisi '+h['excipientLot']+' · 24 cangkang masuk.')+
+ table(['Alokasi','Hasil baik','Reject','Sampel IPC','Tertahan','Kehilangan','Sisa'],[
+ ['Jumlah kapsul',h['good'],h['reject'],h['ipc'],'—','—','—'],
+ ['Isi bersih (mg)',num(h['netGoodMg']),num(h['netRejectMg']),num(h['netIpcMg']),h['holdMg'],h['lossMg'],h['unusedMg']],
+ ['Cangkang (mg)',num(h['shellGoodMg']),num(h['shellRejectMg']),h['shellIpcMg'],'—','—','—']])+
+ '<p>Jumlah semua alokasi isi = '+num(h['feedMg'])+' mg. Jumlah tara cangkang = '+num(h['shellInMg'])+' mg. Pada tiap unit, massa utuh adalah jumlah massa cangkang dan isi bersih.</p>'+
+ table(['Sampel IPC','Cangkang (mg)','Isi bersih (mg)','Kapsul utuh (mg)'],[[u['id'].split('/')[-1],u['tareMg'],u['netMg'],u['grossMg']] for u in h['ipcUnits']])+
+ sub('Investigasi dan penggunaan sampel')+
+ '<p>Penampungan awal ditolak sampai mahasiswa mencatat tindak lanjut. Keempat reject tetap tercatat setelah investigasi. Identitas sampel tersedia untuk pengembangan Prototype Testing dan Dissolution. Ekspor lokal belum menulis progres server.</p>'+
+ photo('review/SA9-IPC.png','Panel operasional yang digunakan untuk menimbang, meninjau sampel dan mengunduh catatan.'))
+faultnames=dict(normal='Normal',tooling='Ukuran tooling keliru',vakum='Pemisahan gagal',variasi='Variasi isi besar',aliran='Aliran serbuk buruk',pengunci='Gagal mengunci',rusak='Cangkang rusak',tertahan='Serbuk tertahan')
+responses=['Bandingkan seri pembanding.','Orientasi ditahan; ring dikoreksi dan alasan disimpan.','Pemisahan ditahan; sambungan dikoreksi sebelum lanjut.','Periksa variasi antarunit dan segregasi hasil.','Periksa distribusi hasil dan keterisian body.','Pisahkan hasil gagal kunci, catat investigasi.','Tahan cangkang rusak, sertakan tara reject.','Rekonsiliasi serbuk dalam mesin dan sisa umpan.']
+page('Penyimpangan dan regresi','Membaca hasil simulasi',
+ table(['Kondisi','Baik / reject / IPC','Tertahan (mg)','Tindakan yang diuji'],[[faultnames[r['scenario']],f"{r['good']} / {r['reject']} / {r['ipc']}",r['holdMg'],responses[i]] for i,r in enumerate(d['cases'][:8])])+
+ '<p>Kasus tooling dan vakum menampilkan hasil setelah koreksi. Besar variasi, pola reject, batas investigasi dan fraksi tertahan adalah fungsi pendidikan deterministik; kalibrasi empiris terhadap mesin dan bahan masih diperlukan.</p>'+
+ sub('Cakupan bukti')+
+ table(['Tingkat','Hasil dan batas'],[
+ ['Perhitungan dan jurnal','10 kasus termasuk keluaran jalur basah dan kering terdahulu. Neraca cangkang, serbuk dan massa gabungan tertutup; 25 percobaan transisi ditolak.'],
+ ['Browser desktop','Satu siklus penampungan lengkap, kasus gagal kunci, pemulihan setelah reload serta unduhan IPC. Empat mode dibuka pada antarmuka.'],
+ ['Lot dari B03','Impor jurnal jalur basah pada browser. '+(('Orientasi lewat klik objek; transaksi kedua dari tab lama ditolak.' if upstream.get('directPick') else 'Transaksi kedua dari tab lama ditolak.') if upstream.get('anchor') else 'Rincian status ada dalam bukti UI.')],
+ ['Regresi B02/B03','Uji logika tiga jalur pengolahan per versi dijalankan ulang. Uji ini mencakup neraca dan proteksi transisi.'],
+ ['Perangkat','Tombol dibuka dalam emulasi sentuh 412 × 890. HP fisik, Cardboard dan Meta Quest 3: NOT RUN.'],
+ ['Interval frame','Chrome headless, 42 interval per cuplikan. '+', '.join(x['name']+' median '+str(round(x['median'],1))+' ms / p95 '+str(round(x['p95'],1))+' ms' for x in br['performance'])+'. Uji gerak langsung pada perangkat tetap perlu.']])+
+ call('Bukti operasi, data IPC setiap unit, jurnal contoh, hasil regresi dan tiga model GLB disertakan dalam ZIP.'))
+page('Pemetaan dan persetujuan','Sub-CPMK 8 dan keputusan terbuka',
+ table(['Kriteria existing','Poin maks.','Contoh bukti kandidat untuk ditelaah'],[[r['criterion_id']+' · '+r['label'],r['maximum_points_locked'],r['b04_learning_activity']] for r in trace['S08']])+
+ '<p>Inventaris acuan berisi <b>14 Sub-CPMK, 72 kriteria, 108 aktivitas, dan 100 hubungan kriteria–skenario</b>. S01/S03 mengikat formula dan premiks. S05/S06 mengikat asal serta kondisi bahan. S09/S12 menyiapkan tujuan pengujian dan disolusi. Pemetaan per indikator dan kunci bukti ada dalam S08-TRACE.json.</p>'+
+ sub('Lima landasan dalam kegiatan S08')+
+ '<p><b>RPS–OBE</b> menghubungkan tugas, indikator dan bobot terkunci. <b>CAMIL</b> mendukung fokus satu komponen, cutaway dan kontrol sudut pandang. <b>TPACK</b> mengaitkan alat visual dengan perhitungan volume dan pembacaan IPC. <b>Cognitive Apprenticeship</b> memakai demonstrasi, bantuan Training, latihan mandiri, alasan trial dan refleksi keluaran. <b>CPOB/GMP</b> dipraktikkan lewat identitas lot, pemeriksaan kebersihan, status proses, pemisahan reject dan dokumentasi investigasi.</p>'+
+ sub('Yang perlu diputuskan')+
+ table(['Penelaah','Keputusan terbuka'],[
+ ['Owner / ahli peralatan','Proporsi, titik akses dan tata ruang; konfirmasi detail ring, vakum, penakaran dan interlock dengan konfigurasi aktual.'],
+ ['Pengampu / ahli farmasetika','Densitas dan tara bahan/cangkang rujukan, batas investigasi, metode sampling, respons tujuh gangguan serta kelayakan sampel untuk uji lanjutan.'],
+ ['Tim perangkat / integrasi','Uji kenyamanan tatapan dan gerak pada perangkat fisik, serta kontrak alokasi sampel dan bukti untuk server.'],
+ ['Tindak lanjut B03','Identitas dan hasil sampling per posisi terlihat; massa sampel masih gabungan. Variasi massa tablet, capping/sticking, batas isi blender dan hold-up press perlu validasi.']])+
+ '<p class="sources">Keputusan validator masih terbuka. Akses pribadi staging dan produksi tetap ditahan.</p>')
+css='''@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;background:#e8efee;color:#183633;font:10pt/1.32 "Segoe UI",Arial,sans-serif}.sheet{margin:12px auto;background:white;padding:11mm 13mm 14mm;width:210mm;min-height:297mm;position:relative}.sheet header,.sheet footer{display:flex;justify-content:space-between;font-size:7.5pt;letter-spacing:.6px;color:#526c69}.sheet header{padding-bottom:3mm;border-bottom:.4mm solid #24665d}.sheet footer{position:absolute;bottom:6mm;right:13mm;left:13mm;border-top:.25mm solid #b7cec9;padding-top:2mm}.kicker{margin-top:6mm;color:#1b6b5e;font-weight:700;text-transform:uppercase;letter-spacing:1.4px;font-size:8.7pt}h1{font:600 26pt/1.09 "Segoe UI",sans-serif;margin:2mm 0 4mm;color:#113d39}h2{font-size:13pt;margin:4mm 0 1.4mm}p{margin:2mm 0}.lead{font-size:11pt}.pair{display:grid;grid-template-columns:1fr 1fr;gap:4mm}figure{margin:3mm 0 2mm;break-inside:avoid}figure img{display:block;width:100%;height:65mm;object-fit:contain;background:#f2f6f5;border:1px solid #cad8d5}.pair img{height:39mm}figcaption{font-size:8.1pt;color:#47625e;padding-top:1mm}table{border-collapse:collapse;width:100%;margin:3mm 0;font-size:9pt;text-align:left}td,th{padding:1.8mm 2mm;vertical-align:top;border-bottom:1px solid #c3d4d0}th{background:#1c514c;color:white;font-weight:600}tr:nth-child(even){background:#f2f6f5}.call{margin:3mm 0;padding:3mm 4mm;background:#e2f1ec;border-left:3px solid #227a68}a{color:#17685f}.sources{font-size:8.5pt}nav{max-width:210mm;margin:auto;padding:10px;background:white}@media print{body{background:white}.sheet{margin:0;page-break-after:always}.sheet:last-of-type{page-break-after:auto}nav{display:none}}'''
+doc='<!doctype html><html lang="id"><meta charset="utf-8"><title>PharmVR · Pengembangan kapsul keras</title><style>'+css+'</style><nav>'+href('http://127.0.0.1:9004/','Buka preview lokal')+' &nbsp; · &nbsp; '+href('PharmVR-R03-B04-Review.pdf','Unduh PDF')+' &nbsp; · &nbsp; '+href('Matriks-kapasitas.csv','Matriks kapasitas')+'</nav>'+''.join(pages)+'</html>'
+(b/'MULAI.html').write_text(doc,encoding='utf-8')
+

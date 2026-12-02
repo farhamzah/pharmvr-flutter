@@ -1,0 +1,53 @@
+# PharmVR P1 · Gelombang 3
+
+**29 November 2026 · Tinjauan Owner**
+
+| Lingkup | Status |
+|---|---|
+| S05 → S06, satu percobaan Chrome dan Laravel utama dengan MariaDB 10.4.32 | **LULUS LOKAL** |
+| R&D industri, mesin S11/S13, serta contoh aktivitas S03/S07 | **LULUS UJI FUNGSI PREVIEW** · validasi visual, ilmiah, dan kinerja perangkat menyusul |
+| Rubrik teknis dan paket ilmiah 14 Sub-CPMK | **DRAF UNTUK VALIDASI** |
+| Gelombang pertama private staging S05 → S06 | **HOLD** |
+| Production | **HOLD** |
+
+## Preview dan panduan
+
+Di workspace kerja, jalankan `START-PREVIEW.ps1`. Gunakan URL `http://127.0.0.1:8765/p1-local.html?learning=wave3` dan akun sintetis dari runtime lokal yang dibuat saat mulai. Referensi akun uji ada pada `backend-main/README.md`. Buka Pilot 04, tutup panel kasus, lalu gunakan **Menu** atau dekati mesin di dalam ruangan. Rute ini memakai fasilitas dan Canvas R&D yang sama. Folder kandidat memuat runtime lengkap dan dependensi. ZIP adalah paket tinjauan yang berisi laporan, bukti, delta, dan manifest.
+
+## Bukti penerimaan
+
+- **Satu percobaan S05 → S06.** Chrome menjalankan empat mesin, melewati pintu 04 dan 05, mempertahankan Canvas, lot, sampel dan posisi saat jeda, lalu menguji dua sampel dengan HOLD serta koreksi terkait. Database menyimpan satu sesi dan sepuluh kejadian. Hasil draf nol tampil terpisah dari rubrik yang masih menunggu. [Bukti percobaan](qa/xr-main-mariadb-result.json) · [Kaitan baris database](qa/xr-main-mariadb-row.json) · [Rekaman pintu](qa/XR-MAIN-MARIADB-DOORS.webm).
+- **Kompatibilitas database.** 81 migrasi aplikasi existing berjalan di MariaDB terisolasi dengan default timestamp eksplisit. Uji mencakup deduplikasi permintaan bersamaan, otorisasi, audit tinjauan, dan pemulihan flag pada data sintetis. [Bukti HTTP dan rollback flag](backend-main/qa/MARIADB-EVIDENCE-WAVE3.json).
+- **Student Web dan Android.** Login dan klik **Progres** di browser lokal membuka hasil R&D melalui permintaan terotorisasi ke Laravel utama dan MariaDB. Tangkapan layar membuktikan ID, lot, sampel, status nilai final dan baris yang belum dinilai. Nilai draf **0/15** pada percobaan Student dibuktikan oleh respons dan parser Dart. Tampilan baris nol berada di luar tangkapan layar tersebut. Kartu Progres Modul existing tidak termuat pada fixture uji ini. Android tersedia sebagai perubahan source yang lolos analisis. APK dan uji Android fisik masih **NOT RUN**. [Bukti Student](student-app/WAVE3-READBACK.md).
+- **Factory dan R&D existing.** Regresi yang diuji meliputi peta Factory, tujuh ruang R&D, pergerakan setelah modal ditutup, dan sentuh Android melalui emulasi. **Android dan Meta Quest fisik NOT RUN.** [Bukti regresi](qa/XR-REGRESSION-RESULT.json).
+- **Stasiun di ruangan existing.** Kedua mesin S11 dan urutan Assessment S07 lulus siklus lokal di Pilot 04. Browser melewati pintu fisik 04 dan 03 pada Canvas yang sama, lalu menyelesaikan kedua bentuk S13 dan satu aktivitas Practice S03. Uji stasiun baru memakai bukti lokal sintetis. [S11 dan S07](qa/XR-WAVE3-PILOT-CHECKPOINT.json) · [Navigasi, S13, dan S03](qa/xr-wave3-stations-result.json).
+- **Baseline publik.** SHA XR normal, bundle R&D, entri review privat yang dipertahankan, dan JavaScript Student cocok dengan pin sebelumnya. Status guest Teaching dan API tetap sesuai. Validasi konfigurasi dan nasab backend staging secara autentikasi diperlukan menjelang rilis. [Pemeriksaan HTTPS](qa/STAGING-HTTPS-READBACK.json).
+
+## Penyempurnaan
+
+S11 menampilkan dua mekanisme. Fluid-bed coater memperlihatkan sirkulasi partikel, distributor dan nosel bawah. Spray dryer memperlihatkan umpan cair, ruang pengering, siklon dan penampung serbuk. Keduanya memakai kendali ordinal, STOP, HOLD, pemeriksaan bagian dan pengambilan sampel. Referensi pabrikan menjadi acuan susunan dan mekanisme. [GEA](https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-processors/) · [Manual BÜCHI B-290](https://assets.buchi.com/image/upload/v1605800030/pdf/Operation-Manuals/OM_093001_B-290_en.pdf).
+
+S13 memakai dua bentuk cetakan berbeda dalam ruang 03. Formula model, perhitungan basis, timbangan, peleburan, pencampuran, 10 rongga, pendinginan, pelepasan dan pemeriksaan berlangsung dalam satu sesi. Faktor dan jumlah memakai satuan simulasi. Validator perlu menyetujui formula, bahan, metode, parameter, dan respons proses sebelum digunakan sebagai latihan resmi. [WHO · Rectal preparations](https://digicollections.net/phint/pdf/b/6.2.1.7.Rectal-preparations.pdf).
+
+Stasiun tambahan memberi langkah operasional yang bisa dikerjakan, hasil sintetis, dan bukti lokal yang bisa diunduh. Sebagian merupakan simulasi panel dan urutan kerja, dengan pengendalian alat fisik serta bukti server masih perlu dibangun. Training menyediakan peragaan, Practice menyediakan bantuan sesuai permintaan, dan Assessment memuat proyeksi tersendiri yang tidak berisi peragaan, hint, kunci atau skor. Penyajian dari server yang terikat sesi tetap menjadi syarat sebelum penggunaan Assessment cohort.
+
+## Kinerja preview
+
+Tujuh ruang dan mesin existing tetap dirender dalam satu Canvas. Partikel coater dan dryer dirender sebagai instans, dengan pembaruan posisi dibatasi sekitar 30 kali per detik saat proses aktif. Pada uji coater di Chrome headless 960 × 640 dengan **Intel UHD**, satu Canvas mencatat 123–125 frame callback per 0,9 detik, 25 pembaruan buffer saat aktif, dan **0 pembaruan buffer saat diam atau dijeda**. Pada sudut pandang yang sama, uji software renderer mencatat 5–7 frame callback per sekitar satu detik. Angka tersebut berasal dari satu sudut pandang ruang 04 pada perangkat uji ini. Performa HP dan Quest fisik belum diuji. [Bukti Intel UHD](qa/XR-WAVE3-PERFORMANCE-NATIVE.json) · [Bukti software renderer](qa/XR-WAVE3-PERFORMANCE.json).
+
+## Validasi akademik
+
+Kontrak tetap mencakup 14 modul, 18 skenario, 19 hubungan, 72 rubrik, dan 80 definisi bukti. S06 tetap 8% master produk dan 7,5% RPS asli. Total produk 100%. Ruang lingkup disertasi tetap S05, S06, S07 dan S10.
+
+Telaah dosen lokal untuk S06-R05 menampilkan rangkuman bukti, alasan mahasiswa, konteks draf otomatis yang sudah berlaku, serta koreksi berjejak. Rekomendasi interpretasi masih berupa status dan konteks. **34 deterministik, 32 hibrida, dan 6 review dosen** tersedia untuk penelaahan. Porsi penilaian hibrida dan toleransi dibiarkan terbuka untuk pengesahan. Flag nilai resmi tetap OFF.
+
+## Keputusan sebelum penerimaan berikutnya
+
+| Keputusan | Yang perlu diperiksa |
+|---|---|
+| Review ilmiah | Pengampu dan validator memilih formula dan metode latihan, sumber parameter, toleransi dan respons mesin, serta menetapkan deskriptor yang boleh dipakai. |
+| Rubrik hibrida | Tetapkan kontribusi otomatis dan dosen serta formula penggabungan untuk 32 kriteria. Tinjau rekomendasi dalam data sintetis sebelum praktek penilaian. |
+| Mutu visual dan kompatibilitas | Bandingkan aset di ruang industri dengan referensi. Tampilan saat ini menyorot komponen di lokasi mesin. Detail, kamera inspeksi, dan kontrol imersif menunggu penerimaan lebih lanjut. Jadwalkan HP Android dan Quest fisik yang berwenang. |
+| Private staging | Tetapkan peserta sintetis atau reviewer, kemas pagar akses backend/XR/Student dan uji pemulihan pointer pada basis rilis aktual. Agent D melaksanakan setelah persetujuan. |
+
+[Master tracker 14 modul](MASTER-TRACKER.md) · [Paket validator](content/README.md) · [Persiapan private staging](PRIVATE-STAGING-S05-S06.md).

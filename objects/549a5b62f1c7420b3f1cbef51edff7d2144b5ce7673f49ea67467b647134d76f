@@ -1,0 +1,286 @@
+"""Build and challenge the local PharmVR case, evidence and reviewer contracts."""
+
+import argparse
+from collections import Counter
+from copy import deepcopy
+import hashlib
+import json
+from pathlib import Path
+
+from evidence_source import KEYS
+from registry_source import MODE_POLICY, SHARED_CASE, SHARED_REVISION, build_registry
+from registry_runtime import (
+    ContractError, criterion_route, find_link, learner_view, session_key, validate_evidence,
+    validate_grade_state, validate_prior_session,
+)
+from reviewer_source import build_review
+
+
+HERE = Path(__file__).resolve().parent
+CATALOG = HERE.parents[1] / "PharmVR-P1-Local-20261129" / "content" / "curriculum-content.v1.json"
+CATALOG_SHA = "b31abde0bffeb9d52cc0e9f316f2ee47a088d90ece1f0710e5aa5c823a687c6c"
+MASTER = HERE.parents[1] / "PharmVR-P0-RnD-20261128" / "input" / "curriculum_master.json"
+MASTER_SHA = "a804cc3d7641c58ddb3b2e67192955c5b88696dac1678a89f9cf40bef4fa6c44"
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def encode(data):
+    return (json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
+
+
+def run_checks(registry, catalog, master, review):
+    checks = []
+
+    def prove(name, condition, count=1):
+        if not condition:
+            raise AssertionError(name)
+        checks.append({"id": name, "outcome": "PASS", "count": count})
+
+    def reject(name, action, part):
+        try:
+            action()
+        except (ContractError, ValueError) as error:
+            prove(name, part in str(error))
+        else:
+            raise AssertionError(f"Unexpectedly accepted: {name}")
+
+    criteria = registry["criteriaById"]
+    links = registry["moduleLinksById"]
+    cases = registry["casesById"]
+    expected_keys = {
+        key for module_cases in links.values() for link in module_cases.values()
+        for scope in link["evidenceKeysByVariant"].values() for key in scope
+    }
+    prove("master-module-count", len(links) == 14)
+    prove("canonical-case-projection", len(cases) == 18 and sum(map(len, links.values())) == 19)
+    prove("one-shared-case-only", [case_id for case_id, case in cases.items() if len(case["moduleIds"]) > 1] == [SHARED_CASE])
+    prove("typed-evidence-exact-key-coverage", expected_keys == KEYS.keys() and len(KEYS) == 80, 80)
+    prove("preserve-master-rubric-id-label-points", all(
+        criteria[item["criterion_id"]]["label"] == item["label_master"]
+        and criteria[item["criterion_id"]]["maxPoints"] == item["max_points"]
+        for module in master["modules"] for item in module["rubric_master"]
+    ) and len(criteria) == 72, 72)
+    prove("preserve-module-maxima", all(sum(criteria[key]["maxPoints"] for key in link["mappedCriterionIds"]) == 100
+          for module_links in links.values() for link in module_links.values()), 19)
+    prove("product-rps-research-boundaries", sum(item["productWeightPercent"] for item in catalog["modules"]) == 100
+          and sum(item["rpsWeightPercent"] for item in catalog["modules"]) == 99.5
+          and catalog["modules"][5]["productWeightPercent"] == 8 and catalog["modules"][5]["rpsWeightPercent"] == 7.5
+          and {item["id"] for item in catalog["modules"] if item["dissertationResearchScope"]} == {"S05", "S06", "S07", "S10"})
+    prove("authority-retained", Counter(item["legacyAuthority"] for item in criteria.values()) == {"SERVER_PROPOSED": 27, "REVIEWER": 45})
+    prove("all-review-methods-pending", review["reviewedCount"] == 45
+          and all(not item["autoScoreAvailable"] and item["ruleRef"] is None
+                  and item["status"] == "METHOD_APPROVAL_PENDING" for item in review["recommendationsByCriterionId"].values()), 45)
+
+    def pilot_session(module_id, mode="assessment", variant="deviation"):
+        return session_key(registry, "actor-A", "attempt-A", module_id, SHARED_CASE, SHARED_REVISION, mode, variant)
+
+    attempt_key = pilot_session("S05")
+    prove("shared-case-exact-one-session-identity", attempt_key == pilot_session("S06"))
+    prove("session-mode-isolation", attempt_key != pilot_session("S05", "training"))
+    prove("session-actor-and-attempt-isolation", attempt_key != session_key(
+        registry, "actor-B", "attempt-A", "S05", SHARED_CASE, SHARED_REVISION, "assessment", "deviation")
+        and attempt_key != session_key(
+        registry, "actor-A", "attempt-B", "S05", SHARED_CASE, SHARED_REVISION, "assessment", "deviation")
+    )
+    resume = {"sessionKey": attempt_key, "variant": "deviation"}
+    prove("shared-resume-preserves-variant", validate_prior_session(
+        registry, resume, "actor-A", "attempt-A", "S06", SHARED_CASE, SHARED_REVISION, "assessment", "deviation"
+    ) == attempt_key)
+    reject("reject-variant-flip", lambda: validate_prior_session(
+        registry, resume, "actor-A", "attempt-A", "S06", SHARED_CASE, SHARED_REVISION, "assessment", "normal"
+    ), "cannot change")
+    reject("reject-stale-revision", lambda: find_link(registry, "S05", SHARED_CASE, "draft.0", "assessment", "normal"), "revision")
+    reject("reject-unknown-case", lambda: find_link(registry, "S05", "missing", SHARED_REVISION, "assessment", "normal"), "Unknown")
+    reject("reject-cross-module-link", lambda: pilot_session("S07"), "no link")
+
+    def route(criterion_id, module_id, mode="assessment"):
+        return criterion_route(registry, criterion_id, module_id, SHARED_CASE, SHARED_REVISION, mode, "deviation")
+
+    prove("local-criterion-proof-is-narrow",
+          route("S05-R04", "S05")["disposition"] == "QUALIFIED_LOCAL_PROOF_ONLY"
+          and route("S06-R05", "S06")["disposition"] == "QUALIFIED_LOCAL_PROOF_ONLY"
+          and route("S06-R04", "S06")["disposition"] == "PACKAGE_PENDING")
+    prove("training-and-practice-unscored", all(route("S05-R04", "S05", mode)["disposition"] == "UNSCORED_MODE"
+          for mode in ("training", "practice")))
+    reject("reject-criterion-cross-ownership", lambda: route("S06-R05", "S05"), "does not belong")
+    route_count = 0
+    for module_id, module_links in links.items():
+        for case_id, link in module_links.items():
+            for criterion_id in link["mappedCriterionIds"]:
+                criterion_route(registry, criterion_id, module_id, case_id, link["canonicalRevision"], "assessment", "normal")
+                criterion_route(registry, criterion_id, module_id, case_id, link["canonicalRevision"], "training", "deviation")
+                route_count += 2
+    prove("all-criteria-route-to-typed-case-evidence", route_count > 0, route_count)
+
+    rogue = deepcopy(catalog)
+    rogue["modules"][1]["scenarios"][0]["id"] = "S01-FORM"
+    reject("reject-unexpected-case-id-collision", lambda: build_registry(rogue, CATALOG_SHA), "Unexpected repeated case ID")
+    rogue = deepcopy(catalog)
+    rogue["modules"][4]["scenarios"].append(rogue["modules"][4]["scenarios"][0])
+    reject("reject-duplicate-module-case-link", lambda: build_registry(rogue, CATALOG_SHA), "Duplicate module-case link")
+    rogue = deepcopy(catalog)
+    rogue["modules"][5]["scenarios"][0]["scale"] = "commercial"
+    reject("reject-shared-case-scale-conflict", lambda: build_registry(rogue, CATALOG_SHA), "attributes differ")
+
+    record = {
+        "evidenceId": "ev-pair", "attemptId": "attempt-A", "caseId": SHARED_CASE, "revision": SHARED_REVISION,
+        "moduleId": "S06", "mode": "assessment", "variant": "deviation", "key": "paired_raw_result",
+        "source": "SERVER_EVENT", "dataOrigin": "SYNTHETIC", "validity": "VALID", "sourceRef": "trace-result-A",
+        "value": {"granuleSampleId": "sample-G", "comparisonSampleId": "sample-C", "observations": [
+            {"observationRef": "measure-G", "sampleId": "sample-G", "methodRevision": "mock-v1",
+             "reading": {"value": 3, "unit": "SIM_INDEX"}, "elapsedMs": 110, "valid": True},
+            {"observationRef": "measure-C", "sampleId": "sample-C", "methodRevision": "mock-v1",
+             "reading": {"value": 5, "unit": "SIM_INDEX"}, "elapsedMs": 121, "valid": True},
+        ]},
+    }
+
+    def check_evidence(payload, verified_source="SERVER_EVENT"):
+        return validate_evidence(registry, KEYS, payload, verified_source=verified_source,
+                                 expected_attempt="attempt-A", expected_case=payload["caseId"])
+
+    prove("typed-pair-admissible-without-automatic-score", check_evidence(record)["scoreInputCandidate"]
+          and not check_evidence(record)["automaticPoints"])
+    prove("training-data-never-score-input", not check_evidence({**record, "mode": "training"})["scoreInputCandidate"])
+    prove("technical-missing-persistent-null", not check_evidence({
+        **record, "validity": "TECHNICAL_UNAVAILABLE", "value": None, "reasonCode": "SIM_TRANSPORT_LOSS",
+    })["scoreInputCandidate"])
+    prove("invalid-retained-without-score-input", not check_evidence({
+        **record, "validity": "INVALID", "reasonCode": "METHOD_REJECTED",
+    })["scoreInputCandidate"])
+    prove("unassessed-null-not-zero", validate_grade_state("PENDING", "PENDING", None, 15, "assessment")["points"] is None)
+    prove("true-zero-draft-is-zero", validate_grade_state("VALID", "DRAFT", 0, 15, "assessment")["points"] == 0)
+    reject("reject-technical-failure-zero", lambda: validate_grade_state("TECHNICAL_UNAVAILABLE", "DRAFT", 0, 15, "assessment"), "Only valid")
+    reject("reject-invalid-failure-zero", lambda: validate_grade_state("INVALID", "DRAFT", 0, 15, "assessment"), "Only valid")
+    reject("reject-pending-zero", lambda: validate_grade_state("PENDING", "PENDING", 0, 15, "assessment"), "null")
+    reject("reject-training-grade", lambda: validate_grade_state("VALID", "DRAFT", 2, 15, "training"), "Only valid")
+    reject("reject-final-grade", lambda: validate_grade_state("VALID", "FINAL", 8, 15, "assessment"), "disabled")
+    reject("reject-over-maximum-grade", lambda: validate_grade_state("VALID", "DRAFT", 16, 15, "assessment"), "Invalid draft")
+    reject("reject-frontend-server-source-spoof", lambda: check_evidence(record, "ACTOR_RESPONSE"), "server-attested")
+    reject("reject-real-data-into-fixture", lambda: check_evidence({**record, "dataOrigin": "OBSERVED_LAB"}), "synthetic evidence")
+    reject("reject-cross-attempt-evidence", lambda: check_evidence({**record, "attemptId": "attempt-B"}), "Wrong evidence")
+    reject("reject-cross-module-evidence", lambda: check_evidence({**record, "moduleId": "S05"}), "not allowed")
+    reject("reject-technical-failure-with-value", lambda: check_evidence({
+        **record, "validity": "TECHNICAL_UNAVAILABLE", "reasonCode": "SIM_TRANSPORT_LOSS",
+    }), "null")
+    unit_record = deepcopy(record)
+    unit_record["value"]["observations"][0]["reading"]["unit"] = "mg"
+    reject("reject-real-quantity-unit", lambda: check_evidence(unit_record), "unsupported vocabulary or unit")
+    dup_record = deepcopy(record)
+    dup_record["value"]["comparisonSampleId"] = "sample-G"
+    reject("reject-duplicate-sample-roles", lambda: check_evidence(dup_record), "sample must differ")
+    invalid_record = deepcopy(record)
+    invalid_record["value"]["observations"][1]["valid"] = False
+    reject("reject-invalid-role-as-valid-pair", lambda: check_evidence(invalid_record), "both sample roles")
+    spoof_record = deepcopy(record)
+    spoof_record["value"]["score"] = 15
+    reject("reject-extra-learner-score-field", lambda: check_evidence(spoof_record), "unsupported fields")
+    deviation_record = {**record, "key": "incident", "variant": "normal",
+                        "value": {"incidentId": "I1", "faultCode": "HOLD", "originalEventRef": "E1"}}
+    reject("reject-deviation-envelope-from-normal-link", lambda: check_evidence(deviation_record), "not allowed")
+    broken_recheck = {**deviation_record, "key": "recheck", "variant": "deviation",
+                      "value": {"incidentId": "I1", "originalEventRef": "E1", "newEventRef": "E1", "cleared": True}}
+    reject("reject-recheck-overwrite", lambda: check_evidence(broken_recheck), "new event")
+
+    mold = {**record, "caseId": "S13-SUP", "revision": cases["S13-SUP"]["revision"], "moduleId": "S13", "key": "cavity_fill",
+            "value": {"moldId": "MOLD-SUP", "cavityId": "C10", "unitId": "U10", "fillStatusId": "COMPLETE", "eventRef": "E10"}}
+    prove("typed-mold-tenth-slot", check_evidence(mold)["admissibleRecord"])
+    reject("reject-eleventh-cavity", lambda: check_evidence({**mold, "value": {**mold["value"], "cavityId": "C11"}}), "Invalid mold")
+    machine = {**record, "caseId": "S11-SD", "revision": cases["S11-SD"]["revision"], "moduleId": "S11", "key": "machine_trace",
+               "value": {"machineId": "S11-SD", "lotId": "LOT-SD", "sampleId": "SAM-SD", "operations": [
+                   {"operationId": "inspect", "sequence": 1, "elapsedMs": 3, "eventRef": "E1"},
+                   {"operationId": "run_atomization", "sequence": 2, "elapsedMs": 9, "eventRef": "E2"},
+               ]}}
+    prove("typed-S11-machine-trace", check_evidence(machine)["admissibleRecord"])
+    bad_machine = deepcopy(machine)
+    bad_machine["value"]["operations"][1]["sequence"] = 1
+    reject("reject-machine-sequence-replay", lambda: check_evidence(bad_machine), "operation sequence")
+    doe = {**record, "caseId": "S14-QBD", "revision": cases["S14-QBD"]["revision"], "moduleId": "S14", "key": "doe_design",
+           "source": "ACTOR_RESPONSE", "value": {"factorIds": ["FA", "FB"], "factorialRunRefs": ["R1", "R2", "R3", "R4"],
+           "centerRunRefs": ["R5", "R6", "R7"], "confirmationRef": "R8"}}
+    prove("DoE-design-4-3-1", check_evidence(doe, "ACTOR_RESPONSE")["admissibleRecord"])
+    reject("reject-DoE-confirmation-overlap", lambda: check_evidence({
+        **doe, "value": {**doe["value"], "confirmationRef": "R2"}
+    }, "ACTOR_RESPONSE"), "must stay distinct")
+
+    assessment_views = 0
+    absent = {"facilitatorTask", "answerKey", "assessmentKey", "mappedCriterionIds", "localProofCriterionIds", "scientificOracle"}
+    for module in catalog["modules"]:
+        for case_data in module["scenarios"]:
+            revision = cases[case_data["id"]]["revision"]
+            for variant in ("normal", "deviation"):
+                view = learner_view(registry, module, case_data["id"], revision, "assessment", variant)
+                if absent.intersection(view) or view["learnerInstruction"] != module["modes"]["assessment"]:
+                    raise AssertionError("Assessment projection exposes facilitator content")
+                assessment_views += 1
+    prove("Assessment-learner-view-whitelist-and-neutral-content", assessment_views == 38, assessment_views)
+    return checks
+
+
+def outputs():
+    data = CATALOG.read_bytes()
+    master = MASTER.read_bytes()
+    if digest(data) != CATALOG_SHA or digest(master) != MASTER_SHA:
+        raise ValueError("Unexpected prior content/master drift")
+    catalog = json.loads(data)
+    registry = build_registry(catalog, CATALOG_SHA)
+    review = build_review(registry)
+    checks = run_checks(registry, catalog, json.loads(master), review)
+    learner_views = {
+        module["id"]: {
+            case_data["id"]: {
+                mode: {variant: learner_view(
+                    registry, module, case_data["id"], registry["casesById"][case_data["id"]]["revision"], mode, variant
+                ) for variant in ("normal", "deviation")} for mode in MODE_POLICY
+            } for case_data in module["scenarios"]
+        } for module in catalog["modules"]
+    }
+    evidence_contract = {
+        "contractVersion": "pharmvr.rnd.typed-evidence.v1",
+        "dataOrigin": "SYNTHETIC",
+        "sourceAttestation": "Trusted host verifies an authenticated source before validation. Client wire alone cannot claim server derivation.",
+        "validityStates": ["PENDING", "VALID", "INVALID", "TECHNICAL_UNAVAILABLE"],
+        "gradeStates": {"PENDING": None, "DRAFT": "requires valid assessment and separate scorer authorization", "FINAL": "DISABLED"},
+        "definitionsByKey": KEYS,
+    }
+    files = {
+        "registry.v1.json": encode(registry),
+        "evidence-definitions.v1.json": encode(evidence_contract),
+        "reviewer-method-review.v1.json": encode(review),
+        "learner-views.v1.json": encode({
+            "contractVersion": "pharmvr.rnd.learner-views.v1",
+            "delivery": "Serve only the authorized individual projection for the active mode and variant.",
+            "viewsByModuleId": learner_views,
+        }),
+    }
+    files["CONTRACT_RECEIPT.v1.json"] = encode({
+        "state": "OFFLINE_CONTRACT_CHECKS_PASS",
+        "scope": "Registry/typing/reviewer and projection fixtures only. No Laravel/Flutter/XR or staging credit.",
+        "sourceCatalogSha256": CATALOG_SHA,
+        "sourceMasterSha256": MASTER_SHA,
+        "cases": 18, "moduleCaseLinks": 19, "criteria": 72, "evidenceKeys": 80,
+        "reviewedLegacyReviewerCriteria": 45, "methodRecommendationCounts": review["summary"],
+        "checkGroups": len(checks), "observations": sum(item["count"] for item in checks), "checks": checks,
+        "artifacts": {name: digest(payload) for name, payload in files.items()},
+    })
+    return files
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify", action="store_true")
+    args = parser.parse_args()
+    for name, payload in outputs().items():
+        output = HERE / name
+        if args.verify:
+            if output.read_bytes() != payload:
+                raise ValueError(f"Generated contract differs: {name}")
+        else:
+            output.write_bytes(payload)
+    print("PASS: canonical registry, 80 evidence contracts, 45 reviewer recommendations, learner views and adversarial checks")
+
+
+if __name__ == "__main__":
+    main()

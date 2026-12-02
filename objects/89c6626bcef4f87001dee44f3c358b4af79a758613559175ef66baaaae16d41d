@@ -1,0 +1,84 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\{EducationContent, RuntimeVersion, Scene, TrainingModule, User, VrSceneContent, VrSceneLayout, VrSession};
+use App\Services\{LearningReadinessService, ProductionPathService};
+use Illuminate\Http\Request;
+
+/** Admin projections of existing learning records. No grants, writes or publishing. */
+final class LearningStudioController extends Controller
+{
+    public function journey(Request $request, LearningReadinessService $readiness)
+    {
+        $filters = $request->validate([
+            'search' => 'nullable|string|max:120',
+            'student_id' => 'nullable|integer|min:1',
+            'module_id' => 'nullable|integer|min:1',
+        ]);
+        $students = User::with('profile')->whereIn('role', [User::ROLE_STUDENT, 'user'])
+            ->when($filters['search'] ?? null, fn ($q, $search) => $q->where('name', 'like', '%'.$search.'%'))
+            ->orderBy('name')->orderBy('id')->paginate(15, ['*'], 'students_page')->withQueryString();
+        $student = !empty($filters['student_id'])
+            ? User::with('profile')->whereIn('role', [User::ROLE_STUDENT, 'user'])->findOrFail($filters['student_id']) : null;
+        $moduleOptions = $student ? TrainingModule::orderBy('title')->orderBy('id')->get(['id', 'title']) : collect();
+        $modules = $student ? TrainingModule::query()
+            ->when($filters['module_id'] ?? null, fn ($q, $id) => $q->whereKey($id))
+            ->orderBy('title')->orderBy('id')->paginate(15, ['*'], 'modules_page')->withQueryString() : null;
+        $decisions = [];
+        if ($student) {
+            foreach ($modules as $module) {
+                // Use the learner, never the inspecting admin's prerequisite bypass.
+                try {
+                    $decisions[$module->id] = $readiness->forModule($student, $module);
+                } catch (\Illuminate\Http\Exceptions\HttpResponseException|\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
+                    $status = $e instanceof \Illuminate\Http\Exceptions\HttpResponseException
+                        ? $e->getResponse()->getStatusCode() : $e->getStatusCode();
+                    if (!in_array($status, [403, 409, 503], true)) throw $e;
+                    // A monitoring projection is not a learner grant. Unknown facts
+                    // stay unavailable; do not fabricate false/zero completion flags.
+                    $decisions[$module->id] = ['projection_availability' => $status === 403 ? 'denied' : 'unavailable',
+                        'projection_status' => $status];
+                }
+            }
+        }
+        $sessions = $student ? VrSession::with(['scene', 'runtimeVersion'])
+            ->where('user_id', $student->id)
+            ->when($filters['module_id'] ?? null, fn ($q, $id) => $q->where('training_module_id', $id))
+            ->orderByDesc('id')->limit(10)->get() : collect();
+        return view('admin.learning-studio.journey', compact('students', 'student', 'modules', 'moduleOptions', 'decisions', 'sessions'));
+    }
+
+    public function curriculum(Request $request)
+    {
+        $filters = $request->validate(['search' => 'nullable|string|max:120']);
+        $modules = TrainingModule::with(['scenes' => fn ($q) => $q->withCount('steps'), 'assessments'])
+            ->when($filters['search'] ?? null, fn ($q, $search) => $q->where('title', 'like', '%'.$search.'%'))
+            ->orderBy('title')->orderBy('id')->paginate(15)->withQueryString();
+        $materialCounts = EducationContent::whereIn('training_module_id', $modules->pluck('id'))
+            ->selectRaw('training_module_id, count(*) as total')->groupBy('training_module_id')->pluck('total', 'training_module_id');
+        return view('admin.learning-studio.curriculum', compact('modules', 'materialCounts'));
+    }
+
+    public function scenarios(Request $request, ProductionPathService $productionPath)
+    {
+        $filters = $request->validate(['scene_id' => 'nullable|integer|min:1', 'search' => 'nullable|string|max:120']);
+        $selected = !empty($filters['scene_id']) ? Scene::findOrFail($filters['scene_id']) : null;
+        $scenes = Scene::with(['trainingModule', 'requiredPreviousScene', 'steps'])
+            ->when($selected, fn ($q) => $q->whereKey($selected->id))
+            ->when($filters['search'] ?? null, fn ($q, $search) => $q->where('title', 'like', '%'.$search.'%'))
+            ->orderBy('order_index')->orderBy('id')->paginate(10)->withQueryString();
+        $slugs = $scenes->map(fn ($scene) => $scene->canonicalSlug())->values();
+        $contents = VrSceneContent::whereIn('scene_slug', $slugs)
+            ->orderBy('scene_slug')->orderBy('content_key')->orderByDesc('version')
+            ->get(['id', 'scene_slug', 'content_key', 'locale', 'status', 'version', 'is_active'])->groupBy('scene_slug');
+        $layouts = VrSceneLayout::whereIn('scene_slug', $slugs)->orderByDesc('version')
+            ->get(['id', 'scene_slug', 'title', 'version', 'status'])->groupBy('scene_slug');
+        $versions = RuntimeVersion::withCount('sessions')
+            ->when($selected, fn ($q) => $q->where('scene_slug', $selected->canonicalSlug()))
+            ->orderByDesc('published_at')->orderByDesc('id')->paginate(15, ['*'], 'versions_page')->withQueryString();
+        $path = $productionPath;
+        return view('admin.learning-studio.scenarios', compact('scenes', 'selected', 'contents', 'layouts', 'versions', 'path'));
+    }
+}

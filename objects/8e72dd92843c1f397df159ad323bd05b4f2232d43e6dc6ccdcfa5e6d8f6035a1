@@ -1,0 +1,592 @@
+import 'dart:ui' as ui;
+import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../domain/models/profile_update_outcome.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+import 'dart:typed_data';
+import '../../../../core/theme/pharm_colors.dart';
+import '../../../../core/theme/pharm_text_styles.dart';
+import '../../../../core/utils/error_handler.dart';
+import '../../../../core/widgets/pharm_primary_button.dart';
+import '../../../../core/widgets/pharm_text_field.dart';
+import '../../domain/models/edit_profile_request.dart';
+import '../providers/edit_profile_provider.dart';
+import '../providers/profile_provider.dart';
+import '../../../../core/widgets/pharm_network_avatar.dart';
+
+class EditProfileScreen extends ConsumerStatefulWidget {
+  const EditProfileScreen({super.key});
+
+  @override
+  ConsumerState<EditProfileScreen> createState() => _EditProfileScreenState();
+}
+
+class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _emailCtrl;
+  late final TextEditingController _phoneCtrl;
+  late final TextEditingController _uniCtrl;
+  late final TextEditingController _semCtrl;
+  late final TextEditingController _nimCtrl;
+  AutovalidateMode _autovalidateMode = AutovalidateMode.disabled;
+  SelectedProfileAvatar? _selectedAvatar;
+  late final (int, Object?) _openingIdentity;
+  late final Map<String, String> _initial;
+  bool _identityChanged = false;
+  int _pickSequence = 0;
+  (int, Object?) _identity() {
+    final auth = ref.read(authProvider);
+    return (auth.sessionGeneration, auth.user?.id);
+  }
+
+  String? _textError(String? value, int maximum, {bool requiredText = false}) {
+    final text = value?.trim() ?? '';
+    if (requiredText && text.isEmpty) return 'Nama wajib diisi.';
+    if (text.runes.length > maximum) return 'Maksimal $maximum karakter.';
+    return null;
+  }
+
+  ProfileField<String> _field(String key, String text) =>
+      text.trim() == _initial[key]?.trim()
+      ? const ProfileField.omit()
+      : text.trim().isEmpty
+      ? const ProfileField.clear()
+      : ProfileField.set(text.trim());
+  Uint8List? _selectedImageBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = ref.read(profileProvider).user;
+    _nameCtrl = TextEditingController(text: user?.name ?? '');
+    _emailCtrl = TextEditingController(text: user?.email ?? '');
+    _phoneCtrl = TextEditingController(text: user?.phone ?? '');
+    _uniCtrl = TextEditingController(text: user?.university ?? '');
+    _semCtrl = TextEditingController(text: user?.semester?.toString() ?? '');
+    _nimCtrl = TextEditingController(text: user?.nim ?? '');
+    _openingIdentity = _identity();
+    _initial = {
+      'full_name': _nameCtrl.text,
+      'phone_number': _phoneCtrl.text,
+      'university': _uniCtrl.text,
+      'semester': _semCtrl.text,
+      'nim': _nimCtrl.text,
+    };
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _phoneCtrl.dispose();
+    _uniCtrl.dispose();
+    _semCtrl.dispose();
+    _nimCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickImage() async {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => Container(
+        padding: EdgeInsets.only(
+          top: 24,
+          left: 20,
+          right: 20,
+          bottom: MediaQuery.of(context).padding.bottom + 24,
+        ),
+        decoration: BoxDecoration(
+          color: PharmColors.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.5),
+              blurRadius: 40,
+              offset: const Offset(0, -10),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 24),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Text(
+              'Profile Photo',
+              style: PharmTextStyles.h4.copyWith(
+                color: PharmColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 28),
+            _ImageSourceTile(
+              icon: Icons.camera_alt_rounded,
+              label: 'Camera',
+              subtitle: 'Take a photo directly from your camera',
+              onTap: () {
+                Navigator.pop(context);
+                _handleImagePick(ImageSource.camera);
+              },
+            ),
+            const SizedBox(height: 12),
+            _ImageSourceTile(
+              icon: Icons.photo_library_rounded,
+              label: 'Gallery',
+              subtitle: 'Choose an image from your device storage',
+              onTap: () {
+                Navigator.pop(context);
+                _handleImagePick(ImageSource.gallery);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleImagePick(ImageSource source) async {
+    final pick = ++_pickSequence;
+    try {
+      final picker = ImagePicker();
+      final XFile? image = await picker.pickImage(
+        source: source,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 85,
+      );
+
+      if (image != null) {
+        final avatar = await SelectedProfileAvatar.fromXFile(image);
+        if (mounted &&
+            pick == _pickSequence &&
+            _identity() == _openingIdentity) {
+          setState(() {
+            _selectedAvatar = avatar;
+            _selectedImageBytes = avatar.bytes;
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted && _identity() == _openingIdentity) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e is ProfileInputFailure
+                  ? e.message
+                  : 'Foto belum dapat dipilih. Silakan coba lagi.',
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  void _submit() {
+    if (_identityChanged ||
+        _identity() != _openingIdentity ||
+        ref.read(editProfileProvider).isLoading) {
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() => _autovalidateMode = AutovalidateMode.onUserInteraction);
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    try {
+      final request = EditProfileRequest(
+        fullName: _field('full_name', _nameCtrl.text),
+        phoneNumber: _field('phone_number', _phoneCtrl.text),
+        university: _field('university', _uniCtrl.text),
+        semester: _semCtrl.text.trim() == _initial['semester']?.trim()
+            ? const ProfileField.omit()
+            : EditProfileRequest.parseSemester(_semCtrl.text),
+        nim: _field('nim', _nimCtrl.text),
+        avatar: _selectedAvatar,
+      );
+      ref.read(editProfileProvider.notifier).submitProfileChange(request);
+    } on ProfileInputFailure catch (e) {
+      PharmErrorHandler.showError(context, e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(authProvider.select((a) => (a.sessionGeneration, a.user?.id)), (
+      previous,
+      next,
+    ) {
+      if (next != _openingIdentity) {
+        ++_pickSequence;
+        for (final controller in [
+          _nameCtrl,
+          _emailCtrl,
+          _phoneCtrl,
+          _uniCtrl,
+          _semCtrl,
+          _nimCtrl,
+        ]) {
+          controller.clear();
+        }
+        setState(() {
+          _identityChanged = true;
+          _selectedAvatar = null;
+          _selectedImageBytes = null;
+        });
+      }
+    });
+
+    final editState = ref.watch(editProfileProvider);
+
+    ref.listen<EditProfileState>(editProfileProvider, (prev, next) {
+      if (next.error != null && prev?.error != next.error) {
+        setState(() {
+          _selectedAvatar = null;
+          _selectedImageBytes = null;
+        });
+        PharmErrorHandler.showError(
+          context,
+          PharmErrorHandler.sanitizeError(next.error!),
+        );
+      } else if (next.isSuccess &&
+          !_identityChanged &&
+          _identity() == _openingIdentity) {
+        PharmErrorHandler.showSuccess(context, 'Profil berhasil disimpan.');
+        context.pop();
+      }
+    });
+
+    return Scaffold(
+      backgroundColor: PharmColors.background,
+      appBar: AppBar(
+        backgroundColor: PharmColors.surface,
+        elevation: 0,
+        leading: IconButton(
+          tooltip: 'Batal',
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: PharmColors.textSecondary,
+            size: 20,
+          ),
+          onPressed: () => context.pop(),
+        ),
+        title: Text(
+          'Edit Profile',
+          style: PharmTextStyles.h4.copyWith(color: PharmColors.textPrimary),
+        ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Container(height: 1, color: PharmColors.divider),
+        ),
+      ),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 24,
+                ),
+                child: Form(
+                  key: _formKey,
+                  autovalidateMode: _autovalidateMode,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_identityChanged)
+                        const Text(
+                          'Sesi berubah. Kembali untuk membuka profil akun saat ini.',
+                        ),
+                      _buildAvatar(),
+                      const SizedBox(height: 28),
+                      _FormSection(
+                        title: 'Personal Information',
+                        children: [
+                          PharmTextField(
+                            labelText: 'FULL NAME',
+                            controller: _nameCtrl,
+                            prefixIcon: const Icon(Icons.person_outline),
+                            textInputAction: TextInputAction.next,
+                            validator: (v) =>
+                                _textError(v, 255, requiredText: true),
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            key: const ValueKey('profile-email-readonly'),
+                            controller: _emailCtrl,
+                            readOnly: true,
+                            decoration: const InputDecoration(
+                              labelText: 'EMAIL',
+                              prefixIcon: Icon(Icons.email_outlined),
+                              helperText:
+                                  'Perubahan email memerlukan verifikasi terpisah.',
+                              helperMaxLines: 3,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          PharmTextField(
+                            labelText: 'PHONE NUMBER',
+                            controller: _phoneCtrl,
+                            prefixIcon: const Icon(Icons.phone_outlined),
+                            keyboardType: TextInputType.phone,
+                            textInputAction: TextInputAction.next,
+                            validator: (v) => _textError(v, 30),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                      _FormSection(
+                        title: 'Academic Details',
+                        children: [
+                          PharmTextField(
+                            labelText: 'UNIVERSITY',
+                            controller: _uniCtrl,
+                            prefixIcon: const Icon(Icons.school_outlined),
+                            textInputAction: TextInputAction.next,
+                            validator: (v) => _textError(v, 255),
+                          ),
+                          const SizedBox(height: 16),
+                          PharmTextField(
+                            labelText: 'SEMESTER',
+                            controller: _semCtrl,
+                            prefixIcon: const Icon(
+                              Icons.calendar_today_outlined,
+                            ),
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.next,
+                            validator: (v) {
+                              try {
+                                EditProfileRequest.parseSemester(v ?? '');
+                                return null;
+                              } on ProfileInputFailure catch (e) {
+                                return e.message;
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 16),
+                          PharmTextField(
+                            labelText: 'NIM (STUDENT ID)',
+                            controller: _nimCtrl,
+                            prefixIcon: const Icon(Icons.badge_outlined),
+                            textInputAction: TextInputAction.done,
+                            validator: (v) => _textError(v, 100),
+                            onFieldSubmitted: (_) => _submit(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 32),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+              decoration: BoxDecoration(
+                color: PharmColors.background,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.4),
+                    blurRadius: 20,
+                    offset: const Offset(0, -5),
+                  ),
+                ],
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: PharmColors.primary.withOpacity(0.25),
+                      blurRadius: 15,
+                      spreadRadius: -2,
+                    ),
+                  ],
+                ),
+                child: PharmPrimaryButton(
+                  text: 'Simpan',
+                  icon: Icons.check_circle_outline,
+                  isLoading: editState.isLoading,
+                  onPressed: _identityChanged ? null : _submit,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAvatar() {
+    final user = ref.watch(profileProvider).user;
+    return Center(
+      child: Stack(
+        alignment: Alignment.bottomRight,
+        children: [
+          Hero(
+            tag: 'profile_avatar',
+            child: PharmNetworkAvatar(
+              url: _selectedAvatar == null ? user?.avatarUrl : null,
+              imageProvider: _selectedImageBytes != null
+                  ? MemoryImage(_selectedImageBytes!)
+                  : null,
+              displayName: user?.name ?? 'U',
+              size: 96,
+              borderWidth: 2,
+            ),
+          ),
+          Semantics(
+            label: 'Pilih foto profil',
+            button: true,
+            child: Material(
+              color: PharmColors.primary,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: _identityChanged ? null : _pickImage,
+                child: const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Icon(
+                    Icons.camera_alt,
+                    size: 16,
+                    color: PharmColors.background,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FormSection extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+  const _FormSection({required this.title, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 8, bottom: 12),
+          child: Text(
+            title.toUpperCase(),
+            style: PharmTextStyles.overline.copyWith(
+              color: PharmColors.primary,
+              letterSpacing: 2.0,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: Container(
+            decoration: BoxDecoration(
+              color: PharmColors.surface.withOpacity(0.4),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white.withOpacity(0.08)),
+            ),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    child: Container(color: Colors.transparent),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: children,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ImageSourceTile extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ImageSourceTile({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white.withOpacity(0.05),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: PharmColors.primary.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: PharmColors.primary, size: 24),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: PharmTextStyles.bodyBold.copyWith(
+                        color: PharmColors.textPrimary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: PharmTextStyles.caption.copyWith(
+                        color: PharmColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right,
+                color: PharmColors.textSecondary,
+                size: 20,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

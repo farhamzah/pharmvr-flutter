@@ -1,0 +1,24 @@
+<?php
+
+namespace App\Mail\Onboarding;
+
+use Carbon\CarbonInterface;
+use Illuminate\Mail\Mailable;
+
+final class VerifySignupEmail extends Mailable
+{
+    public function __construct(
+        private string $selector,
+        private string $verifier,
+        private ?CarbonInterface $expiresAt = null,
+    ) {}
+    public function build(): static
+    {
+        // Secret stays inside the fragment; GET/scanner must not consume it.
+        $url = config('onboarding.callback').'?selector='.rawurlencode($this->selector).'&verifier='.rawurlencode($this->verifier);
+        $deadline = $this->expiresAt?->copy()->timezone('Asia/Jakarta')
+            ->locale(app()->getLocale())->translatedFormat('j F Y, H:i');
+        return $this->from(config('onboarding.mail_from'), 'PharmVR')
+            ->subject(__('onboarding.mail_subject'))->view('emails.onboarding.verify-signup', ['actionUrl' => $url, 'deadline' => $deadline]);
+    }
+}

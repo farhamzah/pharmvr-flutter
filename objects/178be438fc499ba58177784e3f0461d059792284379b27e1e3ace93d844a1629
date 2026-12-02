@@ -1,0 +1,55 @@
+export type HsgAssessmentAction = 'set_parameters' | 'set_guard' | 'start' | 'stop';
+export type AssessmentParameter = { id: string; label: string; unit: string; editable: boolean };
+export type HsgAssessment = {
+  contract_version: 'PHVR_HSG_ASSESSMENT_1';
+  trial_id: string;
+  mode: 'assessment';
+  machine_id: 'hsg';
+  scenario_id: string;
+  assessment_phase: string;
+  parts: { id: string; label_id: string; label_en: string }[];
+  documents: { id: string; title: string; text: string }[];
+  safety: { code: string; label: string }[];
+  hmi: {
+    revision: number;
+    run_state: 'idle' | 'running' | 'stopped';
+    guard_closed: boolean;
+    parameters: AssessmentParameter[];
+    operator_setpoints: Record<string, number | null>;
+    allowed_actions: HsgAssessmentAction[];
+  };
+};
+
+const trialPattern = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
+export async function hsgAssessmentRequest(
+  token: string, trial: string,
+  event?: { event_id: string; revision: number; action: HsgAssessmentAction; input: object },
+  signal?: AbortSignal,
+) {
+  if (!import.meta.env.DEV || !['127.0.0.1', 'localhost'].includes(location.hostname) || !token || !trialPattern.test(trial))
+    throw new Error('Sesi Assessment aktif diperlukan.');
+  const response = await fetch('/api/v1/rnd-pilot/trials/' + trial + '/hsg-assessment' + (event ? '/events' : ''), {
+    method: event ? 'POST' : 'GET',
+    headers: { Accept: 'application/json', Authorization: 'Bearer ' + token, ...(event && { 'Content-Type': 'application/json' }) },
+    body: event ? JSON.stringify(event) : undefined,
+    cache: 'no-store',
+    credentials: 'omit',
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    signal: signal ?? AbortSignal.timeout(15000),
+  });
+  if (!response.ok) {
+    if (response.status === 409) throw new Error('Tindakan tidak sesuai dengan status atau revisi saat ini. Muat ulang konteks sesi.');
+    if (response.status === 422) throw new Error('Masukan HMI tidak diterima. Periksa satuan dan format.');
+    throw new Error('Assessment HSG tidak tersedia untuk sesi ini.');
+  }
+  const wire = await response.json();
+  const data = wire?.data as HsgAssessment | undefined;
+  if (wire?.success !== true || data?.contract_version !== 'PHVR_HSG_ASSESSMENT_1' || data?.trial_id !== trial ||
+    data?.mode !== 'assessment' || data?.machine_id !== 'hsg' || !Array.isArray(data.parts) ||
+    !Array.isArray(data.documents) || !Array.isArray(data.safety) || !Array.isArray(data.hmi?.parameters) ||
+    !Array.isArray(data.hmi?.allowed_actions) || !Number.isSafeInteger(data.hmi.revision))
+    throw new Error('Kontrak Assessment tidak sesuai.');
+  return data;
+}

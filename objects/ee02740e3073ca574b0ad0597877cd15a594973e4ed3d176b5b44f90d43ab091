@@ -1,0 +1,37 @@
+<?php
+
+namespace App\Http\Middleware\AgentJ;
+
+use App\Services\AdminMfa;
+use App\Services\AgentJ\{IntakeException, IntakeStore};
+use Closure;
+use Illuminate\Http\Request;
+
+final class EnsureIntakeAccess
+{
+    public function handle(Request $request, Closure $next)
+    {
+        try {
+            $mfa = app(AdminMfa::class);
+            if (!$request->user() || !$mfa->enabled() || !$mfa->verified($request)) {
+                throw new IntakeException('ACCESS_DENIED', 403);
+            }
+            app(IntakeStore::class)->authorize((int) $request->user()->id);
+            if ((int) $request->server('CONTENT_LENGTH', 0) > 262144) {
+                throw new IntakeException('PAYLOAD_TOO_LARGE', 413);
+            }
+            $response = $next($request);
+        } catch (IntakeException $e) {
+            $response = response()->view('admin.agent-j.error', ['reason' => $e->reason], $e->status);
+        } catch (\Throwable) {
+            // Do not send private content, SQL bindings or payload-bearing traces to logs/session.
+            $response = response()->view('admin.agent-j.error', ['reason' => 'REQUEST_FAILED'], 500);
+        }
+        return $response->withHeaders([
+            'Cache-Control' => 'no-store, private', 'Pragma' => 'no-cache',
+            'Referrer-Policy' => 'no-referrer', 'X-Robots-Tag' => 'noindex, nofollow, noarchive',
+            'X-Content-Type-Options' => 'nosniff', 'X-Frame-Options' => 'DENY',
+            'Content-Security-Policy' => "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+        ]);
+    }
+}

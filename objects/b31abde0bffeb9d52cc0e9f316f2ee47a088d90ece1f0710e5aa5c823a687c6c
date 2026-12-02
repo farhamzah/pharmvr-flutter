@@ -1,0 +1,3003 @@
+{
+  "contractVersion": "pharmvr.rnd.curriculum-content.v1",
+  "locale": "id-ID",
+  "asOf": "2026-11-29",
+  "state": "AUTHORED_LOCAL_CONTENT_DRAFT",
+  "masterSha256": "a804cc3d7641c58ddb3b2e67192955c5b88696dac1678a89f9cf40bef4fa6c44",
+  "masterRef": "../../PharmVR-P0-RnD-20261128/input/curriculum_master.json",
+  "academicMappingStatus": "DRAFT",
+  "officialGradeAvailable": false,
+  "pendingPoints": null,
+  "assessmentHintPolicy": "Instruksi dan peringatan keselamatan netral. Pisahkan petunjuk prosedur atau pembahasan jawaban dari Assessment.",
+  "rubricPolicy": {
+    "moduleMaxPoints": 100,
+    "criterionCount": 72,
+    "descriptorStatus": "DRAFT_VALIDATION_REQUIRED",
+    "scoreBands": "Deskriptor 0–4 memerlukan telaah pengampu. Toleransi dan aturan skor memerlukan oracle yang disetujui.",
+    "s09CandidateCap": {
+      "requiredUniqueValidTests": 5,
+      "capWhenInsufficient": 69,
+      "approval": null
+    }
+  },
+  "references": {
+    "CPOB24": {
+      "title": "Standar CPOB",
+      "url": "https://jdih.pom.go.id/view/slide/1564/7/2024/95136b545456a0908f22dbec9f86fcbb"
+    },
+    "CPOB25": {
+      "title": "Perubahan standar CPOB",
+      "url": "https://jdih.pom.go.id/view/slide/1643/7/2025/21da21b655930fce3d401366b2795484"
+    },
+    "FI6": {
+      "title": "Farmakope Indonesia edisi VI dan suplemen",
+      "url": "https://efi.kemkes.go.id/"
+    },
+    "ICHQ8": {
+      "title": "ICH Q8(R2) Pharmaceutical Development",
+      "url": "https://www.ema.europa.eu/en/scientific-guidelines/ich-q8-r2-pharmaceutical-development"
+    },
+    "ICHQ9": {
+      "title": "ICH Q9(R1) Quality Risk Management",
+      "url": "https://www.ema.europa.eu/en/scientific-guidelines/ich-q9-quality-risk-management"
+    },
+    "GEAFB": {
+      "title": "GEA Fluid Bed Processors",
+      "url": "https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-processors/"
+    },
+    "GEASD": {
+      "title": "GEA Pharmaceutical Spray Drying",
+      "url": "https://www.gea.com/en/assets/170517/"
+    },
+    "BUCHISD": {
+      "title": "Manual contoh spray dryer lab",
+      "url": "https://assets.buchi.com/image/upload/v1605800030/pdf/Operation-Manuals/OM_093001_B-290_en.pdf"
+    }
+  },
+  "modules": [
+    {
+      "id": "S01",
+      "revision": "draft.1",
+      "title": "Dasar formulasi solid",
+      "productScope": true,
+      "dissertationResearchScope": false,
+      "productWeightPercent": 3,
+      "rpsWeightPercent": 3,
+      "cpmkRps": [
+        1,
+        2,
+        4,
+        6
+      ],
+      "referenceIds": [
+        "FI6",
+        "ICHQ8",
+        "CPOB24",
+        "CPOB25"
+      ],
+      "lesson": "Verifikasi identitas bahan terhadap dokumen. Peran API dan eksipien ditautkan ke kebutuhan bentuk, proses dan kinerja yang hendak diuji.",
+      "modes": {
+        "training": "Ikuti Vira mencocokkan label dan dokumen lalu menyiapkan kartu fungsi bahan.",
+        "practice": "Pilih bahan dan proses untuk tiap bentuk. Periksa dokumen bila ada keraguan.",
+        "assessment": "Tinjau bahan dan kebutuhan bentuk. Simpan rancangan serta alasannya."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP01.1",
+          "observable": "Identifikasi dan klasifikasikan API/eksipien berdasarkan dokumen.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP01.2",
+          "observable": "Rancang granul, tablet dan kapsul serta jelaskan hubungan bahan, fungsi dan proses.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S01-FORM",
+          "revision": "draft.1",
+          "title": "Telaah formula tiga bentuk",
+          "roomIds": [
+            "01",
+            "02",
+            "03"
+          ],
+          "scale": "lab",
+          "equipmentCandidates": [
+            "bench penerimaan",
+            "label",
+            "neraca",
+            "kartu formula"
+          ],
+          "normal": {
+            "task": "Susun hubungan bahan, fungsi, bentuk serta proses bagi ketiga kartu bentuk.",
+            "evidenceKeys": [
+              "form_selection",
+              "function_map",
+              "material_checks",
+              "process_reason"
+            ]
+          },
+          "deviation": {
+            "signal": "Lot pada kemasan berbeda dari dokumen.",
+            "task": "Tahan bahan, telusuri selisih dan lakukan verifikasi ulang.",
+            "evidenceKeys": [
+              "form_selection",
+              "function_map",
+              "material_checks",
+              "process_reason",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S01-R01",
+          "label": "Prinsip formulasi",
+          "maxPoints": 30,
+          "indicatorId": "OP01.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "form_selection",
+            "process_reason"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menyebut bentuk tanpa prinsip.",
+            "2": "Menjelaskan satu bentuk.",
+            "3": "Menjelaskan prinsip ketiga bentuk.",
+            "4": "Menjelaskan ketiga bentuk, asumsi bahan dan keterbatasan data."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S01-R02",
+          "label": "Identifikasi bahan dan fungsi",
+          "maxPoints": 30,
+          "indicatorId": "OP01.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "material_checks",
+            "function_map"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Mencocokkan sebagian identitas.",
+            "2": "Mengidentifikasi API dan sebagian fungsi.",
+            "3": "Identitas dan fungsi mengikuti dokumen sah.",
+            "4": "Semua identitas, lot dan fungsi cocok dengan sumber; selisih tertelusur bila terjadi."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S01-R03",
+          "label": "Hubungan formula dengan proses",
+          "maxPoints": 40,
+          "indicatorId": "OP01.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "function_map",
+            "process_reason"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menyebut proses tanpa kaitan bahan.",
+            "2": "Menautkan satu fungsi ke tahap.",
+            "3": "Menautkan bahan ke tahap ketiga bentuk.",
+            "4": "Membandingkan alternatif dan membenarkan proses ketiga bentuk dengan bukti."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Identitas dan peran bahan",
+          "Alternatif formula dan proses tiga bentuk",
+          "Oracle pemeriksaan label"
+        ],
+        "approval": null
+      }
+    },
+    {
+      "id": "S02",
+      "revision": "draft.1",
+      "title": "Inkompatibilitas",
+      "productScope": true,
+      "dissertationResearchScope": false,
+      "productWeightPercent": 3,
+      "rpsWeightPercent": 3,
+      "cpmkRps": [
+        1,
+        4,
+        6
+      ],
+      "referenceIds": [
+        "ICHQ8",
+        "ICHQ9",
+        "FI6"
+      ],
+      "lesson": "Risiko kompatibilitas bergantung pada pasangan, kondisi studi dan kecukupan bukti. Gunakan bukti terpisah untuk pasangan bahan aktif, eksipien dan kemasan.",
+      "modes": {
+        "training": "Amati Vira membandingkan dua kartu studi beserta kondisi dan tingkat keyakinannya.",
+        "practice": "Periksa bukti tiga pasangan dan identifikasi data yang belum sebanding.",
+        "assessment": "Pilih bukti, simpulkan dan catat rekomendasi untuk tiap pasangan."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP02.1",
+          "observable": "Identifikasi risiko API–API, API–eksipien dan bahan pengemas.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP02.2",
+          "observable": "Pilih serta interpretasikan bukti, lalu tetapkan mitigasi atau studi lanjutan.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S02-COMPAT",
+          "revision": "draft.1",
+          "title": "Kajian kompatibilitas",
+          "roomIds": [
+            "02",
+            "06"
+          ],
+          "scale": "lab",
+          "equipmentCandidates": [
+            "arsip studi",
+            "sampel",
+            "bahan kemas",
+            "register risiko"
+          ],
+          "normal": {
+            "task": "Bandingkan tiga pasangan dan terbitkan telaah risiko berikut mitigasinya.",
+            "evidenceKeys": [
+              "mechanism_notes",
+              "mitigation_options",
+              "risk_pairs",
+              "study_comparison",
+              "study_record"
+            ]
+          },
+          "deviation": {
+            "signal": "Kondisi satu studi pembanding tidak setara.",
+            "task": "Tahan kesimpulan pasangan terkait dan minta bukti tambahan yang tepat.",
+            "evidenceKeys": [
+              "mechanism_notes",
+              "mitigation_options",
+              "risk_pairs",
+              "study_comparison",
+              "study_record",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S02-R01",
+          "label": "Mekanisme inkompatibilitas",
+          "maxPoints": 20,
+          "indicatorId": "OP02.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "mechanism_notes"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menyebut gejala tanpa mekanisme.",
+            "2": "Menjelaskan satu pasangan.",
+            "3": "Menjelaskan mekanisme dengan rujukan.",
+            "4": "Menelaah mekanisme dan ketidakpastian ketiga pasangan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S02-R02",
+          "label": "Identifikasi risiko",
+          "maxPoints": 25,
+          "indicatorId": "OP02.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "risk_pairs"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menamai bahan tanpa pasangan.",
+            "2": "Menandai sebagian pasangan.",
+            "3": "Mengidentifikasi risiko pada tiga pasangan.",
+            "4": "Menautkan masing-masing risiko, akibat dan bukti."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S02-R03",
+          "label": "Analisis bukti",
+          "maxPoints": 25,
+          "indicatorId": "OP02.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "study_comparison"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menyalin hasil tanpa konteks.",
+            "2": "Membandingkan sebagian kondisi.",
+            "3": "Menilai relevansi kondisi dan hasil.",
+            "4": "Memisahkan bukti yang sebanding, meragukan dan belum tersedia."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S02-R04",
+          "label": "Mitigasi",
+          "maxPoints": 20,
+          "indicatorId": "OP02.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "mitigation_options"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Tindakan tanpa alasan.",
+            "2": "Mitigasi sesuai pada sebagian risiko.",
+            "3": "Mitigasi cocok terhadap risiko.",
+            "4": "Membandingkan tindakan dan memberi kriteria verifikasi atau HOLD."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S02-R05",
+          "label": "Dokumentasi",
+          "maxPoints": 10,
+          "indicatorId": "OP02.2",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "study_record"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Satu data tanpa asal.",
+            "2": "Beberapa data bertaut sumber.",
+            "3": "Pasangan, sumber dan keputusan tertelusur.",
+            "4": "Seluruh kondisi, versi dan revisi keputusan tertelusur."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Pasangan, kondisi dan atribut studi",
+          "Klasifikasi risiko",
+          "Mitigasi dan bukti lanjut"
+        ],
+        "approval": null
+      }
+    },
+    {
+      "id": "S03",
+      "revision": "draft.1",
+      "title": "Serbuk dan pencampuran",
+      "productScope": true,
+      "dissertationResearchScope": false,
+      "productWeightPercent": 5,
+      "rpsWeightPercent": 5,
+      "cpmkRps": [
+        1
+      ],
+      "referenceIds": [
+        "ICHQ8",
+        "CPOB24",
+        "CPOB25"
+      ],
+      "lesson": "Serbuk terbagi dan tidak terbagi berbeda pada penyiapan, sampling dan penandaan. Urutan, sifat bahan serta pilihan mixer memengaruhi evaluasi homogenitas.",
+      "modes": {
+        "training": "Amati langkah perhitungan, urutan penambahan dan perbedaan etiket.",
+        "practice": "Siapkan kedua bentuk serta telusuri sumber pembacaan yang menyimpang.",
+        "assessment": "Tetapkan metode, jalankan pencampuran dan simpan hasil serta keputusan."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP03.1",
+          "observable": "Rancang perhitungan, urutan, pencampuran dan sampling homogenitas.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP03.2",
+          "observable": "Siapkan pulvis dan pulveres dengan bukti pembagian dan etiket sesuai kasus.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S03-POWDER",
+          "revision": "draft.1",
+          "title": "Pulvis dan pulveres",
+          "roomIds": [
+            "03",
+            "04"
+          ],
+          "scale": "lab-pilot",
+          "equipmentCandidates": [
+            "neraca",
+            "wadah pembagi",
+            "label",
+            "IBC atau blender"
+          ],
+          "normal": {
+            "task": "Lakukan persiapan, pencampuran, sampling dan penandaan untuk kedua bentuk.",
+            "evidenceKeys": [
+              "blend_reason",
+              "homogeneity_decision",
+              "method_choice",
+              "mixer_history",
+              "portion_labels",
+              "recipe_sequence"
+            ]
+          },
+          "deviation": {
+            "signal": "Satu lokasi sampling menyimpang pada fixture.",
+            "task": "Periksa urutan dan sampling, tahan hasil terkait dan simpan rujukan uji ulang.",
+            "evidenceKeys": [
+              "blend_reason",
+              "homogeneity_decision",
+              "method_choice",
+              "mixer_history",
+              "portion_labels",
+              "recipe_sequence",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S03-R01",
+          "label": "Prinsip pencampuran",
+          "maxPoints": 20,
+          "indicatorId": "OP03.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "blend_reason"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menyebut mixer tanpa prinsip.",
+            "2": "Mengaitkan satu faktor.",
+            "3": "Menjelaskan faktor yang relevan.",
+            "4": "Mengaitkan sifat bahan, skala, sampling dan keterbatasan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S03-R02",
+          "label": "Pemilihan metode",
+          "maxPoints": 20,
+          "indicatorId": "OP03.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "method_choice",
+            "portion_labels"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Metode tanpa kaitan bentuk.",
+            "2": "Pemilihan sesuai satu bentuk.",
+            "3": "Metode tepat bagi dua bentuk.",
+            "4": "Membandingkan alternatif dan kebutuhan pembagian/etiket."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S03-R03",
+          "label": "Urutan dan parameter",
+          "maxPoints": 25,
+          "indicatorId": "OP03.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "recipe_sequence"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Sebagian langkah tercatat di luar urutan.",
+            "2": "Urutan awal sah.",
+            "3": "Urutan, kalkulasi dan profil sah.",
+            "4": "Urutan, kalkulasi, versi profil dan selisih tertelusur."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S03-R04",
+          "label": "Operasi",
+          "maxPoints": 20,
+          "indicatorId": "OP03.2",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "mixer_history",
+            "portion_labels"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Satu aksi tanpa verifikasi.",
+            "2": "Sebagian operasi sah.",
+            "3": "Operasi serta etiket dua bentuk sah.",
+            "4": "Alat, batch, data proses dan hasil pembagian tertaut."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S03-R05",
+          "label": "Evaluasi",
+          "maxPoints": 15,
+          "indicatorId": "OP03.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "homogeneity_decision"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menyalin hasil tanpa interpretasi.",
+            "2": "Membaca sebagian pola.",
+            "3": "Menilai homogenitas dengan alasan.",
+            "4": "Membandingkan lokasi, menjelaskan selisih dan menentukan tindak lanjut."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Kalkulasi dan desain sampling",
+          "Mode operasi mixer",
+          "Pola pembagian dan etiket"
+        ],
+        "approval": null
+      }
+    },
+    {
+      "id": "S04",
+      "revision": "draft.1",
+      "title": "Pengecilan ukuran partikel",
+      "productScope": true,
+      "dissertationResearchScope": false,
+      "productWeightPercent": 5,
+      "rpsWeightPercent": 5,
+      "cpmkRps": [
+        1
+      ],
+      "referenceIds": [
+        "FI6",
+        "ICHQ8",
+        "CPOB24",
+        "CPOB25"
+      ],
+      "lesson": "Penggilingan mengubah ukuran dan pengayakan memisahkan fraksi. Tinjau distribusi dengan identitas sampel, metode dan kondisi alat.",
+      "modes": {
+        "training": "Amati perbedaan mekanisme mill dan sieve serta cara membaca distribusi.",
+        "practice": "Cocokkan alat dan target. Telaah screen bila profil menyimpang.",
+        "assessment": "Pilih, operasikan dan evaluasi peralatan sesuai kasus."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP04.1",
+          "observable": "Pilih alat sesuai sifat bahan dan target distribusi.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP04.2",
+          "observable": "Bandingkan distribusi awal/akhir untuk menjelaskan penyimpangan dan koreksi.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S04-PSD",
+          "revision": "draft.1",
+          "title": "Penggilingan dan pemisahan fraksi",
+          "roomIds": [
+            "02",
+            "04"
+          ],
+          "scale": "pilot",
+          "equipmentCandidates": [
+            "mill teridentifikasi",
+            "pengayak",
+            "bench distribusi ukuran"
+          ],
+          "normal": {
+            "task": "Bandingkan data awal dan hasil masing-masing operasi.",
+            "evidenceKeys": [
+              "config_readback",
+              "device_choice",
+              "mechanism_map",
+              "operation_log",
+              "paired_distribution"
+            ]
+          },
+          "deviation": {
+            "signal": "Distribusi akhir berubah sesudah konfigurasi screen menyimpang.",
+            "task": "Periksa konfigurasi dan tautkan koreksi dengan data asli.",
+            "evidenceKeys": [
+              "config_readback",
+              "device_choice",
+              "mechanism_map",
+              "operation_log",
+              "paired_distribution",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S04-R01",
+          "label": "Prinsip pengecilan",
+          "maxPoints": 20,
+          "indicatorId": "OP04.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "mechanism_map"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Nama alat saja.",
+            "2": "Satu mekanisme terjelaskan.",
+            "3": "Dua mekanisme dibedakan.",
+            "4": "Dua mekanisme ditautkan ke distribusi dan risiko salah pilih."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S04-R02",
+          "label": "Pemilihan teknologi",
+          "maxPoints": 20,
+          "indicatorId": "OP04.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "device_choice"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Alat dipilih tanpa alasan.",
+            "2": "Satu sifat bahan dikaitkan.",
+            "3": "Alat sesuai bahan dan target.",
+            "4": "Teknologi alternatif dan batas pemakaian dipertimbangkan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S04-R03",
+          "label": "Parameter",
+          "maxPoints": 20,
+          "indicatorId": "OP04.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "config_readback"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Setup parsial tanpa identitas.",
+            "2": "Sebagian setup tertaut.",
+            "3": "Setelan sah bertaut alat.",
+            "4": "Versi, screen, unit dan readback memenuhi oracle kasus."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S04-R04",
+          "label": "Operasi",
+          "maxPoints": 25,
+          "indicatorId": "OP04.2",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "operation_log"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Aksi tanpa kesiapan.",
+            "2": "Sebagian siklus sah.",
+            "3": "Siklus lengkap setelah kesiapan.",
+            "4": "Kedua operasi dan kondisi penguncian/hasil dapat ditelusuri."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S04-R05",
+          "label": "Evaluasi",
+          "maxPoints": 15,
+          "indicatorId": "OP04.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "paired_distribution"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menyebut perbedaan tanpa bukti.",
+            "2": "Membaca sebagian data.",
+            "3": "Membandingkan data dalam konteks metode.",
+            "4": "Menjelaskan distribusi dan membenarkan koreksi dengan data dan riwayat alat."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Identitas mill dan sieve",
+          "Screen dan metode ukuran",
+          "Target dan toleransi kasus"
+        ],
+        "approval": null
+      }
+    },
+    {
+      "id": "S05",
+      "revision": "draft.1",
+      "title": "Granulasi",
+      "productScope": true,
+      "dissertationResearchScope": true,
+      "productWeightPercent": 5,
+      "rpsWeightPercent": 5,
+      "cpmkRps": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "referenceIds": [
+        "ICHQ8",
+        "CPOB24",
+        "CPOB25",
+        "GEAFB"
+      ],
+      "lesson": "Granulasi basah dan kering berbeda mekanisme. Kempa langsung melewati granulasi. Bukti kesiapan dan serah terima mengikat operasi dengan sampel yang diuji.",
+      "modes": {
+        "training": "Ikuti Vira memeriksa kesiapan, mengoperasikan rute kasus dan menyiapkan alikuot.",
+        "practice": "Jalankan pekerjaan dan periksa prasyarat bila mesin tertahan.",
+        "assessment": "Pilih rute, jalankan pekerjaan dan catat identitas serta keputusan."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP05.1",
+          "observable": "Bandingkan tiga rute dan alasan pemilihan.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP05.2",
+          "observable": "Jalankan granulasi, tangani prasyarat/deviasi dan hasilkan serah terima yang tertelusur.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S05-S06-WET-COMPARISON",
+          "revision": "draft.1",
+          "title": "Granulasi basah hingga alikuot",
+          "roomIds": [
+            "04",
+            "05"
+          ],
+          "scale": "pilot",
+          "equipmentCandidates": [
+            "HSG",
+            "FBD",
+            "pengayak",
+            "meja label/transfer"
+          ],
+          "normal": {
+            "task": "Periksa kesiapan, jalankan kasus basah lalu identifikasi lot, alikuot dan transfer.",
+            "evidenceKeys": [
+              "outcome_review",
+              "process_design",
+              "ready_evidence",
+              "route_comparison",
+              "route_reason",
+              "server_run",
+              "traceable_transfer"
+            ]
+          },
+          "deviation": {
+            "signal": "Kesiapan belum lengkap atau label penerimaan tidak cocok.",
+            "task": "Tahan langkah terdampak, telusuri sumber dan simpan koreksi.",
+            "evidenceKeys": [
+              "outcome_review",
+              "process_design",
+              "ready_evidence",
+              "route_comparison",
+              "route_reason",
+              "server_run",
+              "traceable_transfer",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        },
+        {
+          "id": "S05-DRY-DIRECT",
+          "revision": "draft.1",
+          "title": "Rute kering dan pembanding kempa langsung",
+          "roomIds": [
+            "04"
+          ],
+          "scale": "pilot",
+          "equipmentCandidates": [
+            "unit pemadatan kering kandidat",
+            "alat pengolahan hasil",
+            "kartu pembanding"
+          ],
+          "normal": {
+            "task": "Jalankan rute kering setelah alat disahkan dan bandingkan tahapannya dengan kempa langsung.",
+            "evidenceKeys": [
+              "outcome_review",
+              "process_design",
+              "ready_evidence",
+              "route_comparison",
+              "route_reason",
+              "server_run",
+              "traceable_transfer"
+            ]
+          },
+          "deviation": {
+            "signal": "Rute terpilih tidak sesuai tujuan material.",
+            "task": "Telaah mekanisme dan alasan sebelum mengulangi pilihan.",
+            "evidenceKeys": [
+              "outcome_review",
+              "process_design",
+              "ready_evidence",
+              "route_comparison",
+              "route_reason",
+              "server_run",
+              "traceable_transfer",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S05-R01",
+          "label": "Teori granulasi",
+          "maxPoints": 15,
+          "indicatorId": "OP05.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "route_comparison"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menyebut satu rute tanpa mekanisme.",
+            "2": "Membedakan dua rute secara umum.",
+            "3": "Membedakan ketiga pilihan dan kempa langsung.",
+            "4": "Menjelaskan mekanisme, tahapan dan batas penerapan ketiganya."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S05-R02",
+          "label": "Pemilihan metode",
+          "maxPoints": 20,
+          "indicatorId": "OP05.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "route_reason"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Rute dipilih tanpa alasan.",
+            "2": "Rute dikaitkan dengan satu kondisi.",
+            "3": "Rute dijustifikasi dengan kondisi dan target kasus.",
+            "4": "Alternatif dan batas penerapan juga ditimbang."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S05-R03",
+          "label": "Rancangan",
+          "maxPoints": 25,
+          "indicatorId": "OP05.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "process_design"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Alat tanpa urutan.",
+            "2": "Sebagian alur layak.",
+            "3": "Alat, pemeriksaan dan urutan sesuai.",
+            "4": "Rancangan mempertimbangkan prasyarat, titik kontrol dan konsekuensi kegagalan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S05-R04",
+          "label": "Operasi",
+          "maxPoints": 25,
+          "indicatorId": "OP05.2",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "ready_evidence",
+            "server_run",
+            "traceable_transfer"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Sebagian langkah sah tanpa lot.",
+            "2": "Kesiapan dan sebagian operasi terverifikasi.",
+            "3": "Operasi sah menghasilkan lot yang terikat.",
+            "4": "Urutan sah terverifikasi dan alikuot bertaut lot serta serah terima."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S05-R05",
+          "label": "Evaluasi",
+          "maxPoints": 15,
+          "indicatorId": "OP05.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "outcome_review",
+            "traceable_transfer"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Mengaku selesai tanpa bukti.",
+            "2": "Meninjau sebagian kondisi.",
+            "3": "Mengevaluasi operasi dan hasil dengan alasan.",
+            "4": "Mengevaluasi bukti operasi, deviasi dan hasil serta batas implikasinya."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Formula dan rute",
+          "Peralatan/interlock dan respons",
+          "Tahap material dan definisi alikuot"
+        ],
+        "approval": null
+      },
+      "localModeCopy": "rnd-s05-s06-copy.v1.json"
+    },
+    {
+      "id": "S06",
+      "revision": "draft.1",
+      "title": "Evaluasi serbuk dan granul",
+      "productScope": true,
+      "dissertationResearchScope": true,
+      "productWeightPercent": 8,
+      "rpsWeightPercent": 7.5,
+      "cpmkRps": [
+        2,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "referenceIds": [
+        "FI6",
+        "ICHQ8",
+        "CPOB24",
+        "CPOB25"
+      ],
+      "lesson": "Alir, densitas, ukuran dan kadar air mengukur atribut berbeda. Hasil granul dan serbuk pembanding disimpan menurut peran, identitas, metode, unit dan validitas.",
+      "modes": {
+        "training": "Amati Vira menerima label dan membandingkan dua hasil sesuai peran sampel.",
+        "practice": "Periksa data dan telusuri label yang meragukan sebelum lanjut.",
+        "assessment": "Laksanakan uji kasus dan simpan interpretasi dengan bukti."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP06.1",
+          "observable": "Pilih metode alir, densitas, ukuran dan kadar air.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP06.2",
+          "observable": "Jalankan prosedur dan dokumentasikan data mentah, derivasi, keputusan serta hasil invalid.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S05-S06-WET-COMPARISON",
+          "revision": "draft.1",
+          "title": "Uji demonstrasi sampel granul dan serbuk",
+          "roomIds": [
+            "04",
+            "05"
+          ],
+          "scale": "pilot",
+          "equipmentCandidates": [
+            "bench penerimaan",
+            "label",
+            "alat uji demonstrasi"
+          ],
+          "normal": {
+            "task": "Terima alikuot S05 dan uji alikuot serta pembanding dengan satu metode demonstrasi.",
+            "evidenceKeys": [
+              "comparison_reason",
+              "method_selection",
+              "paired_raw_result",
+              "receipt_trace",
+              "repeat_trace",
+              "test_principle"
+            ]
+          },
+          "deviation": {
+            "signal": "Label penerimaan berbeda dari serah terima.",
+            "task": "Terapkan HOLD, telusuri label asli dan rekam verifikasi ulang.",
+            "evidenceKeys": [
+              "comparison_reason",
+              "method_selection",
+              "paired_raw_result",
+              "receipt_trace",
+              "repeat_trace",
+              "test_principle",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        },
+        {
+          "id": "S06-FOUR-METHODS",
+          "revision": "draft.1",
+          "title": "Empat kelompok evaluasi",
+          "roomIds": [
+            "02",
+            "05"
+          ],
+          "scale": "lab-pilot",
+          "equipmentCandidates": [
+            "neraca",
+            "alat alir",
+            "alat densitas",
+            "alat distribusi ukuran",
+            "alat kadar air"
+          ],
+          "normal": {
+            "task": "Jalankan empat kelompok metode sesuai material dan tautkan data dengan derivasi.",
+            "evidenceKeys": [
+              "comparison_reason",
+              "method_selection",
+              "paired_raw_result",
+              "receipt_trace",
+              "repeat_trace",
+              "test_principle"
+            ]
+          },
+          "deviation": {
+            "signal": "Satu hasil invalid atau perlu ulangan.",
+            "task": "Periksa metode, status alat dan sampel serta simpan data awal dan ulang.",
+            "evidenceKeys": [
+              "comparison_reason",
+              "method_selection",
+              "paired_raw_result",
+              "receipt_trace",
+              "repeat_trace",
+              "test_principle",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S06-R01",
+          "label": "Prinsip evaluasi",
+          "maxPoints": 15,
+          "indicatorId": "OP06.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "test_principle"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menyebut uji tanpa prinsip.",
+            "2": "Menjelaskan satu kelompok metode.",
+            "3": "Menghubungkan kelompok dengan atribut dan sampel.",
+            "4": "Menjelaskan prinsip, keterbatasan dan penerapan ke sampel serta pembanding."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S06-R02",
+          "label": "Pemilihan metode",
+          "maxPoints": 20,
+          "indicatorId": "OP06.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "method_selection"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Metode tanpa konteks.",
+            "2": "Metode relevan untuk satu atribut.",
+            "3": "Metode dan basis perbandingan sesuai kasus.",
+            "4": "Alternatif, skala dan keterbatasan pilihan dijelaskan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S06-R03",
+          "label": "Prosedur",
+          "maxPoints": 25,
+          "indicatorId": "OP06.2",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "receipt_trace",
+            "repeat_trace"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Identitas sebagian tercatat.",
+            "2": "Sampel dikenali dengan prosedur belum lengkap.",
+            "3": "Identitas dan urutan terverifikasi.",
+            "4": "Pemeriksaan sah dan HOLD/koreksi tertaut bila relevan; riwayat awal dipertahankan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S06-R04",
+          "label": "Pengujian",
+          "maxPoints": 25,
+          "indicatorId": "OP06.2",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "paired_raw_result"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Bacaan parsial tanpa pasangan.",
+            "2": "Satu peran sampel menghasilkan bukti sah.",
+            "3": "Dua peran menghasilkan bukti sah bertaut metode.",
+            "4": "Data asli dua peran, metode, unit dan pengulangan relevan tertelusur."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S06-R05",
+          "label": "Interpretasi",
+          "maxPoints": 15,
+          "indicatorId": "OP06.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "paired_raw_result",
+            "comparison_reason"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Klaim tanpa rujukan hasil.",
+            "2": "Mendukung sebagian tafsir dengan hasil.",
+            "3": "Menggunakan kedua hasil untuk tafsir beralasan.",
+            "4": "Membandingkan kedua hasil, memisahkan observasi dan simpulan, serta menyatakan batas bukti."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Empat metode, bahan dan unit",
+          "Replikasi dan status sah",
+          "Kalkulasi dan interpretasi"
+        ],
+        "approval": null
+      },
+      "localModeCopy": "rnd-s05-s06-copy.v1.json"
+    },
+    {
+      "id": "S07",
+      "revision": "draft.1",
+      "title": "Pembuatan tablet",
+      "productScope": true,
+      "dissertationResearchScope": true,
+      "productWeightPercent": 10,
+      "rpsWeightPercent": 10,
+      "cpmkRps": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "referenceIds": [
+        "FI6",
+        "ICHQ8",
+        "CPOB24",
+        "CPOB25"
+      ],
+      "lesson": "Final mixing, kesiapan tooling dan kompresi memengaruhi hasil tablet. Data IPC mendukung keputusan penahanan atau koreksi bila relevan.",
+      "modes": {
+        "training": "Lihat Vira menautkan final mix, komponen press dan sampel IPC.",
+        "practice": "Periksa setup dan telaah tren IPC. Gunakan bantuan bila titik kontrol terlewat.",
+        "assessment": "Jalankan proses dan simpulkan dari bukti IPC."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP07.1",
+          "observable": "Siapkan final mix, verifikasi pilot press dan jalankan kompresi.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP07.2",
+          "observable": "Gunakan IPC untuk menjelaskan cacat dan membuktikan tindak lanjut.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S07-PRESS",
+          "revision": "draft.1",
+          "title": "Final mix, press dan IPC",
+          "roomIds": [
+            "04",
+            "05"
+          ],
+          "scale": "pilot",
+          "equipmentCandidates": [
+            "final mixer",
+            "tablet press",
+            "feed frame",
+            "tooling",
+            "bench IPC"
+          ],
+          "normal": {
+            "task": "Siapkan campuran, periksa press, operasikan dan telaah sampel.",
+            "evidenceKeys": [
+              "compression_principle",
+              "ipc_review",
+              "mix_record",
+              "press_config",
+              "press_trace"
+            ]
+          },
+          "deviation": {
+            "signal": "Gejala fisik atau data IPC menyimpang.",
+            "task": "Tahan produk terdampak, telusuri kemungkinan sebab dan verifikasi koreksi.",
+            "evidenceKeys": [
+              "compression_principle",
+              "ipc_review",
+              "mix_record",
+              "press_config",
+              "press_trace",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S07-R01",
+          "label": "Prinsip pembuatan",
+          "maxPoints": 15,
+          "indicatorId": "OP07.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "compression_principle"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Nama proses tanpa prinsip.",
+            "2": "Menjelaskan satu tahap.",
+            "3": "Menjelaskan final mix dan kompresi.",
+            "4": "Mengaitkan mekanisme, sifat bahan dan risiko ke hasil."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S07-R02",
+          "label": "Final mixing",
+          "maxPoints": 20,
+          "indicatorId": "OP07.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "mix_record"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Catatan pencampuran parsial.",
+            "2": "Rangkaian awal tanpa verifikasi.",
+            "3": "Final mixing lengkap dan terikat label.",
+            "4": "Identitas batch, tahapan, pemeriksaan dan serah terima sah."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S07-R03",
+          "label": "Parameter kompresi",
+          "maxPoints": 25,
+          "indicatorId": "OP07.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "press_config"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Satu setelan tanpa readback.",
+            "2": "Setup parsial bertaut alat.",
+            "3": "Setelan yang diperlukan terverifikasi.",
+            "4": "Tooling, versi setelan dan data kesiapan terikat ke run."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S07-R04",
+          "label": "Operasi press",
+          "maxPoints": 25,
+          "indicatorId": "OP07.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "press_trace"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Aksi tanpa siklus.",
+            "2": "Sebagian operasi sah.",
+            "3": "Siklus selesai setelah kesiapan.",
+            "4": "Siklus, interlock dan STOP/HOLD tertaut bila relevan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S07-R05",
+          "label": "IPC",
+          "maxPoints": 15,
+          "indicatorId": "OP07.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "ipc_review"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menyebut data tanpa implikasi.",
+            "2": "Mengenali hasil menyimpang.",
+            "3": "Mengambil keputusan beralasan.",
+            "4": "Menjelaskan gejala, hipotesis, keputusan dan kualitas verifikasi koreksi."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Model pilot press dan setelan",
+          "Metode IPC",
+          "Pustaka cacat, toleransi dan status HOLD"
+        ],
+        "approval": null
+      }
+    },
+    {
+      "id": "S08",
+      "revision": "draft.1",
+      "title": "Pembuatan kapsul",
+      "productScope": true,
+      "dissertationResearchScope": false,
+      "productWeightPercent": 5,
+      "rpsWeightPercent": 5,
+      "cpmkRps": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
+      "referenceIds": [
+        "FI6",
+        "ICHQ8",
+        "CPOB24",
+        "CPOB25"
+      ],
+      "lesson": "Karakter isi dan cangkang memengaruhi pengisian serta penutupan. Semiotomatis adalah praktik utama, turret otomatis pembanding.",
+      "modes": {
+        "training": "Ikuti pemasangan dan pengisian yang ditunjukkan Vira. Bandingkan aksi operator kedua alat.",
+        "practice": "Latih pengisian dan penutupan serta telaah hasil IPC.",
+        "assessment": "Pilih bahan, operasikan pengisi dan dokumentasikan keputusan."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP08.1",
+          "observable": "Pilih cangkang/isi dan operasikan semiotomatis lalu jelaskan alur otomatis.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP08.2",
+          "observable": "Evaluasi pengisian, penutupan dan cacat.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S08-CAPSULE",
+          "revision": "draft.1",
+          "title": "Kapsul keras semiotomatis",
+          "roomIds": [
+            "04",
+            "05"
+          ],
+          "scale": "pilot",
+          "equipmentCandidates": [
+            "filler semiotomatis",
+            "turret pembanding",
+            "bench IPC"
+          ],
+          "normal": {
+            "task": "Pilih cangkang dan isi, operasikan semiotomatis serta evaluasi hasil.",
+            "evidenceKeys": [
+              "capsule_ipc",
+              "capsule_principle",
+              "filler_config",
+              "filler_trace",
+              "shell_fill_selection"
+            ]
+          },
+          "deviation": {
+            "signal": "Sebagian hasil menunjukkan isi atau penutupan menyimpang.",
+            "task": "Pisahkan unit dan dokumentasikan koreksi serta pemeriksaan ulang.",
+            "evidenceKeys": [
+              "capsule_ipc",
+              "capsule_principle",
+              "filler_config",
+              "filler_trace",
+              "shell_fill_selection",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S08-R01",
+          "label": "Prinsip kapsul",
+          "maxPoints": 15,
+          "indicatorId": "OP08.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "capsule_principle"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Nama bentuk tanpa mekanisme.",
+            "2": "Sebagian alur terjelaskan.",
+            "3": "Alur semiotomatis dan otomatis berbeda jelas.",
+            "4": "Kedua mekanisme terkait sifat isi, cangkang, kontrol dan risiko."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S08-R02",
+          "label": "Cangkang dan isi",
+          "maxPoints": 20,
+          "indicatorId": "OP08.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "shell_fill_selection"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Pilihan tanpa alasan.",
+            "2": "Satu pertimbangan relevan.",
+            "3": "Pilihan sesuai dan dijustifikasi.",
+            "4": "Alternatif dan risiko pengisian/penutupan ditimbang."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S08-R03",
+          "label": "Parameter",
+          "maxPoints": 25,
+          "indicatorId": "OP08.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "filler_config"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Setup parsial tanpa pemeriksaan.",
+            "2": "Sebagian konfigurasi sesuai.",
+            "3": "Setup dan readback sah.",
+            "4": "Konfigurasi, cek kesiapan dan identitas bahan/cangkang tertaut."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S08-R04",
+          "label": "Operasi filler",
+          "maxPoints": 25,
+          "indicatorId": "OP08.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "filler_trace"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Aksi tunggal tanpa siklus.",
+            "2": "Sebagian urutan sah.",
+            "3": "Siklus semiotomatis sah.",
+            "4": "Siklus, interlock, identitas hasil dan pemisahan tercatat."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S08-R05",
+          "label": "IPC",
+          "maxPoints": 15,
+          "indicatorId": "OP08.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "capsule_ipc"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Data tanpa penjelasan.",
+            "2": "Mengenali unit bermasalah.",
+            "3": "Mengambil keputusan dari data sah.",
+            "4": "Mengaitkan data, cacat, sebab dan hasil pemeriksaan ulang."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Cangkang dan material isi",
+          "Model semiotomatis dan pembanding",
+          "Konfigurasi, IPC dan cacat"
+        ],
+        "approval": null
+      }
+    },
+    {
+      "id": "S09",
+      "revision": "draft.1",
+      "title": "Evaluasi tablet dan kapsul",
+      "productScope": true,
+      "dissertationResearchScope": false,
+      "productWeightPercent": 5,
+      "rpsWeightPercent": 5,
+      "cpmkRps": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "referenceIds": [
+        "FI6",
+        "CPOB24",
+        "CPOB25",
+        "ICHQ9"
+      ],
+      "lesson": "Metode uji dipilih menurut bentuk dan tujuan. Ulangan dari uji yang sama menambah bukti pengukuran tanpa menambah hitungan metode unik.",
+      "modes": {
+        "training": "Ikuti cara Vira membedakan ulangan, hasil invalid dan bukti unik.",
+        "practice": "Telaah validitas dan cakupan metode bagi kedua bentuk.",
+        "assessment": "Lakukan evaluasi kedua bentuk dan simpan laporan beralasan."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP09.1",
+          "observable": "Pilih dan jalankan rangkaian uji sah tablet dan kapsul.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP09.2",
+          "observable": "Hitung dan interpretasikan hasil dengan jejak ke sampel serta metode.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S09-QC-PAIR",
+          "revision": "draft.1",
+          "title": "Panel evaluasi tablet dan kapsul",
+          "roomIds": [
+            "05"
+          ],
+          "scale": "lab",
+          "equipmentCandidates": [
+            "bench QC",
+            "instrumen sesuai metode",
+            "riwayat uji"
+          ],
+          "normal": {
+            "task": "Tunjukkan set uji sah untuk tablet dan kapsul dengan data serta identitas yang terkait.",
+            "evidenceKeys": [
+              "method_panel",
+              "qc_interpretation",
+              "qc_principle",
+              "qc_report",
+              "unique_valid_tests"
+            ]
+          },
+          "deviation": {
+            "signal": "Satu entri merupakan duplikat atau uji invalid.",
+            "task": "Periksa metode dan identitas sebelum menyimpulkan jumlah uji sah.",
+            "evidenceKeys": [
+              "method_panel",
+              "qc_interpretation",
+              "qc_principle",
+              "qc_report",
+              "unique_valid_tests",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S09-R01",
+          "label": "Prinsip evaluasi",
+          "maxPoints": 15,
+          "indicatorId": "OP09.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "qc_principle"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Nama uji tanpa tujuan.",
+            "2": "Tujuan satu uji terjelaskan.",
+            "3": "Prinsip uji dua bentuk terjelaskan.",
+            "4": "Prinsip, indikasi dan batas metode dua bentuk dipertimbangkan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S09-R02",
+          "label": "Metode",
+          "maxPoints": 25,
+          "indicatorId": "OP09.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "method_panel"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Metode tanpa identitas bentuk.",
+            "2": "Sebagian metode tepat.",
+            "3": "Set sesuai tablet dan kapsul.",
+            "4": "Membedakan kondisi invalid dan kebutuhan ulangan dari set metode wajib."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S09-R03",
+          "label": "Pengujian",
+          "maxPoints": 25,
+          "indicatorId": "OP09.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "unique_valid_tests"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Catatan belum sah.",
+            "2": "Sebagian uji sah dengan cakupan terbatas.",
+            "3": "Hasil sah kedua bentuk tertelusur.",
+            "4": "Minimal lima uji sah unik dan setiap syarat wajib terpenuhi sesuai kebijakan yang disahkan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S09-R04",
+          "label": "Interpretasi",
+          "maxPoints": 25,
+          "indicatorId": "OP09.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "qc_interpretation"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Menyalin hasil.",
+            "2": "Membaca sebagian data.",
+            "3": "Alasan keputusan mencakup dua bentuk.",
+            "4": "Menangani data invalid dan batas metode serta tindak lanjut."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S09-R05",
+          "label": "Laporan",
+          "maxPoints": 10,
+          "indicatorId": "OP09.2",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "qc_report"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Laporan tanpa data sumber.",
+            "2": "Sebagian metode tertaut.",
+            "3": "Sampel, metode dan hasil tertaut.",
+            "4": "Ulangan, kalkulasi, data, revisi dan keputusan tertelusur."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Set wajib dan definisi uji sah",
+          "Aturan duplikat dan ulangan",
+          "Cap nilai dan penanganan critical error"
+        ],
+        "approval": null
+      }
+    },
+    {
+      "id": "S10",
+      "revision": "draft.1",
+      "title": "Penyalutan tablet",
+      "productScope": true,
+      "dissertationResearchScope": true,
+      "productWeightPercent": 5,
+      "rpsWeightPercent": 5,
+      "cpmkRps": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "referenceIds": [
+        "ICHQ8",
+        "ICHQ9",
+        "CPOB24",
+        "CPOB25"
+      ],
+      "lesson": "Salut film dan salut gula berbeda pada tujuan, bahan dan tahap. Pengamatan cacat perlu ditautkan ke fase serta sinyal proses.",
+      "modes": {
+        "training": "Amati Vira menelusuri fase kedua metode dan mengenali gejala.",
+        "practice": "Jalankan kedua metode dan telaah bukti cacat dari fase terkait.",
+        "assessment": "Operasikan kasus dan dokumentasikan hasil serta keputusan."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP10.1",
+          "observable": "Jelaskan dan jalankan film serta gula sesuai konteks.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP10.2",
+          "observable": "Identifikasi cacat dan buktikan keputusan koreksi atau HOLD.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S10-FILM",
+          "revision": "draft.1",
+          "title": "Salut film tablet",
+          "roomIds": [
+            "04",
+            "05"
+          ],
+          "scale": "pilot",
+          "equipmentCandidates": [
+            "coating pan",
+            "jalur semprot",
+            "meja inspeksi"
+          ],
+          "normal": {
+            "task": "Verifikasi persiapan, jalankan fase salut film dan inspeksi sampel.",
+            "evidenceKeys": [
+              "coat_config",
+              "coat_defect_review",
+              "coat_method",
+              "coat_principle",
+              "coat_trace"
+            ]
+          },
+          "deviation": {
+            "signal": "Penampakan atau sinyal proses menandai deviasi fixture.",
+            "task": "Tautkan gejala ke fase dan tetapkan verifikasi atau HOLD.",
+            "evidenceKeys": [
+              "coat_config",
+              "coat_defect_review",
+              "coat_method",
+              "coat_principle",
+              "coat_trace",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        },
+        {
+          "id": "S10-SUGAR",
+          "revision": "draft.1",
+          "title": "Salut gula tablet",
+          "roomIds": [
+            "04",
+            "05"
+          ],
+          "scale": "pilot",
+          "equipmentCandidates": [
+            "coating pan",
+            "kartu fase gula",
+            "meja inspeksi"
+          ],
+          "normal": {
+            "task": "Jalankan tahap salut gula dan evaluasi hasilnya.",
+            "evidenceKeys": [
+              "coat_config",
+              "coat_defect_review",
+              "coat_method",
+              "coat_principle",
+              "coat_trace"
+            ]
+          },
+          "deviation": {
+            "signal": "Cacat teramati pada salah satu fase.",
+            "task": "Pertahankan hasil awal dan jelaskan dugaan serta pemeriksaan ulang.",
+            "evidenceKeys": [
+              "coat_config",
+              "coat_defect_review",
+              "coat_method",
+              "coat_principle",
+              "coat_trace",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S10-R01",
+          "label": "Prinsip coating",
+          "maxPoints": 15,
+          "indicatorId": "OP10.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "coat_principle"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Nama proses tanpa penjelasan.",
+            "2": "Menjelaskan satu metode.",
+            "3": "Membedakan mekanisme dan fase keduanya.",
+            "4": "Membedakan tujuan, mekanisme, fase dan batas metode."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S10-R02",
+          "label": "Bahan dan metode",
+          "maxPoints": 20,
+          "indicatorId": "OP10.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "coat_method"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Bahan tanpa tujuan.",
+            "2": "Hubungan bahan/fungsi sebagian jelas.",
+            "3": "Bahan dan metode kedua kasus beralasan.",
+            "4": "Alternatif, risiko dan kedudukan bahan dalam fase dapat dijelaskan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S10-R03",
+          "label": "Parameter",
+          "maxPoints": 25,
+          "indicatorId": "OP10.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "coat_config"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Setelan parsial tanpa identitas fase.",
+            "2": "Sebagian kondisi sah.",
+            "3": "Konfigurasi kedua metode sah.",
+            "4": "Versi, fase dan readback dua metode tertaut ke run."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S10-R04",
+          "label": "Operasi",
+          "maxPoints": 25,
+          "indicatorId": "OP10.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "coat_trace"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Aksi tanpa kesiapan.",
+            "2": "Satu siklus sah.",
+            "3": "Dua siklus menghasilkan sampel.",
+            "4": "Kesiapan, fase, interlock dan hasil dua kasus tertelusur."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S10-R05",
+          "label": "Evaluasi cacat",
+          "maxPoints": 15,
+          "indicatorId": "OP10.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "coat_defect_review"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Cacat tanpa data.",
+            "2": "Mengenali gejala.",
+            "3": "Menautkan gejala ke fase dan tindakan.",
+            "4": "Menguji penyebab dari sinyal proses dan inspeksi serta menetapkan keputusan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Formula dan urutan dua metode",
+          "Setelan, respons dan fase",
+          "Pustaka cacat dan aturan keputusan"
+        ],
+        "approval": null
+      },
+      "designConstraints": {
+        "learningActivitySharePercent": {
+          "S10-FILM": 70,
+          "S10-SUGAR": 30
+        }
+      }
+    },
+    {
+      "id": "S11",
+      "revision": "draft.1",
+      "title": "Penyalutan serbuk dan mikroenkapsulasi",
+      "productScope": true,
+      "dissertationResearchScope": false,
+      "productWeightPercent": 13,
+      "rpsWeightPercent": 13,
+      "cpmkRps": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "referenceIds": [
+        "GEAFB",
+        "GEASD",
+        "BUCHISD",
+        "ICHQ8",
+        "ICHQ9",
+        "CPOB24",
+        "CPOB25"
+      ],
+      "lesson": "Fluid-bed coater melapisi partikel berinti dalam unggun fluida. Spray dryer mengatomisasi umpan cair dan mengumpulkan partikel setelah pengeringan.",
+      "modes": {
+        "training": "Ikuti Vira menelusuri bahan, arah udara, nosel dan pengumpul pada kedua alat.",
+        "practice": "Bandingkan hasil dan periksa penyebab fluidisasi atau atomisasi yang menyimpang.",
+        "assessment": "Pilih teknologi, jalankan operasi dan dokumentasikan keputusan berbasis data."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP11.1",
+          "observable": "Pilih, jelaskan, atur dan jalankan kedua teknologi.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP11.2",
+          "observable": "Evaluasi hasil serta tautkan diagnosis dan koreksi dengan bukti.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S11-FBC",
+          "revision": "draft.1",
+          "title": "Fluid-bed coater",
+          "roomIds": [
+            "04",
+            "05"
+          ],
+          "scale": "pilot",
+          "equipmentCandidates": [
+            "chamber",
+            "distributor udara",
+            "pompa/nozel",
+            "filter",
+            "port sampel"
+          ],
+          "normal": {
+            "task": "Verifikasi inti dan bahan salut, stabilkan kondisi kasus, operasikan dan labeli hasil.",
+            "evidenceKeys": [
+              "diagnosis",
+              "machine_trace",
+              "material_setup",
+              "particle_review",
+              "technology_mechanism"
+            ]
+          },
+          "deviation": {
+            "signal": "Unggun tidak stabil atau agregasi terlihat pada fixture.",
+            "task": "Tahan fase dan hasil, catat gejala lalu verifikasi koreksi.",
+            "evidenceKeys": [
+              "diagnosis",
+              "machine_trace",
+              "material_setup",
+              "particle_review",
+              "technology_mechanism",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        },
+        {
+          "id": "S11-SD",
+          "revision": "draft.1",
+          "title": "Spray dryer",
+          "roomIds": [
+            "04",
+            "05"
+          ],
+          "scale": "pilot",
+          "equipmentCandidates": [
+            "jalur umpan",
+            "atomizer",
+            "chamber",
+            "kolektor"
+          ],
+          "normal": {
+            "task": "Verifikasi umpan dan kolektor, jalankan kasus dan labeli hasil recovery.",
+            "evidenceKeys": [
+              "diagnosis",
+              "machine_trace",
+              "material_setup",
+              "particle_review",
+              "technology_mechanism"
+            ]
+          },
+          "deviation": {
+            "signal": "Atomisasi, deposit atau recovery menyimpang pada fixture.",
+            "task": "Tahan hasil, periksa indikator dan tentukan koreksi.",
+            "evidenceKeys": [
+              "diagnosis",
+              "machine_trace",
+              "material_setup",
+              "particle_review",
+              "technology_mechanism",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S11-R01",
+          "label": "Teori",
+          "maxPoints": 20,
+          "indicatorId": "OP11.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "technology_mechanism"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Nama alat tanpa mekanisme.",
+            "2": "Satu mekanisme terjelaskan.",
+            "3": "Dua mekanisme dan hasil dibedakan.",
+            "4": "Bahan, udara, pembentukan partikel dan keluaran dikaitkan pada kedua teknologi."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S11-R02",
+          "label": "Bahan dan teknologi",
+          "maxPoints": 20,
+          "indicatorId": "OP11.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "material_setup"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Teknologi tanpa alasan bahan.",
+            "2": "Alasan terbatas pada satu kasus.",
+            "3": "Teknologi dan bahan sesuai dua kasus.",
+            "4": "Pilihan, alternatif, risiko dan batas penggunaan dijustifikasi."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S11-R03",
+          "label": "Operasi",
+          "maxPoints": 25,
+          "indicatorId": "OP11.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "machine_trace"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Aksi tanpa bukti kesiapan.",
+            "2": "Satu siklus sah.",
+            "3": "Dua siklus dan hasil bertaut.",
+            "4": "Kesiapan, konfigurasi, fase, interlock dan sampel dua alat tertelusur."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S11-R04",
+          "label": "Troubleshooting",
+          "maxPoints": 20,
+          "indicatorId": "OP11.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "diagnosis"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Gejala tanpa tindak lanjut.",
+            "2": "Gejala dan tindakan awal tercatat.",
+            "3": "HOLD/koreksi didukung bukti.",
+            "4": "Sebab kandidat, batas kesimpulan dan verifikasi koreksi jelas."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S11-R05",
+          "label": "Evaluasi",
+          "maxPoints": 15,
+          "indicatorId": "OP11.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "particle_review"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Rangkuman tanpa ID sampel.",
+            "2": "Satu hasil ditelaah.",
+            "3": "Dua hasil tertelusur dibandingkan.",
+            "4": "Atribut, batas metode dan keputusan tiap sampel terjelaskan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Model OEM dan konfigurasi dua alat",
+          "Sifat inti atau umpan",
+          "Interlock/response dan metode uji partikel"
+        ],
+        "approval": null
+      }
+    },
+    {
+      "id": "S12",
+      "revision": "draft.1",
+      "title": "Disolusi",
+      "productScope": true,
+      "dissertationResearchScope": false,
+      "productWeightPercent": 13,
+      "rpsWeightPercent": 13,
+      "cpmkRps": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "referenceIds": [
+        "FI6",
+        "ICHQ8",
+        "CPOB24",
+        "CPOB25"
+      ],
+      "lesson": "Profil disolusi mengikuti hasil terhadap waktu. Perbandingan menuntut metode, identitas dan kondisi yang cocok.",
+      "modes": {
+        "training": "Amati Vira menautkan waktu, bejana dan hasil ke kurva.",
+        "practice": "Telusuri perbedaan jadwal dan waktu aktual sebelum mengolah hasil.",
+        "assessment": "Siapkan metode, kumpulkan data dan catat kalkulasi serta tafsir."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP12.1",
+          "observable": "Pilih metode dan jalankan sampling tablet serta kapsul.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP12.2",
+          "observable": "Hitung dan tafsirkan profil, termasuk granul pembanding sesuai persetujuan.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S12-PROFILE",
+          "revision": "draft.1",
+          "title": "Profil tablet, kapsul dan granul pembanding",
+          "roomIds": [
+            "05"
+          ],
+          "scale": "lab",
+          "equipmentCandidates": [
+            "alat disolusi",
+            "bejana",
+            "alat sampling",
+            "panel kurva"
+          ],
+          "normal": {
+            "task": "Jalankan profil tablet dan kapsul serta granul pembanding sesuai cakupan yang disahkan.",
+            "evidenceKeys": [
+              "dissolution_method",
+              "dissolution_principle",
+              "dissolution_record",
+              "profile_calculation",
+              "timed_samples"
+            ]
+          },
+          "deviation": {
+            "signal": "Satu titik waktu terlambat atau salah identitas.",
+            "task": "Pertahankan data asli, catat validitas dan tentukan tindak lanjut.",
+            "evidenceKeys": [
+              "dissolution_method",
+              "dissolution_principle",
+              "dissolution_record",
+              "profile_calculation",
+              "timed_samples",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S12-R01",
+          "label": "Teori",
+          "maxPoints": 20,
+          "indicatorId": "OP12.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "dissolution_principle"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Nama uji tanpa makna profil.",
+            "2": "Satu kondisi dikaitkan dengan hasil.",
+            "3": "Prinsip kurva dan kondisi terjelaskan.",
+            "4": "Syarat perbandingan, keterbatasan dan peran pembanding terjelaskan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S12-R02",
+          "label": "Metode",
+          "maxPoints": 20,
+          "indicatorId": "OP12.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "dissolution_method"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Metode tanpa konteks bentuk.",
+            "2": "Sebagian kondisi sesuai.",
+            "3": "Dua bentuk memilih metode yang relevan.",
+            "4": "Metode/monografi, kondisi dan batas tiap bentuk tertaut."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S12-R03",
+          "label": "Pengujian",
+          "maxPoints": 25,
+          "indicatorId": "OP12.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "timed_samples"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Data tanpa identitas dan waktu.",
+            "2": "Sebagian titik waktu sah.",
+            "3": "Data dua bentuk bertaut sampel.",
+            "4": "Data sesuai cakupan, titik invalid dan ulangan tertelusur."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S12-R04",
+          "label": "Perhitungan",
+          "maxPoints": 25,
+          "indicatorId": "OP12.2",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "profile_calculation"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Angka tanpa sumber.",
+            "2": "Sebagian input tertaut.",
+            "3": "Derivasi dan profil mengikuti kasus.",
+            "4": "Derivasi dapat direproduksi dari bacaan, unit, waktu dan metode."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S12-R05",
+          "label": "Dokumentasi",
+          "maxPoints": 10,
+          "indicatorId": "OP12.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "dissolution_record"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Laporan tanpa profil sumber.",
+            "2": "Merangkum satu bentuk.",
+            "3": "Kondisi, dua profil dan keputusan terdokumentasi.",
+            "4": "Menyatakan bukti valid/invalid serta batas penggunaan pembanding."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Metode, alat, media dan jadwal",
+          "Perhitungan dan toleransi",
+          "Cakupan granul pembanding"
+        ],
+        "approval": null
+      }
+    },
+    {
+      "id": "S13",
+      "revision": "draft.1",
+      "title": "Suppositoria dan ovula",
+      "productScope": true,
+      "dissertationResearchScope": false,
+      "productWeightPercent": 10,
+      "rpsWeightPercent": 10,
+      "cpmkRps": [
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "referenceIds": [
+        "FI6",
+        "ICHQ8",
+        "ICHQ9",
+        "CPOB24",
+        "CPOB25"
+      ],
+      "lesson": "Bentuk dan basis dihubungkan dengan penyiapan, lebur, campur, pengisian, pendinginan dan evaluasi. Nomor rongga mempertahankan asal setiap unit.",
+      "modes": {
+        "training": "Lihat Vira memeriksa basis, mold dan catatan fase sebelum pelepasan.",
+        "practice": "Jalankan kedua bentuk dan telusuri nomor rongga unit menyimpang.",
+        "assessment": "Siapkan dan evaluasi dua bentuk serta simpan keputusan bertaut unit."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP13.1",
+          "observable": "Pilih basis, siapkan, cetak dan dinginkan suppositoria dan ovula.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP13.2",
+          "observable": "Evaluasi unit, telusuri cacat dan catat keputusan per rongga.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S13-SUP",
+          "revision": "draft.1",
+          "title": "Suppositoria",
+          "roomIds": [
+            "03",
+            "05"
+          ],
+          "scale": "lab",
+          "equipmentCandidates": [
+            "neraca",
+            "alat peleburan",
+            "pengaduk",
+            "mold 10 rongga",
+            "mini chiller",
+            "meja pelepas"
+          ],
+          "normal": {
+            "task": "Pilih basis, siapkan dua fase, cetak, dinginkan, lepas dan uji unit berlabel sesuai kasus.",
+            "evidenceKeys": [
+              "basis_preparation",
+              "batch_document",
+              "cavity_fill",
+              "cooling_gate",
+              "melt_record",
+              "mixing_record",
+              "shape_diagnosis",
+              "unit_evaluation"
+            ]
+          },
+          "deviation": {
+            "signal": "Rongga kurang isi atau indikasi pelepasan dini.",
+            "task": "Tahan unit terdampak dan catat identitas rongga serta pemeriksaan ulang.",
+            "evidenceKeys": [
+              "basis_preparation",
+              "batch_document",
+              "cavity_fill",
+              "cooling_gate",
+              "melt_record",
+              "mixing_record",
+              "shape_diagnosis",
+              "unit_evaluation",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        },
+        {
+          "id": "S13-OVU",
+          "revision": "draft.1",
+          "title": "Ovula",
+          "roomIds": [
+            "03",
+            "05"
+          ],
+          "scale": "lab",
+          "equipmentCandidates": [
+            "neraca",
+            "alat peleburan",
+            "pengaduk",
+            "mold 10 rongga ovula",
+            "mini chiller",
+            "bench evaluasi"
+          ],
+          "normal": {
+            "task": "Jalankan kasus ovula dengan konfigurasi bentuk sendiri dan evaluasi unit bertanda.",
+            "evidenceKeys": [
+              "basis_preparation",
+              "batch_document",
+              "cavity_fill",
+              "cooling_gate",
+              "melt_record",
+              "mixing_record",
+              "shape_diagnosis",
+              "unit_evaluation"
+            ]
+          },
+          "deviation": {
+            "signal": "Label, basis, mold atau kesiapan tidak sesuai kasus.",
+            "task": "Lakukan verifikasi, HOLD bila diperlukan dan simpan alasan serta koreksi.",
+            "evidenceKeys": [
+              "basis_preparation",
+              "batch_document",
+              "cavity_fill",
+              "cooling_gate",
+              "melt_record",
+              "mixing_record",
+              "shape_diagnosis",
+              "unit_evaluation",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S13-R01",
+          "label": "Persiapan",
+          "maxPoints": 15,
+          "indicatorId": "OP13.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "basis_preparation"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Basis tanpa perhitungan.",
+            "2": "Kebutuhan satu bentuk diperiksa.",
+            "3": "Basis dan kalkulasi dua bentuk dijustifikasi.",
+            "4": "Termasuk asumsi dan implikasi kalibrasi mold dua bentuk."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S13-R02",
+          "label": "Peleburan",
+          "maxPoints": 10,
+          "indicatorId": "OP13.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "melt_record"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Fase dimulai tanpa kesiapan.",
+            "2": "Sebagian fase tercatat.",
+            "3": "Fase sah menurut profil kasus.",
+            "4": "Kesiapan, versi profil, urutan dan keluaran fase dua bentuk tertaut."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S13-R03",
+          "label": "Pencampuran",
+          "maxPoints": 10,
+          "indicatorId": "OP13.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "mixing_record"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Satu aksi tanpa urutan.",
+            "2": "Sebagian urutan sah.",
+            "3": "Penambahan dan pencampuran sesuai kasus.",
+            "4": "Metode, fase dan jejak pencampuran kedua bentuk tertaut."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S13-R04",
+          "label": "Pencetakan",
+          "maxPoints": 10,
+          "indicatorId": "OP13.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "cavity_fill"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Unit tanpa ID rongga.",
+            "2": "Sebagian rongga tertelusur.",
+            "3": "Dua batch memiliki catatan semua rongga.",
+            "4": "Sepuluh rongga per batch bertaut mold, unit dan status pengisian/inspeksi."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S13-R05",
+          "label": "Pendinginan",
+          "maxPoints": 10,
+          "indicatorId": "OP13.1",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "cooling_gate"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Pendinginan tanpa kontrol pelepasan.",
+            "2": "Sebagian profil sah.",
+            "3": "Profil dan izin pelepas sah.",
+            "4": "Kondisi, urutan, hasil pendinginan dan pelepasan kedua bentuk tertaut."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S13-R06",
+          "label": "Evaluasi",
+          "maxPoints": 20,
+          "indicatorId": "OP13.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "unit_evaluation"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Hasil tanpa identitas unit.",
+            "2": "Sebagian unit dinilai.",
+            "3": "Evaluasi kedua bentuk terhubung ke unit.",
+            "4": "Metode, bukti, keterbatasan dan keputusan per bentuk dijelaskan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S13-R07",
+          "label": "Troubleshooting",
+          "maxPoints": 10,
+          "indicatorId": "OP13.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "shape_diagnosis"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Gejala tanpa tindakan.",
+            "2": "Tindakan awal untuk sebagian unit.",
+            "3": "HOLD atau koreksi tertaut unit.",
+            "4": "Sebab, perlindungan unit dan hasil verifikasi koreksi dijelaskan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S13-R08",
+          "label": "Dokumentasi",
+          "maxPoints": 15,
+          "indicatorId": "OP13.2",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "batch_document"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Data tanpa lot.",
+            "2": "Sebagian unit dan hasil tertaut.",
+            "3": "Lot, unit dan keputusan tertaut.",
+            "4": "Catatan dua bentuk mencakup lot, rongga, metode, hasil, keputusan dan revisi."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "Basis/bentuk, kalibrasi mold dan perhitungan",
+          "Profil termal dan pelepasan",
+          "Metode evaluasi dan cacat kedua bentuk"
+        ],
+        "approval": null
+      },
+      "designConstraints": {
+        "moldCavityCountPerBatch": 10,
+        "miniChiller": true
+      }
+    },
+    {
+      "id": "S14",
+      "revision": "draft.1",
+      "title": "Quality by Design",
+      "productScope": true,
+      "dissertationResearchScope": false,
+      "productWeightPercent": 10,
+      "rpsWeightPercent": 10,
+      "cpmkRps": [
+        3,
+        4,
+        6,
+        7,
+        8
+      ],
+      "referenceIds": [
+        "ICHQ8",
+        "ICHQ9",
+        "CPOB24",
+        "CPOB25"
+      ],
+      "lesson": "QTPP dan CQA menautkan tujuan produk, risiko dan faktor. Desain faktor, titik pusat dan konfirmasi menjawab pertanyaan yang berbeda.",
+      "modes": {
+        "training": "Amati Vira menautkan tujuan, atribut dan faktor lalu menjelaskan run konfirmasi.",
+        "practice": "Susun desain dan telaah kecukupan bukti model.",
+        "assessment": "Buat desain dan analisis, jalankan konfirmasi serta jelaskan keputusan."
+      },
+      "operationalIndicators": [
+        {
+          "id": "OP14.1",
+          "observable": "Tautkan QTPP, CQA, risiko dan faktor kasus.",
+          "status": "DRAFT"
+        },
+        {
+          "id": "OP14.2",
+          "observable": "Analisis desain dua faktor dan konfirmasi, lalu usulkan kontrol.",
+          "status": "DRAFT"
+        }
+      ],
+      "scenarios": [
+        {
+          "id": "S14-QBD",
+          "revision": "draft.1",
+          "title": "QbD tablet dan transfer konsep",
+          "roomIds": [
+            "01",
+            "06",
+            "07"
+          ],
+          "scale": "lab-pilot",
+          "equipmentCandidates": [
+            "kanvas QTPP/CQA",
+            "register risiko",
+            "panel DoE",
+            "arsip model"
+          ],
+          "normal": {
+            "task": "Gunakan dua faktor, empat titik faktorial, tiga titik pusat dan satu run konfirmasi. Tinjau keterkaitan pada granul dan kapsul.",
+            "evidenceKeys": [
+              "confirmation_control",
+              "doe_design",
+              "model_analysis",
+              "qtpp_cqa_map",
+              "reflection_transfer",
+              "risk_factor_register"
+            ]
+          },
+          "deviation": {
+            "signal": "Konfirmasi menyimpang dari model fixture.",
+            "task": "Telaah asumsi, tahan klaim awal dan usulkan kajian/verifikasi.",
+            "evidenceKeys": [
+              "confirmation_control",
+              "doe_design",
+              "model_analysis",
+              "qtpp_cqa_map",
+              "reflection_transfer",
+              "risk_factor_register",
+              "incident",
+              "decision",
+              "recheck"
+            ]
+          },
+          "validationStatus": "DRAFT_UNVALIDATED"
+        }
+      ],
+      "rubric": [
+        {
+          "id": "S14-R01",
+          "label": "QTPP/CQA",
+          "maxPoints": 15,
+          "indicatorId": "OP14.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "qtpp_cqa_map"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Tujuan dan atribut tanpa tautan.",
+            "2": "Sebagian atribut tertaut.",
+            "3": "Atribut prioritas bertaut tujuan.",
+            "4": "Alasan, konteks dan implikasi setiap tautan dapat diperiksa."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S14-R02",
+          "label": "Risiko dan faktor",
+          "maxPoints": 15,
+          "indicatorId": "OP14.1",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "risk_factor_register"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Faktor tanpa risiko.",
+            "2": "Satu faktor tertaut risiko.",
+            "3": "Dua faktor dan prioritas dijustifikasi.",
+            "4": "Dua faktor, asumsi, ketidakpastian dan prioritas dijelaskan."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S14-R03",
+          "label": "DoE",
+          "maxPoints": 25,
+          "indicatorId": "OP14.2",
+          "authority": "SERVER_PROPOSED",
+          "evidenceKeys": [
+            "doe_design"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Sebagian run di posisi keliru.",
+            "2": "Sebagian desain sesuai.",
+            "3": "Empat faktorial dan tiga pusat tertelusur.",
+            "4": "Dua faktor, empat faktorial, tiga pusat dan konfirmasi terpisah tertaut versi."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S14-R04",
+          "label": "Analisis",
+          "maxPoints": 20,
+          "indicatorId": "OP14.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "model_analysis"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Tren tanpa sumber.",
+            "2": "Sebagian keluaran ditelaah.",
+            "3": "Efek dan keterbatasan dijelaskan.",
+            "4": "Bukti, asumsi, ketidakpastian dan konsekuensi keputusan jelas."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S14-R05",
+          "label": "Konfirmasi dan kontrol",
+          "maxPoints": 15,
+          "indicatorId": "OP14.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "confirmation_control"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Kontrol tanpa rujukan konfirmasi.",
+            "2": "Hasil konfirmasi disebut.",
+            "3": "Hasil konfirmasi ditautkan ke kontrol.",
+            "4": "Kontrol, batas klaim dan kajian lanjut menanggapi hasil konfirmasi."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        },
+        {
+          "id": "S14-R06",
+          "label": "Refleksi",
+          "maxPoints": 10,
+          "indicatorId": "OP14.2",
+          "authority": "REVIEWER",
+          "evidenceKeys": [
+            "reflection_transfer"
+          ],
+          "descriptors": {
+            "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+            "1": "Refleksi umum.",
+            "2": "Implikasi untuk satu bentuk.",
+            "3": "Kasus tablet dihubungkan ke granul dan kapsul.",
+            "4": "Transfer proses/risiko ketiga bentuk dibahas sesuai batas bukti."
+          },
+          "status": "DRAFT_VALIDATION_REQUIRED",
+          "isExecutableScoringRule": false
+        }
+      ],
+      "scientificValidation": {
+        "status": "DRAFT_UNVALIDATED",
+        "requires": [
+          "QTPP dan CQA kasus",
+          "Faktor, data dan model respons",
+          "Kriteria konfirmasi dan cakupan tiga bentuk"
+        ],
+        "approval": null
+      },
+      "designConstraints": {
+        "factorCount": 2,
+        "factorialRuns": 4,
+        "centerRuns": 3,
+        "confirmationRuns": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+import {demand} from './methods';
+import type {Action,Ledger} from './ledger';
+/** Version 1 accepts only explicit command fields. An offline review cannot promote a result to academic or expert status. */
+export function validateAction(a:Action){
+ const keys={
+  receive:['type','sourceId','observed','station'],use:['type','sampleId','station','quantity','mode'],
+  finish:['type','testId','raw','interpretation','mode'],review:['type','testId','note']
+ };
+ demand(Object.hasOwn(keys,a.type),'Transisi tidak tersedia untuk pencatatan lokal.');
+ demand(Object.keys(a).every(k=>keys[a.type].includes(k)),'Kolom keputusan/kewenangan tambahan tidak diterima.');
+ if(a.type==='use'||a.type==='finish')demand(['Training','Practice','Assessment'].includes(a.mode),'Mode pengujian harus tercatat saat mengeluarkan dan menyelesaikan alikuot.');
+}
+export function checkStoredLedger(l:Ledger){
+ demand(l.samples.every(s=>['diterima','digunakan','selesai diuji','ditinjau'].includes(s.status))&&
+ l.tests.every(t=>['digunakan','selesai diuji','ditinjau'].includes(t.status)&&(t.mode===undefined||['Training','Practice','Assessment'].includes(t.mode)))&&
+ l.events.every(e=>e.authority==='local-training'),'Status atau kewenangan jurnal lokal tidak dikenali.');
+}

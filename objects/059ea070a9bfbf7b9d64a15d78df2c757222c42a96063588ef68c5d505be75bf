@@ -1,0 +1,28 @@
+const ts=require('../xr/node_modules/typescript');
+const assert=require('node:assert/strict');
+const {readFileSync,writeFileSync}=require('node:fs');
+const {createHash}=require('node:crypto');
+const path=require('node:path');
+const file=path.join(__dirname,'../xr/src/utils/productionPathSummary.ts');
+const content=readFileSync(file);
+const js=ts.transpileModule(content.toString('utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const exportsFromSource={};
+require('node:vm').runInNewContext(js,{exports:exportsFromSource},{filename:file});
+const {PRODUCTION_PATH_SCENES,buildProductionPathSummary,enrichCompletionSummaryWithProductionPath}=exportsFromSource;
+const afterWarehouse=enrichCompletionSummaryWithProductionPath('warehouse',{production_path_completed:true,score:0});
+assert.equal(afterWarehouse.production_path_completed,false);
+assert.equal(afterWarehouse.production_path_summary.completed_scenes,1);
+assert.equal(afterWarehouse.production_path_summary.total_score,0);
+const ineligible=buildProductionPathSummary('warehouse',{completed_scene_slugs:['warehouse','warehouse','unknown','coating']});
+assert.equal(ineligible.completed_scenes,2);
+assert.equal(ineligible.production_path_completed,false);
+const verifiedFixture=buildProductionPathSummary('warehouse',{completed_scene_slugs:[...PRODUCTION_PATH_SCENES.slice(0,-1)]});
+assert.equal(verifiedFixture.completed_scenes,12);
+assert.equal(verifiedFixture.production_path_completed,true);
+const unrelated={score:8};
+assert.equal(enrichCompletionSummaryWithProductionPath('qc_lab',unrelated),unrelated);
+const check={status:'PASS_SOURCE_TELEMETRY_BOUNDARY',source_sha256:createHash('sha256').update(content).digest('hex'),
+  checks:['warehouse_without_history_is_one_scene','valid_zero_score_retained','duplicate_and_unmapped_slugs_do_not_inflate',
+  'all_unique_scenes_are_required_for_full_client_telemetry','unrelated_scene_summary_unchanged'],official_grade:false};
+writeFileSync(path.join(__dirname,'W13-PRODUCTION-SUMMARY-UNIT.json'),JSON.stringify(check,null,2)+'\n');
+console.log(check.status);

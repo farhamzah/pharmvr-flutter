@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "machine_id": "hsg",
+  "mode": "practice",
+  "revision": "wave5-learning-r01",
+  "title": "Pengoperasian HSG · latihan mandiri",
+  "case_ids": ["S05-S06-WET-COMPARISON"],
+  "data_origin": "SYNTHETIC",
+  "vira": {
+    "role":"pendamping_rnd",
+    "opening":"Jalankan percobaan, catat pengamatan, lalu ubah satu pengaturan yang diizinkan. Jika buntu, minta satu petunjuk."
+  },
+  "trials": [
+    {"id":"normal","task":"Bandingkan dua percobaan yang hanya berbeda pada satu setpoint sintetis. Catat fase, pembacaan aktual, sirkulasi massa, pengamatan siap dan asal sampel saat pengeluaran.","evidence_keys":["ready_evidence","server_run","outcome_review","traceable_transfer"]},
+    {"id":"deviation","task":"Pertahankan pembacaan awal saat indikator berubah. Catat gejala, keputusan, bukti pembeda dan hasil pemeriksaan ulang sebelum tindak lanjut.","evidence_keys":["incident","decision","recheck","server_run"]},
+    {"id":"transfer_reconciliation","task":"Selesaikan percobaan batch baru dan cocokkan keluaran, ID wadah serta identitas sampel di ruang tujuan. Tandai ketidaksesuaian bila ada.","evidence_keys":["server_run","traceable_transfer","receipt_trace"]}
+  ],
+  "hint_on_request": [
+    {"id":"flow_mismatch","prompt":"Bandingkan laju aktual dengan perintah dan total cairan yang tercatat. Bagian mana yang menghubungkan pompa dengan mangkuk?"},
+    {"id":"drive_load","prompt":"Periksa keadaan impeler dan massa pada saat torsi berubah. Pengamatan mana yang akan membantu menjelaskan perubahan beban?"},
+    {"id":"discharge","prompt":"Periksa keadaan aktuator dan identitas wadah penerima sebelum menilai kesiapan transfer."},
+    {"id":"endpoint","prompt":"Apakah status konsol didukung observasi aktual dan sampel? Sebutkan kondisi yang membatasi kesimpulan Anda."}
+  ],
+  "reflection":"Kapan dua percobaan bisa dibandingkan secara adil? Sebutkan satu atribut produk yang tetap perlu diuji secara terpisah dan alasan Anda."
+}

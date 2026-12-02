@@ -1,0 +1,31 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {createRequire} from 'node:module';
+const requireBundled=createRequire(path.resolve(path.dirname(process.execPath),'..','package.json'));
+const {SpreadsheetFile,Workbook}=await import(pathToFileURL(requireBundled.resolve('@oai/artifact-tool')));
+const here=path.dirname(fileURLToPath(import.meta.url));
+const {tabs}=JSON.parse(await fs.readFile(path.join(here,'D-MATRIKS.json'),'utf8'));
+const widths={'D Tahap':[16,41,40,72,73,64,95,42],'D Peta 14':[14,45,48,21,20,25,31,78,72,69],
+'D Ukur 05':[19,19,27,52,62,90,72,40],'D Kaitan Rubrik':[15,38,22,16,33,18,30,39,75,70],
+'D Lima Landasan':[38,78,79,70],'D Acuan':[20,26,49,76,80,85,74],'D Validasi':[20,40,84,73],
+'D Regresi':[66,30,80,65]};
+const work=path.join(here,'work');
+const book=Workbook.create();
+for (const tab of tabs){
+ const s=book.worksheets.add(tab.name), w=widths[tab.name], n=tab.headers.length;
+ s.showGridLines=false;s.getCell(1,0).values=[[tab.title]];
+ s.getCell(2,0).values=[[tab.name==='D Kaitan Rubrik'?'Pagu setiap kriteria berlaku sekali. Baris kelompok metode membantu penelusuran. Nilai resmi OFF.':'Wave 14 R03-D · Pengembangan formulasi · Review lokal']];
+ s.getRangeByIndexes(4,0,1,n).values=[tab.headers];
+ if(tab.rows.length)s.getRangeByIndexes(5,0,tab.rows.length,n).values=tab.rows;
+ const range=s.getRangeByIndexes(0,0,5+tab.rows.length,n);range.format.font.name='Carlito';range.format.font.size=10;range.format.verticalAlignment='center';
+ s.getCell(1,0).format={font:{name:'Carlito',size:14,bold:true,color:'#163E4C'},rowHeight:28};
+ s.getRangeByIndexes(4,0,1,n).format={fill:'#19404D',font:{name:'Carlito',size:10,bold:true,color:'#FFFFFF'},wrapText:true,rowHeight:30,verticalAlignment:'center'};
+ if(tab.rows.length)s.getRangeByIndexes(5,0,tab.rows.length,n).format.wrapText=true;
+ w.forEach((v,j)=>s.getCell(0,j).format.columnWidth=v);
+ tab.rows.forEach((row,i)=>{const lines=Math.max(1,...row.map((v,j)=>Math.ceil(String(v??'').length/Math.max(8,w[j]*.76))));s.getCell(i+5,0).format.rowHeight=Math.max(32,Math.min(155,lines*16+10));});
+ s.freezePanes.freezeRows(5);
+ const pic=await book.render({sheetName:tab.name,range:'A1:D8',scale:.65,format:'png'});
+ await fs.writeFile(path.join(work,tab.name+'.png'),new Uint8Array(await pic.arrayBuffer()));
+}
+const out=await SpreadsheetFile.exportXlsx(book);await out.save(path.join(work,'annex.xlsx'));

@@ -1,0 +1,115 @@
+"""Merge two protected workbooks and the C authoring output with indexed, lossless OOXML copies."""
+from copy import deepcopy
+from xml.etree import ElementTree as E
+from xml.sax.saxutils import quoteattr
+from zipfile import ZipFile,ZIP_DEFLATED
+from pathlib import Path
+import json,hashlib,re
+import openpyxl
+from compile_content import ROOT,B,read,sha,save
+master=Path('C:/Users/farha/Downloads/PharmVR_Master_Lengkap_RPS_OBE_Pengembangan_R03_20261201.xlsx')
+legacy=next((B/'academic').glob('*.xlsx'))
+tabs=read(ROOT/'C-MATRIKS.json')['tabs']
+result=ROOT/'PharmVR-Master-Wave14-R03-C-2026-12-02.xlsx'
+X='http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+R='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+P='http://schemas.openxmlformats.org/package/2006/relationships'
+T='application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml'
+def main_tag(name):return '{'+X+'}'+name
+E.register_namespace('x',X);E.register_namespace('r',R)
+def xml(e):return E.tostring(e,encoding='utf-8',xml_declaration=True)
+def append(b,closing,t):
+    assert b.count(closing)==1
+    return b.replace(closing,t.encode('utf-8')+closing)
+wbpart='xl/workbook.xml';relpart='xl/_rels/workbook.xml.rels';ctpart='[Content_Types].xml'
+add={}
+source_rows={}
+with ZipFile(master) as src,ZipFile(legacy) as b7,ZipFile(ROOT/'work/annex.xlsx') as authored:
+    part={p:src.read(p) for p in [wbpart,relpart,ctpart]}
+    sheets=E.fromstring(part[wbpart]).find(main_tag('sheets'))
+    parent_names=[s.get('name') for s in sheets]
+    assert len(parent_names)==48
+    bnames=[s.get('name') for s in E.fromstring(b7.read(wbpart)).find(main_tag('sheets'))][38:]
+    assert len(bnames)==7 and not set(parent_names)&set(bnames)
+    # All original B07 worksheet style references resolve the same way in the Owner's master.
+    st=[E.fromstring(z.read('xl/styles.xml')) for z in (src,b7)]
+    assert src.read('xl/sharedStrings.xml')==b7.read('xl/sharedStrings.xml')
+    def assert_style_compatible(i):
+        xf=[s.find(main_tag('cellXfs'))[i] for s in st]
+        assert E.tostring(xf[0])==E.tostring(xf[1])
+        for att,table in [('fontId','fonts'),('fillId','fills'),('borderId','borders')]:
+            idx=int(xf[0].get(att,0))
+            terms=[deepcopy(s.find(main_tag(table))[idx]) for s in st]
+            if table=='borders':
+                for term in terms:
+                    for edge in list(term):
+                        if not edge.attrib and not len(edge) and not edge.text:term.remove(edge)
+            assert E.tostring(terms[0])==E.tostring(terms[1])
+    def register(name,n,b):
+        p=f'xl/worksheets/sheet{n}.xml'
+        rid='rIdPharmC'+str(n);add[p]=b
+        part[wbpart]=append(part[wbpart],b'</x:sheets>',f'<x:sheet name={quoteattr(name)} sheetId="{n}" xmlns:r="{R}" r:id="{rid}" />')
+        part[relpart]=append(part[relpart],b'</Relationships>',f'<Relationship Type="{R}/worksheet" Target="/{p}" Id="{rid}" />')
+        part[ctpart]=append(part[ctpart],b'</Types>',f'<Override PartName="/{p}" ContentType="{T}" />')
+    for j,name in enumerate(bnames):
+        old=j+39; new=j+49;data=b7.read(f'xl/worksheets/sheet{old}.xml')
+        sheet=E.fromstring(data)
+        for idx in {int(c.get('s','0')) for c in sheet.iter(main_tag('c'))}: assert_style_compatible(idx)
+        register(name,new,data)
+        relpath=f'xl/worksheets/_rels/sheet{old}.xml.rels'
+        if relpath in b7.namelist():add[f'xl/worksheets/_rels/sheet{new}.xml.rels']=b7.read(relpath)
+    common=list(E.fromstring(authored.read('xl/sharedStrings.xml'))) if 'xl/sharedStrings.xml' in authored.namelist() else []
+    for j,tab in enumerate(tabs):
+        n=56+j
+        s=E.fromstring(authored.read(f'xl/worksheets/sheet{j+1}.xml'))
+        for col in s.iter(main_tag('col')):col.attrib.pop('style',None)
+        for row in s.iter(main_tag('row')):
+            row.attrib.pop('s',None);row.attrib.pop('customFormat',None)
+            for c in row.findall(main_tag('c')):
+                index=int(row.get('r'))
+                c.set('s',str({2:6,3:7,5:12}.get(index,13)))
+                if c.get('t')=='s':
+                    v=c.find(main_tag('v'));val=common[int(v.text)];c.remove(v);c.set('t','inlineStr')
+                    container=E.SubElement(c,main_tag('is'))
+                    for pos in val:container.append(deepcopy(pos))
+        if tab['name']=='C Instrumen':
+            hyperlinks=E.Element(main_tag('hyperlinks'));rels=[]
+            for idx,row in enumerate(tab['rows'],6):
+                rid=f'rIdOEM{idx}'
+                E.SubElement(hyperlinks,main_tag('hyperlink'),{'ref':'F'+str(idx),'{'+R+'}id':rid})
+                rels.append(f'<Relationship Id="{rid}" Type="{R}/hyperlink" TargetMode="External" Target={quoteattr(row[5])}/>')
+            s.insert(list(s).index(s.find(main_tag('sheetData')))+1,hyperlinks)
+            add[f'xl/worksheets/_rels/sheet{n}.xml.rels']=(f'<Relationships xmlns="{P}">'+''.join(rels)+'</Relationships>').encode()
+        register(tab['name'],n,xml(s))
+    with ZipFile(result,'w',compression=ZIP_DEFLATED) as dest:
+        for item in src.infolist():dest.writestr(deepcopy(item),part[item.filename] if item.filename in part else src.read(item))
+        for k,v in add.items():dest.writestr(k,v)
+    with ZipFile(result) as reopen:
+        assert reopen.testzip() is None
+        oldparts=[n for n in src.namelist() if n not in part]
+        assert all(reopen.read(n)==src.read(n) for n in oldparts)
+        assert all(reopen.read(f'xl/worksheets/sheet{49+i}.xml')==b7.read(f'xl/worksheets/sheet{39+i}.xml') for i in range(7))
+        formulas=sum(len(E.fromstring(src.read(f'xl/worksheets/sheet{n}.xml')).findall('.//'+main_tag('f'))) for n in range(1,49))
+        imgs=[n for n in src.namelist() if n.startswith('xl/media/')]
+book=openpyxl.load_workbook(result,read_only=True)
+assert book.sheetnames==parent_names+bnames+[t['name'] for t in tabs]
+shared=openpyxl.load_workbook(legacy,read_only=True)
+common_diffs=[]
+for name in shared.sheetnames[:38]:
+    current={c.coordinate:c.value for row in book[name] for c in row if c.value is not None}
+    history={c.coordinate:c.value for row in shared[name] for c in row if c.value is not None}
+    differing=sorted(k for k in current.keys()|history.keys() if current.get(k)!=history.get(k))
+    if differing:common_diffs.append({'sheet':name,'different_cells':len(differing),'cells':differing})
+assert {r['sheet'] for r in common_diffs}=={'Ringkasan','Riwayat Wave'}
+for t in tabs:
+    r=list(book[t['name']].values)
+    assert list(r[4])==t['headers'] and [list(x) for x in r[5:]]==t['rows'],t['name']
+receipt={'status':'PASS_XLSX',
+ 'workbook':result.name,'bytes':result.stat().st_size,'sha256':sha(result),
+ 'master_input':{'file':master.name,'sha256':sha(master),'protected_worksheets':48,'formulas_in_48_sheets':formulas,
+    'ten_development_sheets':parent_names[38:],'protected_media':imgs,'other_original_parts_byte_identical':len(oldparts)},
+ 'b07_input':{'file':legacy.name,'sha256':sha(legacy),'protected_worksheets_byte_identical':bnames,'style_and_hyperlink_targets_preserved':True},
+ 'common_38_cross_input':{'sheets_with_identical_cell_values_formulas':38-len(common_diffs),'owner_version_retained_on_differences':common_diffs},
+ 'new_worksheets':{t['name']:len(t['rows']) for t in tabs},'total_sheets':len(book.sheetnames),
+ 'authority':'Rekonsiliasi teknik lokal. Nilai resmi OFF dan penelitian/validasi berwenang terpisah.'}
+save('C-MASTER-READBACK.json',receipt);print(result.name,result.stat().st_size,receipt['sha256'],len(book.sheetnames),formulas)

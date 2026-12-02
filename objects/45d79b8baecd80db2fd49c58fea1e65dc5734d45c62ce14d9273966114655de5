@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Console\Commands\AgentJ;
+
+use App\Services\AgentJ\{IntakeException, IntakePayload, IntakeStore};
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+
+final class ReadbackPrivateCollection extends Command
+{
+    protected $signature = 'agent-j:readback {--confirm-private-staging}';
+    protected $description = 'Read and verify stored private revisions; print aggregate metadata only.';
+
+    public function handle(IntakeStore $store): int
+    {
+        try {
+            IntakePayload::require($this->option('confirm-private-staging') && DB::connection()->getDriverName() === 'mysql'
+                && DB::connection()->getDatabaseName() === 'phvr_staging_008', 'STAGING_IDENTITY_REQUIRED');
+            $this->line(json_encode($store->readback(), JSON_THROW_ON_ERROR));
+            return self::SUCCESS;
+        } catch (\Throwable $e) {
+            $this->error($e instanceof IntakeException ? $e->reason : 'PRIVATE_READBACK_FAILED');
+            return self::FAILURE;
+        }
+    }
+}

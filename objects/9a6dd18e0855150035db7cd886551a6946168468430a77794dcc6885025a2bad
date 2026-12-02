@@ -1,0 +1,234 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const { createHash } = require('node:crypto');
+const esbuild = require('../xr/node_modules/esbuild');
+
+const spec = esbuild.buildSync({
+  stdin: { loader: 'ts', resolveDir: path.resolve(__dirname, '../xr'), contents: [
+    "export * as exhibit from './src/features/learning-gallery-r01/galleryEquipment';",
+    "export * as granulation from './src/features/learning-gallery-r01/granulationPractice';",
+    "export * as practice from './src/features/learning-gallery-r01/machinePractice';",
+    "export * as packing from './src/features/learning-gallery-r01/packingPractice';",
+    "export * as mixing from './src/features/learning-gallery-r01/galleryMixing';",
+    "export * as formulation from './src/features/learning-gallery-r01/formulation';",
+    "export * as qc from './src/features/qc-complex-r02/domain';",
+    "export * as warehouse from './src/features/warehouse-complex-r01/handling';",
+    "export * as wms from './src/features/warehouse-complex-r01/wms';",
+    "export * as qa from './src/features/qa-complex-r01/reviewEquipment';",
+  ].join('\n') },
+  platform: 'node', format: 'cjs', bundle: true, write: false,
+});
+const fixture = new Module(__filename, module);
+fixture._compile(spec.outputFiles[0].text, __filename);
+const { exhibit, granulation, practice, packing, mixing, formulation, qc, warehouse, wms, qa } = fixture.exports;
+const evidence = Object.create(null);
+const expectBlocked = (state, action) => assert.equal(exhibit.galleryCommand(state, action), state, state.device + '/' + action);
+function controls(state, actions) {
+  for (const action of actions) {
+    assert.ok(exhibit.galleryControlPlan(state).some(control => control.id === action)
+      || exhibit.allowsGalleryCommand(state, action), state.device + '/' + action);
+    const next = exhibit.galleryCommand(state, action);
+    assert.notEqual(next, state, state.device + '/' + action);
+    state = next;
+  }
+  return state;
+}
+const put = (id, checks, observed = {}) => { evidence[id] = { checks, observed }; };
+
+for (const [id, device] of [['mixer_ibc','ibc'], ['mixer_drum','drum'], ['mixer_v','v-blender']]) {
+  let state = exhibit.galleryRun('mixing', device);
+  expectBlocked(state, 'start');
+  const initial = mixing.mixingParameters(state).rpm;
+  const moreRpm = mixing.mixingSteppers.find(stepper => stepper.field === 'rpm').more;
+  state = controls(state, [moreRpm, 'power', 'guard', 'load', 'clamp']);
+  const updated = mixing.mixingParameters(state).rpm;
+  assert.ok(updated > initial);
+  expectBlocked(state, 'start');
+  state = controls(state, ['guard', 'start']);
+  assert.ok(state.running);
+  expectBlocked(state, 'guard');
+  expectBlocked(state, moreRpm);
+  state = controls(state, ['stop']);
+  expectBlocked(state, 'guard');
+  state = controls(state, ['mixing-parked', 'guard', 'clamp', 'mixing-unload']);
+  assert.ok(!state.sample && state.mixingDischarged && !state.running);
+  put(id, ['parameter changes', 'guard and clamp interlock', 'start and stop', 'unload after parking'],
+    { rpmBefore: initial, rpmAfter: updated });
+}
+
+let wet = exhibit.galleryRun('granulation', 'wet');
+expectBlocked(wet, 'start');
+wet = controls(wet, ['power', 'load', 'start']);
+wet = granulation.advanceGranulation(wet, 0.5);
+assert.ok(wet.granulation.progress > 0 && wet.granulation.progress < 1);
+wet = controls(wet, ['stop']);
+assert.equal(granulation.advanceGranulation(wet, 2), wet);
+wet = controls(wet, ['start']);
+for(let clock = 0; wet.running && clock < 160; clock++) wet = granulation.advanceGranulation(wet, 0.2);
+assert.equal(wet.granulation.phase, 'finished');
+wet = controls(wet, ['gran-collect']);
+assert.equal(wet.granulation.phase, 'collected');
+put('wet_screen', ['loaded mass', 'pausable screening progress', 'complete and collect']);
+
+let hplc = exhibit.galleryRun('hplc');
+expectBlocked(hplc, 'start');
+hplc = controls(hplc, ['power', 'prepare', 'guard', 'load']);
+expectBlocked(hplc, 'start');
+hplc = controls(hplc, ['guard', 'start']);
+assert.ok(hplc.running && hplc.flowReady);
+expectBlocked(hplc, 'guard');
+hplc = controls(hplc, ['stop']);
+put('hplc', ['flow readiness', 'vial load', 'autosampler interlock', 'start and stop']);
+
+let uv = exhibit.galleryRun('uv-vis');
+expectBlocked(uv, 'start');
+uv = controls(uv, ['power', 'guard', 'load', 'guard']);
+expectBlocked(uv, 'start');
+uv = controls(uv, ['tare', 'guard', 'load', 'guard', 'start']);
+assert.ok(uv.tared && uv.sample && !uv.blank && uv.running);
+uv = controls(uv, ['stop']);
+put('uvvis', ['blank and tare', 'separate sample', 'compartment lock', 'start and stop']);
+
+for (const [id, station, kind] of [['blister_machine','blister','blister'], ['strip_machine','blister','strip'], ['cartoner','cartoning','cartoning']]) {
+  let state = exhibit.galleryRun(station, kind);
+  expectBlocked(state, 'start');
+  state = controls(state, ['practice-parts', 'practice-part-1', 'practice-run', 'packing-case']);
+  if (kind === 'cartoning') state = controls(state, ['packing-use-strip']);
+  assert.equal(state.practice.part, 1);
+  state = controls(state, ['power', 'practice-supply', 'load', 'guard', 'start']);
+  expectBlocked(state, 'guard');
+  const phases = new Set();
+  for(let timer = 0; state.running && timer < 300; timer++) {
+    phases.add(state.practice.phase);
+    state = practice.advanceMachinePractice(state, 0.2);
+  }
+  assert.deepEqual([...phases], packing.packingProfiles[kind].steps.map(step => step.phase));
+  assert.equal(state.practice.phase, 'done');
+  assert.ok(state.practice.finding);
+  state = controls(state, ['guard']);
+  expectBlocked(state, 'practice-collect');
+  state = controls(state, ['practice-good']);
+  expectBlocked(state, 'practice-collect');
+  state = controls(state, ['practice-hold', 'practice-collect', 'packing-correct']);
+  assert.equal(state.practice.exercise, 'verify');
+  assert.equal(state.practice.phase, 'setup');
+  put(id, ['assembly stages', 'guard interlock', 'wrong disposition blocked', 'segregation and new verification cycle'], { phases: [...phases] });
+}
+
+for (const circulate of [false, true]) {
+  let syrup = exhibit.galleryRun('syrup');
+  syrup = controls(syrup, [formulation.formulationAdjust[0].less, formulation.formulationAdjust[0].less]);
+  syrup = controls(syrup, ['guard']);
+  expectBlocked(syrup, 'load');
+  syrup = controls(syrup, ['form-water', 'load', 'guard', 'power', 'start']);
+  expectBlocked(syrup, 'form-transfer');
+  if (circulate) syrup = controls(syrup, ['form-loop']);
+  for(let i = 0; i < formulation.FORMULATION.syrup.steps; i++) syrup = controls(syrup, ['form-advance']);
+  assert.ok(!syrup.running && syrup.formulation.liquid.dissolved > 0);
+  if (circulate) {
+    syrup = controls(syrup, ['form-transfer']);
+    assert.ok(syrup.formulation.liquid.transferred);
+  }
+  evidence.syrup_tank = evidence.syrup_tank ?? { checks: ['water prerequisite', 'circulation', 'dissolution readout', 'transfer gate'], observed: {} };
+  evidence.syrup_tank.observed[circulate ? 'withLoop' : 'withoutLoop'] = syrup.formulation.liquid.dissolved;
+}
+assert.ok(evidence.syrup_tank.observed.withLoop > evidence.syrup_tank.observed.withoutLoop);
+
+let vacuum = exhibit.galleryRun('vacuum');
+vacuum = controls(vacuum, ['guard', 'load', 'guard', 'power', 'form-vacuum', 'start', 'form-advance']);
+const draw = vacuum.formulation.vacuum;
+assert.ok(draw.pressure < 101 && draw.air < 100 && draw.dispersion > 0);
+vacuum = controls(vacuum, ['stop']);
+expectBlocked(vacuum, 'guard');
+vacuum = controls(vacuum, ['form-vent', 'guard']);
+assert.equal(vacuum.formulation.vacuum.pressure, 101);
+assert.ok(!vacuum.guardClosed);
+put('vacuum_mixer', ['vacuum and agitation', 'pressure and bubble response', 'manway blocked until vent']);
+
+let clock = 1700000000000;
+let record = qc.newRecord('practice', 'normal', 'complete');
+const lab = (action, where='reception') => {
+  record = qc.transition(record, action, where, clock);
+  return record.audit.at(-1).outcome;
+};
+assert.equal(lab({type:'receive'}), 'blocked');
+for (const type of ['check-seal','check-label','check-quantity','check-custody','receive']) assert.equal(lab({type}), 'accepted');
+assert.equal(lab({type:'receive'}), 'blocked');
+put('receiving', ['sample identity', 'seal, quantity, custody', 'receipt cannot be duplicated']);
+const sample = {type:'register', sampleId:qc.SYNTHETIC_SAMPLE.id, batch:qc.SYNTHETIC_SAMPLE.batch};
+assert.equal(lab({...sample, sampleId:'INVALID'}),'blocked');
+assert.equal(lab(sample),'accepted');
+assert.equal(lab(sample),'blocked');
+const chemistry = type => lab({type,lab:'chemistry'},'chemistry');
+assert.equal(chemistry('run'),'blocked');
+for (const type of ['check-equipment','check-clean','prepare','run']) assert.equal(chemistry(type),'accepted');
+record = qc.pauseRuns(record, true, clock + 1000);
+clock += 6000;
+assert.equal(chemistry('read'),'blocked');
+record = qc.pauseRuns(record, false, clock);
+clock += 2500;
+assert.equal(chemistry('read'),'accepted');
+assert.equal(lab({type:'record',lab:'chemistry',value:'0'},'chemistry'),'blocked');
+const measured = qc.teachingValue(record,'chemistry');
+assert.equal(lab({type:'record',lab:'chemistry',value:String(measured)},'chemistry'),'accepted');
+assert.deepEqual(record.labs.chemistry.result.raw, qc.LAB_PROTOCOLS.chemistry.raw);
+assert.equal(lab({type:'record',lab:'chemistry',value:String(measured)},'chemistry'),'blocked');
+assert.equal(lab({type:'submit'},'documentation'),'blocked');
+put('ph_meter', ['eligibility, electrode preparation and timed read', 'pause', 'raw replicates retained'], { value: measured, unit: 'pH', synthetic: true });
+put('lims', ['identifier mismatch rejected', 'duplicate registration denied', 'readback and immutable data row', 'incomplete release blocked']);
+
+let equipment = qa.initialEquipment();
+const operate = (name, ...actions) => { for (const action of actions) equipment = qa.operateEquipment(equipment, name, action); };
+operate('calibrator','measure');
+assert.ok(!equipment.calibrator.read);
+operate('calibrator','power','zero','measure');
+assert.ok(equipment.calibrator.read);
+operate('recorder','play','next','next');
+assert.equal(equipment.recorder.index,2);
+operate('recorder','play');
+assert.ok(!equipment.recorder.playing);
+operate('scanner','power','select','scan');
+assert.match(qa.equipmentReading(equipment,'scanner').value,/Historis/);
+operate('reader','power','select','scan');
+assert.match(qa.equipmentReading(equipment,'reader').value,/SIM-KT/);
+put('qa_facility_checks', ['differential pressure check after zero', 'play/pause event history', 'historical SOP', 'carton label scan']);
+
+let handling = warehouse.createHandling();
+let inventory = wms.createWms();
+const forklift = 'FL-RM-01';
+const operator = {x:-7.5,z:-7.1};
+const drive = (action, options={}) => {
+  const result = warehouse.handleEquipment(handling, inventory, forklift, action, {
+    operator, room:'rm', live:true, paused:false, freePractice:true, ...options,
+  });
+  handling = result.state;
+  inventory = result.wms;
+  return result.accepted;
+};
+assert.equal(drive('power'),false);
+assert.equal(drive('prepare-practice'),true);
+assert.equal(drive('forward'),false);
+assert.equal(drive('brake'),true);
+assert.equal(drive('forward'),false);
+assert.equal(drive('horn'),true);
+assert.equal(drive('reverse'),true);
+const stopped = warehouse.advanceHandling(handling, 3, operator, true, true, 'rm');
+assert.equal(stopped.equipment[forklift].z, handling.equipment[forklift].z);
+handling = warehouse.advanceHandling(handling, 2, operator, true, false, 'rm');
+assert.notEqual(handling.equipment[forklift].z, -8);
+assert.equal(drive('stop'),true);
+assert.equal(drive('park'),true);
+assert.ok(handling.equipment[forklift].brake && !handling.equipment[forklift].power);
+put('warehouse_handling', ['powered with inspection', 'movement blocked by brake or no warning', 'translation', 'pause holds position', 'STOP and park']);
+
+const count = Object.keys(evidence).length;
+assert.equal(count,16);
+const file = path.join(__dirname,'W12-EQUIPMENT-CONTROLS.json');
+fs.writeFileSync(file, JSON.stringify({
+  status:'PASS_W12_OPERATOR_STATE_TRANSITIONS', scope:'Candidate TypeScript controllers in Node. Browser, device, OEM and academic validation separate.',
+  fixture_sha256:createHash('sha256').update(spec.outputFiles[0].contents).digest('hex'),
+  machines:evidence,
+},null,2)+'\n');
+console.log(count,'instrument and equipment scopes verified.');

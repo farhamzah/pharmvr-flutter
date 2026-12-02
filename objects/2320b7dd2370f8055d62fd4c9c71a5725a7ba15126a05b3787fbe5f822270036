@@ -1,0 +1,52 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require(process.env.PHVR_W6_PLAYWRIGHT ||
+  'C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const root = path.resolve(__dirname, '../release/normal-r02/dist');
+const origin = 'https://xr-staging.pharmvr.cloud';
+
+async function main() {
+  const browser = await chromium.launch({
+    executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    args: ['--disable-background-networking', '--enable-unsafe-swiftshader'],
+  });
+  const results = [];
+  try {
+    const guest = await browser.newContext({ viewport: { width: 1280, height: 824 }, serviceWorkers: 'block' });
+    for (const route of ['/lobby', '/lobby/factory', '/learning-gallery?room=gallery&mode=free']) {
+      const page = await guest.newPage();
+      const report = { path: route, missing: [], external: [], errors: [] };
+      results.push(report);
+      await page.route('**/*', async request => {
+        const resource = new URL(request.request().url());
+        if (resource.origin !== origin) {
+          report.external.push(resource.origin + resource.pathname);
+          return request.abort();
+        }
+        const file = path.resolve(root, request.request().isNavigationRequest() ? 'index.html' : '.' + resource.pathname);
+        if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+          report.missing.push(resource.pathname);
+          return request.fulfill({ status: 404, body: '' });
+        }
+        return request.fulfill({ path: file });
+      });
+      page.on('pageerror', error => report.errors.push(error.message));
+      const response = await page.goto(origin + route, { waitUntil: 'domcontentloaded' });
+      report.status = response.status();
+      await page.locator('canvas').first().waitFor({ state: 'attached' });
+      await page.locator('.scene-ui-top').first().waitFor({ state: 'visible', timeout: 8000 }).catch(() => {});
+      report.hud = await page.locator('.scene-ui-top').first().textContent({ timeout: 1500 }).catch(() => null);
+      report.hasGallery = await page.locator('.lgtc-ui').count() > 0;
+      await page.screenshot({ path: path.join(__dirname, 'W12-PUBLIC-' + (results.length) + '.png'), timeout: 10000 }).catch(() => {});
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+    fs.writeFileSync(path.join(__dirname, 'W12-PUBLIC-TRACE-R02.json'), JSON.stringify(results, null, 2) + '\n');
+  }
+}
+
+main().catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

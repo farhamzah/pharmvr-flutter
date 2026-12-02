@@ -1,0 +1,166 @@
+{
+  "schema": "PHVR_STG01_DIAGNOSIS_ACTUAL_20261201_1",
+  "status": "ONE_AUTHORIZED_DIAGNOSIS_COMPLETE; ACTIVATION_HOLD",
+  "observed_utc": "2026-12-01T15:45:16.480771+00:00",
+  "transport": {
+    "phase": "VALIDATED_SAFE_RECEIPT_RECEIVED",
+    "result_exit": 0,
+    "native_pid": 37096,
+    "native_exit": 0,
+    "reason": "",
+    "local_client_close_requested": false,
+    "safe_receipt_saved": true,
+    "password_captured": false,
+    "automatic_retry": false
+  },
+  "files": {
+    "SAFE-RESULT.json": {
+      "sha256": "947fdd1a309fc54cf94d6f72bc96278ffb4d0e8b27bc1536f1c0acfb93398d0c",
+      "bytes": 6241
+    },
+    "FINAL.json": {
+      "sha256": "6fb394317b699d9f95792747fb18b3e029a6535ccaac91c250eece16311f385d",
+      "bytes": 219
+    },
+    "STATUS.json": {
+      "sha256": "82383e5b1f0743a1373ae2066d569d1c954ce5ab5d372c5b5ac4ea7d54267242",
+      "bytes": 326
+    },
+    "JOURNAL.jsonl": {
+      "sha256": "33ed0356780de7ea2cc3e720d47190b0b6ed21797cbbb594b2a6fac1184cb468",
+      "bytes": 1553
+    }
+  },
+  "actual_configs": [
+    {
+      "path": "/etc/nginx/sites-enabled/zzzz-phvr-staging-onepass-008.conf",
+      "sha256": "4914ff75cda0915257937cef0c790404a8a65dad8148e89d0c05ca21b67f75dc",
+      "bytes": 34885,
+      "uid": 0,
+      "mode": "0o644",
+      "symlink": false
+    },
+    {
+      "path": "/srv/pharmvr-staging-008/nginx.conf",
+      "sha256": "d340c930b3b9e6cb8eacf75e47a0ed415918627a4cfa26f3fc9f8706823da4bb",
+      "bytes": 34169,
+      "uid": 0,
+      "mode": "0o644",
+      "symlink": false
+    },
+    {
+      "path": "/etc/nginx/nginx.conf",
+      "sha256": "48c6a4ec1e1fd28ccf968490f07e34a1d7f755793b2108a3ed8670b1ee2a0aa2",
+      "bytes": 1446,
+      "uid": 0,
+      "mode": "0o644",
+      "symlink": false
+    },
+    {
+      "path": "/etc/nginx/mime.types",
+      "sha256": "4a1cdcc2a337e8126760f45aef1a43aca7230eb9725ea7ba226baf1b9ea40ae7",
+      "bytes": 4338,
+      "uid": 0,
+      "mode": "0o644",
+      "symlink": false
+    }
+  ],
+  "actual_six_GET": [
+    {
+      "route_id": 1,
+      "path": "/scene/rnd-machine-explorer",
+      "layer": "EDGE_HTTPS_443",
+      "status": 200,
+      "challenge": "ABSENT",
+      "content_type_class": "HTML",
+      "request_sent": true,
+      "body_read": false,
+      "error_class": null
+    },
+    {
+      "route_id": 1,
+      "path": "/scene/rnd-machine-explorer",
+      "layer": "DIRECT_LOOPBACK_18288",
+      "status": 200,
+      "challenge": "ABSENT",
+      "content_type_class": "HTML",
+      "request_sent": true,
+      "body_read": false,
+      "error_class": null
+    },
+    {
+      "route_id": 2,
+      "path": "/rnd-learning-assets/index-BDfMSMD6.js",
+      "layer": "EDGE_HTTPS_443",
+      "status": 404,
+      "challenge": "ABSENT",
+      "content_type_class": "HTML",
+      "request_sent": true,
+      "body_read": false,
+      "error_class": null
+    },
+    {
+      "route_id": 2,
+      "path": "/rnd-learning-assets/index-BDfMSMD6.js",
+      "layer": "DIRECT_LOOPBACK_18288",
+      "status": 404,
+      "challenge": "ABSENT",
+      "content_type_class": "HTML",
+      "request_sent": true,
+      "body_read": false,
+      "error_class": null
+    },
+    {
+      "route_id": 3,
+      "path": "/learning-gallery",
+      "layer": "EDGE_HTTPS_443",
+      "status": 200,
+      "challenge": "ABSENT",
+      "content_type_class": "HTML",
+      "request_sent": true,
+      "body_read": false,
+      "error_class": null
+    },
+    {
+      "route_id": 3,
+      "path": "/learning-gallery",
+      "layer": "DIRECT_LOOPBACK_18288",
+      "status": 200,
+      "challenge": "ABSENT",
+      "content_type_class": "HTML",
+      "request_sent": true,
+      "body_read": false,
+      "error_class": null
+    }
+  ],
+  "proved": [
+    "The exact edge4914 and private rollbackd340 configs matched at observation",
+    "TLS verification succeeded over VPS loopback with xr-staging.pharmvr.cloud SNI/Host",
+    "Anonymous Learning entry returned200/noBasic at edge443 and direct18288",
+    "The exact historical JS path returned404 at both layers",
+    "Anonymous Gallery returned200 at both layers",
+    "No configuration/data mutation, application credentials, body/log-content reads or retry occurred"
+  ],
+  "not_proved": [
+    "Historical failure cause or historical authenticated status",
+    "Whether oldJS404 caused the historical failed smoke test",
+    "Effective Authorization/header inheritance: parser UNRESOLVED on inherited include",
+    "Log upstream_status and historical request timestamp",
+    "Full page execution/JS content/login success",
+    "External Owner network connectivity or physical devices"
+  ],
+  "parser_gaps": [
+    "AT_LEAST_ONE_ROUTE_UNRESOLVED",
+    "STATIC_ABSOLUTE_INCLUDE_REQUIRED"
+  ],
+  "diagnosis_permission": "CONSUMED_ONE_ATTEMPT; NO_RETRY",
+  "fresh_execution_review": "ACCEPTED_FOR_THIS_COMPLETED_ATTEMPT_ONLY",
+  "native_parent_session": 31449,
+  "native_window_pid": 45688,
+  "new_remote_calls_during_capture": 0,
+  "activation": "HOLD",
+  "STG02": "HOLD",
+  "STG03": "HOLD",
+  "production": "HOLD",
+  "official_score": "OFF"
+}

@@ -1,0 +1,83 @@
+import '../../domain/models/edit_profile_request.dart';
+import '../../domain/models/profile_update_outcome.dart';
+import '../../../../core/models/user.dart';
+import '../data_sources/profile_data_source.dart';
+
+abstract class ProfileRepository {
+  Future<User> getProfile();
+  Future<User> updateProfile(EditProfileRequest data);
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String newPasswordConfirmation,
+  });
+}
+
+class ProfileRepositoryImpl implements ProfileRepository {
+  final ProfileDataSource _dataSource;
+
+  ProfileRepositoryImpl(this._dataSource);
+
+  @override
+  Future<User> getProfile() async {
+    final response = await _dataSource.getProfile();
+    return _user(response);
+  }
+
+  @override
+  Future<User> updateProfile(EditProfileRequest data) async {
+    final response = await _dataSource.updateProfile(data);
+    return _user(response);
+  }
+
+  User _user(Map<String, dynamic> data) {
+    final id = data['id'];
+    if (!(id is int && id > 0 || id is String && id.isNotEmpty) ||
+        data['name'] is! String ||
+        (data['name'] as String).trim().isEmpty ||
+        data['email'] is! String ||
+        data['role'] is! String ||
+        data['profile'] is! Map<String, dynamic>) {
+      throw const ProfileInputFailure('Respons profil tidak dapat dipastikan.');
+    }
+    final profile = data['profile'] as Map<String, dynamic>;
+    for (final key in [
+      'first_name',
+      'last_name',
+      'phone',
+      'phone_number',
+      'avatar_url',
+      'university',
+      'institution',
+      'nim',
+    ]) {
+      if (!profile.containsKey(key) ||
+          (profile[key] != null && profile[key] is! String)) {
+        throw const ProfileInputFailure('Respons profil tidak lengkap.');
+      }
+    }
+    if (profile['phone'] != profile['phone_number'] ||
+        profile['university'] != profile['institution'] ||
+        !profile.containsKey('semester') ||
+        (profile['semester'] != null &&
+            (profile['semester'] is! int ||
+                profile['semester'] < 1 ||
+                profile['semester'] > 20))) {
+      throw const ProfileInputFailure('Respons profil tidak konsisten.');
+    }
+    return User.fromJson(data);
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String newPasswordConfirmation,
+  }) async {
+    await _dataSource.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+      newPasswordConfirmation: newPasswordConfirmation,
+    );
+  }
+}

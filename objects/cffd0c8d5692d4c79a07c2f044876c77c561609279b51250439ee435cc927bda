@@ -1,0 +1,53 @@
+"""Prepared offline. New one-session consent is required before any execution on VPS."""
+import datetime,http.client,json,signal,socket,ssl,time
+
+W12_SCHEMA='PHVR_STG01_W12_READONLY_DIAG_1'
+def classify_challenge(value):
+    if value is None:return 'ABSENT'
+    text=value.strip().lower()
+    if text.startswith('basic ')or text=='basic':return 'BASIC'
+    return 'OTHER_REDACTED'
+
+def anonymous_header_observation(route_id,path,layer):
+    expected=200 if path=='/learning-gallery'else 401
+    row={'route_id':route_id,'method':'GET','path':path,'layer':layer,'expected_status':expected,'expected_status_meaning':'DESIRED_POLICY_ONLY_NOT_PROOF_OF_ROLLED_BACK_BASELINE','status':None,'status_matches_desired_policy':None,'challenge':'UNAVAILABLE','content_type_class':'UNAVAILABLE','request_sent':False,'result':'UNRESOLVED','error_class':None,'elapsed_ms':0,'body_read':False,'credentials_cookie_query_or_redirect':False,'upstream_status_from_log':'UNAVAILABLE_NOT_READ'}
+    conn=None;start=time.monotonic();old_handler=None
+    def deadline(signum,frame):raise TimeoutError('FIXED_REQUEST_DEADLINE')
+    try:
+        old_handler=signal.signal(signal.SIGALRM,deadline);signal.setitimer(signal.ITIMER_REAL,7)
+        if layer=='EDGE_HTTPS_443':
+            conn=http.client.HTTPSConnection('xr-staging.pharmvr.cloud',443,timeout=3,context=ssl.create_default_context())
+            conn._create_connection=lambda address,timeout=3,source_address=None:socket.create_connection(('127.0.0.1',443),timeout,source_address)
+            host='xr-staging.pharmvr.cloud'
+        elif layer=='DIRECT_LOOPBACK_18288':
+            conn=http.client.HTTPConnection('127.0.0.1',18288,timeout=3);host='127.0.0.1:18288'
+        else:raise ValueError('FIXED_LAYER_REQUIRED')
+        conn.request('GET',path,body=None,headers={'Host':host,'Connection':'close','Accept-Encoding':'identity'});row['request_sent']=True
+        response=conn.getresponse();status=response.status
+        if type(status)is not int or not 100<=status<=599:raise ValueError('HTTP_STATUS_SHAPE')
+        row['status']=status;row['status_matches_desired_policy']=status==expected;row['challenge']=classify_challenge(response.getheader('WWW-Authenticate'))
+        ctype=(response.getheader('Content-Type')or'').split(';',1)[0].lower().strip()
+        row['content_type_class']='ABSENT'if not ctype else'HTML'if ctype=='text/html'else'JAVASCRIPT'if ctype in ('application/javascript','text/javascript')else'OTHER_REDACTED'
+        row['result']='HTTP_HEADERS_OBSERVED_NOT_AUTHENTICATED_PROOF'
+        # Deliberately no response.read(), body digest, response dump or redirect follow.
+    except Exception as e:
+        name=type(e).__name__;row['error_class']=name if name in ('TimeoutError','ConnectionRefusedError','ConnectionResetError','SSLCertVerificationError','SSLError','RemoteDisconnected','BadStatusLine','IncompleteRead','OSError','ValueError')else'OTHER_REDACTED'
+    finally:
+        if conn is not None:conn.close()
+        signal.setitimer(signal.ITIMER_REAL,0)
+        if old_handler is not None:signal.signal(signal.SIGALRM,old_handler)
+        row['elapsed_ms']=int((time.monotonic()-start)*1000)
+    return row
+
+def collect_w12():
+    metadata=collect()
+    required={p:h for p,h in PINS.items()}
+    actual={r['path']:r['sha256']for r in metadata['configs']}
+    pinned=all(actual.get(p)==h for p,h in required.items())
+    rows=[]
+    if pinned:
+        for number,path in enumerate(ROUTES,1):
+            for layer in ('EDGE_HTTPS_443','DIRECT_LOOPBACK_18288'):rows.append(anonymous_header_observation(number,path,layer))
+    return {'schema':W12_SCHEMA,'status':'W12_DIAGNOSIS_OBSERVED_UNPROVEN_CAUSE'if pinned else'W12_DIAGNOSIS_STOP_CONFIG_PINS','observed_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'config_pins_match':pinned,'metadata':metadata,'http_receipts':rows,'limits':{'max_requests':6,'connect_timeout_seconds':3,'request_deadline_seconds':7,'log_content_bytes_read':0,'request_or_response_body_read':False,'auth_credentials_sent':False,'redirects_followed':False,'remote_config_writes':0,'STG01_activation':'HOLD','STG02':'HOLD','STG03':'HOLD','production':'HOLD','official_score':'OFF'},'historical_authenticated_failure':'NOT_RECONSTRUCTED_CURRENT_ROLLBACK_ANONYMOUS_ONLY'}
+
+if __name__=='__main__':print(json.dumps(collect_w12(),separators=(',',':')))

@@ -1,0 +1,132 @@
+from hashlib import file_digest, sha256
+import json
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+W12 = ROOT.parent / "PharmVR-P1-Wave12-20261130"
+DEST = ROOT / "release/manifests"
+DEST.mkdir(exist_ok=True)
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def pin(path, base=ROOT):
+    return {"path": path.relative_to(base).as_posix(), "sha256": digest(path), "bytes": path.stat().st_size}
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def write(path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def aggregate(rows):
+    return sha256("".join(row["sha256"] + "  " + name + "\n" for name,row in sorted(rows.items())).encode()).hexdigest()
+
+
+def inventory(base):
+    return {path.relative_to(base).as_posix(): {"sha256":digest(path), "bytes":path.stat().st_size}
+            for path in sorted(base.rglob("*")) if path.is_file()}
+
+
+def compare_source(section, location, additions):
+    previous = read(W12 / "release/manifests" / f"source-{section}.json")
+    candidate = ROOT / location
+    compare = {}
+    for name in sorted(set(previous) | set(additions)):
+        leaf = candidate / name
+        assert leaf.is_file(), f"Missing retained source {name}"
+        compare[name] = {"sha256":digest(leaf), "bytes":leaf.stat().st_size}
+    source_rows = [{"path":location+"/"+name, "before":previous.get(name), "after":compare[name]}
+                   for name in compare if previous.get(name) != compare[name]]
+    path = DEST / f"source-{section}.json"
+    write(path, compare)
+    return {"inventory":pin(path), "aggregate":aggregate(compare), "files":len(compare)}, source_rows
+
+
+def main():
+    prior = read(W12 / "release/RELEASE-MANIFEST.json")
+    routes = prior["compiled"]
+    compiled = {}
+    for name,item in routes.items():
+        files = inventory(ROOT / item["root"])
+        assert files["index.html"] and (name == "normal" or aggregate(files) == item["aggregate"])
+        manifest = DEST / (name + ".json")
+        write(manifest, files)
+        compiled[name] = {"root":item["root"], "files":len(files), "aggregate":aggregate(files),
+                          "inventory":pin(manifest), "reused_unchanged_from_wave12":name!="normal"}
+    proof = ROOT / "qa/W13-INTEGRATED-RELEASE.json"
+    result = read(proof) if proof.is_file() else {}
+    same_build = result.get("inputs") == {name:row["aggregate"] for name,row in compiled.items()}
+    if result.get("status") == "PASS":
+        assert same_build
+
+    xr, xr_diff = compare_source("xr", "xr", [])
+    expected_xr = {"xr/src/utils/productionPathSummary.ts","xr/src/components/report/ProductionPathFinalReport.tsx"}
+    assert {row["path"] for row in xr_diff} == expected_xr
+    laravel, laravel_diff = compare_source("laravel", "backend-main/app", [
+        "app/Http/Controllers/Api/V1/Research/ResearchPreviewController.php",
+        "config/research_preview.php",
+        "database/migrations/2026_11_30_130000_create_research_preview_records.php",
+    ])
+    assert {row["path"] for row in laravel_diff} == {"backend-main/app/routes/api.php",
+        "backend-main/app/app/Http/Controllers/Api/V1/Research/ResearchPreviewController.php",
+        "backend-main/app/config/research_preview.php",
+        "backend-main/app/database/migrations/2026_11_30_130000_create_research_preview_records.php",
+    }
+    write(ROOT / "W13-SOURCE-DELTA.json", xr_diff + laravel_diff)
+    migrations = inventory(ROOT / "backend-main/app/database/migrations")
+    assert len(migrations) == prior["mariadb_schema"]["migrations"] + 1
+    write(DEST / "local-mariadb-schema.json", migrations)
+
+    evidence_paths = [
+        "qa/W13-ACADEMIC-RECONCILIATION.json","qa/W13-BATCH-TRACE.json","qa/W13-PRODUCTION-REPORT.json","qa/W13-PRODUCTION-SUMMARY-UNIT.json",
+        "qa/W13-RESEARCH-HTTP.json","qa/W13-INTEGRATED-RELEASE.json",
+        "academic/PHVR-ASSESSMENT-ACTIONS-R01.json","research/PHVR-RESEARCH-BLUEPRINT-R01.json",
+        "PHVR-SUR-TRACEABILITY-R01.json","validation/W13-REGISTER-VALIDASI.csv",
+    ]
+    receipts = {leaf:pin(ROOT / leaf) for leaf in evidence_paths if (ROOT / leaf).is_file()}
+    results = {key:read(ROOT / file)["status"] if (ROOT / file).is_file() else "NOT_PROVEN" for key,file in {
+        "research":"qa/W13-RESEARCH-HTTP.json", "production_report":"qa/W13-PRODUCTION-REPORT.json",
+        "batch":"qa/W13-BATCH-TRACE.json", "academic_trace":"qa/W13-ACADEMIC-RECONCILIATION.json"}.items()}
+    if results["production_report"] == "PASS_REPORT_AUTHORITY_REGRESSION":
+        assert read(ROOT / "qa/W13-PRODUCTION-REPORT.json")["normal"] == compiled["normal"]["aggregate"]
+    for name, info in prior["sources"].items():
+        if name not in {"xr","laravel"}:
+            assert name in {"student_web","student_android","academic"}
+
+    final = {
+        "schema":"PHVR_W13_LOCAL_CANDIDATE_R01",
+        "status":"PASS_SCOPED_LOCAL_INTEGRATION_W14_OPEN" if result.get("status")=="PASS" and same_build else "CANDIDATE_PARTIAL_W14_OPEN",
+        "candidate_id":"W13-LOCAL-" + compiled["normal"]["aggregate"][:12],
+        "baseline_w12_manifest":pin(W12 / "release/RELEASE-MANIFEST.json",W12),
+        "browser":compiled, "source":{"xr":xr,"laravel":laravel},
+        "source_delta":pin(ROOT / "W13-SOURCE-DELTA.json"),
+        "baseline_unmodified": ["Student Web source", "Student Android source/build 14", "Academic product registry and scoring",
+                                 "Learning XR and Assessment XR compiled artifacts"],
+        "android_build_14":prior["android"], "android_candidate_origin":"Wave 12",
+        "mariadb_local":pin(DEST / "local-mariadb-schema.json") | {"migrations":len(migrations),"new_synthetic_only_tables":2},
+        "preview_ingress":pin(ROOT / "qa/release-host.cjs"), "launcher":pin(ROOT / "START-WAVE13-REVIEW.ps1"),
+        "proof":receipts, "results": results | {"browser":result.get("status","NOT_PROVEN"),"browser_checks":len(result.get("phases",[]))},
+        "physical_device_acceptance":"NOT_RUN",
+        "scientific_acceptance":"PENDING_REVIEWER",
+        "research_protocol_reference":"Owner confirmed 19 November 2026 as working baseline",
+        "ethics_approval_verified":False, "research_selection":None,
+        "research_preview_default":False, "outside_local_research_preview_enabled":False,
+        "official_academic_score":False, "production":"HOLD",
+        "private_staging":"HOLD_PENDING_SEPARATE_APPROVAL",
+        "wave14_final_release":"HOLD_PENDING_VALIDATION_AND_BLOCKER_CLOSURE",
+    }
+    write(ROOT / "release/RELEASE-MANIFEST.json",final)
+    print(json.dumps({"status":final["status"],"candidate":final["candidate_id"],"source_delta_paths":len(xr_diff+laravel_diff),
+                      "results":final["results"]},ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

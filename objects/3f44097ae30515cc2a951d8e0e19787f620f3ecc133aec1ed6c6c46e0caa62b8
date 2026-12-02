@@ -1,0 +1,289 @@
+"""Exercise actual Wave 9 learner and faculty evidence projection with native local MariaDB."""
+import json
+import os
+import sys
+from http.cookiejar import CookieJar
+import urllib.request
+from hashlib import sha256
+from pathlib import Path
+from uuid import uuid4
+
+import verify_http as http
+
+
+ROOT = Path(__file__).resolve().parents[1]
+QA = ROOT / "qa"
+BASE = os.environ["PHARMVR_RND_API"]
+http.TOKENS = json.loads(Path(os.environ["PHARMVR_RND_FIXTURE_AUTH"]).read_text(encoding="utf-8"))
+PLAN = json.loads((ROOT / "app/resources/obe/rnd-object-actions.v1.json").read_text(encoding="utf-8"))["cases"]
+CATALOG = json.loads((ROOT / "app/resources/obe/rnd-draft-criteria.v1.json").read_text(encoding="utf-8"))["criteria"]
+WET = "S05-S06-WET-COMPARISON"
+CASES = ["S01-FORM", "S02-COMPAT", "S03-POWDER", "S04-PSD", "S05-DRY-DIRECT", "S06-FOUR-METHODS", "S07-PRESS", WET]
+
+
+def call(path, actor="student", body=None, status=200):
+    return http.call(BASE, path, actor, body, status)
+
+
+def start(case, actor="student", mode="assessment"):
+    return call(http.ROOT_API, actor, {"mode": mode} | ({"scenario_id": case} if case else {}), 201)
+
+
+def trial_path(trial):
+    return http.ROOT_API + "/" + trial["id"]
+
+
+def raw_own(trial, name=None):
+    path = http.OWN + trial["id"]
+    request = urllib.request.Request(BASE + path, headers={
+        "Accept": "application/json", "Authorization": "Bearer " + http.TOKENS["student"],
+    })
+    with http.HTTP.open(request, timeout=15) as response:
+        raw = response.read()
+    read = json.loads(raw)
+    assert read["success"] is True and read["data"]["id"] == trial["id"]
+    if name:
+        (QA / name).write_bytes(raw)
+    return read, sha256(raw).hexdigest()
+
+
+def object_sequence(trial):
+    for spec in PLAN[trial["scenario_id"]]["operations"]:
+        setting = spec["input"]
+        value = setting["accepted"][0] if setting["kind"] == "choice" else setting.get("min")
+        trial = call(trial_path(trial) + "/events", "reviewer_xr", {
+            "event_id": str(uuid4()), "sequence": trial["sequence"] + 1, "action": "object_action",
+            "input": {"operation": spec["operation"], "intent": "perform", "value": value,
+                      "gesture": {"picked": spec["picked"], "destination": spec["destination"],
+                                  "contact_points": list(range(1, spec["contact_count"] + 1))},
+                      "context": {"device_mode": "desktop", "input_method": "pointer", "assistance": "none"}},
+        })
+        assert trial["events"][-1]["outcome"] == "accepted"
+    return trial
+
+
+def wet_sequence(trial):
+    steps = [
+        ("choose_route", {"route": "wet"}), ("verify_readiness", {"material": True, "equipment": True}),
+    ]
+    for action, values in steps:
+        trial, _ = http.step(BASE, trial, action, values)
+    path = trial_path(trial) + "/hsg-assessment"
+    hsg = call(path)
+    commands = [
+        ("set_parameters", {"values": {"batch_load_kg": 2, "impeller_rpm": 150, "chopper_rpm": 650,
+                                       "binder_flow_ml_min": 60, "wet_mass_time_s": 4}}),
+        ("set_guard", {"closed": True}), ("start", {}), ("observe", {"seconds": 1}),
+        ("dose_binder", {}), ("observe", {"seconds": 10}), ("observe", {"seconds": 2}),
+        ("record_decision", {"decision": "end_batch"}), ("discharge", {}),
+    ]
+    for action, values in commands:
+        hsg = call(path + "/events", "student", {"event_id": str(uuid4()), "revision": hsg["hmi"]["revision"],
+                                                "action": action, "input": values})
+    assert hsg["assessment_phase"] == "sample"
+    trial = call(trial_path(trial))
+    for action, values in [("collect_sample", {}), ("transfer_sample", {})]:
+        trial, _ = http.step(BASE, trial, action, values)
+    trial, _ = http.step(BASE, trial, "receive_sample", {"label": trial["label"]})
+    trial, _ = http.step(BASE, trial, "run_test", {"sample": "granule"})
+    http.step(BASE, trial, "run_test", {"sample": "granule"}, 409)
+    trial, _ = http.step(BASE, trial, "run_test", {"sample": "comparison"})
+    trial, _ = http.step(BASE, trial, "submit_interpretation", {
+        "reason": "Catatan uji membandingkan dua pembacaan simulasi dengan identitas berbeda.",
+        "run_review": {"decision": "REVIEW", "reason": "Pengamatan proses dan perpindahan lot dicatat dalam studi."},
+    })
+    assert len(trial["measurements"]) == 2 and trial["official_grade_available"] is False
+    return trial
+
+
+def example(form):
+    values = {}
+    for field in form["fields"]:
+        kind, name = field["type"], field["id"]
+        if kind == "select":
+            values[name] = field["options"][0]["id"]
+        elif kind == "multi":
+            values[name] = [option["id"] for option in field["options"][:3]]
+        elif kind == "boolean":
+            values[name] = False
+        else:
+            values[name] = "Saya meninjau ulang hasil pada catatan kasus dan telah mencatat alasan simulasi."
+    return values
+
+
+def authorize_reviewer():
+    handoff = call("/api/v1/auth/webxr/handoff", "student", {"target_path": "/scene/rnd-assessment-review"})
+    exchange = call("/api/v1/auth/webxr/exchange", None, {"handoff_token": handoff["handoff_token"]})
+    http.TOKENS["reviewer_xr"] = exchange["token"]
+
+
+def verify(high_case_operator_status=404):
+    authorize_reviewer()
+    expected = set()
+    results = {}
+    for case in CASES:
+        trial = start(case, "reviewer_xr")
+        path = trial_path(trial) + "/operator-records"
+        worksheet = call(path, "reviewer_xr")
+        assert worksheet == {
+            "contract_version": "PHVR_RND_OPERATOR_RECORD_1", "trial_id": trial["id"], "case_id": case,
+            "revision": 0, "available": False, "records": [], "observations": [], "official_grade_available": False,
+        }
+        if case == "S01-FORM":
+            call(path, None, status=401)
+            call(path, "other_student", status=404)
+            call(path, "teacher", status=403)
+            call(path + "?revision=0", status=422)
+            call(http.OWN + trial["id"], "reviewer_xr", status=403)
+            call(path, "student", {"event_id": str(uuid4()), "revision": 0, "record_id": "form_selection",
+                                   "values": {"formId": "tablet", "statement": "Uji."}}, 409)
+        trial = wet_sequence(trial) if case == WET else object_sequence(trial)
+        assert trial["stage"] == "complete"
+        worksheet = call(path, "reviewer_xr")
+        assert worksheet["available"] and worksheet["records"] and worksheet["observations"]
+        assert all(item["kind"] in ("reading", "device", "sample", "document") and item["value"]
+                   for item in worksheet["observations"])
+        assert all(not form["submitted"] and not form["correction_required"] and form["values"] is None
+                   for form in worksheet["records"])
+        before = {key: row["evidence_status"] for key, row in trial["criteria"].items()}
+        assert "pending" in before.values()
+        if case == "S02-COMPAT":
+            assert {"S02-R01": "pending", "S02-R02": "pending", "S02-R03": "pending", "S02-R04": "pending",
+                    "S02-R05": "valid"} == before
+        forms = list(worksheet["records"])
+        for index, form in enumerate(forms):
+            values = example(form)
+            body = {"event_id": str(uuid4()), "revision": worksheet["revision"], "record_id": form["id"], "values": values}
+            if case == "S01-FORM" and index == 0:
+                call(path, body=body | {"values": values | {"grade": 100}}, status=422)
+                call(path, body=body | {"values": values | {"formId": "outside-case"}}, status=422)
+                call(path, body=body | {"source": "SERVER_EVENT"}, status=422)
+            if form["id"] == "check_receipt":
+                choices = form["fields"][0]["options"]
+                wrong = body | {"values": {"submittedLabel": choices[1]["id"]}}
+                worksheet = call(path, body=wrong)
+                recheck = next(row for row in worksheet["records"] if row["id"] == "check_receipt")
+                assert recheck["submitted"] and recheck["correction_required"]
+                assert all(row["kind"] == "document" for row in worksheet["observations"])
+                invalid = raw_own(trial)[0]["data"]["criteria"]
+                assert invalid["S06-R03"]["evidence_status"] == "invalid"
+                assert invalid["S06-R04"]["evidence_status"] == "pending"
+                body["revision"] = worksheet["revision"]
+                body["event_id"] = str(uuid4())
+            worksheet = call(path, "reviewer_xr", body)
+            saved = next(row for row in worksheet["records"] if row["id"] == form["id"])
+            assert saved["submitted"] and not saved["correction_required"] and saved["values"] == values
+            if form["id"] == "check_receipt":
+                assert sum(row["kind"] == "reading" for row in worksheet["observations"]) == 4
+                forms.append(next(row for row in worksheet["records"] if row["id"] == "comparison_reason"))
+                call(path, body=body | {"revision": worksheet["revision"], "event_id": str(uuid4())}, status=409)
+            if case == "S01-FORM" and index == 0:
+                assert call(path, "reviewer_xr", body) == worksheet
+                call(path, body=body | {"values": values | {"statement": "Perubahan ID sama."}}, status=409)
+                call(path, body=body | {"event_id": str(uuid4())}, status=409)
+        envelope, digest = raw_own(trial, "W9-operator-own-raw.json" if case == "S02-COMPAT" else None)
+        own = envelope["data"]
+        assert own["sequence"] == trial["sequence"] and not own["official_grade_available"]
+        assert "operator_record_revision" not in own and "fixture_snapshot" not in own
+        criteria = {key for key, definition in CATALOG.items()
+                    if definition["linked_case_revisions"].get(case) == own["scenario_version"]}
+        expected |= criteria
+        after = {key: own["criteria"][key]["evidence_status"] for key in criteria}
+        assert set(after.values()) == {"valid"}, (case, after)
+        for key in criteria:
+            criterion = own["criteria"][key]
+            assert criterion["evidence_event_ids"]
+            if case != WET or key in {"S05-R01", "S05-R02", "S05-R03", "S06-R01", "S06-R02"}:
+                assert criterion["points"] is None and criterion["grade_status"] == "not_graded"
+        if case == "S06-FOUR-METHODS":
+            evidence = own["criteria"]["S06-R04"]["typed_evidence"]["paired_raw_result"][0]["value"]
+            assert len(evidence["observations"]) == 8 and len({item["methodRevision"] for item in evidence["observations"]}) == 4
+            assert all(sum(x["methodRevision"] == item["methodRevision"] and x["sampleId"] == item["sampleId"]
+                           for x in evidence["observations"]) == 1 for item in evidence["observations"])
+        if case == "S02-COMPAT":
+            faculty = call(trial_path(trial), "teacher")
+            assert faculty["criteria"] == own["criteria"]
+            call(trial_path(trial), "other_teacher", status=404)
+        results[case] = {"trial_id": trial["id"], "before": before, "after": after, "own_envelope_sha256": digest,
+                         "mechanical_sequence": trial["sequence"], "operator_revision": worksheet["revision"]}
+        print(f"PASS {case}: {len(after)} linked criterion pairs", flush=True)
+
+    separate = start("S06-FOUR-METHODS", "reviewer_xr")
+    separate = object_sequence(separate)
+    scope = trial_path(separate) + "/operator-records"
+    worksheet = call(scope)
+    assert worksheet["revision"] == 0
+    receipt = next(item for item in worksheet["records"] if item["id"] == "check_receipt")
+    body = {"event_id": str(uuid4()), "revision": 0, "record_id": "check_receipt", "values": example(receipt)}
+    call(scope, body=body)
+    normal = raw_own(separate)[0]["data"]["criteria"]
+    assert normal["S06-R03"]["evidence_status"] == "valid"
+    assert "repeat_trace" not in normal["S06-R03"]["typed_evidence"]
+    assert normal["S06-R04"]["evidence_status"] == "valid" and normal["S06-R05"]["evidence_status"] == "pending"
+    other_case = start("S13-OVU", "reviewer_xr")
+    call(trial_path(other_case) + "/operator-records", status=high_case_operator_status)
+    ordinary = start(None, mode="practice")
+    call(trial_path(ordinary) + "/operator-records", status=404)
+    assert len(expected) == 33
+    schema = json.loads(Path(os.environ["PHARMVR_RND_SCHEMA_PROOF"]).read_text(encoding="utf-8"))
+    assert "MariaDB" in schema["database_engine"]
+    receipt = {"status": "PASS_W9_MARIADB_OPERATOR_RECORDS", "maria": schema["database_engine"],
+               "migrations": len(schema["main_migrations"]), "criterion_count": len(expected), "case_count": len(results),
+               "pair_count": sum(len(row["after"]) for row in results.values()), "cases": results,
+               "official_grade_available": False, "validation": "TECHNICAL_ONLY"}
+    (QA / "W9-operator-evidence-native-result.json").write_text(
+        json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
+    )
+
+
+def verify_receipt_and_faculty():
+    authorize_reviewer()
+    trial = object_sequence(start("S06-FOUR-METHODS", "reviewer_xr"))
+    path = trial_path(trial) + "/operator-records"
+
+    def post(worksheet, record_id, values, status=200):
+        return call(path, "reviewer_xr", {"event_id": str(uuid4()), "revision": worksheet["revision"],
+                                        "record_id": record_id, "values": values}, status)
+
+    def receipt(worksheet):
+        return next(record for record in worksheet["records"] if record["id"] == "check_receipt")
+
+    opening = call(path, "reviewer_xr")
+    assert not receipt(opening)["correction_required"] and len(opening["observations"]) == 1
+    labels = receipt(opening)["fields"][0]["options"]
+    post(opening, "comparison_reason", {"explanation": "Belum menerima sampel."}, 409)
+    wrong = post(opening, "check_receipt", {"submittedLabel": labels[1]["id"]})
+    assert receipt(wrong)["submitted"] and receipt(wrong)["correction_required"]
+    assert all(row["kind"] == "document" for row in wrong["observations"])
+    assert raw_own(trial)[0]["data"]["criteria"]["S06-R03"]["evidence_status"] == "invalid"
+    matched = post(wrong, "check_receipt", {"submittedLabel": labels[0]["id"]})
+    assert receipt(matched)["submitted"] and not receipt(matched)["correction_required"]
+    assert sum(item["kind"] == "reading" for item in matched["observations"]) == 4
+    post(matched, "check_receipt", {"submittedLabel": labels[0]["id"]}, 409)
+    reason = "Saya membandingkan kedua sampel pada empat metode kasus simulasi."
+    post(matched, "comparison_reason", {"explanation": reason})
+    criteria = raw_own(trial)[0]["data"]["criteria"]
+    assert criteria["S06-R05"]["evidence_status"] == "valid" and criteria["S06-R05"]["points"] is None
+    assert "repeat_trace" in criteria["S06-R03"]["typed_evidence"]
+    teacher = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(CookieJar()), http.NoRedirect(),
+    )
+    login = http.call(BASE, "/teaching/login", form=True, http=teacher)
+    http.call(BASE, "/teaching/login", status=302, form=True, http=teacher,
+              body=http.TOKENS["teacher_web"] | {"_token": http.csrf(login)})
+    overview = http.call(BASE, http.REPORT, form=True, http=teacher)
+    assert "Catatan operator" in overview and reason in overview
+    assert "Rumus draf saat tingkat telah disahkan" in overview and "Belum dinilai" in overview
+    (QA / "W9-receipt-faculty-result.json").write_text(json.dumps({
+        "status": "PASS_W9_RECEIPT_AND_FACULTY", "case_id": "S06-FOUR-METHODS",
+        "ui_state": [False, True, False], "unauthorized_comparison_blocked": True,
+        "faculty_review_context_visible": True, "official_grade_available": False,
+    }, indent=2) + "\n", encoding="utf-8")
+    print("PASS S06 receipt correction projection and assigned faculty review context", flush=True)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--receipt-only"]:
+        verify_receipt_and_faculty()
+    else:
+        verify()

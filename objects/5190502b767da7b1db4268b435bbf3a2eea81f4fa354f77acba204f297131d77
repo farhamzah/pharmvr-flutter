@@ -1,0 +1,20 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = dirname(fileURLToPath(import.meta.url));
+
+// Independent loopback preview asset build. Not a regular PharmVR entry.
+export default defineConfig({
+  root,
+  base: './',
+  publicDir: false,
+  plugins: [react()],
+  define: { 'import.meta.env.VITE_RND_EQUIPMENT_PREVIEW': JSON.stringify('true') },
+  build: {
+    outDir: resolve(root, '../preview-equipment'),
+    emptyOutDir: false,
+    rollupOptions: { input: resolve(root, 'p1-equipment.html') },
+  },
+});

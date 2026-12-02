@@ -1,0 +1,151 @@
+@extends('layouts.admin')
+@section('header', __('Dashboard'))
+
+@section('content')
+<style>
+.phvr-summary-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.phvr-summary-heading h2{margin:0;font-size:1.2rem;font-weight:750}
+.phvr-summary-heading p{margin:5px 0 0;color:var(--ux-muted);font-size:.85rem}
+.phvr-summary-scope{display:flex;gap:4px;padding:4px;background:#e9efed;border:1px solid var(--ux-line);border-radius:12px}
+.phvr-summary-scope a{padding:9px 14px;border-radius:8px;text-decoration:none;color:var(--ux-muted);font-size:.85rem;font-weight:650}
+.phvr-summary-scope [aria-current=page]{background:white;color:var(--ux-primary);box-shadow:0 2px 6px #193f3510}
+.phvr-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:28px}
+.phvr-metric{background:white;border:1px solid var(--ux-line);border-radius:16px;padding:22px}
+.phvr-metric h3{margin:0;font-size:.9rem;line-height:1.4;color:var(--ux-muted);font-weight:650}
+.phvr-metric-value{margin:14px 0 10px;font-size:2.4rem;font-weight:750;line-height:1.15;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.phvr-metric p:last-child{margin:0;color:var(--ux-muted);font-size:.8rem;line-height:1.5}
+.phvr-summary-note{margin:0 0 14px;color:var(--ux-muted);font-size:.85rem}
+@media(max-width:1100px){.phvr-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:440px){.phvr-metrics{grid-template-columns:minmax(0,1fr)}.phvr-summary-scope{flex-wrap:wrap}.phvr-metric{padding:18px}}
+.phvr-recent-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px}
+.phvr-recent-panel{min-width:0;background:#fff;border:1px solid var(--ux-line);border-radius:20px;overflow:hidden}
+.phvr-recent-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:24px;border-bottom:1px solid var(--ux-line)}
+.phvr-recent-header h2{margin:0;font-size:1.1rem;font-weight:750;line-height:1.4}
+.phvr-recent-header p{margin:6px 0 0;color:var(--ux-muted);font-size:.8rem;line-height:1.5}
+.phvr-recent-header a{flex-shrink:0;color:var(--ux-primary);font-size:.8rem;font-weight:650;text-underline-offset:4px}
+.phvr-recent-list{list-style:none;margin:0;padding:0}
+.phvr-recent-item{padding:20px 24px;overflow-wrap:anywhere}
+.phvr-recent-item+.phvr-recent-item{border-top:1px solid var(--ux-line)}
+.phvr-recent-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.phvr-recent-person{margin:0;font-size:.95rem;font-weight:700;line-height:1.5;min-width:0;flex:1 1 160px}
+.phvr-recent-title{margin:6px 0 12px;font-size:.85rem;line-height:1.5;color:var(--ux-muted)}
+.phvr-recent-meta{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;color:var(--ux-muted);font-size:.75rem;line-height:1.6}
+.phvr-recent-meta span{min-width:0}
+.phvr-recent-status{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid transparent;border-radius:8px;padding:5px 9px;font-size:.75rem;font-weight:650;line-height:1.5}
+.phvr-recent-status[data-tone=success]{color:#176346;background:#edf7f1;border-color:#c7e8d4}
+.phvr-recent-status[data-tone=active]{color:#075b74;background:#edf7fa;border-color:#c4e4ee}
+.phvr-recent-status[data-tone=warning]{color:#785014;background:#fff8e9;border-color:#efddb6}
+.phvr-recent-status[data-tone=danger]{color:#9b3535;background:#fff1f0;border-color:#f0d3d0}
+.phvr-recent-status[data-tone=neutral]{color:#526763;background:#f3f6f5;border-color:#dce5e1}
+.phvr-recent-result{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0}
+.phvr-recent-score{font-size:.85rem;font-weight:650;font-variant-numeric:tabular-nums}
+.phvr-recent-empty{padding:32px 24px;color:var(--ux-muted);font-size:.9rem;line-height:1.6}
+@media(max-width:1000px){.phvr-recent-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:440px){.phvr-recent-header{flex-wrap:wrap;padding:20px}.phvr-recent-item{padding:18px 20px}.phvr-recent-meta{display:grid;gap:4px}}
+</style>
+<section aria-labelledby="summary-heading">
+<div class="phvr-summary-heading">
+    <div><h2 id="summary-heading">{{ __('Learning activity overview') }}</h2>
+    <p>{{ __('Counts follow the selected account data group.') }}</p></div>
+    <nav class="phvr-summary-scope" aria-label="{{ __('Account data group') }}">
+        <a href="{{ route('admin.dashboard', ['data' => 'regular']) }}" @if($dataScope === 'regular') aria-current="page" @endif>{{ __('Regular data') }}</a>
+        <a href="{{ route('admin.dashboard', ['data' => 'technical']) }}" @if($dataScope === 'technical') aria-current="page" @endif>{{ __('Technical trials') }}</a>
+    </nav>
+</div>
+@if($dataScope === 'technical')<p class="phvr-summary-note">{{ __('Technical trial records are used for testing and excluded from official attainment reports.') }}</p>@endif
+<div class="phvr-metrics">
+    @foreach([
+        [__('Registered students'), $learnerCount, __(':count active accounts', ['count' => number_format($learnerActiveCount)])],
+        [__('Active VR sessions'), $activeVrSessions, __('Starting or playing, with activity in the last 15 minutes.')],
+        [__('Completed VR modules'), $completedVrStages, __('Completion recorded per student and module.')],
+        [__('Assessment attempts'), $assessmentAttempts, __(':count completed attempts', ['count' => number_format($completedAttemptCount)])],
+    ] as [$label, $value, $note])
+        <section class="phvr-metric">
+            <h3>{{ $label }}</h3>
+            <p class="phvr-metric-value">{{ number_format($value) }}</p>
+            <p>{{ $note }}</p>
+        </section>
+    @endforeach
+</div>
+</section>
+
+<div class="phvr-recent-grid">
+    <section class="phvr-recent-panel" aria-labelledby="recent-vr-heading">
+        <div class="phvr-recent-header">
+            <div><h2 id="recent-vr-heading">{{ __('Recent VR sessions') }}</h2><p>{{ __('Live status follows activity in the last 15 minutes. Stored session records are retained.') }}</p></div>
+            @if($dataScope === 'regular')
+                @can('view-monitoring')
+                    <a href="{{ route('admin.monitoring.vr') }}">{{ __('View all') }}</a>
+                @endcan
+            @endif
+        </div>
+        <ul class="phvr-recent-list">
+            @forelse($recentVrSessions as $session)
+                @php
+                    $activity = $session->last_activity_at;
+                    $isLive = $activity && $activity->betweenIncluded($summaryAsOf->copy()->subMinutes(15), $summaryAsOf);
+                    [$sessionLabel, $sessionTone] = match ($session->session_status) {
+                        'completed' => [__('Completed'), 'success'],
+                        'interrupted' => [__('Interrupted'), 'warning'],
+                        'paused' => [__('Paused'), 'neutral'],
+                        'starting', 'playing' => $isLive
+                            ? [$session->session_status === 'starting' ? __('Starting session') : __('Active session'), 'active']
+                            : [!$activity ? __('Activity not recorded') : ($activity->gt($summaryAsOf) ? __('Activity time needs review') : __('No recent activity')), 'neutral'],
+                        default => [__('Unknown status'), 'neutral'],
+                    };
+                @endphp
+                <li class="phvr-recent-item">
+                    <div class="phvr-recent-top">
+                        <h3 class="phvr-recent-person">{{ $session->user?->name ?? __('Unknown learner') }}</h3>
+                        <span class="phvr-recent-status" data-tone="{{ $sessionTone }}">{{ $sessionLabel }}</span>
+                    </div>
+                    <p class="phvr-recent-title">{{ $session->scene?->title ?? $session->trainingModule?->title ?? __('Not recorded') }}</p>
+                    <p class="phvr-recent-meta">
+                        <span>{{ __('Started') }}: @if($session->started_at)<time datetime="{{ $session->started_at->toIso8601String() }}">{{ $session->started_at->locale(app()->getLocale())->translatedFormat('d M Y, H:i T') }}</time>@else{{ __('Not recorded') }}@endif</span>
+                        <span>{{ __('Last activity') }}: @if($activity)<time datetime="{{ $activity->toIso8601String() }}">{{ $activity->locale(app()->getLocale())->translatedFormat('d M Y, H:i T') }}</time>@else{{ __('Not recorded') }}@endif</span>
+                    </p>
+                </li>
+            @empty
+                <li class="phvr-recent-empty">{{ __('No VR sessions recorded in this data group.') }}</li>
+            @endforelse
+        </ul>
+    </section>
+    <section class="phvr-recent-panel" aria-labelledby="recent-assessments-heading">
+        <div class="phvr-recent-header">
+            <div><h2 id="recent-assessments-heading">{{ __('Recent assessments') }}</h2><p>{{ __('Attempt completion, score and pass result are shown separately.') }}</p></div>
+        </div>
+        <ul class="phvr-recent-list">
+            @forelse($recentAttempts as $attempt)
+                @php
+                    $attemptDone = $attempt->completed_at !== null;
+                    $attemptLabel = $attemptDone ? __('Completed') : match ($attempt->status) {
+                        'in_progress' => __('In progress'), 'not_started' => __('Not started'),
+                        'failed' => __('Failed'), 'cancelled' => __('Cancelled'),
+                        'expired' => __('Expired'), default => __('Unknown status'),
+                    };
+                    $hasResult = $attemptDone && $attempt->passed !== null;
+                    $attemptTime = $attempt->completed_at ?? $attempt->started_at ?? $attempt->created_at;
+                    $attemptTimeLabel = $attemptDone ? __('Completed') : ($attempt->started_at ? __('Started') : __('Recorded'));
+                @endphp
+                <li class="phvr-recent-item">
+                    <div class="phvr-recent-top">
+                        <h3 class="phvr-recent-person">{{ $attempt->user?->name ?? __('Unknown learner') }}</h3>
+                        <span class="phvr-recent-status" data-tone="neutral">{{ $attemptLabel }}</span>
+                    </div>
+                    <p class="phvr-recent-title">{{ $attempt->assessment?->title ?? __('Assessment unavailable') }}</p>
+                    <div class="phvr-recent-result">
+                        <span class="phvr-recent-score">{{ __('Score') }}: {{ $attemptDone && $attempt->score !== null ? $attempt->score : '—' }}</span>
+                        <span class="phvr-recent-status" data-tone="{{ $hasResult ? ($attempt->passed ? 'success' : 'danger') : 'neutral' }}">{{ $hasResult ? ($attempt->passed ? __('Passed') : __('Not passed')) : ($attemptDone ? __('Result not recorded') : __('Pending')) }}</span>
+                    </div>
+                    <p class="phvr-recent-meta"><span>{{ $attemptTimeLabel }}: @if($attemptTime)<time datetime="{{ $attemptTime->toIso8601String() }}">{{ $attemptTime->locale(app()->getLocale())->translatedFormat('d M Y, H:i T') }}</time>@else{{ __('Not recorded') }}@endif</span></p>
+                </li>
+            @empty
+                <li class="phvr-recent-empty">{{ __('No assessment attempts recorded in this data group.') }}</li>
+            @endforelse
+        </ul>
+    </section>
+</div>
+<div class="mt-6 rounded-xl border border-divider bg-surface-light px-5 py-4 text-sm text-text-secondary">
+    {{ __('Completion, assessment result and mastery are distinct. Content validation and OBE authoring require approved contracts before Studio can manage them.') }}
+</div>
+@endsection

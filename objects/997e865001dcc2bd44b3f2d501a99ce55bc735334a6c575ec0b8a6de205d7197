@@ -1,0 +1,57 @@
+import hashlib
+import json
+import re
+import zipfile
+from pathlib import Path
+
+root=Path(__file__).resolve().parents[1]
+build=root/'release/owner-closure'
+previous=root.parent/'PharmVR-P1-Wave14-R03-B06-Visual-R02-20261201'
+droot=root.parent/'PharmVR-Private-Staging-Activation-20261201/release/d'
+private=root/'release/update-staging'
+private.mkdir(exist_ok=True)
+def read(p): return json.loads(p.read_text(encoding='utf-8-sig'))
+def digest(payload): return hashlib.sha256(payload).hexdigest()
+def record(p):
+    return {'bytes':p.stat().st_size,'sha256':digest(p.read_bytes())}
+def save(p,obj): p.write_text(json.dumps(obj,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+def index(folder):
+    return {p.relative_to(folder).as_posix():record(p) for p in sorted(folder.rglob('*')) if p.is_file()}
+def fingerprint(entries):return digest(json.dumps(entries,sort_keys=True,separators=(',',':')).encode())
+runtime=index(build)
+source=index(root/'xr/src')
+before=index(previous/'xr/src')
+delta={n:{'before':before.get(n),'after':source.get(n)} for n in sorted(before.keys()|source.keys()) if before.get(n)!=source.get(n)}
+entry=re.search(r'type="module" crossorigin src="([^"]+)"',(build/'index.html').read_text()).group(1)
+assert entry[1:] in runtime
+shared={k:v for k,v in runtime.items() if k.startswith(('assets/','fonts/'))}
+private_files={n:r for n,r in runtime.items() if n not in shared}
+assert set(n for n in private_files if not n.startswith('rnd-learning-assets/b07/'))=={'index.html'}
+baseline=read(droot/'EXPECTED-XR-PARENT.json')
+matches=baseline['all_files']
+shared_diff=[k for k,v in shared.items() if matches.get(k)!=v]
+# Distinct versioned outputs are checked independently of any remote deployment.
+assetdir=build/'rnd-learning-assets/b07'
+missing=set()
+for f in assetdir.glob('*.js'):
+    for ref in re.findall(r'''(?:from\s*|import\(\s*|import\s*)["'](\./[^"']+)["']''',f.read_text(encoding='utf8')):
+        if not (f.parent/ref).is_file():missing.add(ref)
+for f in re.findall(r'''(?:src|href)="(/[^"]+)"''',(build/'index.html').read_text()):
+    if f[1:] not in runtime:missing.add(f)
+assert not missing,missing
+payload=private/'B07-PRIVATE-PAYLOAD.zip'
+with zipfile.ZipFile(payload,'w',zipfile.ZIP_DEFLATED,compresslevel=7) as z:
+    for n in sorted(private_files):z.write(build/n,n)
+with zipfile.ZipFile(payload) as z:
+    assert set(z.namelist())==set(private_files) and all(digest(z.read(n))==v['sha256'] for n,v in private_files.items())
+stop=read(droot/'attempt-change-apply-once/SAFE-RESULT.json')
+pointers=read(root.parent/'PharmVR-STG01-Pointer-Reconcile-20261202/release/d/attempt-pointer-read-once/SAFE-RESULT.json')
+assert pointers['status']=='TWO_POINTERS_OBSERVED'
+observed={r['path']:r['canonical_target'] for r in pointers['rows']}
+staging={'status':'OFFLINE PREPARATION · HOLD','selected_for_B02_activation':False,'entry':entry,'private_files':private_files,'runtime_total':len(runtime),'shared_expected':shared,'shared_compared_to_historical_XR':baseline['xr_pointer'],'shared_differences':shared_diff,'import_and_index_missing':sorted(missing),'payload':record(payload),'current_B02_attempt':stop,'pointer_read_metadata_only':observed,'constraints':['Pratinjau B07 menggunakan trial lokal. Akses privat dan otentikasi wajib ditegakkan pada hosting sebelum distribusi.','Cocokkan ulang versi XR, Student, backend, konfigurasi dan 75 berkas bersama terhadap server aktual melalui Agent D. Jangan menerapkan target historis sebagai keadaan terkini.','Entry visual /scene/rnd-machine-explorer dan namespace /rnd-learning-assets/b07/ harus terlindungi. Sumber /assets/ dan /fonts/ dipakai ulang hanya jika sama.','Siapkan cadangan, smoke test guest/Owner dan rollback spesifik kandidat yang mendapat review. Diperlukan persetujuan perubahan VPS yang terpisah.'],'production':'HOLD','official_score':False}
+save(private/'B07-UPDATE.json',staging)
+config={n:record(root/'xr'/n) for n in ['index.html','vite.config.ts','package.json','package-lock.json','tsconfig.b03.json','tsconfig.json','.env.production']}
+m={'candidate':'PharmVR Wave 14 R03-B07','scope':'Kandidat teknis lokal untuk review Owner; validasi visual dan ilmiah akhir terbuka.','source_parent':previous.name,'source':{'count':len(source),'sha256':fingerprint(source),'files':source,'files_changed_relative_to_B06_visual':delta,'config':config},'runtime':{'count':len(runtime),'bytes':sum(r['bytes'] for r in runtime.values()),'entry':entry,'sha256':fingerprint(runtime),'files':runtime},'local_preview':'http://127.0.0.1:9007/','evidence':{n:record(root/n) for n in ['qa/B07-UI.json','qa/B07-OPERATIONS.json','qa/B07-ZONES-BROWSER.json','qa/B07-ROUTES.json','qa/B07-DOOR.json','qa/B07-PERFORMA.json','qa/B07-VIRA.json','qa/B07-ELN-STEREO.json','academic/B07-MASTER-READBACK.json','qa/science/B07-ASSESSMENT-SPATIAL.json','academic/B07-REKONSILIASI-AKADEMIK.json','academic/B07-SCIENCE-12.json']},'staging_update':record(private/'B07-UPDATE.json'),'private_activation':'HOLD','production':'HOLD','official_scores':False}
+save(root/'release/MANIFEST-B07.json',m)
+print('runtime:',len(runtime),'private:',len(private_files),'shared:',len(shared),'different:',len(shared_diff),'source delta:',len(delta),'entry:',entry)
+

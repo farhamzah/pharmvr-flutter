@@ -1,0 +1,124 @@
+import {memo,useEffect,useRef,useState} from 'react';
+import {useFrame} from '@react-three/fiber';
+import * as THREE from 'three';
+import {CanvasSign} from '../../components/lobby/AtriumPrimitives';
+import TouchTarget from '../../components/navigation/PremiumTouchTarget';
+import {Geometry,Kit,notebook,vial} from './DGeometry';
+import {devArea,type DevInstrument} from './developmentPlan';
+import {rdWorldActive,useRd} from './store';
+
+function screen(k:Kit,w=.80,h=.44){
+ k.box('graphite',[0,.023,0],[.31,.046,.21]);k.box('steel',[0,.20,-.032],[.062,.36,.048]);
+ k.box('dark',[0,.34+h/2,-.046],[w+.036,h+.037,.056]);k.box('graphite',[0,.006,.27],[.43,.012,.13]);
+ for(let j=0;j<4;j++)for(let i=0;i<15;i++)k.box('sage',[-.187+i*.026,.016,.221+j*.026],[.019,.006,.017]);k.oval('dark',[.306,.024,.26],[.036,.023,.057]);
+}
+// Thermal analyzer: exposed pan well, reference position, insulated cell and raised lift head.
+function dsc(k:Kit){
+ k.box('dark',[0,.031,0],[.78,.061,.62]);k.box('shell',[0,.156,0],[.76,.247,.60]);
+ k.box('sage',[-.255,.319,-.016],[.186,.238,.524]);k.box('graphite',[.105,.288,.025],[.40,.028,.37]);
+ k.cylinder('steel',[.10,.323,.032],.118,.138,.048);k.ring('dark',[.10,.350,.032],.096,.013);
+ k.cylinder('graphite',[.10,.345,.032],.088,.088,.018);for(const x of [.058,.144]){k.cylinder('steel',[x,.360,.032],.031,.030,.013);k.ring('shell',[x,.370,.032],.027,.003);}
+ k.cylinder('steel',[.119,.479,-.188],.021,.021,.365);for(let i=0;i<7;i++)k.box('dark',[-.255,.226+i*.021,.252],[.128,.007,.008]);
+ k.box('trim',[-.14,.177,.305],[.264,.088,.011]);k.box('teal',[-.237,.177,.314],[.019,.028,.007]);
+ for(let i=0;i<3;i++){k.cylinder('steel',[.47+i*.052,.013,.04],.019,.018,.023);k.ring('dark',[.47+i*.052,.025,.04],.016,.002);}
+}
+// Bench FTIR with single-reflection ATR accessory, diamond seat and pressure arm, distinct from the optical housing.
+function ftir(k:Kit){
+ k.box('dark',[0,.030,0],[.82,.059,.63]);k.box('shell',[0,.170,-.026],[.81,.249,.58]);
+ k.box('sage',[-.205,.318,-.012],[.373,.062,.525]);k.box('graphite',[.175,.318,.054],[.321,.05,.327]);
+ k.cylinder('steel',[.174,.353,.083],.084,.09,.025);k.cylinder('dark',[.174,.371,.083],.028,.028,.009);k.cylinder('glass',[.174,.381,.083],.016,.016,.010);
+ k.box('dark',[.160,.432,-.130],[.116,.25,.098]);k.box('trim',[.160,.569,-.010],[.087,.070,.297]);
+ for(let i=0;i<10;i++)k.box('graphite',[-.349+i*.031,.354,-.112],[.010,.008,.193]);k.box('teal',[-.215,.168,.270],[.093,.021,.009]);
+}
+function balance(k:Kit){
+ k.box('graphite',[0,.036,0],[.39,.071,.49]);k.box('shell',[0,.096,-.012],[.393,.067,.495]);k.cylinder('steel',[0,.150,-.037],.104,.104,.019);
+ for(const x of [-.166,.166]){for(const z of [-.195,.129])k.box('steel',[x,.279,z],[.012,.291,.012]);k.box('glass',[x,.280,-.033],[.008,.275,.317]);}
+ k.box('glass',[0,.279,-.195],[.32,.277,.008]);k.box('glass',[0,.280,.13],[.323,.270,.007]);k.box('graphite',[0,.433,-.032],[.35,.022,.36]);
+ k.box('graphite',[0,.116,.201],[.256,.026,.100],[-.26,0,0]);k.box('teal',[0,.132,.209],[.130,.012,.043],[-.26,0,0]);k.box('dark',[.11,.27,.14],[.016,.09,.014]);
+}
+function mixer(k:Kit){
+ k.box('graphite',[0,.040,0],[.74,.079,.40]);k.box('shell',[-.227,.198,-.014],[.236,.287,.360]);k.cylinder('steel',[.012,.316,-.003],.025,.025,.275,[0,0,Math.PI/2]);
+ k.box('teal',[-.227,.172,.170],[.096,.043,.009]);k.box('graphite',[.362,.194,-.010],[.041,.30,.065]);
+}
+function bath(k:Kit){
+ k.box('graphite',[0,.03,0],[.43,.06,.42]);k.box('steel',[0,.11,0],[.42,.115,.40]);k.cylinder('dark',[0,.178,0],.148,.148,.02);
+ k.cylinder('steel',[0,.237,0],.123,.116,.119);k.cylinder('paper',[0,.296,0],.112,.112,.008);k.ring('steel',[0,.307,0],.120,.006);
+ k.cylinder('steel',[-.159,.328,-.134],.010,.010,.433);k.box('graphite',[-.08,.529,-.057],[.191,.044,.153]);k.cylinder('steel',[-.016,.421,0],.008,.008,.186);
+ k.cylinder('dark',[.10,.107,.216],.026,.026,.028,[Math.PI/2,0,0]);k.box('teal',[-.08,.112,.205],[.071,.024,.009]);
+}
+const mouldHoles=Array.from({length:10},(_,i):[number,number]=>[-.158+(i%5)*.079,i<5?-.042:.042]);
+function mould(k:Kit){
+ const s=new THREE.Shape();s.moveTo(-.227,-.106);s.lineTo(.227,-.106);s.lineTo(.227,.106);s.lineTo(-.227,.106);s.closePath();
+ for(const [x,z] of mouldHoles){const h=new THREE.Path();h.absellipse(x,-z,.024,.024,0,Math.PI*2,true,0);s.holes.push(h);}
+ const block=new THREE.ExtrudeGeometry(s,{depth:.043,bevelEnabled:false,curveSegments:12});block.rotateX(-Math.PI/2);k.add('steel',block,[0,.047,.005]);
+ k.box('graphite',[0,.019,.005],[.473,.035,.228]);
+ for(const [x,z] of mouldHoles){k.cylinder('graphite',[x,.044,z+.005],.021,.008,.028);k.ring('steel',[x,.092,z+.005],.026,.0025);}
+ for(const x of [-.151,.151])k.cylinder('dark',[x,.043,.136],.014,.014,.035,[Math.PI/2,0,0]);
+ k.box('sage',[0,.020,-.243],[.437,.038,.156]);for(const x of [-.211,.211])k.box('steel',[x,.047,-.243],[.012,.020,.155]);
+}
+function chiller(k:Kit){
+ k.box('graphite',[0,.016,0],[.476,.032,.512]);k.box('shell',[0,.258,0],[.483,.464,.502]);
+ k.box('trim',[0,.262,.257],[.430,.407,.019]);k.box('dark',[0,.285,.271],[.345,.245,.018]);
+ k.box('glass',[0,.285,.282],[.338,.239,.008]);for(const y of [.232,.320])k.box('steel',[0,y,.285],[.327,.007,.009]);
+ k.box('steel',[-.133,.287,.300],[.015,.071,.018]);k.box('teal',[-.073,.098,.270],[.079,.024,.015]);for(let i=0;i<8;i++)k.box('graphite',[.013+i*.016,.098,.270],[.007,.047,.010]);
+}
+function identity(k:Kit){k.box('steel',[0,.021,0],[.56,.040,.308]);for(let i=0;i<4;i++)vial(k,-.18+i*.122,.043,0,i<2,1.2);notebook(k,.48,0,.015);k.box('dark',[-.52,.057,0],[.183,.111,.171]);k.box('shell',[-.52,.116,.03],[.128,.005,.069]);}
+function compatibility(k:Kit){for(let i=0;i<3;i++){k.box(i===2?'timber':'sage',[-.251+i*.25,.022,0],[.207,.043,.236]);vial(k,-.25+i*.25,.044,.008,i===0);vial(k,-.30+i*.25,.044,-.063,false,.69);}k.box('steel',[.419,.022,0],[.140,.038,.112]);}
+function dose(k:Kit){
+ k.cylinder('shell',[-.46,.076,-.04],.132,.067,.148);k.cylinder('dark',[-.46,.153,-.04],.107,.107,.006);
+ k.oval('shell',[-.466,.178,-.035],[.059,.065,.044]);k.cylinder('shell',[-.435,.241,-.040],.022,.035,.138,[0,0,-.39]);
+ k.box('steel',[-.032,.012,.019],[.410,.022,.264]);
+ for(let j=0;j<2;j++)for(let i=0;i<3;i++){const x=-.15+i*.117,z=-.04+j*.105;k.box('paper',[x,.032,z],[.101,.011,.080]);k.oval('paper',[x,.047,z],[.028,.011,.023]);}
+ for(let i=0;i<4;i++)k.box('paper',[.349,.01+i*.014,-.009+i*.01],[.13,.012,.18]);notebook(k,.655,0,0);
+}
+function terminal(k:Kit){screen(k);notebook(k,.68,0,.06);}
+const bodies:Record<string,(k:Kit)=>void>={dsc,ftir,balance,mixer,bath,mould,chiller,identity,compatibility,dose};
+type Motion={station:string;action:string;step:number;total:number;form?:string;progress?:number};
+const motions=new Map<string,Motion>();
+let connections=0;
+const onMotion=(ev:Event)=>{
+ const v=(ev as CustomEvent).detail;
+ if(!v||!['doe','dsc','ftir','powder','mould'].includes(v.station)||typeof v.action!=='string')return;
+ motions.set(v.station,{...v});window.dispatchEvent(new CustomEvent('pharmvr:d-render',{detail:v.station}));
+};
+const onReset=()=>{motions.clear();window.dispatchEvent(new CustomEvent('pharmvr:d-render'));};
+export function useDevMotionBridge(){
+ useEffect(()=>{if(connections++===0){window.addEventListener('pharmvr:d-motion',onMotion);window.addEventListener('pharmvr:d-reset',onReset);}
+  return()=>{if(--connections===0){window.removeEventListener('pharmvr:d-motion',onMotion);window.removeEventListener('pharmvr:d-reset',onReset);motions.clear();}};},[]);
+}
+const lid=(k:Kit)=>{k.box('graphite',[.119,.680,-.080],[.090,.059,.276]);k.cylinder('shell',[.119,.639,.033],.097,.073,.056);};
+const anvil=(k:Kit)=>{k.cylinder('steel',[.160,.506,.090],.018,.018,.101);k.cylinder('steel',[.160,.459,.090],.020,.008,.026);k.cylinder('dark',[.160,.638,.090],.047,.047,.063);k.cylinder('steel',[.160,.594,.090],.016,.016,.037);};
+const drum=(k:Kit)=>{k.cylinder('steel',[0,-.039,0],.117,.082,.192,[0,0,.16]);for(const s of [-1,1]){k.cylinder('steel',[s*.078,.095,0],.069,.082,.214,[0,0,-s*.58]);k.ring('dark',[s*.132,.185,0],.068,.006,[Math.PI/2,s*.58,0]);}};
+function PhysicalState({item}:{item:DevInstrument}){
+ const [m,bind]=useState(()=>motions.get(item.station));const moving=useRef<THREE.Group>(null),seconds=useRef(3);
+ useEffect(()=>{const update=(e:Event)=>{if((e as CustomEvent).detail&&(e as CustomEvent).detail!==item.station)return;seconds.current=0;bind(motions.get(item.station));};window.addEventListener('pharmvr:d-render',update);return()=>window.removeEventListener('pharmvr:d-render',update);},[item.station]);
+ useFrame((_,dt)=>{const g=moving.current;if(!g||!m||seconds.current>=2||useRd.getState().paused)return;seconds.current=Math.min(2,seconds.current+Math.min(dt,.09));const t=seconds.current/2;
+  if(item.id==='mixer'&&m.action==='mix')g.rotation.x=2*Math.PI*t;
+  if(item.id==='dsc')g.position.y=-.238*Math.sin(Math.PI*t);
+  if(item.id==='ftir')g.position.y=-.060*Math.sin(Math.PI*t);
+ });
+ const a=m?.action??'',casting=['mold','weigh','condition','mix','fill','cool','inspect','archive'].indexOf(a),powder=['method','measure','load','mix','pair','report'].indexOf(a);
+ const fill=casting>=4;const cool=casting>=5;const read=item.id==='dsc'||item.id==='ftir';
+ return <group name={'D.state.'+item.id} userData={{action:a,stage:m?.step??null}}>
+  {item.id==='mixer'&&<group position={[.19,.316,-.012]} ref={moving}><Geometry build={drum}/></group>}
+  {item.id==='dsc'&&<group ref={moving}><Geometry build={lid}/></group>}
+  {item.id==='ftir'&&<group ref={moving}><Geometry build={anvil}/></group>}
+  {read&&m&&m.action!=='Blanko'&&<mesh position={item.id==='dsc'?[.058,.370,.032]:[.174,.384,.083]}><cylinderGeometry args={[.014,.015,.009,14]}/><meshStandardMaterial color="#d8c7a9"/></mesh>}
+  {item.id==='mould'&&fill&&casting<=4&&mouldHoles.map(([x,z])=><mesh key={x+','+z} position={[x,.09,z+.005]}><cylinderGeometry args={[.021,.020,.008,14]}/><meshStandardMaterial color="#e5d1a8"/></mesh>)}
+  {item.id==='chiller'&&cool&&casting<6&&<group position={[0,.232,.287]}><mesh><boxGeometry args={[.24,.015,.015]}/><meshStandardMaterial color="#becfc5"/></mesh>{mouldHoles.slice(0,5).map(([x])=><mesh key={x} position={[x*.65,.019,.004]}><sphereGeometry args={[.009,8,6]}/><meshStandardMaterial color="#ead8ae"/></mesh>)}</group>}
+  {item.id==='balance'&&powder>=1&&powder<3&&<mesh position={[0,.17,-.035]} scale={[1,.25,1]}><sphereGeometry args={[.067,14,8]}/><meshStandardMaterial color="#e8dfc6"/></mesh>}
+  {item.id==='dose'&&powder>=4&&<CanvasSign text="DATA SAMPEL" position={[.55,.16,.097]} width={.20} height={.058} bg="#62725c"/>}
+  {item.id==='doe'&&m&&<CanvasSign text={a.toUpperCase()} sub="Entri percobaan" position={[0,.55,-.010]} width={.75} height={.40} bg="#304c51"/>}
+  {item.id==='mould'&&casting>=6&&mouldHoles.map(([x,z])=><mesh key={x+','+z} position={[x,.054,-.243+z*.84]} scale={[.64,.65,1.21]}><sphereGeometry args={[.022,10,8]}/><meshStandardMaterial color="#e8d9b8"/></mesh>)}
+ </group>;
+}
+export const DevelopmentInstrument=memo(function DevelopmentInstrument({item}:{item:DevInstrument}){
+ const i=item,screenOnly=!bodies[i.id],selected=()=>rdWorldActive()&&devArea(useRd.getState().area)?.id===i.room;
+ return <group name={'D.instrument.'+i.id} position={[i.x,i.y,i.z]} rotation={[0,i.turn??0,0]}>
+ <TouchTarget id={'d-station-'+i.id} label={i.name} canActivate={selected} onSelect={()=>{if(selected())window.dispatchEvent(new CustomEvent('pharmvr:d-station',{detail:i.station}));}}>
+ <Geometry build={bodies[i.id]??terminal}/>
+ {['dsc','ftir','mixer','balance','mould','chiller','dose','doe'].includes(i.id)&&<PhysicalState item={i}/>}
+ {screenOnly&&<CanvasSign text={i.id==='risk'?'CQA  ×  CMA  ×  CPP':i.id==='doe'?'EXPERIMENT DESIGN':i.id==='review'?'DEVELOPMENT REVIEW':'FORMULATION DOSSIER'} sub={i.id==='risk'?'Peringkat risiko   /   sumber bukti':i.id==='doe'?'2 faktor   /   titik faktorial   /   konfirmasi':i.id==='review'?'Pilot   /   LIMS   /   keputusan ilmiah':'Brief   /   versi formula   /   ELN'} position={[0,.56,-.015]} width={.774} height={.414} bg={i.id==='risk'?'#63583e':'#244447'}/>}
+ </TouchTarget></group>;
+});
+

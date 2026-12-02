@@ -1,0 +1,57 @@
+"""Share byte-identical files between the three generated Wave 12 XR outputs."""
+
+from hashlib import file_digest
+import json
+import os
+from pathlib import Path
+import shutil
+
+
+def digest(file):
+    with file.open("rb") as stream:
+        return file_digest(stream, "sha256").digest()
+
+
+root = Path(__file__).resolve().parents[1]
+release = (root / "release").resolve(strict=True)
+normal, learning, assessment = [
+    (release / name / "dist").resolve(strict=True)
+    for name in ("normal", "stg-01-xr", "stg-02-xr")
+]
+assert root.name == "PharmVR-P1-Wave12-20261130" and release.parent == root
+assert all(directory.is_relative_to(release) for directory in (normal, learning, assessment))
+before = shutil.disk_usage(root).free
+common = {file.relative_to(normal): file for file in normal.rglob("*") if file.is_file() and not file.is_symlink()}
+rewired = size_total = 0
+for name, canonical in common.items():
+    size = canonical.stat().st_size
+    expected = None
+    for directory in (learning, assessment):
+        file = directory / name
+        if not file.is_file() or file.is_symlink() or not file.resolve().is_relative_to(directory):
+            continue
+        if file.stat().st_size != size or os.path.samefile(canonical, file):
+            continue
+        if expected is None:
+            expected = digest(canonical)
+        if digest(file) != expected:
+            continue
+        link = file.with_suffix(file.suffix + ".w12-hardlink")
+        if link.exists() or not link.resolve().is_relative_to(directory):
+            raise RuntimeError("Unexpected scratch file")
+        os.link(canonical, link)
+        os.replace(link, file)
+        assert os.path.samefile(canonical, file)
+        rewired += 1
+        size_total += size
+
+result = {
+    "scope": "generated Wave 12 XR distributions",
+    "same_sha256": True,
+    "rewired_files": rewired,
+    "identical_bytes": size_total,
+    "disk_before": before,
+    "disk_after": shutil.disk_usage(root).free,
+}
+(root / "qa" / "W12-BUILD-STORAGE.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+print(json.dumps(result))

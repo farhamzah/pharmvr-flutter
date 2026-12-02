@@ -1,0 +1,279 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+
+const {chromium}=createRequire('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/package.json')('playwright');
+const task=path.dirname(fileURLToPath(import.meta.url));
+const assets={};
+const origin='https://xr-staging.pharmvr.cloud',dist=path.resolve(task,'../release/normal-r02/dist');
+const [run='qa-tank',device='desktop',formulation='syrup',parentPath]=process.argv.slice(2);
+const active={all_files:{}};
+const mobile=device==='mobile',brief=device==='desktop-smoke',routeOnly=device.endsWith('-route'),out=path.join(task,run);
+const built=JSON.parse(fs.readFileSync(path.join(task,'W12-NORMAL-GALLERY-MANIFEST.json'),'utf8'));
+const result={status:'FAIL',source:built.sourceId,build:built.buildId,scope:'Compiled staging routes in isolated Chrome, fixture identity/API, actual simulated walking and targets',api:[],authRequests:[],errors:[],missing:[],writes:[],checks:[],captures:[],detailedRequests:[]};
+fs.mkdirSync(out,{recursive:true});
+const role={account_status:'active',email_verified:true,access_tier:'staff',official_learning_allowed:true,demo_access:false};
+const actor={id:90001,name:'QA local fixture',role:'super_admin',email:'review-only@example.invalid',...role};
+const authDigest='a9e5deaba8a12121b202efa25982c4512c6e0456db40256c6bfc9314918026fb';
+const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--disable-background-networking','--enable-unsafe-swiftshader']});
+const c=await browser.newContext({
+ viewport:mobile?{width:390,height:844}:{width:1280,height:824},
+ deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,serviceWorkers:'block',reducedMotion:'reduce',
+ ...(mobile?{userAgent:'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'}:{}),
+});
+await c.addInitScript(({actor,authDigest,device})=>{
+ if(false){
+  localStorage.setItem('pharmvr_token','isolated-qa-offline-fixture');
+  const original=crypto.subtle.digest.bind(crypto.subtle);
+  crypto.subtle.digest=(format,input)=>new TextDecoder().decode(input)===actor.email
+   ?Promise.resolve(Uint8Array.from(authDigest.match(/../g),n=>Number.parseInt(n,16)).buffer)
+   :original(format,input);
+ }
+ window.qaEvents=[];
+ for(const type of ['pointerdown','pointerup','click']){
+  window.addEventListener(type,e=>{
+   if(!e.pointerType&&!e.sourceCapabilities?.firesTouchEvents)return;
+   const target=e.target;
+   window.qaEvents.push({type,tag:target?.tagName,action:target?.closest?.('[data-scene-action]')?.dataset.sceneAction, text:target?.closest?.('button')?.innerText?.slice(0,55),modal:document.querySelector('.lgtc-mixing-header h2')?.textContent,x:e.clientX,y:e.clientY});
+   if(window.qaEvents.length>26)window.qaEvents.shift();
+  },true);
+ }
+ let rendererId=0;
+ window.__REACT_DEVTOOLS_GLOBAL_HOOK__={supportsFiber:true,renderers:new Map(),inject(renderer){
+  const id=++rendererId;this.renderers.set(id,renderer);return id;
+ },onCommitFiberRoot(_id,root){
+  const stack=[root.current],seen=new Set();
+  while(stack.length){
+   const item=stack.pop();
+   if(!item||seen.has(item))continue;
+   seen.add(item);
+   const store=item.memoizedProps?.value;
+   if(typeof store?.getState==='function'){
+    const state=store.getState();
+    if(state?.gl&&state.camera&&state.scene?.isScene&&!state.previousRoot)window.qaR3F=store;
+   }
+   if(item.child)stack.push(item.child);
+   if(item.sibling)stack.push(item.sibling);
+  }
+ },onCommitFiberUnmount(){},checkDCE(){}};
+ window.whWorld=name=>!!window.qaR3F?.getState().scene.getObjectByName(name);
+ window.qaPose=()=>{
+  const s=window.qaR3F?.getState(),camera=s?.camera;
+  if(!camera)return null;
+  const p=camera.getWorldPosition(camera.position.clone());
+  return {x:p.x,y:p.y,z:p.z,yaw:camera.rotation.y,frame:s.gl.info.render.frame,calls:s.gl.info.render.calls};
+ };
+ window.qaAim=(x,y,z)=>window.qaR3F.getState().camera.lookAt(x,y,z);
+ window.qaPortal=id=>window.qaR3F?.getState().scene.getObjectByName('QA-door-'+id)?.position.toArray();
+ window.qaTool=id=>{
+  const s=window.qaR3F.getState(),tool=s.scene.getObjectByName('qa-equipment-'+id);
+  if(!tool)return null;
+  const point=tool.localToWorld(tool.position.clone().set(0,.081,.44));
+  s.camera.lookAt(point);
+  s.camera.updateMatrixWorld(true);
+  const local=point.project(s.camera),r=s.gl.domElement.getBoundingClientRect();
+  return [r.x+(local.x+1)*r.width/2,r.y+(1-local.y)*r.height/2,local.z];
+ };
+},{actor,authDigest,device});
+await c.route('**/*',async route=>{
+ const req=route.request(),url=new URL(req.url());
+ if(req.method()!=='GET'){result.writes.push(req.method()+' '+url.pathname);return route.abort();}
+ if(url.origin==='https://api-staging.pharmvr.cloud'){
+  const key=url.pathname.replace(/^\/api\/v1/,'');
+  const data=key==='/auth/me'?actor:key==='/auth/access'?role:key==='/vr/scenes'?[]:null;
+  (data===null?result.api:result.authRequests).push(key);
+  return route.fulfill({status:data===null?404:200,json:{success:data!==null,data},headers:{'access-control-allow-origin':origin}});
+ }
+ if(url.origin!==origin)return route.abort();
+ const name=url.pathname.slice(1);
+ if(/^assets\/(Capsule|Syrup|Vacuum)PracticeModel-/.test(name))result.detailedRequests.push(name);
+ const target=[path.join(dist,req.isNavigationRequest()?'index.html':name),assets[name]].find(p=>p&&fs.existsSync(p)&&fs.statSync(p).isFile());
+ if(!target){result.missing.push(name);return route.fulfill({status:404,body:'Missing isolated fixture asset'});}
+ const file=req.isNavigationRequest()?'index.html':name;
+ const expected=built.files[file]??active.all_files[file];
+ assert.ok(expected&&createHash('sha256').update(fs.readFileSync(target)).digest('hex')===expected.sha256,file);
+ return route.fulfill({path:target});
+});
+const page=await c.newPage();
+const dialog=page.getByRole('dialog',{name:formulation==='vacuum'?'Praktik Vacuum Mixer':'Praktik Pencampuran Sirup'});
+const hit=target=>mobile?target.tap():target.click();
+const read=()=>page.evaluate(()=>window.qaPose?.());
+const waitNode=name=>page.waitForFunction(name=>window.whWorld(name),name);
+const apart=name=>page.waitForFunction(name=>!window.whWorld(name),name);
+const by=id=>dialog.locator('[data-form-control="'+id+'"]');
+const check=(id,enabled)=>page.waitForFunction(({id,enabled})=>{
+ const button=document.querySelector('[data-form-control="'+id+'"]');
+ return button&&button.disabled!==enabled;
+},{id,enabled});
+const status=text=>dialog.getByRole('status').getByText(text,{exact:true}).waitFor();
+const control=async id=>await hit(by(id));
+const angle=()=>page.evaluate(()=>window.qaR3F?.getState().scene.getObjectByName('LGTC.Mixing.Rotor')?.rotation.x);
+const modelName=kind=>'LGTC.Mixing.Focus.'+kind;
+const show=async name=>{await page.screenshot({path:path.join(out,name+'.png'),timeout:18000});result.captures.push(run+'/'+name+'.png');};
+const shotFrame=()=>page.waitForTimeout(180);
+async function go(key,axis,position){
+ const from=await read();
+ const sign=Math.sign(position-from[axis]);
+ await page.keyboard.down(key);
+ try{await page.waitForFunction(({axis,position,sign})=>sign*(window.qaPose?.()?.[axis]-position)>-.07,{axis,position,sign},{timeout:32000});}
+ finally{await page.keyboard.up(key);}
+}
+async function hitModel(name,offset){
+ const target=await page.evaluate(({name,offset})=>{
+  const s=window.qaR3F?.getState(),node=s?.scene.getObjectByName(name);
+  if(!node)return null;
+  const point=node.position.clone();
+  if(offset)node.localToWorld(point.set(...offset));
+  else{
+   let mesh;node.traverse(o=>{if(o.isMesh&&!mesh)mesh=o;});
+   (mesh??node).getWorldPosition(point);
+  }
+  s.camera.updateMatrixWorld(true);
+  const q=point.project(s.camera),rect=s.gl.domElement.getBoundingClientRect();
+  const x=rect.left+(1+q.x)*rect.width/2,y=rect.top+(1-q.y)*rect.height/2;
+  return {x,y,projected:q.toArray(),canvas:document.elementFromPoint(x,y)===s.gl.domElement};
+ },{name,offset});
+ assert.ok(target&&target.canvas&&Math.abs(target.projected[0])<1&&Math.abs(target.projected[1])<1,'Visible physical target '+name+' '+JSON.stringify(target));
+ if(mobile)await page.touchscreen.tap(target.x,target.y);
+ else await page.mouse.click(target.x,target.y);
+}
+async function selectMini(kind){
+ const positions={ibc:[0,.46,.23],drum:[0,.44,.18],'v-blender':[.23,.52,.1]};
+ await hitModel('LGTC.Mixing.Mini.'+kind,positions[kind]);
+ await dialog.waitFor();
+ await waitNode(modelName(kind));await check('power',true);await shotFrame();
+ assert.equal(await page.evaluate(()=>window.whWorld('LGTC.Mixing.Display')),false);
+}
+async function choose(kind,label){
+ await hit(dialog.getByRole('button',{name:new RegExp(label)}));
+ await waitNode(modelName(kind));await check('power',true);await shotFrame();
+ assert.equal(await page.evaluate(()=>window.whWorld('LGTC.Mixing.Display')),false);
+}
+
+
+
+const settings=id=>dialog.locator('[data-form-setting="'+id+'"]');
+const field=i=>dialog.locator('[data-form-value="'+i+'"]');
+const tab=name=>hit(dialog.getByRole('button',{name,exact:true}));
+const stat=async key=>parseFloat(await dialog.locator('[data-form-'+key+']').innerText());
+const config=formulation==='vacuum'
+ ?{title:'Vacuum Mixer',z:-8.25,model:'VacuumMixer',part:'Scraper',namePrefix:'VacuumPracticeModel'}
+ :{title:'Pencampuran Sirup',z:-.80,model:'SyrupTank',part:'Agitator',namePrefix:'SyrupPracticeModel'};
+const node='LGTC.Formulation.'+config.model,partName='LGTC.Formulation.'+config.part;
+const readMotion=()=>page.evaluate(n=>{
+ const p=window.qaR3F?.getState().scene.getObjectByName(n);
+ return p?{angle:p.rotation.y,steps:p.userData.steps}:null;
+},partName);
+async function fillAtMachine(){
+ await tab('Kontrol');await check('start',false);await control('power');await check('load',false);
+ await control('guard');
+ if(formulation==='syrup'){await check('load',false);await check('form-water',true);await control('form-water');}
+ await check('load',true);await control('load');await check('start',false);await control('guard');
+ await check('start',true);
+}
+async function startRun(){
+ await control('start');await status('Mesin berjalan');await check('guard',false);
+ await page.waitForFunction(n=>window.qaR3F.getState().scene.getObjectByName(n)?.userData.steps>.25,partName);
+ assert.ok((await readMotion()).angle>0);
+}
+async function pauseMobile(){
+ const ph=await dialog.boundingBox();assert.ok(ph&&ph.y>419&&ph.height<419,JSON.stringify(ph));
+ await show(formulation+'-portrait');
+ await page.setViewportSize({width:844,height:390});
+ await status('Mesin berjalan');
+ const box=await dialog.boundingBox();assert.ok(box&&box.x>480&&box.y+box.height<=391,JSON.stringify(box));
+ await hit(dialog.getByRole('button',{name:'Jeda',exact:true}));
+ const pause=page.getByRole('dialog',{name:'Simulasi dijeda'});await pause.waitFor();
+ const before=await readMotion();await page.waitForTimeout(480);assert.deepEqual(await readMotion(),before);
+ await hit(pause.getByRole('button',{name:'Lanjutkan'}));await status('Mesin berjalan');
+ await show(formulation+'-landscape');
+}
+let phase='enter public gallery';
+page.setDefaultTimeout(42000);
+page.on('pageerror',error=>result.errors.push(error.message));
+try{
+ await page.goto(origin+'/learning-gallery?room=gallery&mode=free',{waitUntil:'domcontentloaded',timeout:35000});
+ await page.bringToFront();
+ await page.getByText('Learning Gallery',{exact:true}).first().waitFor();
+ await page.waitForFunction(()=>window.qaPose?.()?.frame>5);
+ const surface=page.locator('canvas[data-engine]').first(),size=await surface.boundingBox();
+ await surface.click({position:{x:size.width*.48,y:size.height*.78}});
+ phase='walk through both formulation doors';
+ await go('w','z',9.5);await go('a','x',-9.52);await go('a','x',-12.45);await go('a','x',-15.8);await go('a','x',-21.35);
+ phase='walk to '+config.title;
+ await go('w','z',config.z);await go('ArrowLeft','yaw',1.55);
+ await waitNode('LGTC.Formulation.Mini.'+formulation);
+ assert.deepEqual(result.detailedRequests,[]);
+ const approach=await read();
+ const start=page.getByRole('button',{name:'Simulasikan '+config.title,exact:true});
+ if(mobile)await hit(start);
+ else await hitModel('LGTC.Formulation.Mini.'+formulation,[-.19,.56,.22]);
+ await dialog.waitFor();await waitNode(node);await check('power',true);
+ await tab('Cara kerja');
+ await dialog.getByRole('region',{name:'Panduan mesin'}).waitFor();
+ await tab('Parameter');
+ if(formulation==='syrup'){
+  if(!mobile){
+   phase='cold short sirup comparison';
+   while(parseFloat(await field(0).innerText())>50)await hit(settings('form-less-0'));
+   while(parseFloat(await field(1).innerText())>25)await hit(settings('form-less-1'));
+   while(parseFloat(await field(2).innerText())>20)await hit(settings('form-less-2'));
+   await fillAtMachine();await startRun();await status('Pelarutan belum merata');
+   assert.ok(await stat('dissolved')<70);await check('form-transfer',false);
+   result.low=await stat('dissolved');
+   await control('form-reset');await tab('Parameter');
+  }
+  phase='adjust sirup and activate recirculation';
+  while(parseFloat(await field(0).innerText())<100)await hit(settings('form-more-0'));
+  while(parseFloat(await field(1).innerText())<45)await hit(settings('form-more-1'));
+  while(parseFloat(await field(2).innerText())<40)await hit(settings('form-more-2'));
+  await fillAtMachine();await check('form-loop',true);
+  await control('form-loop');await startRun();assert.equal(await dialog.locator('[data-form-loop]').innerText(),'Aktif');
+  if(mobile)await pauseMobile();else await show('sirup-sirkulasi');
+  phase='finish and transfer sirup';
+  await status('Siap dipindahkan');assert.ok(await stat('dissolved')>=90);assert.ok(await stat('temperature')>=42);
+  result.high=await stat('dissolved');
+  await check('form-transfer',true);await control('form-transfer');await status('Sirup dipindahkan');
+  await check('form-transfer',false);
+  await page.waitForFunction(()=>window.qaR3F?.getState().scene.getObjectByName('LGTC.Formulation.SyrupReceiver')?.userData.received>=1);
+  await show('sirup-penampung');
+ }else{
+  if(!mobile){
+   phase='baseline vacuum off';
+   await fillAtMachine();await startRun();await status('Siklus selesai');
+   result.withoutVacuum=await stat('air');assert.ok(result.withoutVacuum>70);assert.equal(await stat('pressure'),101);
+   await control('form-reset');await tab('Parameter');
+  }
+  phase='set vacuum parameters and close manway';
+  await hit(settings('form-more-0'));assert.equal(await field(0).innerText(),'50 rpm');
+  await hit(settings('form-more-1'));assert.equal(await field(1).innerText(),'2500 rpm');
+  await hit(settings('form-less-2'));assert.equal(await field(2).innerText(),'35 kPa abs.');
+  await fillAtMachine();await check('form-vacuum',true);await control('form-vacuum');await check('guard',false);
+  await startRun();await waitNode('LGTC.Formulation.Homogenizer');
+  if(mobile)await pauseMobile();else await show('vacuum-cutaway');
+  phase='finish and safely vent';
+  await status('Siklus selesai');const pressure=await stat('pressure'),air=await stat('air');
+  assert.ok(pressure<45&&air<24,JSON.stringify({pressure,air}));
+  result.pressure=pressure;result.withVacuum=air;
+  await check('guard',false);await check('form-vent',true);await show('vacuum-sebelum-vent');
+  await control('form-vent');assert.equal(await stat('pressure'),101);
+  await check('guard',true);await control('guard');await waitNode('LGTC.Formulation.Manway');
+ }
+ phase='clean return to same bay';
+ await hit(dialog.getByRole('button',{name:'Kembali ke Galeri Formulasi'}));await dialog.waitFor({state:'hidden'});
+ await apart(node);await waitNode('LGTC.Formulation.Mini.'+formulation);
+ await page.waitForFunction(w=>Math.abs(window.qaPose().x-w.x)<.11&&Math.abs(window.qaPose().z-w.z)<.11,approach);
+ assert.equal(result.detailedRequests.filter(name=>name.startsWith('assets/'+config.namePrefix+'-')).length,1);
+ assert.deepEqual({errors:result.errors,missing:result.missing,writes:result.writes,api:result.api,auth:result.authRequests},{errors:[],missing:[],writes:[],api:[],auth:[]});
+ result.checks.push('Normal guest entry, both real doorways, single focused model, valid settings and simulated measurements, return to bay without writes.');
+ if(mobile)result.checks.push('Portrait and landscape touch layout, pause freezes actual equipment motion.');
+ result.status='PASS';console.log(JSON.stringify({checks:result.checks,low:result.low,high:result.high,withoutVacuum:result.withoutVacuum,pressure:result.pressure,withVacuum:result.withVacuum}));
+}catch(error){
+ result.failure=phase+': '+error.message;result.pose=await read().catch(()=>null);result.events=await page.evaluate(()=>window.qaEvents).catch(()=>null);
+ console.error(result.failure);await page.screenshot({path:path.join(out,'failure.png'),timeout:8000}).catch(()=>{});process.exitCode=1;
+}finally{
+ fs.writeFileSync(path.join(out,'RESULT.json'),JSON.stringify(result,null,2)+'\n');await browser.close();
+}

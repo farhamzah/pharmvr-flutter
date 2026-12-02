@@ -1,0 +1,171 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../domain/models/rnd_pilot_result.dart';
+import '../providers/rnd_pilot_result_provider.dart';
+
+export '../providers/rnd_pilot_result_provider.dart'
+    show rndPilotResultsEnabled;
+
+/// One read-only view used in the existing Web and Android progress screens.
+class RndPilotProgressSection extends ConsumerWidget {
+  const RndPilotProgressSection({this.initialTrialId, super.key});
+
+  final String? initialTrialId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!rndPilotResultsEnabled) return const SizedBox.shrink();
+    final scope = ref.watch(
+      authProvider.select(
+        (state) => (
+          state.isAuthenticated,
+          state.sessionGeneration,
+          state.user?.id,
+          state.user?.role.toLowerCase(),
+        ),
+      ),
+    );
+    final userId = scope.$3;
+    if (!scope.$1 || userId is! int || userId <= 0 || scope.$4 != 'student') {
+      return const SizedBox.shrink();
+    }
+    final initial = initialTrialId?.toLowerCase() ?? '';
+    return _Lookup(
+      key: ValueKey((scope.$2, scope.$3, initial)),
+      initial: isRndPilotTrialId(initial) ? initial : '',
+    );
+  }
+}
+
+class _Lookup extends ConsumerStatefulWidget {
+  const _Lookup({required this.initial, super.key});
+
+  final String initial;
+
+  @override
+  ConsumerState<_Lookup> createState() => _LookupState();
+}
+
+class _LookupState extends ConsumerState<_Lookup> {
+  final _form = GlobalKey<FormState>();
+  late final _input = TextEditingController(text: widget.initial);
+  String? _requestedId;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  void _read() {
+    if (!_form.currentState!.validate()) return;
+    final id = _input.text.trim().toLowerCase();
+    if (_requestedId == id) ref.invalidate(rndPilotResultProvider(id));
+    setState(() => _requestedId = id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final requested = _requestedId;
+    return Card(
+      margin: const EdgeInsets.only(top: 12, bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Hasil percobaan R&D',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            const Text('Gunakan ID percobaan dari sesi R&D Anda.'),
+            Form(
+              key: _form,
+              child: TextFormField(
+                controller: _input,
+                autocorrect: false,
+                maxLength: 36,
+                decoration: const InputDecoration(labelText: 'ID percobaan'),
+                validator: (value) =>
+                    isRndPilotTrialId((value ?? '').trim().toLowerCase())
+                    ? null
+                    : 'Masukkan ID percobaan yang valid.',
+                onChanged: (_) {
+                  if (_requestedId != null) setState(() => _requestedId = null);
+                },
+                onFieldSubmitted: (_) => _read(),
+              ),
+            ),
+            FilledButton.tonal(
+              onPressed: _read,
+              child: const Text('Tampilkan hasil'),
+            ),
+            if (requested != null) ...[
+              const SizedBox(height: 12),
+              ref
+                  .watch(rndPilotResultProvider(requested))
+                  .when(
+                    skipLoadingOnRefresh: false,
+                    skipLoadingOnReload: false,
+                    loading: () => const LinearProgressIndicator(),
+                    error: (error, _) => Text(switch (error) {
+                      RndPilotReadFailure.unauthenticated =>
+                        'Masuk kembali untuk melihat hasil percobaan.',
+                      RndPilotReadFailure.denied ||
+                      RndPilotReadFailure.unavailable =>
+                        'Hasil percobaan ini tidak tersedia untuk akun Anda.',
+                      _ =>
+                        'Hasil gagal dimuat karena kendala teknis. Coba lagi.',
+                    }),
+                    data: (result) => _Result(result: result),
+                  ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Result extends StatelessWidget {
+  const _Result({required this.result});
+
+  final RndPilotResult result;
+
+  String _grade(RndPilotCriterion row) {
+    if (row.grade == RndPilotGrade.draft) {
+      return row.points == 0
+          ? 'Nilai draf 0 / ${row.maximum} berdasarkan unjuk kerja'
+          : 'Nilai draf ${row.points} / ${row.maximum}';
+    }
+    return switch (row.evidence) {
+      RndPilotEvidence.unavailableTechnical =>
+        'Bukti tidak tersedia karena kegagalan teknis',
+      RndPilotEvidence.invalid => 'Bukti tidak sah',
+      RndPilotEvidence.pending || RndPilotEvidence.valid => 'Belum dinilai',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text('S05–S06 · Data sintetis'),
+      const Text('Nilai final belum diterbitkan'),
+      if (result.hold) const Text('Percobaan ditahan'),
+      if (result.lotId case final lot?) Text('Lot $lot'),
+      if (result.sampleId case final sample?) Text('Sampel $sample'),
+      const SizedBox(height: 8),
+      for (final row in result.criteria)
+        ListTile(
+          key: ValueKey(row.id),
+          contentPadding: EdgeInsets.zero,
+          title: Text('${row.id} · ${row.label}'),
+          subtitle: Text(_grade(row)),
+        ),
+    ],
+  );
+}

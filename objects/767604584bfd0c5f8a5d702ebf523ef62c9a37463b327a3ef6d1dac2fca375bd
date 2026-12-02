@@ -1,0 +1,32 @@
+# Kontrak konten P1 lanjutan
+
+Paket lokal ini mempertahankan **14 modul, 18 skenario kanonik, 19 hubungan modul–skenario, dan 72 kriteria**. Matriks akademik, metode penilaian baru dan nilai resmi tetap menunggu persetujuan. Master, naskah Vira sebelumnya dan hasil proof Laravel lama tidak diubah. [Katalog P1 sumber](../../PharmVR-P1-Local-20261129/content/curriculum-content.v1.json) · [Master P0](../../PharmVR-P0-RnD-20261128/input/curriculum_master.json)
+
+| Artefak | Cara pakai |
+|---|---|
+| [Registry kanonik](registry.v1.json) | Ambil identitas dari `casesById`, lalu konteks modul dari `moduleLinksById`. S05 dan S06 membuka case dan versi yang sama, dengan tahap dan kriteria terpisah. Kunci percobaan dibentuk oleh identitas yang sudah diautentikasi server, case, revisi, mode, dan ID percobaan. Simpan varian awal bersama percobaan; perubahan varian saat resume ditolak. Untuk jaminan tidak ada sesi atau event ganda, host Laravel tetap bertanggung jawab memakai penyimpanan existing dengan kendala unik dan transaksi. |
+| [Definisi bukti](evidence-definitions.v1.json) | Pilih skema dari `definitionsByKey`. Host memverifikasi sumber dan scope percobaan sebelum memvalidasi isi. `SIM_INDEX` dan waktu relatif hanya dipakai untuk fixture perangkat lunak. Besaran dan batas ilmiah memerlukan metode, satuan, dasar kewenangan dan versi yang disahkan. |
+| [Proyeksi mode peserta](learner-views.v1.json) | Ambil satu proyeksi sesuai sesi, modul, mode dan varian. Modeling serta scaffolding muncul pada Training. Coaching atas permintaan muncul pada Practice, dengan ruang eksplorasi dan refleksi. Assessment memiliki instruksi netral. Sajikan satu proyeksi dari host yang berwenang. File lengkap memuat mode fasilitasi sehingga hanya menjadi masukan internal. |
+| [Kajian metode 45 kriteria](reviewer-method-review.v1.json) | Ajukan **7** kandidat deterministik untuk respons tertutup yang tervalidasi, **32** kandidat hibrida, dan **6** tetap memerlukan judgment manusia. Hibrida memakai bukti atau cek terstruktur untuk mendukung reviewer yang menilai penalaran. Tiap usulan menyebut cek, pekerjaan reviewer dan syarat persetujuan. Tidak ada metode baru yang aktif. |
+| [Receipt uji kontrak](CONTRACT_RECEIPT.v1.json) | Bukti generator lokal, pin sumber, hash keluaran, dan pemeriksaan positif serta negatif. Receipt ini tidak mencakup pengujian runtime Laravel, XR, Flutter, perangkat fisik atau staging. |
+
+## Pemisahan bukti dan nilai
+
+| Status bukti atau nilai | Representasi |
+|---|---|
+| Belum dinilai | `gradeStatus: PENDING`, `points: null` |
+| Bukti tidak tersedia karena kegagalan teknis | `evidenceValidity: TECHNICAL_UNAVAILABLE`, alasan dan referensi insiden server, `points: null` |
+| Bukti tidak sah | `evidenceValidity: INVALID`, alasan, data mentah atau rujukan rekaman asal, `points: null` selama belum tersedia bukti sah |
+| Nol berdasarkan unjuk kerja | `evidenceValidity: VALID`, `gradeStatus: DRAFT`, `points: 0` dari penilai berwenang dan aturan yang sesuai |
+| Nilai draf | `gradeStatus: DRAFT`, rentang poin mengikuti kriteria, hanya mode Assessment dan bukti sah |
+| Nilai final | Publikasi dinonaktifkan pada paket lokal |
+
+Bagian S05→S06 menandai S05-R04 dan S06-R05 sebagai lingkup proof sebelumnya dengan batasannya. S06-R05 tetap tinjauan manusia. Kriteria lain pada hubungan yang sama tetap pending sampai kegiatan serta bukti sesuai tersedia. Semua deskriptor tetap deskriptif. Sistem tidak mengubah atau menghitung poin dari katalog, teks penjelasan, jumlah klik atau status penyelesaian.
+
+## Reproduksi
+
+```powershell
+python -B output/PharmVR-P1-Next-20261129/content/build_contract.py --verify
+```
+
+Uji mencakup benturan case, perubahan skala serta varian case bersama, isolasi aktor/mode, salah scope bukti, sumber palsu, peran sampel ganda, episode koreksi yang menunjuk ulang catatan lama, percobaan mengubah nilai dari payload, kegagalan teknis yang dipaksa menjadi nol, kebocoran jawaban antar-mode, dan masa berlaku publikasi. [Sumber validator](registry_runtime.py) · [Generator dan uji](build_contract.py)

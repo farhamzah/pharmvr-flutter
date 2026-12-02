@@ -1,0 +1,89 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/network/dio_provider.dart';
+import '../core/network/session_task.dart';
+import '../features/auth/presentation/providers/auth_provider.dart';
+import '../features/assessment/domain/models/assessment_models.dart';
+import '../features/assessment/presentation/providers/assessment_provider.dart';
+import '../features/learner/application/production_journey_provider.dart';
+
+/// Approved identity binding only, never readiness or authorization.
+class StudentModuleContext {
+  const StudentModuleContext(this.moduleSlug, this.sceneSlug, this.title);
+  final String moduleSlug;
+  final String sceneSlug;
+  final String title;
+  bool get isTraining => moduleSlug == trainingModuleSlug;
+  String get simulationRoute => '/simulation/$moduleSlug';
+  String get pretestRoute => '/assessments/$moduleSlug/pre';
+  String get posttestRoute => '/assessments/$moduleSlug/post';
+  String get webXrPath => '/scene/$sceneSlug';
+}
+
+const trainingModuleSlug = 'produksi-tablet-non-steril';
+const trainingModuleContext = StudentModuleContext(
+  trainingModuleSlug,
+  'training_room',
+  'Training Room',
+);
+StudentModuleContext? studentModuleContext(String slug) {
+  if (slug == trainingModuleSlug) return trainingModuleContext;
+  for (final scene in productionScenes) {
+    if (scene.slug == slug) {
+      return StudentModuleContext(slug, slug, scene.title);
+    }
+  }
+  return null;
+}
+
+String studentLearningReturnRoute(String slug) => slug == trainingModuleSlug
+    ? trainingModuleContext.simulationRoute
+    : '/module/$slug';
+
+/// Reuses shared parser; validates the distinct module/scene binding before
+/// allowing presentation of the shared authority. No new backend contract.
+final studentModuleReadinessProvider = FutureProvider.autoDispose
+    .family<LaunchReadiness, String>((ref, slug) async {
+      final context = studentModuleContext(slug);
+      if (context == null) throw const FormatException('Unknown module');
+      if (!context.isTraining) {
+        return ref.watch(launchReadinessProvider(slug).future);
+      }
+      final auth = ref.watch(
+        authProvider.select(
+          (s) => (s.isAuthenticated, s.sessionGeneration, s.user?.id),
+        ),
+      );
+      if (!auth.$1) throw const FormatException('Authentication required');
+      final task = SessionTask(ref);
+      final response = await ref
+          .read(dioProvider)
+          .get('/vr/modules/$slug/launch-readiness');
+      if (!task.isCurrent ||
+          !ref.read(authProvider).isAuthenticated ||
+          ref.read(authProvider).user?.id != auth.$3) {
+        throw const FormatException('Module context changed');
+      }
+      final body = response.data;
+      if (response.statusCode != 200 ||
+          body is! Map ||
+          body['success'] != true ||
+          body['data'] is! Map) {
+        throw const FormatException('Module readiness unavailable');
+      }
+      final data = Map<String, dynamic>.from(body['data']);
+      final module = data['module'];
+      if (module is! Map ||
+          module['id'] is! int ||
+          (module['id'] as int) <= 0 ||
+          module['slug'] != context.moduleSlug ||
+          data['module_slug'] != context.moduleSlug ||
+          data['scene_slug'] != context.sceneSlug) {
+        throw const FormatException('Module scene mismatch');
+      }
+      return LaunchReadiness.fromJson(data);
+    }, retry: (_, _) => null);
+
+FutureProvider<LaunchReadiness> studentReadinessFor(String slug) =>
+    slug == trainingModuleSlug
+    ? studentModuleReadinessProvider(slug)
+    : launchReadinessProvider(slug);

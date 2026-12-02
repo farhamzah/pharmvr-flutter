@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="referrer" content="same-origin">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Masuk ke Ruang Dosen · PharmVR Studio</title>
+    @include('teaching.workspace-style')
+</head>
+<body>
+<main class="tw-login-wrap">
+    <div class="tw-login-layout">
+        <div class="tw-login-intro">
+            <div class="tw-brand">
+                <span class="tw-brand-mark" aria-hidden="true"></span>
+                <span><strong>PharmVR Studio</strong><small>Ruang Dosen</small></span>
+            </div>
+            <div>
+                <h2>Mata kuliah, RPS, dan penilaian</h2>
+                <p>Buka kelas yang Anda ampu dan tinjau hasil pembelajaran mahasiswa.</p>
+            </div>
+        </div>
+        <section class="tw-login-form" aria-labelledby="teaching-login-title">
+            <h1 id="teaching-login-title">Masuk ke Ruang Dosen</h1>
+            <p class="tw-muted">Gunakan email dan kata sandi akun dosen.</p>
+            @if($errors->any())
+                <p class="tw-notice tw-notice-error" role="alert">Gagal masuk. Periksa isian berikut.</p>
+            @endif
+            <form class="tw-form-stack" method="post" action="{{ route('teaching.login') }}">
+                @csrf
+                <div class="tw-field">
+                    <label for="teaching-email">Alamat email</label>
+                    <input id="teaching-email" name="email" type="email" autocomplete="username" value="{{ is_string(old('email')) ? old('email') : '' }}" required @error('email') aria-invalid="true" aria-describedby="teaching-email-error" @enderror>
+                    @error('email')<p class="tw-field-error" id="teaching-email-error">{{ $message }}</p>@enderror
+                </div>
+                <div class="tw-field">
+                    <label for="teaching-password">Kata sandi</label>
+                    <input id="teaching-password" name="password" type="password" autocomplete="current-password" required @error('password') aria-invalid="true" aria-describedby="teaching-password-error" @enderror>
+                    @error('password')<p class="tw-field-error" id="teaching-password-error">{{ $message }}</p>@enderror
+                </div>
+                <button class="tw-btn" type="submit">Masuk</button>
+            </form>
+            <a href="{{ route('login') }}">Masuk sebagai administrator</a>
+        </section>
+    </div>
+</main>
+</body>
+</html>

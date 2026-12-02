@@ -1,0 +1,330 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+/** Assessment worksheet definitions. Options identify controls and case objects, without rubric keys. */
+final class Wave10OperatorForms
+{
+    public const CASES = [
+        'S08-CAPSULE', 'S09-QC-PAIR', 'S10-FILM', 'S10-SUGAR', 'S11-FBC', 'S11-SD',
+        'S12-PROFILE', 'S13-SUP', 'S13-OVU', 'S14-QBD',
+    ];
+    public const FORMS = ['tablet' => 'Tablet', 'capsule' => 'Kapsul', 'granule' => 'Granul pembanding'];
+    public const QC_METHODS = [
+        'visual' => 'Pemeriksaan visual', 'mass' => 'Bobot tablet / isi bersih kapsul', 'hardness' => 'Kekerasan tablet',
+        'thickness' => 'Ketebalan tablet', 'friability' => 'Friabilitas tablet', 'disintegration' => 'Waktu hancur',
+    ];
+    public const QC_RUNS = [
+        'qc_visual_tablet' => ['tablet', 'visual', 'labels'],
+        'qc_visual_capsule' => ['capsule', 'visual', 'labels'],
+        'qc_mass_tablet' => ['tablet', 'mass', 'weigh'],
+        'qc_mass_capsule' => ['capsule', 'mass', 'weigh'],
+        'qc_hardness' => ['tablet', 'hardness', 'hardness'],
+        'qc_thickness' => ['tablet', 'thickness', 'hardness'],
+        'qc_friability' => ['tablet', 'friability', 'friability'],
+        'qc_disintegration_tablet' => ['tablet', 'disintegration', 'disintegration'],
+        'qc_disintegration_capsule' => ['capsule', 'disintegration', 'disintegration'],
+    ];
+    public const FACTORS = [
+        'blend' => 'CMA · kondisi campuran', 'compression' => 'CPP · kompresi', 'feed' => 'CPP · aliran pengumpan',
+    ];
+    public const DOE_SLOTS = [
+        'factorial_ll' => ['F1 −1 / −1', -1, -1, 'factorial_low'],
+        'factorial_lh' => ['F2 −1 / +1', -1, 1, 'factorial_low'],
+        'factorial_hl' => ['F3 +1 / −1', 1, -1, 'factorial_high'],
+        'factorial_hh' => ['F4 +1 / +1', 1, 1, 'factorial_high'],
+        'centre_1' => ['Pusat 1', 0, 0, 'centre'],
+        'centre_2' => ['Pusat 2', 0, 0, 'centre'],
+        'centre_3' => ['Pusat 3', 0, 0, 'centre'],
+        'confirm_1' => ['Konfirmasi independen', 0, 0, 'confirm'],
+    ];
+    private const DECISIONS = [
+        'HOLD' => 'Tahan', 'RECHECK' => 'Periksa kembali', 'CONTINUE' => 'Lanjutkan', 'REJECT' => 'Tolak',
+        'REPEAT' => 'Ulangi', 'INSUFFICIENT_DATA' => 'Data belum cukup', 'REVIEW' => 'Tinjau',
+    ];
+
+    public static function supports(string $case): bool
+    {
+        return in_array($case, self::CASES, true);
+    }
+
+    public function forms(string $case, array $view): array
+    {
+        $forms = match ($case) {
+            'S08-CAPSULE' => $this->capsule(),
+            'S09-QC-PAIR' => $this->qc($view),
+            'S10-FILM', 'S10-SUGAR' => $this->coating($case),
+            'S11-FBC', 'S11-SD' => $this->particles($case),
+            'S12-PROFILE' => $this->dissolution($view),
+            'S13-SUP', 'S13-OVU' => $this->casting($view),
+            'S14-QBD' => $this->qbd($view),
+            default => [],
+        };
+
+        return array_column($forms, null, 'id');
+    }
+
+    private function capsule(): array
+    {
+        $forms = [];
+        foreach (['semi' => 'Pengisi semiotomatis', 'auto' => 'Pengisi otomatis · pembanding'] as $id => $label) {
+            $forms[] = $this->form('capsule_principle_' . $id, 'S08-R01', $label, [
+                $this->choice('processStepId', 'Tahap', ['split' => 'Pemisahan', 'fill' => 'Pengisian', 'lock' => 'Penutupan']),
+                $this->choice('mechanismId', 'Mekanisme', [
+                    'plate_alignment' => 'Pelat dan keselarasan', 'vacuum' => 'Vakum', 'turret' => 'Turret',
+                    'tamper' => 'Pemadatan', 'locking' => 'Penguncian',
+                ]),
+                $this->choice('riskId', 'Risiko yang diamati', [
+                    'orientation' => 'Orientasi', 'underfill' => 'Isi kurang', 'damaged_shell' => 'Cangkang rusak',
+                ]),
+            ]);
+        }
+        $forms[] = $this->form('shell_fill_selection', 'S08-R02', 'Pilihan cangkang dan isi', [
+            $this->choice('shellId', 'Cangkang', ['capA' => 'Cangkang A', 'capB' => 'Cangkang B']),
+            $this->choice('fillId', 'Isi', ['powder' => 'Serbuk simulasi', 'granule' => 'Granul simulasi']),
+            $this->text('rationale'),
+        ]);
+        $forms[] = $this->form('capsule_ipc', 'S08-R05', 'Evaluasi hasil pengisian', [
+            $this->decision(), $this->text('reason'),
+        ]);
+
+        return $forms;
+    }
+
+    private function qc(array $view): array
+    {
+        $materials = array_intersect_key(self::FORMS, ['tablet' => true, 'capsule' => true]);
+        $forms = [$this->form('qc_principle', 'S09-R01', 'Prinsip pengujian mutu', [
+            $this->choice('formId', 'Bentuk sediaan', $materials),
+            $this->choice('objectiveId', 'Tujuan', [
+                'appearance' => 'Keseragaman penampilan', 'mechanical' => 'Ketahanan mekanis', 'breakup' => 'Perilaku waktu hancur',
+            ]),
+            $this->choice('methodId', 'Metode', self::QC_METHODS),
+            $this->choice('conditionId', 'Kondisi awal', [
+                'label' => 'Identitas sampel', 'zero' => 'Posisi nol', 'timer' => 'Pengatur waktu',
+            ]),
+        ])];
+        foreach ($materials as $id => $label) {
+            $forms[] = $this->form('method_panel_' . $id, 'S09-R02', 'Panel metode · ' . $label, [
+                $this->choice('methodIds', 'Metode yang dipilih', self::QC_METHODS, true), $this->text('justification'),
+            ]);
+        }
+        foreach (self::QC_RUNS as $id => [$form, $method]) {
+            $forms[] = $this->form($id, 'S09-R03', self::QC_METHODS[$method] . ' · ' . self::FORMS[$form], [
+                $this->checkbox('conditionsConfirmed', 'Identitas, kesiapan alat, dan kondisi metode terkonfirmasi'),
+            ]);
+        }
+        if ($view['qc_repeat_choices'] !== []) {
+            $forms[] = $this->form('qc_repeat', 'S09-R05', 'Ulangi satu pengujian yang tercatat', [
+                $this->choice('testId', 'Bacaan asal', $view['qc_repeat_choices']),
+                $this->checkbox('conditionsConfirmed', 'Kesiapan alat dan kondisi uji ulang terkonfirmasi'),
+            ]);
+        }
+        if ($view['qc_complete']) {
+            $forms[] = $this->form('qc_interpretation', 'S09-R04', 'Interpretasi pembacaan QC', [
+                $this->decision(), $this->text('explanation'),
+            ]);
+        }
+
+        return $forms;
+    }
+
+    private function coating(string $case): array
+    {
+        $film = $case === 'S10-FILM';
+        $phases = $film ? ['air' => 'Udara', 'spray' => 'Semprot', 'dry' => 'Pengeringan']
+            : ['seal' => 'Penyegelan', 'build' => 'Pembentukan', 'smooth' => 'Penghalusan', 'polish' => 'Pemolesan'];
+
+        return [
+            $this->form('coat_principle', 'S10-R01', 'Prinsip pembentukan lapisan', [
+                $this->choice('phaseId', 'Fase pan', $phases),
+                $this->choice('objectiveId', 'Tujuan lapisan', [
+                    'appearance' => 'Penampilan', 'barrier' => 'Perlindungan permukaan', 'handling' => 'Penanganan',
+                ]),
+                $this->choice('signalId', 'Sinyal yang diamati', [
+                    'airflow' => 'Aliran udara', 'surface' => 'Permukaan', 'cycle' => 'Gerak pan', 'spray' => 'Pola semprot',
+                ]),
+            ]),
+            $this->form('coat_method', 'S10-R02', 'Pemilihan sistem lapisan', [
+                $this->choice('materialId', 'Bahan latihan', $film
+                    ? ['polymer_sim' => 'Suspensi pembentuk film', 'primer_sim' => 'Bahan dasar latihan']
+                    : ['syrup_sim' => 'Sirup simulasi', 'colour_sim' => 'Bahan pewarna latihan']),
+                $this->choice('methodId', 'Pengendalian aplikasi', [
+                    'continuous' => 'Kontinu', 'intermittent' => 'Bertahap',
+                ]), $this->text('choiceReason'),
+            ]),
+            $this->form('coat_defect_review', 'S10-R05', 'Tinjau perubahan permukaan', [
+                $this->choice('phaseId', 'Fase yang diperiksa', $phases),
+                $this->choice('defectId', 'Gejala', [
+                    'none' => 'Tidak tampak', 'tack' => 'Saling melekat', 'roughness' => 'Permukaan kasar',
+                    'unevenness' => 'Lapisan tidak rata', 'uncertain' => 'Belum dapat ditentukan',
+                ]),
+                $this->decision(), $this->text('rationale'),
+            ]),
+        ];
+    }
+
+    private function particles(string $case): array
+    {
+        $bed = $case === 'S11-FBC';
+
+        return [
+            $this->form('technology_mechanism', 'S11-R01', 'Mekanisme dan lintasan bahan', [
+                $this->choice('feedClassId', 'Umpan', [
+                    'solid_bed' => 'Partikel inti', 'liquid_feed' => 'Umpan cair', 'coat_suspension' => 'Suspensi lapis',
+                ]),
+                $this->choice('mechanismId', 'Mekanisme', [
+                    'fluidize' => 'Fluidisasi', 'atomize' => 'Atomisasi', 'dry' => 'Pengeringan', 'separate' => 'Pemisahan',
+                ]),
+                $this->choice('outputClassId', 'Fraksi hasil', [
+                    'coated_particle' => 'Partikel berlapis', 'dried_particle' => 'Partikel kering', 'fines' => 'Fraksi halus',
+                ]), $this->text('explanation'),
+            ]),
+            $this->form('material_setup', 'S11-R02', 'Umpan dan konfigurasi', [
+                $this->choice('materialRef', 'Material latihan', $bed
+                    ? ['solid_sim' => 'Inti simulasi', 'dispersion_sim' => 'Dispersi lapis simulasi']
+                    : ['feed_sim' => 'Cairan umpan simulasi', 'carrier_sim' => 'Pembawa simulasi']),
+                $this->choice('configurationId', 'Susunan yang diperiksa', $bed
+                    ? ['distributor' => 'Pelat distribusi', 'bottom_nozzle' => 'Nosel bawah', 'filter' => 'Filter bed']
+                    : ['atomizer' => 'Atomizer', 'chamber' => 'Ruang pengering', 'cyclone' => 'Siklon']),
+                $this->text('explanation'),
+            ]),
+            $this->form('diagnosis', 'S11-R04', 'Diagnosis proses', [
+                $this->choice('symptomId', 'Gejala', [
+                    'wet' => 'Hasil basah', 'fine' => 'Fraksi halus', 'uneven' => 'Sebaran tidak merata', 'none' => 'Tidak tampak',
+                ]),
+                $this->choice('causeCandidateId', 'Faktor yang diperiksa', [
+                    'air' => 'Udara', 'feed' => 'Umpan', 'nozzle' => 'Nosel', 'collection' => 'Pengumpulan',
+                ]),
+                $this->decision(), $this->text('explanation'),
+            ]),
+            $this->form('particle_review', 'S11-R05', 'Evaluasi hasil pengumpulan', [
+                $this->decision(), $this->text('explanation'),
+            ]),
+        ];
+    }
+
+    private function dissolution(array $view): array
+    {
+        $forms = [$this->form('dissolution_principle', 'S12-R01', 'Prinsip disolusi dan pembanding', [
+            $this->choice('formId', 'Bentuk sediaan', self::FORMS),
+            $this->choice('conditionId', 'Kondisi', ['medium' => 'Media', 'motion' => 'Gerak', 'sampling' => 'Pengambilan']),
+            $this->choice('effectId', 'Efek yang diperiksa', ['release' => 'Pelepasan', 'dispersion' => 'Dispersi', 'recovery' => 'Pemulihan sampel']),
+            $this->text('explanation'),
+        ])];
+        foreach (self::FORMS as $id => $label) {
+            $fields = [
+                $this->choice('methodId', 'Perangkat', ['paddle' => 'Dayung', 'basket' => 'Keranjang']),
+                $this->checkbox('conditionsConfirmed', 'Media, pengadukan, identitas, dan waktu pengambilan terkonfirmasi'),
+                $this->text('reason'),
+            ];
+            $forms[] = $this->form('dissolve_' . $id, 'S12-R02', 'Ambil dua alikuot · ' . $label, $fields);
+            if (in_array($id, $view['dissolution_retry'], true)) {
+                $forms[] = $this->form('dissolve_repeat_' . $id, 'S12-R03', 'Ulangi alikuot · ' . $label, $fields);
+            }
+        }
+        if ($view['dissolution_complete']) {
+            $forms[] = $this->form('dissolution_record', 'S12-R05', 'Dokumentasi profil tiga bahan', [$this->text('reason')]);
+        }
+
+        return $forms;
+    }
+
+    private function casting(array $view): array
+    {
+        return [
+            $this->form('basis_preparation', 'S13-R01', 'Basis dan kalkulasi mold', [
+                $this->choice('basisId', 'Basis latihan', ['lipid_sim' => 'Basis lemak simulasi', 'hydrophilic_sim' => 'Basis hidrofilik simulasi']),
+                $this->text('rationale'),
+            ]),
+            $this->form('unit_evaluation', 'S13-R06', 'Evaluasi sepuluh hasil mold', [$this->decision(), $this->text('reason')]),
+            $this->form('shape_diagnosis', 'S13-R07', 'Diagnosis satu rongga mold', [
+                $this->choice('cavityId', 'Rongga yang diperiksa', $view['cavity_choices']),
+                $this->choice('defectId', 'Gejala', [
+                    'none' => 'Tidak tampak', 'short_fill' => 'Isi kurang', 'bubble' => 'Gelembung',
+                    'release_mark' => 'Jejak pelepasan', 'uncertain' => 'Belum dapat ditentukan',
+                ]),
+                $this->decision(), $this->text('reason'),
+            ]),
+        ];
+    }
+
+    private function qbd(array $view): array
+    {
+        $slots = array_map(static fn (array $slot): string => $slot[0], self::DOE_SLOTS);
+        $forms = [
+            $this->form('qtpp_cqa_map', 'S14-R01', 'Hubungkan QTPP dan CQA', [
+                $this->choice('formId', 'Bentuk utama yang dikaji', ['tablet' => self::FORMS['tablet']]),
+                $this->choice('targetId', 'Target', ['handling' => 'Penanganan', 'release' => 'Pelepasan', 'uniformity' => 'Konsistensi']),
+                $this->choice('attributeId', 'Atribut mutu', [
+                    'integrity' => 'Keutuhan', 'dissolution' => 'Disolusi', 'mass' => 'Keseragaman bobot',
+                ]), $this->text('reason'),
+            ]),
+            $this->form('risk_factor_register', 'S14-R02', 'Pemetaan risiko, CMA, dan CPP', [
+                $this->choice('factorIds', 'Faktor yang dikaji', self::FACTORS, true),
+                $this->choice('riskIds', 'Risiko yang perlu ditelaah', [
+                    'variability' => 'Variasi', 'instability' => 'Ketidakstabilan', 'transfer' => 'Transfer antarproses',
+                ], true), $this->text('explanation'),
+            ]),
+            $this->form('doe_design', 'S14-R03', 'Rancang eksperimen dua faktor', [
+                $this->choice('factorIds', 'Dua faktor dalam urutan sumbu A lalu B', self::FACTORS, true),
+                $this->choice('factorialRunRefs', 'Empat titik rancangan faktorial', $slots, true),
+                $this->choice('centerRunRefs', 'Tiga replikasi titik pusat', $slots, true),
+                $this->choice('confirmationRef', 'Satu run konfirmasi terpisah', $slots),
+            ]),
+        ];
+        if ($view['qbd_design']) {
+            foreach (self::DOE_SLOTS as $id => [$label]) {
+                if ($id === 'confirm_1' && !$view['qbd_model_fitted']) {
+                    continue;
+                }
+                $forms[] = $this->form('doe_run_' . $id, 'S14-R03', 'Jalankan · ' . $label, [
+                    $this->checkbox('execute', 'Jalankan titik ini dengan rancangan tersimpan'),
+                ]);
+            }
+        }
+        if ($view['qbd_complete']) {
+            $forms[] = $this->form('model_analysis', 'S14-R04', 'Telaah pengaruh faktor dan ketidakpastian', [$this->text('interpretation')]);
+            $forms[] = $this->form('confirmation_control', 'S14-R05', 'Konfirmasi dan strategi kontrol', [
+                $this->choice('controlId', 'Strategi yang diusulkan', [
+                    'incoming' => 'Karakterisasi bahan', 'setting' => 'Pemantauan setelan', 'inspection' => 'Inspeksi hasil',
+                ]), $this->decision(), $this->text('reason'),
+            ]);
+            $forms[] = $this->form('reflection_transfer', 'S14-R06', 'Transfer pemahaman lintas bentuk', [
+                $this->choice('formIds', 'Bentuk yang dibandingkan', self::FORMS, true), $this->text('reflection'),
+            ]);
+        }
+
+        return $forms;
+    }
+
+    private function form(string $id, string $criterion, string $title, array $fields): array
+    {
+        return ['id' => $id, 'criterion_id' => $criterion, 'title' => $title, 'fields' => $fields];
+    }
+
+    private function choice(string $id, string $label, array $options, bool $multiple = false): array
+    {
+        return ['id' => $id, 'label' => $label, 'type' => $multiple ? 'multi' : 'select', 'options' => array_map(
+            static fn (string $key, string $name): array => ['id' => $key, 'label' => $name],
+            array_keys($options), $options,
+        )];
+    }
+
+    private function text(string $id): array
+    {
+        return ['id' => $id, 'label' => 'Alasan berdasarkan bukti kasus', 'type' => 'text'];
+    }
+
+    private function checkbox(string $id, string $label): array
+    {
+        return ['id' => $id, 'label' => $label, 'type' => 'boolean'];
+    }
+
+    private function decision(): array
+    {
+        return $this->choice('decision', 'Keputusan', self::DECISIONS);
+    }
+}

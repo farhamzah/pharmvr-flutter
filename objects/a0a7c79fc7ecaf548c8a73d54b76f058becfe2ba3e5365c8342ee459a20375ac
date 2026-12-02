@@ -1,0 +1,47 @@
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { readFile, readdir, stat } from 'node:fs/promises';
+
+const capture = new URL('qa-equipment/', import.meta.url);
+const steps = new URL('frames-ovula/', capture);
+const files = (await readdir(steps)).filter(file => /^frame-\d{3}\.png$/.test(file)).sort();
+if (files.length !== 7) throw new Error('Expected seven captured browser steps');
+const frames = await Promise.all(files.map(async file =>
+  'data:image/png;base64,' + (await readFile(new URL(file, steps))).toString('base64')));
+const require = createRequire('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/package.json');
+const { chromium } = require('playwright');
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+let jpegFrames;
+try {
+  const page = await browser.newPage();
+  jpegFrames = await page.evaluate(async urls => {
+    const canvas = document.createElement('canvas');
+    const painter = canvas.getContext('2d');
+    return Promise.all(urls.map(async url => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      canvas.width = image.naturalWidth & ~1;
+      canvas.height = image.naturalHeight & ~1;
+      painter.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', .88).split(',')[1];
+    }));
+  }, frames);
+} finally {
+  await browser.close();
+}
+const output = new URL('demonstrasi-s13.webm', capture);
+const encoder = spawn('C:/Users/farha/AppData/Local/ms-playwright/ffmpeg-1011/ffmpeg-win64.exe', [
+  '-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', '1', '-i', 'pipe:0',
+  '-an', '-c:v', 'libvpx', '-pix_fmt', 'yuv420p', '-b:v', '600k', '-f', 'webm', fileURLToPath(output),
+], { windowsHide: true, stdio: ['pipe', 'ignore', 'inherit'] });
+await new Promise((resolve, reject) => {
+  encoder.once('error', reject);
+  encoder.stdin.once('error', reject);
+  encoder.once('exit', code => code === 0 ? resolve() : reject(new Error(`Encoder exit ${code}`)));
+  encoder.stdin.end(Buffer.concat(jpegFrames.map(frame => Buffer.from(frame, 'base64'))));
+});
+const video = await stat(output);
+if (video.size < 1000) throw new Error('Encoder did not produce a usable replay');
+console.log(`Video replay: ${video.size} bytes from seven actual browser steps.`);

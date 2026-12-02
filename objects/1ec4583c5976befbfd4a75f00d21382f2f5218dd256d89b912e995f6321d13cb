@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\RndPilot\DraftRubricChecks;
+use App\Services\RndPilot\OperatorRecordCatalog;
+use App\Services\RndPilot\Wave10OperatorForms;
+
+$baseline = $argv[1] ?? '';
+$source = $baseline . '/backend-main/app';
+foreach (['Wave10OperatorForms', 'OperatorRecordCatalog', 'DraftRubricChecks'] as $class) {
+    require $source . "/app/Services/RndPilot/{$class}.php";
+}
+$policy = require $source . '/resources/obe/rnd-draft-scoring.v1.php';
+$catalog = new OperatorRecordCatalog(new Wave10OperatorForms());
+$criteria = json_decode(file_get_contents($source . '/resources/obe/rnd-draft-criteria.v1.json'), true, flags: JSON_THROW_ON_ERROR);
+$ids = ['S02-R01', 'S03-R01', 'S04-R01', 'S04-R02', 'S06-R01', 'S06-R02', 'S07-R01',
+    'S08-R01', 'S09-R01', 'S10-R01', 'S11-R04', 'S12-R01', 'S13-R07'];
+$view = [
+    'samples' => ['SIM-SAMPLE-LOCAL' => 'Sampel kontrak uji'],
+    'qc_repeat_choices' => [],
+    'qc_complete' => false,
+    'dissolution_retry' => [],
+    'dissolution_complete' => false,
+    'cavity_choices' => ['MOLD-SUP-1' => 'Rongga kontrak uji'],
+];
+$forms = [];
+foreach ($ids as $id) {
+    foreach (array_keys($criteria['criteria'][$id]['linked_case_revisions']) as $case) {
+        $matches = array_values(array_filter($catalog->forms($case, $view), fn (array $form): bool => $form['criterion_id'] === $id));
+        if (!$matches) {
+            throw new RuntimeException("Form tidak tersedia untuk {$id}/{$case}.");
+        }
+        $forms[$id][$case] = array_map(static fn (array $form): array => [
+            'id' => $form['id'],
+            'title' => $form['title'],
+            'fields' => array_map(static fn (array $field): array => array_intersect_key($field, array_flip(['id', 'label', 'type'])), $form['fields']),
+        ], $matches);
+    }
+}
+
+$checker = new DraftRubricChecks();
+$test = static fn (array $values): array => array_map(
+    static fn (array $check): bool => $checker->evaluate($check, ['mechanism_map' => array_map(static fn (array $row): array => ['value' => $row], $values)], ['case' => 'S04-PSD']),
+    $policy['rules']['S04-R01']['checks'],
+);
+$mill = ['machineId' => 'mill', 'mechanismId' => 'impact', 'effectId' => 'size_reduction'];
+$sieve = ['machineId' => 'sieve', 'mechanismId' => 'screen_aperture', 'effectId' => 'classification'];
+$solo = $test([$mill]);
+$both = $test([$mill, $sieve]);
+if ($solo !== [false, true, true, true] || $both !== [true, true, true, true]) {
+    throw new RuntimeException('Hasil pemeriksaan kardinalitas mekanisme tidak sesuai sumber.');
+}
+
+echo json_encode([
+    'forms' => $forms,
+    'policy_version' => $policy['version'],
+    'rules' => array_map(static fn (array $rule): array => [
+        'objective_percent' => $rule['objective_percent'],
+        'checks' => array_map(static fn (array $check): array => array_intersect_key($check, array_flip(['key', 'field', 'test'])), $rule['checks']),
+        'critical_check_indexes_zero_based' => $rule['critical_check_indexes'],
+        'share_basis' => $rule['share_basis'],
+    ], $policy['rules']),
+    'source_reproduction' => [
+        's04_single_form_checks' => $solo,
+        's04_two_typed_facts_checks' => $both,
+        'scope' => 'Layanan PHP katalog/form dan pemeriksa rubrik nyata, input sintetis in-memory. Tidak ada request, database, atau perubahan nilai.',
+    ],
+], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), PHP_EOL;

@@ -1,0 +1,221 @@
+import { createRequire } from 'node:module';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+
+const dependencies = createRequire('C:/Users/farha/.codex/visualizations/2026/10/08/01a11df4-3ea6-7863-9f04-7a11643de42b/factory-white-r01/gallery-secondary-practice-r02/source/package.json');
+const Three = await import(pathToFileURL(dependencies.resolve('three')).href);
+const { GLTFExporter } = await import(pathToFileURL(dependencies.resolve('three/examples/jsm/exporters/GLTFExporter.js')).href);
+const { GLTFLoader } = await import(pathToFileURL(dependencies.resolve('three/examples/jsm/loaders/GLTFLoader.js')).href);
+
+// Three's binary exporter uses FileReader. These assets contain no external textures.
+globalThis.FileReader ??= class {
+  readAsArrayBuffer(blob) {
+    blob.arrayBuffer().then(result => {
+      this.result = result;
+      this.onloadend();
+    });
+  }
+};
+
+const { BoxGeometry, ConeGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } = Three;
+const metal = new MeshStandardMaterial({ name: 'Stainless steel', color: 0x9daeaf, metalness: .62, roughness: .34 });
+const dark = new MeshStandardMaterial({ name: 'Gasket and controls', color: 0x203d42, metalness: .21, roughness: .61 });
+const teal = new MeshStandardMaterial({ name: 'Fixture controls', color: 0x0d7772, metalness: .22 });
+const glass = new MeshStandardMaterial({ name: 'Inspection window', color: 0x93c7cc, transparent: true, opacity: .48, roughness: .12 });
+const solid = new MeshStandardMaterial({ name: 'Sample insert', color: 0xc4a878, roughness: .63 });
+
+function group(name, parent) {
+  const node = new Group();
+  node.name = name;
+  if (parent) parent.add(node);
+  return node;
+}
+
+function mesh(parent, geometry, position, material = metal) {
+  const node = new Mesh(geometry, material);
+  node.position.set(...position);
+  parent.add(node);
+  return node;
+}
+
+function box(parent, size, position, material) {
+  return mesh(parent, new BoxGeometry(...size), position, material);
+}
+
+function cylinder(parent, radius, height, position, material) {
+  return mesh(parent, new CylinderGeometry(radius, radius, height, 20), position, material);
+}
+
+function taper(parent, top, bottom, height, position, material) {
+  return mesh(parent, new CylinderGeometry(top, bottom, height, 24), position, material);
+}
+
+function pipe(parent, a, b, radius, material) {
+  const from = new Vector3(...a);
+  const to = new Vector3(...b);
+  const offset = to.clone().sub(from);
+  const node = cylinder(parent, radius, offset.length(), from.lerp(to, .5).toArray(), material);
+  node.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), offset.normalize());
+}
+
+function frame(root, width, depth, height) {
+  const part = group('service-frame', root);
+  for (const x of [-width / 2, width / 2]) {
+    for (const z of [-depth / 2, depth / 2]) {
+      box(part, [.065, height, .065], [x, height / 2 + .045, z]);
+      box(part, [.13, .045, .13], [x, .0225, z], dark);
+    }
+  }
+  return part;
+}
+
+function panel(root, name, position) {
+  const part = group(name, root);
+  part.position.set(...position);
+  box(part, [.33, .28, .12], [0, 0, 0]);
+  box(part, [.25, .15, .012], [0, .03, .066], dark);
+  box(part, [.07, .028, .012], [-.063, -.08, .066], teal);
+  box(part, [.07, .028, .012], [.063, -.08, .066]);
+  return part;
+}
+
+function buildCoater() {
+  const root = group('S11 fluid-bed coater');
+  frame(root, 1.05, .78, 1.76);
+  const air = group('air-plenum', root);
+  taper(air, .34, .25, .18, [0, .40, 0]);
+  pipe(air, [0, .29, 0], [0, .14, 0], .09);
+  pipe(air, [0, .14, 0], [-.62, .14, 0], .09);
+  const distributor = group('air-distributor', root);
+  cylinder(distributor, .355, .045, [0, .52, 0], dark);
+  const bowl = group('product-bowl', root);
+  taper(bowl, .43, .355, .24, [0, .65, 0]);
+  const chamber = group('process-chamber', root);
+  cylinder(chamber, .43, .16, [0, .84, 0]);
+  cylinder(chamber, .41, .30, [0, 1.06, 0], glass);
+  const insert = group('coating-insert', root);
+  cylinder(insert, .19, .31, [0, .98, 0], solid);
+  const spray = group('spray-nozzle-and-feed', root);
+  pipe(spray, [.71, .62, .08], [.12, .62, .08], .029, teal);
+  pipe(spray, [.12, .62, .08], [0, .83, .08], .029, teal);
+  mesh(spray, new ConeGeometry(.05, .07, 16), [0, .84, .08], dark);
+  const filters = group('filter-housing', root);
+  cylinder(filters, .44, .29, [0, 1.37, 0]);
+  taper(filters, .19, .44, .24, [0, 1.63, 0]);
+  pipe(filters, [0, 1.73, 0], [0, 1.91, 0], .13);
+  const sample = group('sample-port', root);
+  pipe(sample, [0, .66, .38], [0, .66, .56], .047, dark);
+  panel(root, 'coater-hmi', [.63, 1.22, .31]);
+  return root;
+}
+
+function buildSprayDryer() {
+  const root = group('S11 spray dryer');
+  frame(root, 1.19, .86, 1.86);
+  const chamber = group('drying-chamber', root);
+  cylinder(chamber, .33, .58, [-.18, 1.32, 0], glass);
+  cylinder(chamber, .35, .1, [-.18, 1.66, 0]);
+  taper(chamber, .33, .10, .42, [-.18, .82, 0]);
+  const feed = group('liquid-feed-and-pump', root);
+  cylinder(feed, .16, .33, [-.67, .37, .37]);
+  box(feed, [.27, .20, .22], [-.66, .67, .35], dark);
+  pipe(feed, [-.66, .78, .33], [-.66, 1.78, .33], .022, teal);
+  pipe(feed, [-.66, 1.78, .33], [-.18, 1.78, 0], .022, teal);
+  const atomizer = group('atomizer', root);
+  pipe(atomizer, [-.18, 1.87, 0], [-.18, 1.57, 0], .066);
+  const gas = group('gas-line', root);
+  pipe(gas, [-.80, 1.62, -.21], [-.27, 1.62, -.12], .066);
+  const separator = group('cyclone-separator', root);
+  pipe(separator, [-.11, .70, 0], [.37, 1.20, -.03], .064);
+  cylinder(separator, .17, .28, [.46, 1.20, -.03]);
+  taper(separator, .17, .053, .34, [.46, .89, -.03]);
+  const collector = group('powder-collector', root);
+  cylinder(collector, .12, .26, [.46, .58, -.03], glass);
+  cylinder(collector, .125, .052, [.46, .45, -.03]);
+  panel(root, 'dryer-hmi', [.57, 1.41, .43]);
+  return root;
+}
+
+function buildMoldBench() {
+  const root = group('S13 molding bench');
+  frame(root, 1.67, .77, .84);
+  box(group('bench-surface', root), [1.80, .08, .96], [0, .91, 0]);
+  const vessel = group('prep-vessel', root);
+  box(vessel, [.28, .055, .28], [-.58, .98, .12], dark);
+  cylinder(vessel, .12, .16, [-.58, 1.09, .12]);
+  const mold = group('mold-10', root);
+  box(mold, [.70, .063, .34], [0, .985, .14]);
+  for (let index = 0; index < 10; index += 1) {
+    const cavity = group(`cavity-C${String(index + 1).padStart(2, '0')}`, mold);
+    const x = ((index % 5) - 2) * .126;
+    const z = index < 5 ? .069 : .207;
+    const rim = box(cavity, [.077, .012, .118], [x, 1.023, z], dark);
+    rim.rotation.y = 0.08;
+    const cast = taper(cavity, .025, .033, .08, [x, 1.034, z], solid);
+    cast.rotation.x = Math.PI / 2;
+  }
+  const chiller = group('mini-chiller', root);
+  const shell = group('chiller-enclosure', chiller);
+  box(shell, [.42, .44, .44], [.61, 1.17, -.01], dark);
+  const lid = group('chiller-door', chiller);
+  lid.position.set(.405, 1.17, .218);
+  box(lid, [.418, .43, .039], [.209, 0, 0]);
+  box(lid, [.29, .25, .011], [.207, .015, .023], glass);
+  box(lid, [.035, .20, .033], [.36, 0, .051], dark);
+  panel(chiller, 'chiller-status-panel', [.61, 1.47, .14]).scale.setScalar(.60);
+  return root;
+}
+
+const candidates = [
+  {
+    name: 's11-fluid-bed-coater', module: 'S11', room: '04', build: buildCoater,
+    targets: ['air-plenum', 'air-distributor', 'product-bowl', 'process-chamber', 'coating-insert',
+      'spray-nozzle-and-feed', 'filter-housing', 'sample-port', 'coater-hmi'],
+  },
+  {
+    name: 's11-spray-dryer', module: 'S11', room: '04', build: buildSprayDryer,
+    targets: ['drying-chamber', 'liquid-feed-and-pump', 'atomizer', 'gas-line', 'cyclone-separator',
+      'powder-collector', 'dryer-hmi'],
+  },
+  {
+    name: 's13-mold-chiller-bench', module: 'S13', room: '03', build: buildMoldBench,
+    targets: ['prep-vessel', 'mold-10', 'mini-chiller', 'chiller-door', 'chiller-status-panel'],
+    cavityCount: 10,
+  },
+];
+
+const destination = new URL('./models/', import.meta.url);
+await mkdir(destination, { recursive: true });
+const models = [];
+for (const { name, module, room, build, targets, cavityCount } of candidates) {
+  const model = build();
+  const payload = await new GLTFExporter().parseAsync(model, { binary: true });
+  const buffer = Buffer.from(payload);
+  const metadata = JSON.parse(buffer.subarray(20, 20 + buffer.readUInt32LE(12)).toString());
+  const names = new Set(metadata.nodes.map(node => node.name));
+  if (targets.some(target => !names.has(target))) throw new Error(`Missing focus node in ${name}`);
+  if (cavityCount && [...names].filter(node => /^cavity-C\d{2}$/.test(node)).length !== cavityCount) {
+    throw new Error('Expected exactly ten named cavities');
+  }
+  if (metadata.buffers.some(data => data.uri) || metadata.images?.length) {
+    throw new Error(`Unexpected external resource in ${name}`);
+  }
+  const imported = await new GLTFLoader().parseAsync(payload, '');
+  const roundTripBounds = new Three.Box3().setFromObject(imported.scene).getSize(new Vector3());
+  if (roundTripBounds.toArray().some(side => !Number.isFinite(side) || side <= 0)) {
+    throw new Error(`Invalid geometry bounds in ${name}`);
+  }
+  const file = `${name}.glb`;
+  await writeFile(new URL(file, destination), buffer);
+  models.push({ file, module, room, targets, cavityCount, bytes: buffer.length,
+    sha256: createHash('sha256').update(buffer).digest('hex'), gltfLoaderRoundTrip: 'PASS' });
+}
+
+await writeFile(new URL('MODEL_MANIFEST.json', destination), JSON.stringify({
+  status: 'BLOCKOUT_READY_GEOMETRY_ONLY',
+  validation: 'PENDING_VALIDATOR_REVIEW',
+  units: 'relative scene units, no machine dimensions or process parameters implied',
+  models,
+}, null, 2) + '\n');
+console.log(`Validated three local GLBs with ${models.reduce((count, model) => count + model.targets.length, 0)} named focus targets.`);

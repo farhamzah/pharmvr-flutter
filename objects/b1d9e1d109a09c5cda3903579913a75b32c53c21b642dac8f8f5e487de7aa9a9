@@ -1,0 +1,16 @@
+import hashlib,json,pathlib,re,subprocess,os
+ROOT=pathlib.Path('/srv/pharmvr-staging-008')
+rows={}
+for name in ('nginx.conf','fpm.conf'):
+ p=ROOT/name;b=p.read_bytes();rows[str(p)]={'sha256':hashlib.sha256(b).hexdigest(),'realpath':str(p.resolve()),'uid':p.stat().st_uid,'mode':oct(p.stat().st_mode&0o777)}
+ if name=='nginx.conf':
+  # Structural nonsecret directives only. Never output env, header/cookie/token values.
+  rows[str(p)]['structure']=[{'line':i,'text':line.strip()} for i,line in enumerate(b.decode().splitlines(),1) if re.match(r'^\s*(?:[{}]|(?:user|pid|include|listen|server_name|root|alias|location|server|http|events|worker_processes|try_files|error_page|auth_request|auth_basic|auth_basic_user_file|proxy_pass|ssl_certificate|ssl_certificate_key)\b)',line)]
+for p in ('xr/current','web/current','backend/current'):
+ rows[p]={'target':str((ROOT/p).resolve()),'is_symlink':(ROOT/p).is_symlink()}
+for unit in ('nginx','phvr-staging-008-http','phvr-staging-008-fpm','phvr-staging-008-mysql'):
+ r=subprocess.run(['systemctl','show',unit,'-p','MainPID','-p','ActiveState','-p','User','-p','Group'],capture_output=True,text=True,timeout=5)
+ rows[unit]={'exit':r.returncode,'metadata':r.stdout.splitlines()}
+for p in ('/etc/nginx/sites-enabled/zzzz-phvr-staging-onepass-008.conf','/etc/nginx/sites-enabled/pharmvr-https-hold'):
+ b=pathlib.Path(p).read_bytes();rows[p]={'sha256':hashlib.sha256(b).hexdigest(),'realpath':str(pathlib.Path(p).resolve())}
+print(json.dumps({'status':'READONLY_SCOPE_PREFLIGHT','hostname':os.uname().nodename,'rows':rows}))

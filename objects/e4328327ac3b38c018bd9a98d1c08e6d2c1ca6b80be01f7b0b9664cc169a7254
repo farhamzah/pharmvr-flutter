@@ -1,0 +1,136 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {createHash}=require('node:crypto');
+
+const root=path.resolve(__dirname,'..');
+const base=path.resolve(root,'../xr');
+const ts=require(path.join(base,'node_modules/typescript'));
+const esbuild=require(path.join(base,'node_modules/esbuild'));
+const relative='src/features/rd-wave7-machines/';
+const names=['PrivateFbdModel.tsx','privateFbd.ts','StationView.tsx','StationHost.tsx','catalogue.ts','learningGuide.ts'];
+const overlays=new Map(names.map(name=>[
+  path.resolve(base,relative,name).toLowerCase(),
+  fs.readFileSync(path.join(root,'xr',relative,name),'utf8'),
+]));
+const overlay=file=>overlays.get(path.resolve(file).toLowerCase());
+
+function typecheck(){
+  const config=ts.getParsedCommandLineOfConfigFile(path.join(base,'tsconfig.wave4.qa.json'),{}, {
+    ...ts.sys,onUnRecoverableConfigFileDiagnostic: diagnostic=>{throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText,'\n'));},
+  });
+  assert.ok(config && !config.errors.length);
+  const host=ts.createCompilerHost(config.options);
+  const {readFile,fileExists,getSourceFile}=host;
+  host.fileExists=file=>overlay(file)!==undefined || fileExists(file);
+  host.readFile=file=>overlay(file)??readFile(file);
+  host.getSourceFile=(file,version,onError,createNew)=>{
+    const changed=overlay(file);
+    return changed===undefined?getSourceFile(file,version,onError,createNew):ts.createSourceFile(file,changed,version,true);
+  };
+  const changed=names.map(name=>path.join(base,relative,name));
+  const program=ts.createProgram({rootNames:[...new Set([...config.fileNames,...changed])],options:config.options,host});
+  const diagnostics=ts.getPreEmitDiagnostics(program);
+  if (diagnostics.length) throw new Error(ts.formatDiagnosticsWithColorAndContext(diagnostics,{
+    getCurrentDirectory:()=>base,getCanonicalFileName:file=>file,getNewLine:()=>'\n',
+  }));
+}
+
+function loadController(){
+  const result=esbuild.buildSync({
+    stdin:{
+      contents:"export * from './galleryEquipment';export * from './granulationPractice';",
+      resolveDir:path.join(base,'src/features/learning-gallery-r01'),loader:'ts',
+    },write:false,platform:'node',bundle:true,format:'cjs',
+  });
+  const out={exports:{}};
+  new Function('module','exports','require',result.outputFiles[0].text)(out,out.exports,require);
+  return out.exports;
+}
+
+function loadPrivate(controller){
+  const out={exports:{}};
+  const source=ts.transpileModule(overlay(path.join(base,relative,'privateFbd.ts')),{compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+  }}).outputText;
+  function scopedRequire(name) {
+    assert.equal(name,'../learning-gallery-r01/granulationPractice');
+    return controller;
+  }
+  new Function('module','exports','require',source)(out,out.exports,scopedRequire);
+  return out.exports;
+}
+
+const controller=loadController();
+const helper=loadPrivate(controller);
+const {galleryRun,galleryCommand,allowsGalleryCommand,advanceGranulation,granulationProfiles}=controller;
+const {fluidBedAirStatus,fluidBedMovingPart,fluidBedAirRoute,fluidBedNextCheck}=helper;
+const observations=[];
+let state=galleryRun('granulation','fbd');
+const command=action=>{
+  assert.equal(allowsGalleryCommand(state,action),true,action);
+  state=galleryCommand(state,action);
+};
+assert.equal(state.guardClosed,true);
+assert.equal(fluidBedAirStatus(state,false).flowing,false);
+command('power');
+assert.equal(allowsGalleryCommand(state,'load'),false);
+assert.match(fluidBedNextCheck(state),/Tarik troli/);
+command('guard');
+assert.equal(allowsGalleryCommand(state,'start'),false);
+assert.match(fluidBedNextCheck(state),/muat/);
+command('gran-load-more');
+const load=state.granulation.loadKg;
+command('load');
+assert.equal(state.granulation.loadKg,load);
+assert.match(fluidBedNextCheck(state),/Pasang dan kunci/);
+command('guard');
+command('start');
+assert.equal(fluidBedAirStatus(state,false).advancing,true);
+assert.equal(fluidBedAirStatus(state,true).flowing,true);
+assert.equal(fluidBedAirStatus(state,true).advancing,false);
+assert.equal(allowsGalleryCommand(state,'guard'),false);
+assert.equal(allowsGalleryCommand(state,'shake'),false);
+assert.equal(allowsGalleryCommand(state,'gran-collect'),false);
+state=advanceGranulation(state,.25);
+assert.ok(state.granulation.moisture<18);
+observations.push('Docking/lift interlock, load plan and active/paused airflow');
+command('stop');
+assert.match(fluidBedNextCheck(state),/tetap terkunci/);
+assert.equal(fluidBedAirStatus(state,false).flowing,false);
+command('shake');
+assert.match(fluidBedAirStatus(state,false).label,/filter dibersihkan/);
+assert.match(fluidBedNextCheck(state),/Tunggu/);
+assert.equal(allowsGalleryCommand(state,'guard'),false);
+command('shakeDone');
+command('start');
+for(let tick=0;state.running&&tick<100;tick++)state=advanceGranulation(state,.5);
+assert.equal(state.granulation.phase,'finished');
+assert.equal(fluidBedAirStatus(state,false).flowing,false);
+assert.equal(allowsGalleryCommand(state,'gran-collect'),false);
+command('guard');
+command('gran-collect');
+assert.match(fluidBedNextCheck(state),/sudah diambil/);
+observations.push('Stop, filter shake, resume, endpoint and undocked collection');
+assert.equal(granulationProfiles.fbd.parts.length,helper.fluidBedPartPoints.length);
+assert.deepEqual(fluidBedAirRoute[0].at(-1),fluidBedAirRoute[1][0]);
+assert.ok(fluidBedAirRoute[0][0][1] < fluidBedAirRoute[0][4][1]);
+assert.ok(fluidBedAirRoute[1].at(-1)[2]<0);
+const point=[1,2,3];
+assert.equal(fluidBedMovingPart(point,3),point);
+for(const id of [1,4]){
+  const moved=fluidBedMovingPart(point,id);
+  assert.equal(moved[1],point[1]);
+  assert.ok(moved[0]<point[0]&&moved[2]>point[2]);
+}
+observations.push('Air passes below plate, through filter and out rear duct; mobile landmarks follow trolley');
+typecheck();
+observations.push('Full XR TypeScript graph with exact six overlay replacements; no app build');
+const output={
+  status:'PASS_PRIVATE_FBD_CONTROLLER_AND_OVERLAY_TYPECHECK', observations,
+  overlay:Object.fromEntries(names.map(name=>[relative+name,createHash('sha256').update(overlay(path.join(base,relative,name))).digest('hex')])),
+  mode:'source overlay using Wave 14 parent controller', browser:'pending integrated candidate',
+  hardware:'not tested', visualAcceptance:'pending owner', scientificParametersApproved:false, deployment:false,
+};
+fs.writeFileSync(path.join(__dirname,'W14-PRIVATE-FBD-CHECK.json'),JSON.stringify(output,null,2)+'\n');
+console.log(JSON.stringify({status:output.status,observations},null,2));

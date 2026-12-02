@@ -1,0 +1,80 @@
+import 'package:dio/dio.dart';
+import '../../domain/models/onboarding_status.dart';
+import '../../../../core/models/user.dart';
+import '../data_sources/auth_data_source.dart';
+
+class AuthRepository {
+  final AuthDataSource _dataSource;
+
+  AuthRepository(this._dataSource);
+
+  Future<AuthResponse> login(String email, String password) async {
+    final data = await _dataSource.login(email, password);
+    final responseData = data['data'];
+    return AuthResponse(
+      user: User.fromJson(responseData['user'] as Map<String, dynamic>),
+      token: responseData['token'] as String,
+    );
+  }
+
+  Future<AuthResponse> googleLogin(String idToken) async {
+    final data = await _dataSource.googleLogin(idToken);
+    final responseData = data['data'];
+    return AuthResponse(
+      user: User.fromJson(responseData['user'] as Map<String, dynamic>),
+      token: responseData['token'] as String,
+    );
+  }
+
+  Future<AuthResponse> register({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final data = await _dataSource.register(
+      name: name,
+      email: email,
+      password: password,
+      passwordConfirmation: password,
+    );
+    final responseData = data['data'];
+    return AuthResponse(
+      user: User.fromJson(responseData['user'] as Map<String, dynamic>),
+      token: responseData['token'] as String,
+    );
+  }
+
+  Future<void> logout({
+    required String token,
+    required int sessionGeneration,
+  }) => _dataSource.logout(token: token, sessionGeneration: sessionGeneration);
+
+  Future<void> forgotPassword(String email) =>
+      _dataSource.forgotPassword(email);
+
+  Future<User> getMe() async {
+    final data = await _dataSource.getMe();
+    return User.fromJson(data['data'] as Map<String, dynamic>);
+  }
+  Future<CheckEmail> startOnboarding(OnboardingRegistration registration, {CancelToken? cancelToken}) =>
+      _dataSource.startOnboarding(registration, cancelToken: cancelToken);
+  Future<CheckEmail> resendOnboarding(String email, String locale, {CancelToken? cancelToken}) =>
+      _dataSource.resendOnboarding(email, locale, cancelToken: cancelToken);
+  Future<SetupTicket> consumeOnboarding(String selector, String verifier, {CancelToken? cancelToken}) =>
+      _dataSource.consumeOnboarding(selector, verifier, cancelToken: cancelToken);
+  Future<AccountPendingAdmin> completeOnboarding(SetupTicket ticket, String password, {CancelToken? cancelToken}) =>
+      _dataSource.completeOnboarding(ticket, password, cancelToken: cancelToken);
+  Future<OnboardingProjection> getOnboarding(int accountId, {CancelToken? cancelToken}) =>
+      _dataSource.getOnboarding(accountId, cancelToken: cancelToken);
+  Future<ClassRequestReceipt> requestOnboardingClass(String code, {CancelToken? cancelToken}) =>
+      _dataSource.requestOnboardingClass(code, cancelToken: cancelToken);
+  Future<ClassRequestReceipt> withdrawOnboardingClass(int requestId, int expectedVersion, {CancelToken? cancelToken}) =>
+      _dataSource.withdrawOnboardingClass(requestId, expectedVersion, cancelToken: cancelToken);
+}
+
+class AuthResponse {
+  final User user;
+  final String token;
+
+  AuthResponse({required this.user, required this.token});
+}

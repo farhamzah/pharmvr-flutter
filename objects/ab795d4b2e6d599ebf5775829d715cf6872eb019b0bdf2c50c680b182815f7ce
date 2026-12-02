@@ -1,0 +1,79 @@
+from pathlib import Path
+import json,html
+r=Path(__file__).resolve().parents[1]
+def j(name):return json.loads((r/'qa'/name).read_text(encoding='utf-8'))
+bohle='https://www.lbbohle.com/pharma-machines-processes/pharma-tablet-coating-systems/laboratory-coater-bfc-5'
+shakti='https://www.shaktipharmatech.com/r-d-coating-conventional-system-with-pan/'
+caleva='https://www.caleva.com/mini-coater-classic'
+study='https://pmc.ncbi.nlm.nih.gov/articles/PMC3969493/'
+link=lambda url,label:f'<a href="{url}">{label}</a>'
+def img(file,cap):return f'<figure><img src="{file}" alt="{html.escape(cap)}"><figcaption>{cap}</figcaption></figure>'
+def grid(*a):return '<div class="grid" style="--n:'+str(len(a))+'">'+''.join(a)+'</div>'
+def table(head,rows):
+ return '<table><thead><tr>'+''.join('<th>'+v+'</th>' for v in head)+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+str(v)+'</td>' for v in row)+'</tr>' for row in rows)+'</tbody></table>'
+def tip(text):return '<aside>'+text+'</aside>'
+def sec(s):return '<h2>'+s+'</h2>'
+pages=[]
+def pg(group,title,body):
+ pages.append(f'<section><header>PHARMVR &nbsp; / &nbsp; FORMULATION DEVELOPMENT CENTER <span>R03-B05 &nbsp; · &nbsp; 1 DESEMBER 2026</span></header><div class="k">{group}</div><h1>{title}</h1>{body}<footer>Penelaahan Owner dan pengampu · kandidat teknis lokal <span>{len(pages)+1} / 6</span></footer></section>')
+fmt=lambda n:(f'{n:,}').replace(',','.')
+br=j('S10-UI.json');data=j('S10-UI-JURNAL.json');domain=j('S10-DOMAIN.json');tr=j('S10-TRACE.json');film,sugar=data['runs']
+pg('Pilot Plant 04','Pengembangan salut tablet',
+ '<p class="lead">Formulator mengikuti satu lot inti dari pencetakan hingga pengujian. Drum perforasi menggabungkan pencampuran, penyemprotan dan pengeringan. Pada pan konvensional, mahasiswa menambahkan serta mendistribusikan tiap fase untuk membangun lapisan gula.</p>'+
+ img('review/05-zona.png','Zona penyalutan. BFC 5, Shakti SLC 8 inci dan meja preparasi/sampling berada dalam satu ruang Pilot Plant.')+
+ grid(img('review/01-sebelum.png','Sebelum · tampilan masuk lokal B04.'),img('review/02-sesudah.png','Sesudah · akses Penyalutan tablet pada B05.'))+
+ sec('Mencoba kedua metode')+
+ '<p>Buka preview dan pilih <b>Penyalutan tablet</b>. Mulai di Explorer untuk melihat bagian mesin. Pada Training, pilih <b>Buat trial inti B03 tersendiri</b> atau impor jurnal B03/B04. Setelah memeriksa kelayakan inti, timbang fase sesuai formula, lalu ikuti perubahan fisik dan neraca.</p>'+
+ tip('<b>70% film dan 30% gula</b> diwakili oleh tujuh bagian belajar film dan tiga blok belajar gula yang mencakup lima tahap operasi. Pembagian ini berlaku untuk rancangan pembelajaran. Rubrik S10 tetap menggunakan bobot katalog.'))
+pg('Board referensi','Pemilihan mesin dan muatan',
+ grid(img('ref/Bohle.jpg','L.B. Bohle BFC 5 · foto produk OEM.'),img('ref/Shakti.jpg','Shakti SLC · cuplikan video produk yang ditautkan OEM.'),img('ref/Caleva.jpg','Caleva Mini Coater Classic · foto OEM.'))+
+ grid(img('review/03-film.png','Model lokal BFC 5 dengan sistem udara, tangki, pompa dan HMI.'),img('review/06-pan.png','Model lokal SLC dengan pan terbuka, penggerak, saluran udara dan panel.'))+
+ table(['Mesin','Kapasitas yang didokumentasikan','Penerapan pada B05'],[
+ ['Bohle BFC 5','Drum 1 2–6 L; D1 dengan sekat 0,5–3 L; D2 5–13 L. Nozzle sesuai konfigurasi 4/2/4.','Cek volume curah dari massa inti dan densitas curah tablet. Demo memvisualisasikan lengan dua nozzle D1 bersekat. Pilihan D1/D2 memeriksa kapasitas; pergantian fisik drum perlu dikalibrasi.'],
+ ['Shakti SLC 8″','Pan 8 inci; brim 0,3 L; muatan kerja 100–200 g.','Cek massa dan ruang tersedia. Mahasiswa mengoperasikan pan, penambahan fase, distribusi serta pengeringan.'],
+ ['Caleva MCC','Mulai satu tablet hingga kira-kira 150 tablet, sekitar 50 g pada contoh 10 × 4 mm OEM.','Acuan pilihan trial kecil. Simulasi utama film berjalan pada BFC 5.']])+
+ '<p>Rekonstruksi visual mengikuti foto publik. Ukuran instalasi, clearance untuk servis, skema nozzle, verifikasi interlock serta SOP pengoperasian memerlukan dokumen konfigurasi atau inspeksi alat. Dimensi selubung model tersimpan pada model/INDEX.json.</p><p class="src">'+link(bohle,'Bohle · tabel teknis dan fasilitas uji')+' · '+link(shakti,'Shakti · tabel kapasitas dan video')+' · '+link(caleva,'Caleva · spesifikasi dan foto')+'</p>')
+pg('Percobaan film','Dari tablet inti ke lapisan kering',
+ '<p class="lead">Contoh browser memakai lot <b>'+data['lot']+'</b>. Trial pencetakan B03 menghasilkan 3.733 inti baik. Dua alikuot dari hasil ini digunakan pada percobaan film dan gula. Pengeluaran dari stok dan identitas trial tercatat tersendiri.</p>'+
+ table(['Besaran','Film coating','Sugar coating'],[
+ ['Muatan inti',f"{fmt(film['plan']['count'])} unit · {fmt(film['core'])} mg",f"{fmt(sugar['plan']['count'])} unit · {fmt(sugar['core'])} mg"],
+ ['Densitas trial dan volume curah',f"0,55 g/mL · {film['core']/550000:.3f} L",f"0,55 g/mL · {sugar['core']/550000:.3f} L"],
+ ['Fase masuk (mg)',fmt(film['massBalance']['input']),fmt(sugar['massBalance']['input'])],
+ ['Padatan / pelarut masuk (mg)',*[fmt(v['massBalance']['solids'])+' / '+fmt(v['massBalance']['solvent']) for v in [film,sugar]]],
+ ['Lapisan kering / penguapan (mg)',*[fmt(v['massBalance']['deposited'])+' / '+fmt(v['massBalance']['evap']) for v in [film,sugar]]],
+ ['Residu alat / kehilangan (mg)',*[fmt(v['massBalance']['residue'])+' / '+fmt(v['massBalance']['loss']) for v in [film,sugar]]],
+ ['Kenaikan bobot model',*[f"{v['massBalance']['weightGain']:.3f}%" for v in [film,sugar]]]])+
+ tip('<b>Perhitungan per fase</b><br>Massa fase = massa inti × target persentase padatan masuk ÷ persentase padatan dalam fase. Gain kering terukur dalam simulasi = 100 × massa lapisan yang melekat ÷ massa inti awal. Padatan di residu dan kehilangan ikut neraca.')+
+ sec('Mengubah pengaturan ketika muncul cacat')+
+ '<p>Pada percobaan browser, atomisasi awal 0,8 bar memicu permukaan kasar dalam model. Fase berikutnya memakai 1,5 bar; respons fase kedua tercatat bersama hasil fase pertama. Investigasi perlu dicatat sebelum pembongkaran.</p>'+
+ img('review/04-film-drum.png','Fokus drum: bed inti, baffle dan jalur semprot. Tablet yang terlihat merupakan representasi muatan.'))
+pg('Percobaan sugar coating','Lima tahap yang dapat dioperasikan',
+ grid(img('review/pan-etape-1.png','Sealing · lapisan awal.'),img('review/pan-etape-3.png','Smoothing · permukaan dan tepi berubah.'),img('review/pan-etape-5.png','Polishing · bentuk, warna dan kilap akhir.'))+
+ table(['Tahap','Mekanisme dalam studi formula','Fase masuk (mg)','Padatan melekat (mg)'],[[v['stage'],t,fmt(v['liquid']),fmt(v['deposited'])] for v,t in zip(sugar['history'],['Dispersi penghalang mengurangi kontak lembap dengan inti.','Penambahan bahan pembentuk badan membulatkan tepi dan menaikkan massa.','Sirup penghalus mengisi ketidakrataan permukaan.','Pigmen terdistribusi melalui pengguliran dan pengeringan.','Penambahan bahan pemoles kering dan pengguliran mengembangkan kilap.'])])+
+ '<p>Setiap fase memerlukan lot bahan, penimbangan, aplikasi dan distribusi. Air proses dan suhu bed memengaruhi laju penguapan dalam model interval. Pemoles kering menyumbang padatan dan memiliki pelarut nol.</p>'+
+ sec('Alokasi untuk Prototype Testing')+
+ '<p>Empat tujuan tersedia untuk inti dan hasil masing-masing metode: fisik, waktu hancur, disolusi serta retain. ID, jumlah, rentang unit, massa dan status dicatat. Uji browser membuat delapan alokasi hasil salut dan menandai satu sampel disolusi sebagai digunakan. Kontrak ini menyiapkan serah terima lokal; hasil pengujian instrumen dan koneksi server masih menunggu implementasi dan persetujuan.</p>'+
+ tip('B04 · Pemilihan IPC kapsul baru menggunakan unit keluaran sebelum disaring menurut hasil pemeriksaan. Temuan tetap tersimpan pada sampel. Identitas material lot/premiks serta massa alikuot dicatat, sedangkan dosis API memerlukan data kadar. Jurnal lama mempertahankan metode sampling aslinya.'))
+causes={'sticking':'Pembasahan berlebih → kurangi suplai dan evaluasi pengeringan.','picking':'Film basah terangkat saat terjadi kontak → atur pembasahan dan periksa inti.','spray_drying':'Droplet kering sebelum mengenai bed → tinjau pengeringan, atomisasi dan posisi nozzle.','roughness':'Atomisasi rendah dan droplet kasar → kaji atomisasi dan viskositas.','bridging':'Film menjembatani area logo → tinjau pola, pembasahan serta kondisi pengeringan.','warna':'Pembaruan permukaan lambat → tinjau rpm dan homogenitas suspensi.'}
+pg('Troubleshooting dan pengujian','Apa yang dibuktikan oleh kandidat',
+ table(['Percobaan','Dugaan mekanisme dan koreksi','Fase pertama → fase kedua'],[[k,v,', '.join(next(x for x in domain['cases'] if x['scenario']==k)['stages'][0]['findings'])+' → tanpa temuan model'] for k,v in causes.items()])+
+ '<p>Garis sebab–akibat memodelkan keterkaitan parameter dan memberi bahan diskusi. Beberapa kondisi muncul bersamaan. Frekuensi reject, sebaran gain lima posisi dan koefisien evaporasi bersifat sintetis. Identifikasi cacat dan pemilihan koreksi pada produk nyata memerlukan percobaan terkontrol.</p><p class="src">'+link(study,'Studi eksperimental tentang mikro-lingkungan bed dan parameter penyalutan')+'</p>'+
+ table(['Bukti','Cakupan dan hasil'],[
+ ['Logika dan neraca',f"8 kasus (film normal, enam penyimpangan, gula). {len(domain['negative'])} operasi tidak sah ditolak, termasuk muatan, urutan, retain dan pemakaian ulang. Neraca massa tertutup."],
+ ['Browser desktop','Dua siklus lengkap dengan simpan ulang pada fase basah, penelusuran visual lima tahap gula, koreksi film, unduh jurnal dan alokasi sampel.'],
+ ['Regresi','B02 dan B03 masing-masing tiga jalur serta 13 pemeriksaan negatif. B04 versi lama 10 kasus dan 25 penolakan. Metode IPC baru diuji dengan unit cacat pada sampel.'],
+ ['Perangkat',br['touch']+'; satu Canvas. HP fisik, Cardboard, dan Quest 3: NOT RUN.'],
+ ['Cuplikan performa','; '.join(f"{v['name']} median {v['median']:.1f} / p95 {v['p95']:.1f} ms, {v['n']} interval" for v in br['frames'])+'. Chrome headless pada komputer uji.']])+
+ tip('Lot historis yang diuji berisi 72 inti, 14,544 g. Kandidat menolak muatan yang terlalu kecil. Trial tambahan menghitung pencetakan dari stok dan memberi ID hasil baru tanpa menggabungkan lot.'))
+pg('Akademik dan penerimaan','Pemetaan bukti ke S10',
+ table(['Kriteria','Maks.','Bukti kandidat lokal'],[[x['criterion_id']+' · '+x['label'],x['maximum_points_locked'],x['local_evidence']] for x in tr['S10']])+
+ '<p>Katalog acuan memuat 14 Sub-CPMK, 72 kriteria, 108 aktivitas dan 100 hubungan kriteria–skenario. S07 memasok inti. S09 dan S12 menerima tujuan pengujian yang berbeda. S14 menggunakan perbandingan hasil dan investigasi sebagai bahan review pengembangan.</p>'+
+ sec('Lima landasan dalam trial')+
+ '<p><b>RPS–OBE</b> menghubungkan bukti dan indikator S10. <b>CAMIL</b> diterapkan lewat kontrol sudut pandang, fokus komponen dan interaksi langsung. <b>TPACK</b> menghubungkan perhitungan fase, alat dan interpretasi mutu. <b>Cognitive Apprenticeship</b> menyediakan demonstrasi, petunjuk bertahap, percobaan mandiri, argumentasi dan refleksi pada jurnal. <b>CPOB/GMP</b> dipelajari melalui identitas bahan, higiene, interlock urutan, rekonsiliasi, segregasi dan alokasi sampel.</p>'+
+ sec('Keputusan yang masih terbuka')+
+ table(['Penelaah','Yang perlu dikonfirmasi'],[['Owner dan ahli alat','Proporsi serta ergonomi mesin dan zona, jalur servis, konfigurasi drum/nozzle, sistem udara dan penempatan sensor.'],['Pengampu dan ahli farmasetika','Profil S10-PLACEBO-1, komposisi fase, kadar padatan, target gain, hubungan cacat, koefisien pengeringan, representativitas sampling dan studi keseragaman.'],['Tim perangkat dan integrasi','Kenyamanan dan kelancaran di HP fisik, Cardboard dan Quest 3; kontrak data server dan validasi sampel sebelum pengujian fisik atau disolusi.']])+
+ tip('Kandidat untuk review teknis lokal. Validasi visual dan ilmiah menunggu penelaah. Private staging HOLD · Production HOLD · Skor akademik resmi OFF.'))
+css="""@page{size:A4;margin:0}*{box-sizing:border-box}body{margin:0;background:#e7eeeb;font:10pt/1.35 "Segoe UI",Arial,sans-serif;color:#193b37}section{background:white;width:210mm;min-height:297mm;position:relative;margin:12px auto;padding:11mm 13mm 15mm}header,footer{display:flex;justify-content:space-between;letter-spacing:.4px;font-size:7.6pt;color:#486a62}header{border-bottom:1.5px solid #2d6a59;padding-bottom:3mm}footer{position:absolute;bottom:6mm;right:13mm;left:13mm;border-top:1px solid #b5cdc3;padding-top:2mm}.k{margin-top:6mm;color:#36795c;text-transform:uppercase;letter-spacing:1.4px;font-weight:700;font-size:9pt}h1{font:600 26pt/1.12 "Segoe UI",sans-serif;margin:2mm 0 4mm}h2{font-size:14pt;margin:4mm 0 1.4mm}p{margin:2mm 0}.lead{font-size:11pt}figure{margin:3mm 0 2mm}img{width:100%;height:62mm;display:block;object-fit:contain;background:#eef3f0;border:1px solid #c8d9d1}.grid{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:3mm}.grid img{height:39mm}figcaption,.src{font-size:8pt;color:#46665b;margin-top:1mm}table{border-collapse:collapse;width:100%;margin:3mm 0;text-align:left;font-size:9pt}td,th{padding:1.8mm 2mm;vertical-align:top;border-bottom:1px solid #d0ded5}th{background:#215746;color:white}tbody tr:nth-child(even){background:#f2f7f3}aside{padding:3mm 4mm;border-left:3px solid #598568;background:#eaf3e9;margin:3mm 0}a{color:#1a6a50}nav{max-width:210mm;background:white;margin:auto;padding:10px}@media print{body{background:white}section{margin:0;break-after:page}section:last-of-type{break-after:auto}nav{display:none}}"""
+top='<nav>'+link('http://127.0.0.1:9005/','Preview lokal')+' · '+link('PharmVR-R03-B05-Review.pdf','PDF')+' · '+link('Matriks-kapasitas.csv','Matriks kapasitas')+'</nav>'
+(r/'MULAI.html').write_text('<!doctype html><html lang="id"><meta charset="utf-8"><title>PharmVR · Pengembangan salut tablet</title><style>'+css+'</style>'+top+''.join(pages)+'</html>',encoding='utf-8')
+

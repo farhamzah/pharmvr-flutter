@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\EducationContent;
+use App\Models\TrainingModule;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class VideoController extends Controller
+{
+    public function index(Request $request)
+    {
+        $filters = $request->validate([
+            'q' => 'nullable|string|max:255',
+            'status' => 'nullable|in:active,inactive',
+            'module' => 'nullable|integer|min:1',
+        ]);
+        $search = trim($filters['q'] ?? '');
+        $status = $filters['status'] ?? '';
+        $moduleId = $filters['module'] ?? null;
+        $query = EducationContent::whereRaw('LOWER(type) = ?', ['video'])->with('trainingModule');
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('title', 'like', '%'.$search.'%')->orWhere('related_topic', 'like', '%'.$search.'%');
+            });
+        }
+        if ($status !== '') { $query->where('is_active', $status === 'active'); }
+        if ($moduleId) { $query->where('training_module_id', $moduleId); }
+        $videos = $query->orderByDesc('id')->paginate(10)->withQueryString();
+        $videoStamps = [];
+        foreach ($videos as $video) { $videoStamps[$video->id] = $this->stamp($video); }
+        $modules = TrainingModule::orderBy('title')->get();
+        return view('admin.videos.index', compact('videos', 'videoStamps', 'modules', 'search', 'status', 'moduleId'));
+    }
+
+    public function create()
+    {
+        $modules = TrainingModule::orderBy('title')->get();
+        return view('admin.videos.create', compact('modules'));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $this->videoData($request);
+        $data['type'] = 'video';
+        $data['code'] = 'EDU-VID-'.strtoupper(Str::random(8));
+        $data['slug'] = substr(Str::slug($data['title']), 0, 230).'-'.Str::random(8);
+        EducationContent::create($data);
+        return redirect()->route('admin.videos.index')->with('success', __('videos_ux.saved'));
+    }
+
+    public function edit(EducationContent $video)
+    {
+        $this->requireVideo($video);
+        $modules = TrainingModule::orderBy('title')->get();
+        $videoStamp = $this->stamp($video);
+        return view('admin.videos.edit', compact('video', 'modules', 'videoStamp'));
+    }
+
+    public function update(Request $request, EducationContent $video)
+    {
+        $this->requireVideo($video);
+        DB::transaction(function () use ($request, $video) {
+            $current = EducationContent::whereKey($video->id)->lockForUpdate()->firstOrFail();
+            $this->requireVideo($current);
+            $this->requireCurrent($request, $current);
+            $current->update($this->videoData($request, $current));
+        });
+        return redirect()->route('admin.videos.index')->with('success', __('videos_ux.updated'));
+    }
+
+    // The existing delete URL now retains the record, matching the reversible UI.
+    public function destroy(Request $request, EducationContent $video)
+    {
+        return $this->changeStatus($request, $video, false);
+    }
+
+    public function toggleStatus(Request $request, EducationContent $video)
+    {
+        return $this->changeStatus($request, $video);
+    }
+
+    private function changeStatus(Request $request, EducationContent $video, ?bool $active = null)
+    {
+        $this->requireVideo($video);
+        $enabled = DB::transaction(function () use ($request, $video, $active) {
+            $current = EducationContent::whereKey($video->id)->lockForUpdate()->firstOrFail();
+            $this->requireVideo($current);
+            $this->requireCurrent($request, $current);
+            $enabled = $active ?? !$current->is_active;
+            $current->update(['is_active' => $enabled]);
+            return $enabled;
+        });
+        return redirect()->route('admin.videos.index')->with('success', __('videos_ux.'.($enabled ? 'activated' : 'deactivated')));
+    }
+
+    private function requireVideo(EducationContent $video): void
+    {
+        abort_unless(strtolower((string) $video->type) === 'video', 404);
+    }
+
+    private function stamp(EducationContent $video): string
+    {
+        $values = $video->getRawOriginal();
+        ksort($values);
+        return hash('sha256', json_encode($values, JSON_THROW_ON_ERROR));
+    }
+
+    private function requireCurrent(Request $request, EducationContent $video): void
+    {
+        $input = $request->validate(['content_stamp' => 'required|string|regex:/\A[a-f0-9]{64}\z/']);
+        if (!hash_equals($this->stamp($video), $input['content_stamp'])) {
+            throw ValidationException::withMessages(['content_stamp' => __('videos_ux.changed')]);
+        }
+    }
+
+    private function videoData(Request $request, ?EducationContent $video = null): array
+    {
+        $values = $request->validate([
+            'title' => 'required|string|max:255',
+            'training_module_id' => 'required|integer|exists:training_modules,id',
+            'category' => 'required|string|max:255',
+            'level' => 'required|in:Beginner,Intermediate,Advanced',
+            'description' => 'required|string|max:20000',
+            'related_topic' => 'nullable|string|max:255',
+            'video_url' => 'required|string|max:2000',
+            'duration_minutes' => 'nullable|integer|min:0|max:2147483647',
+            'is_active' => 'required|boolean',
+        ]);
+        $url = trim($values['video_url']);
+        $parts = parse_url($url);
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        $id = null;
+        if ($parts && in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+            && !isset($parts['user']) && !isset($parts['pass']) && !isset($parts['port'])
+            && in_array($host, ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com', 'youtu.be'], true)) {
+            $path = trim($parts['path'] ?? '', '/');
+            parse_str($parts['query'] ?? '', $query);
+            $candidate = $host === 'youtu.be' ? $path : ($path === 'watch' ? ($query['v'] ?? null)
+                : (preg_match('~\A(?:shorts|embed|live)/([^/]+)\z~', $path, $match) ? $match[1] : null));
+            if (is_string($candidate) && preg_match('/\A[A-Za-z0-9_-]{11}\z/', $candidate)) { $id = $candidate; }
+        }
+        if ($id === null) { throw ValidationException::withMessages(['video_url' => __('videos_ux.url_invalid')]); }
+        $data = array_intersect_key($values, array_flip(['title', 'training_module_id', 'category', 'level', 'description', 'related_topic', 'duration_minutes', 'is_active']));
+        $data['video_id'] = $id;
+        $data['platform'] = 'YouTube';
+        if (!$video || $video->video_id !== $id || !$video->thumbnail_url) {
+            $data['thumbnail_url'] = 'https://img.youtube.com/vi/'.$id.'/hqdefault.jpg';
+        }
+        return $data;
+    }
+}

@@ -1,0 +1,69 @@
+const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
+const {existsSync, readFileSync, readdirSync, writeFileSync} = require('node:fs');
+const path = require('node:path');
+
+const workspace = path.dirname(__dirname);
+const previous = path.join(path.dirname(workspace), 'PharmVR-P1-Next-20261129');
+const previousManifest = path.join(previous, 'XR-SOURCE-MANIFEST.json');
+const hash = input => createHash('sha256').update(input).digest('hex');
+const baseBytes = readFileSync(previousManifest);
+const base = JSON.parse(baseBytes);
+
+function fileRecord(root, name) {
+  const bytes = readFileSync(path.join(root, name));
+  return {sha256: hash(bytes), bytes: bytes.length};
+}
+
+function list(root, prefix = '') {
+  return readdirSync(path.join(root, prefix), {withFileTypes: true})
+    .sort((a, b) => a.name.localeCompare(b.name, 'en'))
+    .flatMap(entry => {
+      if (!prefix && entry.name === 'node_modules') return [];
+      const name = prefix ? prefix + '/' + entry.name : entry.name;
+      return entry.isDirectory() ? list(root, name) : [name];
+    });
+}
+
+function snapshot(root) {
+  return Object.fromEntries(list(root).map(name => [name, fileRecord(root, name)]));
+}
+
+for (const [name, record] of Object.entries(base.files)) {
+  assert.deepEqual(fileRecord(path.join(previous, 'xr'), name), record, name);
+}
+const source = snapshot(path.join(workspace, 'xr'));
+const removed = Object.keys(base.files).filter(name => !source[name]);
+const added = Object.keys(source).filter(name => !base.files[name]);
+const changed = Object.keys(base.files).filter(name => source[name] && source[name].sha256 !== base.files[name].sha256);
+assert.deepEqual(removed, []);
+const sourceId = hash(JSON.stringify(source));
+const save = (name, data) => writeFileSync(path.join(workspace, name), JSON.stringify(data, null, 2) + '\n');
+save('XR-SOURCE-MANIFEST.json', {
+  previousSourceId: base.sourceId,
+  previousManifestSha256: hash(baseBytes),
+  sourceId,
+  fileCount: Object.keys(source).length,
+  changed: changed.map(name => ({name, before: base.files[name], after: source[name]})),
+  added: added.map(name => ({name, ...source[name]})),
+  removed,
+  files: source,
+});
+const build = path.join(workspace, 'xr-normal-build');
+if (existsSync(build)) {
+  const files = snapshot(build);
+  const leaked = Object.keys(files).filter(name => {
+    if (/p1-(?:local|equipment)\.html|Wave3RoomEquipment|Wave3Stations|station-(?:training|practice|assessment)\.v1/.test(name)) return true;
+    return name.endsWith('.js') && /\/api\/v1\/rnd-pilot\/trials|S11-FBC|S13-SUP/.test(readFileSync(path.join(build, name), 'utf8'));
+  });
+  assert.deepEqual(leaked, []);
+  save('XR-BUILD-MANIFEST.json', {
+    sourceId,
+    buildId: hash(JSON.stringify(files)),
+    scope: 'NORMAL_STATIC_PREVIEW_ISOLATED_LOCAL_BUILD_NO_DEPLOYMENT',
+    fileCount: Object.keys(files).length,
+    developmentEntryPointsEmitted: false,
+    files,
+  });
+}
+console.log(JSON.stringify({sourceId, files: Object.keys(source).length, changed: changed.length, added: added.length}));

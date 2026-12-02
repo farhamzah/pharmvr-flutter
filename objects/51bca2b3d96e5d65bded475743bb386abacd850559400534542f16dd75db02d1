@@ -1,0 +1,441 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+ * Draft calibration on the pinned synthetic cases. The frozen criterion catalog owns
+ * every descriptor, method, evidence shape, indicator and point weight.
+ */
+$check = static fn (string $key, string $field, string $test, mixed $expected = null): array =>
+    ['key' => $key, 'field' => $field, 'test' => $test, 'expected' => $expected];
+$rule = static fn (int $objective, string $reason, array $checks, array $critical = []): array =>
+    ['objective_percent' => $objective, 'share_basis' => $reason, 'checks' => $checks, 'critical_check_indexes' => $critical];
+$cases = static fn (array $assignments): array => ['by_case' => $assignments];
+$refs = static fn (string $key, string $field): array => $check($key, $field, 'linked');
+$trace = static fn (string $key, array $order, string $identity, mixed $expected, string $refField): array => [
+    $check($key, $identity, $expected === 'lot' ? 'lot' : 'one_of', $expected),
+    $check($key, 'operations', 'ordered', $order),
+    $check($key, 'operations', 'sequence'),
+    $refs($key, $refField),
+];
+$openDecision = ['HOLD', 'RECHECK', 'REVIEW', 'REPEAT', 'INSUFFICIENT_DATA', 'REJECT'];
+$linkedLotted = ['S05-S06-WET-COMPARISON' => ['wet'], 'S05-DRY-DIRECT' => ['dry', 'direct']];
+$filmSugar = ['S10-FILM' => ['film'], 'S10-SUGAR' => ['sugar']];
+$particleMachine = ['S11-FBC' => ['fluid_bed_coater'], 'S11-SD' => ['spray_dryer']];
+$castingForm = ['S13-SUP' => ['sup'], 'S13-OVU' => ['ovu']];
+$castingMold = ['S13-SUP' => ['MOLD-SUP'], 'S13-OVU' => ['MOLD-OVU']];
+$particleOrder = $cases(['S11-FBC' => ['fluidize', 'spray', 'dry', 'collect'], 'S11-SD' => ['air', 'atomize', 'stop', 'weigh']]);
+$coatingOrder = $cases(['S10-FILM' => ['load', 'air', 'spray', 'dry', 'inspect'],
+    'S10-SUGAR' => ['prepare', 'seal', 'build', 'smooth', 'colour', 'polish']]);
+
+return [
+    'version' => 'PHVR_RND_DRAFT_SCORING_1',
+    'calibration_status' => 'SYNTHETIC_CANDIDATE_ACADEMIC_APPROVAL_PENDING',
+    'modules' => [
+        'S01' => ['Dasar formulasi solid', 3, [1, 2, 4, 6]],
+        'S02' => ['Inkompatibilitas', 3, [1, 4, 6]],
+        'S03' => ['Serbuk dan pencampuran', 5, [1]],
+        'S04' => ['Pengecilan ukuran partikel', 5, [1]],
+        'S05' => ['Granulasi', 5, [2, 3, 4, 5, 6, 7]],
+        'S06' => ['Evaluasi serbuk dan granul', 7.5, [2, 4, 5, 6, 7, 8]],
+        'S07' => ['Pembuatan tablet', 10, [2, 3, 4, 5, 6, 7]],
+        'S08' => ['Pembuatan kapsul', 5, [2, 3, 4, 5, 6, 7]],
+        'S09' => ['Evaluasi tablet dan kapsul', 5, [2, 3, 4, 5, 6, 7, 8]],
+        'S10' => ['Penyalutan tablet', 5, [3, 4, 5, 6, 7, 8]],
+        'S11' => ['Penyalutan serbuk dan mikroenkapsulasi', 13, [3, 4, 5, 6, 7, 8]],
+        'S12' => ['Disolusi', 13, [3, 4, 5, 6, 7, 8]],
+        'S13' => ['Suppositoria dan ovula', 10, [2, 3, 4, 5, 6, 7, 8]],
+        'S14' => ['Quality by Design', 10, [3, 4, 6, 7, 8]],
+    ],
+    'rules' => [
+        'S01-R01' => $rule(35, 'Identitas bentuk dan rujukan terstruktur dapat diperiksa. Asumsi formula dan transfer lintas bentuk dinilai dosen.', [
+            $check('form_selection', 'formId', 'one_of', ['tablet', 'kapsul', 'serbuk']), $refs('form_selection', 'formulaId'),
+            $refs('form_selection', 'supportingRefs.*'), $check('process_reason', 'evidenceRefs.*', 'distinct_at_least', 2),
+        ]),
+        'S01-R02' => $rule(100, 'Periksa dokumen, lot, dan pasangan fungsi kasus.', [
+            $check('material_checks', 'matched', 'eq', true), $check('material_checks', 'lotId', 'lot'),
+            $check('function_map', '', 'tuple', ['fields' => ['materialId', 'functionId'],
+                'allowed' => [['filler', 'fill'], ['api', 'active']]]),
+            $check('function_map', 'documentRef', 'related', ['material_checks', 'documentRef']),
+        ]),
+        'S01-R03' => $rule(35, 'Hubungan bahan–fungsi dan rujukannya terstruktur. Hubungan dengan proses dan konsekuensi dinilai dosen.', [
+            $check('function_map', 'materialId', 'one_of', ['api', 'filler']),
+            $check('function_map', '', 'tuple', ['fields' => ['materialId', 'functionId'],
+                'allowed' => [['filler', 'fill'], ['api', 'active']]]),
+            $check('function_map', 'documentRef', 'ref_prefix', 'SIM-'), $refs('process_reason', 'evidenceRefs.*'),
+        ]),
+        'S02-R01' => $rule(0, 'Mekanisme dan ketidakpastian inkompatibilitas membutuhkan telaah ilmiah.', []),
+        'S02-R02' => $rule(100, 'Bedakan identitas pasangan, jenis risiko dan sumber kondisi studi.', [
+            $check('risk_pairs', 'pairId', 'set', ['api_api', 'api_excipient', 'packaging']),
+            $check('risk_pairs', 'riskId', 'one_of', ['physical_change', 'chemical_change', 'packaging_contact']),
+            $check('risk_pairs', '', 'tuple', ['fields' => ['pairId', 'riskId'], 'allowed' => [
+                ['api_api', 'chemical_change'], ['api_api', 'physical_change'], ['api_excipient', 'physical_change'],
+                ['api_excipient', 'chemical_change'], ['packaging', 'packaging_contact'],
+            ]]),
+            $check('risk_pairs', 'conditionRef', 'regex', '/^SIM-STUDY-.*-(?:challenge|reference)$/D'),
+        ]),
+        'S02-R03' => $rule(30, 'Keunikan kondisi dan rujukan dapat dicek. Keterbandingan ilmiah tetap dinilai dosen.', [
+            $check('study_comparison', 'studyRefs.*', 'distinct_at_least', 1), $check('study_comparison', 'studyRefs.*', 'distinct_at_least', 3),
+            $check('study_comparison', 'studyRefs.*', 'ref_prefix', 'SIM-'), $check('study_comparison', 'comparable', 'eq', false),
+        ]),
+        'S02-R04' => $rule(45, 'Tindakan protektif dan identitas risiko dapat dicek. Alasan memilih mitigasi tetap dinilai dosen.', [
+            $check('mitigation_options', 'riskRef', 'ref_prefix', 'SIM-'),
+            $check('mitigation_options', 'optionId', 'one_of', ['reference_check', 'isolate', 'study', 'alternative_material']),
+            $check('mitigation_options', 'decision', 'one_of', $openDecision),
+            $check('mitigation_options', '', 'tuple', ['fields' => ['optionId', 'decision'], 'allowed' => [
+                ['reference_check', 'RECHECK'], ['isolate', 'HOLD'], ['study', 'INSUFFICIENT_DATA'], ['alternative_material', 'REVIEW'],
+            ]]),
+        ]),
+        'S02-R05' => $rule(100, 'Rekonsiliasi sumber, rekaman kasus dan tiga rujukan berbeda.', [
+            $check('study_record', 'studyRefs.*', 'distinct_at_least', 3),
+            $check('study_record', 'studyRefs.*', 'ref_prefix', 'SIM-'),
+            $refs('study_record', 'caseRecordRef'), $check('study_record', 'sourceRevision', 'case_revision'),
+        ]),
+        'S03-R01' => $rule(25, 'Otoritas sampel dan rencana terstruktur. Penjelasan mekanisme pencampuran dinilai dosen.', [
+            $refs('blend_reason', 'blendPlanRef'), $refs('blend_reason', 'evidenceRefs.*'),
+            $check('blend_reason', 'evidenceRefs.*', 'distinct_at_least', 3),
+            $check('blend_reason', 'evidenceRefs.*', 'related', ['blend_reason', 'blendPlanRef']),
+        ]),
+        'S03-R02' => $rule(100, 'Hubungkan bentuk, metode, tujuan dan label porsi pada batch.', [
+            $check('method_choice', 'methodId', 'selected', 'method'),
+            $check('method_choice', '', 'tuple', ['fields' => ['formId', 'objectiveId'], 'allowed' => [
+                ['pulvis', 'bulk'], ['pulveres', 'divided'],
+            ]]),
+            $check('portion_labels', 'lotId', 'lot'), $check('portion_labels', 'unitIds.*', 'distinct_at_least', 2),
+        ]),
+        'S03-R03' => $rule(100, 'Pahami urutan resep yang benar-benar tercatat.', [
+            $check('recipe_sequence', 'recipeRevision', 'case_revision'), $check('recipe_sequence', 'lotId', 'lot'),
+            $check('recipe_sequence', 'operations', 'ordered', ['measure', 'load', 'mix', 'pair', 'report']),
+            $check('recipe_sequence', 'operations', 'sequence'),
+        ]),
+        'S03-R04' => $rule(100, 'Rekonsiliasi pencampur, urutan, label dan lot serbuk.', [
+            $check('mixer_history', 'operations', 'ordered', ['load', 'mix']),
+            $check('mixer_history', 'machineId', 'selected', 'method'),
+            $check('portion_labels', 'unitIds.*', 'distinct_at_least', 2), $check('portion_labels', 'lotId', 'lot'),
+        ]),
+        'S03-R05' => $rule(55, 'Pembanding dan keputusan kerja dapat diverifikasi. Penafsiran homogenitas dinilai dosen.', [
+            $check('homogeneity_decision', 'sampleRefs.*', 'distinct_at_least', 2),
+            $check('homogeneity_decision', 'sampleRefs.*', 'ref_prefix', 'SIM-'),
+            $check('homogeneity_decision', 'decision', 'one_of', $openDecision),
+            $check('homogeneity_decision', 'decision', 'one_of', ['HOLD', 'RECHECK', 'REPEAT', 'REVIEW']),
+        ]),
+        'S04-R01' => $rule(100, 'Pencocokan perangkat, mekanisme dan perubahan kualitatif.', [
+            $check('mechanism_map', 'machineId', 'set', ['mill', 'sieve']),
+            $check('mechanism_map', 'mechanismId', 'one_of', ['impact', 'shear', 'screen_aperture']),
+            $check('mechanism_map', '', 'tuple', ['fields' => ['machineId', 'mechanismId'], 'allowed' => [
+                ['mill', 'impact'], ['mill', 'shear'], ['sieve', 'screen_aperture'],
+            ]]),
+            $check('mechanism_map', '', 'tuple', ['fields' => ['machineId', 'effectId'], 'allowed' => [
+                ['mill', 'size_reduction'], ['sieve', 'classification'],
+            ]]),
+        ]),
+        'S04-R02' => $rule(55, 'Kecocokan alat dan tujuan dapat dicek. Alasan ekonomi atau teknologi tetap ditinjau dosen.', [
+            $check('device_choice', 'machineId', 'one_of', ['mill', 'sieve']),
+            $check('device_choice', 'objectiveId', 'one_of', ['size_reduction', 'classification']),
+            $check('device_choice', '', 'tuple', ['fields' => ['machineId', 'objectiveId'], 'allowed' => [
+                ['mill', 'size_reduction'], ['sieve', 'classification'],
+            ]]),
+            $check('@events', 'action', 'one_present', ['screen', 'grind', 'classify']),
+        ]),
+        'S04-R03' => $rule(100, 'Periksa readback dan kesiapan alat pada percobaan yang sama.', [
+            $check('config_readback', 'machineId', 'one_of', ['mill', 'sieve']), $check('config_readback', 'setupValid', 'eq', true),
+            $check('config_readback', 'configRevision', 'case_setting_revision', 'screen'), $refs('config_readback', 'eventRef'),
+        ], [1]),
+        'S04-R04' => $rule(100, 'Urutan pengamanan, penggilingan dan klasifikasi harus dapat ditelusuri.', $trace(
+            'operation_log', ['screen', 'guard', 'grind', 'classify'], 'machineId', ['mill'], 'runId',
+        )),
+        'S04-R05' => $rule(65, 'Bandingkan tiga fraksi dan sitasi mentah secara objektif. Makna distribusi dan batas metode dinilai dosen.', [
+            $check('paired_distribution', 'before', 'count', 3), $check('paired_distribution', 'after', 'count', 3),
+            $check('paired_distribution', '', 'profile_redistributed'), $refs('paired_distribution', 'resultRefs.*'),
+        ]),
+        'S05-R01' => $rule(100, 'Jenis operasi, mekanisme dan tahap lanjutan spesifik rute.', [
+            $check('route_comparison', 'routeId', 'one_of', $cases($linkedLotted)),
+            $check('route_comparison', '', 'tuple', ['fields' => ['routeId', 'operationClassId'],
+                'allowed' => [['wet', 'granulation'], ['dry', 'granulation'], ['direct', 'direct_compaction']]]),
+            $check('route_comparison', '', 'tuple', ['fields' => ['routeId', 'mechanismId'],
+                'allowed' => [['wet', 'binder'], ['dry', 'compaction'], ['direct', 'compression']]]),
+            $check('route_comparison', '', 'tuple', ['fields' => ['routeId', 'nextStepId'],
+                'allowed' => [['wet', 'dry'], ['dry', 'mill'], ['direct', 'press']]]),
+        ]),
+        'S05-R02' => $rule(45, 'Pilihan rute dan tujuan terstruktur. Alasan alternatif dan dampak formulasi dinilai dosen.', [
+            $check('route_reason', 'routeId', 'one_of', $cases($linkedLotted)),
+            $check('route_reason', 'objectiveId', 'one_of', ['flow', 'handling', 'avoid_liquid']),
+            $check('route_reason', '', 'tuple', ['fields' => ['routeId', 'objectiveId'], 'allowed' => [
+                ['wet', 'flow'], ['wet', 'handling'], ['dry', 'handling'], ['dry', 'avoid_liquid'], ['direct', 'avoid_liquid'],
+            ]]),
+            $check('@events', 'action', 'one_present', ['verify_readiness', 'lock']),
+        ]),
+        'S05-R03' => $rule(60, 'Tahap dan titik risiko dapat dibandingkan dengan alur. Justifikasi rancangan dinilai dosen.', [
+            $check('process_design', 'routeId', 'one_of', $cases($linkedLotted)),
+            $check('process_design', 'proposedSteps.*', 'distinct_at_least', 2),
+            $check('process_design', '', 'design_order', [
+                'wet' => ['mix', 'bind', 'dry'], 'dry' => ['compact', 'mill'], 'direct' => ['mix', 'press'],
+            ]),
+            $check('process_design', 'riskRef', 'one_of', ['material', 'process', 'transfer']),
+        ]),
+        'S05-R04' => $rule(100, 'Kesiapan, siklus, lot dan transfer yang diizinkan. STOP protektif tidak mengurangi bukti.', [
+            $check('ready_evidence', '', 'tuple', ['fields' => ['materialReady', 'equipmentReady'], 'allowed' => [[true, true]]]),
+            $check('server_run', 'operations', 'ordered', $cases(['S05-S06-WET-COMPARISON' => ['dose_binder', 'observe', 'record_decision', 'discharge'],
+                'S05-DRY-DIRECT' => ['lock', 'compact', 'mill']])),
+            $check('server_run', 'lotId', 'lot'), $check('traceable_transfer', 'lotId', 'lot'),
+        ], [0]),
+        'S05-R05' => $rule(55, 'Status pengambilan, lot dan transfer dicek objektif. Interpretasi proses dinilai dosen.', [
+            $check('outcome_review', 'decision', 'one_of', [...$openDecision, 'CONTINUE']),
+            $refs('outcome_review', 'evidenceRefs.*'), $check('traceable_transfer', 'lotId', 'lot'),
+            $refs('traceable_transfer', 'eventRef'),
+        ]),
+        'S06-R01' => $rule(50, 'Metode dan atribut dapat dibandingkan. Alasan relevansi dan keterbatasan dinilai dosen.', [
+            $check('test_principle', 'methodId', 'one_of', ['flow', 'density', 'sieve', 'lod', 'wet_pair']),
+            $check('test_principle', 'sampleClassId', 'one_of', ['granule', 'comparison']),
+            $check('test_principle', '', 'same_fields', ['methodId', 'attributeId']),
+            $check('test_principle', 'attributeId', 'one_of', ['flow', 'density', 'sieve', 'lod']),
+        ]),
+        'S06-R02' => $rule(55, 'Pilihan metode dan ID sampel bisa diikat. Kesesuaian metodologis dinilai dosen.', [
+            $check('method_selection', 'methodId', 'one_of', ['flow', 'density', 'sieve', 'lod', 'wet_pair']),
+            $check('method_selection', 'sampleId', 'ref_prefix', 'SIM-'),
+            $check('method_selection', 'sampleId', 'sample'), $check('@events', 'action', 'one_present', ['receive_sample', 'receive']),
+        ]),
+        'S06-R03' => $rule(100, 'Pertahankan label awal, koreksi sah dan tautan penerimaan.', [
+            $refs('receipt_trace', 'eventRef'), $check('receipt_trace', 'sampleId', 'ref_prefix', 'SIM-'),
+            $check('receipt_trace', 'labelMatched', 'eq', true),
+            $check('receipt_trace', '', 'receipt_valid_or_corrected'),
+        ]),
+        'S06-R04' => $rule(100, 'Pasangan pengamatan mempertahankan identitas, metode, satuan dan validitas.', [
+            $check('paired_raw_result', '', 'different_fields', ['granuleSampleId', 'comparisonSampleId']),
+            $check('paired_raw_result', 'observations.*.sampleId', 'distinct', 2),
+            $check('paired_raw_result', 'observations.*.reading.unit', 'eq', 'SIM_INDEX'),
+            $check('paired_raw_result', 'observations.*.valid', 'eq', true),
+        ]),
+        'S06-R05' => $rule(0, 'Penafsiran hasil berpasangan dan batas data tetap dinilai manusia.', []),
+        'S07-R01' => $rule(45, 'Relasi perkakas dan tahap dapat diperiksa. Penjelasan mekanisme dan sifat bahan dinilai dosen.', [
+            $check('compression_principle', 'materialId', 'one_of', ['blend']),
+            $check('compression_principle', 'toolingId', 'one_of', ['punch_die', 'feeder', 'roller', 'ejection']),
+            $check('compression_principle', '', 'tuple', ['fields' => ['toolingId', 'mechanismId'], 'allowed' => [
+                ['feeder', 'fill'], ['punch_die', 'compaction'], ['roller', 'compaction'], ['ejection', 'eject'],
+            ]]),
+            $check('@events', 'action', 'one_present', ['mix', 'guard', 'compress']),
+        ]),
+        'S07-R02' => $rule(100, 'Pemeriksaan urutan akhir pencampuran dan sumber lot.', [
+            $check('mix_record', 'lotId', 'lot'), $check('mix_record', 'machineId', 'eq', 'final_blend_station'),
+            $check('mix_record', 'operations', 'ordered', ['mix', 'clear']), $check('mix_record', 'operations', 'sequence'),
+        ]),
+        'S07-R03' => $rule(100, 'Konfigurasi dan readback terikat pada setelan, dengan pemeriksaan pengaman.', [
+            $check('press_config', 'toolRevision', 'eq', 'SIM-PRESS-DRAFT-1'), $refs('press_config', 'setupRef'),
+            $refs('press_config', 'readbackRef'), $check('press_config', 'setupValid', 'eq', true),
+        ], [3]),
+        'S07-R04' => $rule(100, 'Pengaman, kempa dan IPC ditelusur ke urutan press.', $trace(
+            'press_trace', ['guard', 'compress', 'ipc'], 'lotId', 'lot', 'runId',
+        )),
+        'S07-R05' => $rule(55, 'Rujukan IPC dan tindak lanjut dapat diperiksa. Diagnosis cacat ditinjau dosen.', [
+            $check('ipc_review', 'resultRefs.*', 'distinct_at_least', 2), $refs('ipc_review', 'resultRefs.*'),
+            $check('ipc_review', 'decision', 'one_of', $openDecision),
+            $check('@events', 'action', 'one_present', ['ipc']),
+        ]),
+        'S08-R01' => $rule(100, 'Kontraskan prinsip mesin semiotomatis dan otomatis dalam model latihan.', [
+            $check('capsule_principle', 'machineClassId', 'set', ['semi_automatic', 'automatic_comparator']),
+            $check('capsule_principle', '', 'tuple', ['fields' => ['machineClassId', 'mechanismId'], 'allowed' => [
+                ['semi_automatic', 'plate_alignment'], ['semi_automatic', 'tamper'], ['semi_automatic', 'locking'],
+                ['automatic_comparator', 'vacuum'], ['automatic_comparator', 'turret'], ['automatic_comparator', 'locking'],
+            ]]),
+            $check('capsule_principle', '', 'tuple', ['fields' => ['processStepId', 'mechanismId'], 'allowed' => [
+                ['split', 'vacuum'], ['split', 'turret'], ['split', 'plate_alignment'], ['fill', 'tamper'],
+                ['fill', 'turret'], ['lock', 'locking'],
+            ]]),
+            $check('capsule_principle', '', 'tuple', ['fields' => ['processStepId', 'riskId'], 'allowed' => [
+                ['split', 'orientation'], ['fill', 'underfill'], ['lock', 'damaged_shell'],
+            ]]),
+        ]),
+        'S08-R02' => $rule(50, 'Pilihan cangkang dan isi dibandingkan dengan mesin. Alasan formulasi dinilai dosen.', [
+            $check('shell_fill_selection', 'shellId', 'one_of', ['capA', 'capB']),
+            $check('shell_fill_selection', 'fillId', 'one_of', ['powder', 'granule']),
+            $check('shell_fill_selection', 'shellId', 'selected', 'shell'),
+            $check('@events', 'action', 'one_present', ['fill']),
+        ]),
+        'S08-R03' => $rule(100, 'Setup dan readback sintetis harus berasal dari pengisi yang teridentifikasi.', [
+            $check('filler_config', 'machineId', 'eq', 'semi_automatic'), $check('filler_config', 'setupRevision', 'eq', 'S08-SEMI-IPC-SIM-1'),
+            $refs('filler_config', 'readbackRef'), $check('filler_config', 'setupValid', 'eq', true),
+        ], [3]),
+        'S08-R04' => $rule(100, 'Siklus pemisahan, pengisian, penutupan dan inspeksi pada lot yang sama.', $trace(
+            'filler_trace', ['shell', 'split', 'fill', 'lock', 'inspect'], 'lotId', 'lot', 'runId',
+        )),
+        'S08-R05' => $rule(60, 'Unit dan hasil IPC dapat ditelusuri. Alasan pelepasan atau pengulangan dinilai dosen.', [
+            $check('capsule_ipc', 'unitRefs.*', 'distinct', 6), $check('capsule_ipc', 'unitRefs.*', 'lot_prefix'),
+            $refs('capsule_ipc', 'resultRefs.*'), $check('capsule_ipc', 'decision', 'one_of', [...$openDecision, 'CONTINUE']),
+        ]),
+        'S09-R01' => $rule(100, 'Uji kecocokan metode, bentuk dan kondisi awal yang diobservasi.', [
+            $check('qc_principle', 'formId', 'one_of', ['tablet', 'capsule']),
+            $check('qc_principle', '', 'tuple', ['fields' => ['objectiveId', 'methodId'], 'allowed' => [
+                ['appearance', 'visual'], ['mechanical', 'hardness'], ['mechanical', 'friability'], ['mechanical', 'thickness'],
+                ['breakup', 'disintegration'],
+            ]]),
+            $check('qc_principle', '', 'tuple', ['fields' => ['methodId', 'conditionId'], 'allowed' => [
+                ['visual', 'label'], ['hardness', 'zero'], ['thickness', 'zero'], ['friability', 'timer'], ['mass', 'zero'],
+                ['disintegration', 'timer'],
+            ]]),
+            $check('qc_principle', '', 'qc_compatible'),
+        ]),
+        'S09-R02' => $rule(65, 'Cakupan metode kedua bentuk bisa dicek. Alasan pemilihan panel dinilai dosen.', [
+            $check('method_panel', 'formId', 'set', ['tablet', 'capsule']),
+            $check('method_panel', 'methodIds', 'min_count', 2),
+            $check('method_panel', '', 'qc_compatible'),
+            $check('method_panel', 'methodIds.*', 'distinct_at_least', 3),
+        ]),
+        'S09-R03' => $rule(100, 'Jumlah metode sah berbeda dan ketertelusuran kedua bentuk, tanpa menerapkan cap 69.', [
+            $check('unique_valid_tests', 'distinctCount', 'min', 3), $check('unique_valid_tests', 'distinctCount', 'min', 5),
+            $check('unique_valid_tests', 'formIds.*', 'set', ['tablet', 'capsule']),
+            $check('unique_valid_tests', '', 'qc_reconcile'),
+        ]),
+        'S09-R04' => $rule(0, 'Penafsiran sah atau tidak sah, hasil, dan keterbatasan metode ditinjau reviewer.', []),
+        'S09-R05' => $rule(100, 'Rekonsiliasi laporan, dua sampel, hasil dan pengulangan dengan hasil asli.', [
+            $check('qc_report', 'reportRevision', 'eq', 'S09-QC-REPORT-1'), $check('qc_report', 'sampleRefs.*', 'distinct', 2),
+            $refs('qc_report', 'resultRefs.*'), $check('qc_report', '', 'qc_repeat_report'),
+        ]),
+        'S10-R01' => $rule(100, 'Fase, tujuan dan sinyal terikat pada metode film atau gula.', [
+            $check('coat_principle', 'processId', 'one_of', $cases($filmSugar)),
+            $check('coat_principle', 'phaseId', 'one_of', $cases([
+                'S10-FILM' => ['air', 'spray', 'dry'], 'S10-SUGAR' => ['seal', 'build', 'smooth', 'polish'],
+            ])),
+            $check('coat_principle', 'objectiveId', 'one_of', ['appearance', 'barrier', 'handling']),
+            $check('coat_principle', '', 'tuple', ['fields' => ['phaseId', 'signalId'], 'allowed' => [
+                ['air', 'airflow'], ['spray', 'spray'], ['dry', 'surface'], ['seal', 'surface'],
+                ['build', 'cycle'], ['smooth', 'surface'], ['polish', 'surface'],
+            ]]),
+        ]),
+        'S10-R02' => $rule(55, 'Bahan dan mode aplikasi dapat diperiksa. Pemilihan berdasarkan sifat lapisan dinilai dosen.', [
+            $check('coat_method', 'materialId', 'one_of', $cases(['S10-FILM' => ['polymer_sim', 'primer_sim'],
+                'S10-SUGAR' => ['syrup_sim', 'colour_sim']])),
+            $check('coat_method', 'methodId', 'one_of', ['continuous', 'intermittent']),
+            $check('coat_method', 'methodId', 'one_of', $cases(['S10-FILM' => ['continuous', 'intermittent'], 'S10-SUGAR' => ['intermittent']])),
+            $check('@events', 'action', 'one_present', ['spray', 'build']),
+        ]),
+        'S10-R03' => $rule(100, 'Pan, tahap dan revisi harus cocok dengan pembacaan yang tertaut.', [
+            $check('coat_config', 'machineId', 'one_of', $cases(['S10-FILM' => ['film_pan'], 'S10-SUGAR' => ['sugar_pan']])),
+            $check('coat_config', 'phaseId', 'one_of', $cases(['S10-FILM' => ['spray'], 'S10-SUGAR' => ['build']])),
+            $check('coat_config', 'setupRevision', 'one_of', $cases(['S10-FILM' => ['S10-FILM-PAN-SIM-1'],
+                'S10-SUGAR' => ['S10-SUGAR-PAN-SIM-1']])),
+            $refs('coat_config', 'readbackRef'),
+        ]),
+        'S10-R04' => $rule(100, 'Urutan pan film dan gula diperiksa pada rubrik yang sama dengan bukti yang berbeda.', $trace(
+            'coat_trace', $coatingOrder, 'lotId', 'lot', 'sampleId',
+        )),
+        'S10-R05' => $rule(45, 'Tautan pemeriksaan dan keputusan ditelusuri. Penjelasan penyebab cacat dinilai dosen.', [
+            $check('coat_defect_review', 'defectId', 'one_of', ['none', 'tack', 'roughness', 'unevenness', 'uncertain']),
+            $check('coat_defect_review', 'supportingRefs.*', 'distinct_at_least', 2), $refs('coat_defect_review', 'supportingRefs.*'),
+            $check('coat_defect_review', '', 'protective_decision', $openDecision),
+        ]),
+        'S11-R01' => $rule(55, 'Input, mekanisme dan hasil berbeda per teknologi. Penjelasan proses dinilai dosen.', [
+            $check('technology_mechanism', 'technologyId', 'one_of', $cases($particleMachine)),
+            $check('technology_mechanism', 'feedClassId', 'one_of', $cases(['S11-FBC' => ['solid_bed', 'coat_suspension'],
+                'S11-SD' => ['liquid_feed']])),
+            $check('technology_mechanism', 'mechanismId', 'one_of', $cases(['S11-FBC' => ['fluidize', 'dry'],
+                'S11-SD' => ['atomize', 'separate', 'dry']])),
+            $check('technology_mechanism', 'outputClassId', 'one_of', $cases(['S11-FBC' => ['coated_particle'],
+                'S11-SD' => ['dried_particle', 'fines']])),
+        ]),
+        'S11-R02' => $rule(65, 'Material dan konfigurasi spesifik alat dapat diverifikasi. Alasan pemilihan ditinjau dosen.', [
+            $check('material_setup', 'technologyId', 'one_of', $cases($particleMachine)),
+            $check('material_setup', 'materialRef', 'one_of', $cases(['S11-FBC' => ['solid_sim', 'dispersion_sim'],
+                'S11-SD' => ['feed_sim', 'carrier_sim']])),
+            $check('material_setup', 'configurationId', 'one_of', $cases(['S11-FBC' => ['bottom_nozzle', 'distributor', 'filter'],
+                'S11-SD' => ['atomizer', 'chamber', 'cyclone']])),
+            $check('@events', 'action', 'one_present', ['load', 'setup']),
+        ]),
+        'S11-R03' => $rule(100, 'Gunakan urutan, alat dan referensi hasil sesuai mesin.', $trace(
+            'machine_trace', $particleOrder, 'machineId', $cases($particleMachine), 'sampleId',
+        )),
+        'S11-R04' => $rule(45, 'Ketertelusuran insiden dan keputusan protektif terstruktur. Diagnosis sebab tetap ditinjau dosen.', [
+            $refs('diagnosis', 'incidentRef'), $refs('diagnosis', 'evidenceRefs.*'),
+            $check('diagnosis', 'causeCandidateId', 'one_of', ['air', 'feed', 'nozzle', 'collection']),
+            $check('diagnosis', '', 'protective_decision', $openDecision),
+        ]),
+        'S11-R05' => $rule(0, 'Atribut hasil, batas metode dan keputusan per sampel membutuhkan penilaian ilmiah.', []),
+        'S12-R01' => $rule(40, 'Bentuk dan hubungan kondisi–efek dapat dicek. Alasan profil dan batas pembanding dinilai dosen.', [
+            $check('dissolution_principle', 'formId', 'one_of', ['tablet', 'capsule', 'granule']),
+            $check('dissolution_principle', 'conditionId', 'one_of', ['medium', 'motion', 'sampling']),
+            $check('dissolution_principle', '', 'tuple', ['fields' => ['conditionId', 'effectId'], 'allowed' => [
+                ['medium', 'release'], ['motion', 'dispersion'], ['sampling', 'recovery'],
+            ]]),
+            $check('@events', 'action', 'one_present', ['method', 'compare']),
+        ]),
+        'S12-R02' => $rule(65, 'Tiga bentuk, metode dan pengamatan dapat diikat. Alasan pemilihan metode dinilai dosen.', [
+            $check('dissolution_method', 'formId', 'set', ['tablet', 'capsule', 'granule']),
+            $check('dissolution_method', 'methodId', 'one_of', ['paddle', 'basket']),
+            $check('dissolution_method', 'methodReference', 'distinct', 3),
+            $check('dissolution_method', '', 'readback_methods'),
+        ]),
+        'S12-R03' => $rule(100, 'Sampel unik, alikuot terjadwal, validitas dan provenance metode.', [
+            $check('timed_samples', 'sampleId', 'distinct', 3), $check('timed_samples', 'observations', 'count', 2),
+            $check('timed_samples', 'observations.*.valid', 'eq', true), $check('timed_samples', '', 'timing_reconcile'),
+        ]),
+        'S12-R04' => $rule(100, 'Hitung ulang normalisasi dari sinyal mentah dan versi metode yang sama.', [
+            $check('profile_calculation', 'methodRevision', 'distinct', 3),
+            $check('profile_calculation', 'observationRefs', 'count', 2),
+            $check('profile_calculation', 'profileValues.*.unit', 'eq', 'SIM_INDEX'),
+            $check('profile_calculation', '', 'profile_recompute', 0.011),
+        ]),
+        'S12-R05' => $rule(60, 'Dokumentasi metode, waktu dan hasil terstruktur. Makna profil dan keputusan ditinjau dosen.', [
+            $check('dissolution_record', 'methodRefs.*', 'distinct', 3), $check('dissolution_record', 'timesMs', 'count', 6),
+            $check('dissolution_record', 'resultRefs.*', 'distinct', 6), $refs('dissolution_record', 'resultRefs.*'),
+        ]),
+        'S13-R01' => $rule(65, 'Formulir, mold dan kalibrasi cocok. Alasan memilih basis ditinjau dosen.', [
+            $check('basis_preparation', 'formId', 'one_of', $cases($castingForm)),
+            $check('basis_preparation', 'moldId', 'one_of', $cases($castingMold)),
+            $check('basis_preparation', 'basisId', 'one_of', ['lipid_sim', 'hydrophilic_sim']),
+            $check('basis_preparation', '', 'mold_calibration', 0.001),
+        ]),
+        'S13-R02' => $rule(100, 'Peleburan pada peralatan dan urutan timbang–kondisi yang terlindungi.', $trace(
+            'melt_record', ['weigh', 'condition'], 'equipmentId', ['jacketed_melter'], 'phaseRef',
+        )),
+        'S13-R03' => $rule(100, 'Bukti pencampuran sebelum pengisian dan kesinambungan lot.', $trace(
+            'mixing_record', ['condition', 'mix', 'fill'], 'batchId', 'lot', 'phaseRef',
+        )),
+        'S13-R04' => $rule(100, 'Sepuluh rongga dan unit unik pada mold yang dipilih.', [
+            $check('cavity_fill', 'moldId', 'one_of', $cases($castingMold)),
+            $check('cavity_fill', 'cavityId', 'distinct', 10), $check('cavity_fill', 'unitId', 'distinct', 10),
+            $check('cavity_fill', '', 'cavity_lineage'),
+        ]),
+        'S13-R05' => $rule(100, 'Lepas hasil hanya setelah pendinginan dan tautkan batch.', [
+            $check('cooling_gate', 'chillerId', 'eq', 'mini_chiller'), $check('cooling_gate', 'batchId', 'lot'),
+            $check('cooling_gate', 'releaseReady', 'eq', true), $refs('cooling_gate', 'eventRef'),
+        ], [2]),
+        'S13-R06' => $rule(65, 'Sepuluh unit dan hasil dapat ditelusuri. Interpretasi inspeksi dinilai dosen.', [
+            $check('unit_evaluation', 'unitRefs.*', 'distinct', 10), $check('unit_evaluation', 'resultRefs.*', 'distinct', 10),
+            $refs('unit_evaluation', 'resultRefs.*'), $check('unit_evaluation', 'methodRef', 'eq', 'S13-SIM-UNIT-INSPECTION-1'),
+        ]),
+        'S13-R07' => $rule(45, 'Rongga dan keputusan dapat dibandingkan dengan bukti. Interpretasi penyebab dinilai dosen.', [
+            $check('shape_diagnosis', 'cavityId', 'regex', '/^MOLD-(?:SUP|OVU)-(?:[1-9]|10)$/D'),
+            $check('shape_diagnosis', 'unitId', 'lot_prefix'),
+            $check('shape_diagnosis', '', 'cavity_lineage'),
+            $check('shape_diagnosis', '', 'protective_decision', $openDecision),
+        ]),
+        'S13-R08' => $rule(100, 'Dokumen identitas batch, jenis bentuk, sepuluh rongga dan hasil.', [
+            $check('batch_document', 'batchId', 'lot'), $check('batch_document', 'formId', 'one_of', $cases($castingForm)),
+            $check('batch_document', 'cavityRefs.*', 'distinct', 10), $refs('batch_document', 'resultRefs.*'),
+        ]),
+        'S14-R01' => $rule(45, 'Hubungan QTPP dan CQA terstruktur. Relevansi pengembangan produk ditinjau dosen.', [
+            $check('qtpp_cqa_map', 'formId', 'eq', 'tablet'), $check('qtpp_cqa_map', 'targetId', 'one_of', ['handling', 'release', 'uniformity']),
+            $check('qtpp_cqa_map', '', 'tuple', ['fields' => ['targetId', 'attributeId'], 'allowed' => [
+                ['handling', 'integrity'], ['release', 'dissolution'], ['uniformity', 'mass'],
+            ]]),
+            $check('@events', 'action', 'one_present', ['target']),
+        ]),
+        'S14-R02' => $rule(55, 'Faktor, risiko dan revisi model dapat divalidasi. Prioritas risiko ditinjau dosen.', [
+            $check('risk_factor_register', 'factorIds.*', 'distinct', 2),
+            $check('risk_factor_register', 'factorIds.*', 'one_of', ['blend', 'compression', 'feed']),
+            $check('risk_factor_register', 'riskIds.*', 'one_of', ['variability', 'instability', 'transfer']),
+            $check('risk_factor_register', 'modelRevision', 'eq', 'S14-TWO-FACTOR-SIM-1'),
+        ]),
+        'S14-R03' => $rule(100, 'Dua faktor, empat sudut, tiga pusat dan konfirmasi unik berdasarkan data run.', [
+            $check('doe_design', 'factorIds.*', 'distinct', 2), $check('doe_design', 'factorialRunRefs.*', 'distinct', 4),
+            $check('doe_design', 'centerRunRefs.*', 'distinct', 3), $check('doe_design', '', 'doe_reconcile'),
+        ]),
+        'S14-R04' => $rule(0, 'Penafsiran efek, interaksi, ketidakpastian dan keputusan membutuhkan reviewer.', []),
+        'S14-R05' => $rule(65, 'Konfirmasi independen dan identitas kontrol dapat diperiksa. Kesimpulan dan strategi ditinjau dosen.', [
+            $check('confirmation_control', '', 'confirmation_readback', 0.0001),
+            $check('confirmation_control', 'controlId', 'one_of', ['incoming', 'setting', 'inspection']),
+            $check('confirmation_control', 'decision', 'one_of', [...$openDecision, 'CONTINUE']),
+            $check('@events', 'action', 'one_present', ['confirm']),
+        ]),
+        'S14-R06' => $rule(0, 'Transfer keterampilan dari tablet ke granul dan kapsul memerlukan telaah ilmiah.', []),
+    ],
+];

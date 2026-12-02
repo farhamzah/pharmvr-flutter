@@ -1,0 +1,176 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+final class TrialTransition
+{
+    public const ACTION_STAGES = [
+        'choose_route' => 'route',
+        'verify_readiness' => 'readiness',
+        'operate_wet' => 'granulation',
+        'collect_sample' => 'sample',
+        'transfer_sample' => 'transfer',
+        'receive_sample' => 'receive',
+        'correct_label' => 'receive',
+        'run_test' => 'testing',
+        'submit_interpretation' => 'interpretation',
+    ];
+
+    public function apply(array &$state, string $action, array $input, string $eventId): array
+    {
+        abort_unless($state['stage'] === self::ACTION_STAGES[$action], 409, 'Aksi belum tersedia pada tahap ini.');
+
+        return match ($action) {
+            'choose_route' => $this->chooseRoute($state, $input['route']),
+            'verify_readiness' => $this->verifyReadiness($state, $input['material'], $input['equipment']),
+            'operate_wet' => $this->operate($state),
+            'collect_sample' => $this->collect($state),
+            'transfer_sample' => $this->transfer($state),
+            'receive_sample', 'correct_label' => $this->receive($state, $action, $input['label'], $eventId),
+            'run_test' => $this->measure($state, $input['sample'], $eventId),
+            'submit_interpretation' => $this->interpret($state, $input['reason']),
+        };
+    }
+
+    private function chooseRoute(array &$state, string $route): array
+    {
+        $canRun = $route === 'wet';
+        $state['selected_route'] = $route;
+        if ($canRun) {
+            $state['stage'] = 'readiness';
+        }
+
+        return $this->evidence(
+            ['route' => $route, 'supports_granulation' => $canRun],
+            $canRun ? 'accepted' : 'reference_only'
+        );
+    }
+
+    private function verifyReadiness(array &$state, bool $material, bool $equipment): array
+    {
+        $ready = $material && $equipment;
+        $state['readiness_verified'] = $ready;
+        if ($ready) {
+            $state['stage'] = 'granulation';
+        }
+
+        return $this->evidence(
+            [
+                'material_confirmed' => $material,
+                'equipment_confirmed' => $equipment,
+                'input_source' => 'PARTICIPANT_CONFIRMATION',
+                'interlock_open' => $ready,
+            ],
+            $ready ? 'accepted' : 'blocked'
+        );
+    }
+
+    private function operate(array &$state): array
+    {
+        abort_unless($state['readiness_verified'] && $state['selected_route'] === 'wet', 409);
+        $state['lot_id'] = 'SIM-LOT-' . $state['id'];
+        $state['stage'] = 'sample';
+
+        return $this->evidence([
+            'route' => 'wet',
+            'run_issued' => true,
+            'lot_id' => $state['lot_id'],
+            'source' => 'SYNTHETIC_SERVER',
+            'interlock_open' => true,
+            'machine_ref' => 'P1-HSG-FIXTURE',
+            'run_result' => 'SIMULATION_ACCEPTED',
+        ]);
+    }
+
+    private function collect(array &$state): array
+    {
+        $state['sample_id'] = 'SIM-ALIQUOT-' . $state['id'];
+        $state['comparison_sample_id'] = 'SIM-POWDER-' . $state['id'];
+        $state['label'] = $state['sample_id'];
+        $state['stage'] = 'transfer';
+
+        return $this->evidence([
+            'lot_id' => $state['lot_id'],
+            'sample_id' => $state['sample_id'],
+            'label' => $state['label'],
+        ]);
+    }
+
+    private function transfer(array &$state): array
+    {
+        $state['stage'] = 'receive';
+
+        return $this->evidence([
+            'lot_id' => $state['lot_id'],
+            'sample_id' => $state['sample_id'],
+            'destination' => '05',
+        ]);
+    }
+
+    private function receive(array &$state, string $action, string $label, string $eventId): array
+    {
+        $isCorrection = $action === 'correct_label';
+        abort_unless($state['hold'] === $isCorrection, 409, 'Gunakan langkah penerimaan atau koreksi yang tersedia.');
+
+        $matches = $label === $state['label'];
+        $priorEvent = $state['hold_event_id'];
+        $state['hold'] = !$matches;
+        $state['hold_event_id'] = $matches ? null : ($priorEvent ?? $eventId);
+        if ($matches) {
+            $state['stage'] = 'testing';
+        }
+
+        $result = $this->evidence([
+            'lot_id' => $state['lot_id'],
+            'sample_id' => $state['sample_id'],
+            'entered_label' => $label,
+            'label_matches' => $matches,
+        ], $matches ? 'accepted' : 'hold');
+
+        if ($isCorrection) {
+            $result['correction_ref'] = $priorEvent;
+        }
+
+        return $result;
+    }
+
+    private function measure(array &$state, string $sample, string $eventId): array
+    {
+        abort_if(isset($state['measurements'][$sample]), 409, 'Hasil sampel ini sudah tercatat.');
+
+        $fixture = $state['fixture_snapshot'];
+        $datum = [
+            ...$fixture['measurements'][$sample],
+            'sample_id' => $sample === 'granule' ? $state['sample_id'] : $state['comparison_sample_id'],
+            'material_role' => $sample,
+            'method_version' => $fixture['method_version'],
+            'valid' => true,
+            'source' => 'SYNTHETIC_SERVER',
+            'evidence_event_id' => $eventId,
+        ];
+        $state['measurements'][$sample] = $datum;
+        if (count($state['measurements']) === 2) {
+            $state['stage'] = 'interpretation';
+        }
+
+        return $this->evidence($datum);
+    }
+
+    private function interpret(array &$state, string $reason): array
+    {
+        $state['stage'] = 'complete';
+
+        return $this->evidence([
+            'reason' => $reason,
+            'measurement_event_ids' => array_values(array_column($state['measurements'], 'evidence_event_id')),
+            'decision_scope' => 'PRODUCT_DEMO',
+        ]);
+    }
+
+    private function evidence(array $fields, string $outcome = 'accepted'): array
+    {
+        return ['outcome' => $outcome, 'evidence' => $fields];
+    }
+}

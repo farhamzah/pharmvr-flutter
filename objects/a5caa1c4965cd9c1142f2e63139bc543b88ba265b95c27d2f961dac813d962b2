@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Http\Requests\Api\V1\Onboarding;
+
+use App\Services\Onboarding\{EmailIdentity, IdentityWriter};
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Contracts\Validation\Validator;
+
+class StartSignupRequest extends FormRequest
+{
+    public function authorize(): bool { return true; }
+    public function rules(): array
+    {
+        $resend = $this->routeIs('onboarding.resend');
+        return ['email' => ['required','string', function ($attribute, $value, $fail) {
+            try { EmailIdentity::key($value); } catch (\InvalidArgumentException $e) { $fail(__('onboarding.email_format')); }
+        }], 'locale' => ['sometimes','in:id,en'],
+            'full_name' => $resend ? ['prohibited'] : ['required','string','max:255'],
+            'password' => $resend ? ['prohibited'] : ['required','string','min:12','max:128','confirmed'],
+            'password_confirmation' => $resend ? ['prohibited'] : ['required','string','max:128'],
+            'institution' => $resend ? ['prohibited'] : ['nullable','string','max:255'],
+            'role' => ['prohibited'], 'status' => ['prohibited'], 'email_verified_at' => ['prohibited'],
+            'user_id' => ['prohibited'], 'cohort_id' => ['prohibited'], 'token' => ['prohibited']];
+    }
+    protected function failedValidation(Validator $validator): never
+    {
+        IdentityWriter::fail('VALIDATION_FAILED', 422, ['fields' => $validator->errors()->toArray()]);
+    }
+}

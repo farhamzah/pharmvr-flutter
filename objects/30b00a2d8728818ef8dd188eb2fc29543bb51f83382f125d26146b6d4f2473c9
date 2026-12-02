@@ -1,0 +1,97 @@
+from pathlib import Path
+import json, html
+from reportlab.lib import colors
+from reportlab.lib.utils import ImageReader, simpleSplit
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
+from PIL import Image
+root=Path(__file__).resolve().parents[1]
+read=lambda f:json.loads((root/f).read_text(encoding='utf-8-sig'))
+domain=read('qa/DOMAIN.json'); browser=read('qa/BROWSER.json'); trace=read('qa/TRACE.json');draw=read('qa/DRAW.json')
+doc=canvas.Canvas(str(root/'PharmVR-R03-B03-Review.pdf'),pagesize=A4);doc.setTitle('PharmVR | Final blending & tablet development')
+W,H=A4; teal='#175957'; ink='#193536'; muted='#4D6667';line='#B5C9C5'; pages=[]
+def label(x,y,t,size=10,bold=False,color=ink):
+ doc.setFillColor(colors.HexColor(color));doc.setFont('Helvetica-Bold' if bold else 'Helvetica',size);doc.drawString(x,y,t)
+def para(t,y,w=503,x=45,size=10,leading=15):
+ for l in simpleSplit(t,'Helvetica',size,w):
+  label(x,y,l,size);y-=leading
+ return y-5
+def start(n,title,sub):
+ doc.setFillColor(colors.HexColor('#F5F8F6'));doc.rect(0,0,W,H,fill=1,stroke=0)
+ label(45,801,'PHARMVR    /    FORMULATION DEVELOPMENT',10,True,teal);label(45,759,title,24,True);para(sub,733,size=11);doc.setStrokeColor(colors.HexColor(line));doc.line(45,688,550,688)
+ label(45,28,'Pilot Plant 04  /  R03-B03  /  1 Desember 2026',8,False,muted);label(525,28,str(n).zfill(2),9,True,teal)
+def title(y,t):label(45,y,t,14,True,teal);return y-24
+def pair(a,b,y,h,left,right):
+ for x,f,cap in [(45,a,left),(303,b,right)]:
+  p=root/f
+  if p.exists():
+   with Image.open(p) as im: iw,ih=im.size
+   scale=min(243/iw,h/ih);dx,dy=iw*scale,ih*scale;doc.drawImage(ImageReader(str(p)),x+(243-dx)/2,y+(h-dy)/2,width=dx,height=dy,mask='auto')
+  label(x,y-14,cap,8.3,True,muted)
+def link(y,n,url):
+ label(45,y,n,10,True,teal);doc.linkURL(url,(45,y-2,540,y+11),relative=0)
+def end():doc.showPage()
+start(1,'Dari campuran ke tablet','Panduan review kandidat lokal. Amati jalur material, bandingkan dua formula model, lalu periksa bukti setiap operasi.')
+pair('review/SEBELUM-PILOT.png','review/XL100-utuh.png',500,171,'Sebelum / cuplikan baseline B02','Sesudah / zona pengembangan tablet')
+y=title(452,'Urutan percobaan')
+for text in ['Granulasi basah. Premiks dan binder masuk HSG. Bagi granul basah untuk conical mill dan FBD. Campuran akhir hanya menerima granul yang mencapai endpoint lokal atau hasil mill kering sesudah endpoint.',
+'Granulasi kering. Kompaksi pada BT 120 menghasilkan pita. Ambil alikuot pita untuk HW-1, kemudian timbang granul hasil mill untuk pencampuran fase luar.',
+'Kempa langsung. Premiks dapat masuk blender tanpa HSG, FBD atau roller compactor. Jika formula meminta pelumas terpisah, tampung hasil fase luar dahulu.',
+'Ketiga jalur bertemu di LM 40 lalu XL 100. Lot induk tetap sama. Tablet yang diterima, reject, sampel IPC, sisa terkarantina dan kehilangan dicatat terpisah.']:y=para(text,y)-4
+y=title(y-9,'Cara membuka')
+y=para('Buka preview, pilih Final blending atau Tablet development untuk inspeksi. Untuk trial, buka Meja trial partikel, pilih jalur dan buka lot. Kembali ke LM 40 dan pilih Training untuk panduan atau Practice untuk mencoba sendiri.',y)
+link(y-3,'Buka preview lokal Pilot Plant 04','http://127.0.0.1:9003/');end()
+start(2,'LM 40 Laboratory Blender','L.B. Bohle | Pencampuran fase luar dan pelumasan sesuai formula')
+pair('ref/LM40.png','review/LM40-utuh.png',490,182,'Foto acuan / L.B. Bohle','Model lokal / MCL 5 L')
+y=title(447,'Konfigurasi dan kapasitas')
+for text in ['Acuan OEM: 995 × 755 × 1540 mm, berat sekitar 160 kg, 10–50 rpm. Pilihan wadah MCL/MC 5, 10, 20 dan 40 L. Beban maksimum 40 kg mencakup wadah. Angka tersebut tidak menyatakan kapasitas produk per batch.',
+'Kandidat memakai wadah 5 L. Hitung volume material dari massa total dibagi densitas curah. Pada contoh 500 g + 10 g dan 0,50 kg/L, material menempati 1,02 L atau 20,4% volume nominal. Rentang trial 18–75% perlu persetujuan pengampu.',
+'F-A memakai fase luar 2% dan pelumasan terpisah 0,5% pada basis inti yang mengikuti alikuot. F-B memakai fase luar 3% tanpa tahap pelumasan terpisah. Keduanya formula sintetis untuk membandingkan mekanisme.',
+'Periksa wadah dan lot, timbang tambahan, masukkan bahan, tutup pengunci, atur waktu dan rpm. Cutaway memperlihatkan elemen pembalik. Bandingkan tiga pembacaan penanda dan RSD. Pelumasan lebih lama dapat menurunkan respons ikatan pada F-A di model.',
+'Tiga pembacaan bersifat sintetis. Sampel tercatat sebagai massa gabungan tiga posisi. Ambang homogenitas, hold-up dan metode sampling aktual menunggu validasi.']:y=para(text,y)-4
+link(y-6,'Halaman produk dan foto resmi L.B. Bohle','https://www.lbbohle.com/pharma-machines-processes/blending-systems/laboratory-blender-lm')
+link(y-26,'Brosur OEM / data kapasitas dan dimensi','https://www.lbbohle.es/fileadmin/user_upload/downloads/en/broschueren/lb-bohle-milling-sieving-blending-brochure-en.pdf');end()
+start(3,'XL 100 Pro','KORSCH | Hubungkan pengaturan mesin dan sifat bahan dengan hasil kompresi.')
+pair('ref/XL100.png','review/XL100-cutaway.png',490,182,'Foto acuan / KORSCH','Cutaway / turret dan pasangan punch')
+y=title(447,'Tooling, urutan mekanis dan IPC')
+for text in ['Acuan OEM XL 100 Pro: 1355 × 690 × 1959 mm dan sekitar 860 kg. Konfigurasi B memiliki 10 stasiun, D memiliki 8. OEM juga menawarkan BB 12 stasiun. Kandidat menampilkan B dan D.',
+'B: 20–120 rpm dan diameter maksimum 16 mm. D: 20–60 rpm dan diameter maksimum 25 mm. Batas gaya OEM 10 kN prakompresi dan 60 kN kompresi utama. Massa minimum untuk trial dan kehilangan residu belum dikalibrasi.',
+'Hopper memasok feeder. Die terisi pada lintasan cam, punch melalui rol prakompresi lalu kompresi utama. Cam ejeksi mengangkat tablet menuju chute dan baki. Pilih komponen untuk menelusuri lintasan saat diam atau berputar.',
+'Model memakai luas die, kedalaman pengisian, densitas, kondisi material dan kecepatan untuk menghitung bobot. Gaya, kecepatan, karakter formula dan paparan pelumas memengaruhi gaya pecah. Jumlah tablet, hasil IPC dan neraca tampil di jurnal.',
+'Diagnosis: catat dugaan dan bandingkan dengan trial koreksi. Capping dan sticking adalah prediksi pendidikan. Ulangan di jurnal menunjukkan perbedaan hasil pada kondisi yang dipilih. Nilai IPC berupa bobot (mg), tebal (mm) dan gaya pecah (N).']:y=para(text,y)-4
+link(y-5,'Halaman produk dan foto resmi KORSCH','https://www.korsch.com/product/xl-100/')
+link(y-25,'Lembar data teknis XL 100','https://www.korsch.com/fileadmin/files/Product-PDFs/XL_100/KORSCH_XL100_Broschuere_Tech-Daten_EN.pdf');end()
+start(4,'Neraca dan penyimpangan','Bukti fungsi domain memakai lot sintetis dan dibandingkan dengan hasil interaksi Chrome pada halaman berikutnya.')
+y=title(659,'Tiga jalur hingga IPC')
+for case in domain['routes']:
+ a,b=case['steps'][-2:];g=b['readings'][0];label(45,y,case['route'].upper()+'  /  '+case['formula'],11,True,teal);y-=19
+ y=para(f"Awal + tambahan {case['wholeInMg']/1000:g} g; seluruh hasil + sisa + sampel + kehilangan + penguapan {case['wholeOutMg']/1000:g} g. Pada percobaan pertama {a['rejectCount']} tablet reject, pada percobaan koreksi {b['rejectCount']}. IPC koreksi: {g['massMg']} mg, {g['thicknessMm']} mm, {g['breakingN']} N.",y)
+ y=para(f"Percobaan koreksi mengeluarkan {b['goodCount']} tablet baik dan {b['sampleCount']} tablet IPC. Sisa mesin {b['rest']/1000:g} g tercatat sebagai karantina. Kedua percobaan memakai turunan wadah yang sama.",y)-10
+y=title(y,'Kadar air dan asal data')
+y=para('Profil B02 RND-B/1.0. Praanggapan premiks awal tanpa air yang dimodelkan. Contoh binder 200 g mengandung 90% pelarut dan 10% padatan. Air mengikuti fraksi alikuot dan kehilangan. Endpoint menggunakan target trial 2% berbasis basah, setelah mengurangi air teruapkan. STOP hanya menjeda.',y)
+y=para('Jurnal lokal disimpan per origin browser setelah penampungan berhasil. Pemeriksaan versi di bawah kunci browser menolak transaksi pada salinan lama. Muat ulang memutar kembali transaksi dalam urutan semula. Pilih jalur baru menutup catatan aktif. Ekspor qa/TRIAL-*.json adalah fixture uji.',y)
+end()
+start(5,'Keterlacakan akademik','14 Sub-CPMK, 72 kriteria, 108 aktivitas dasar dan 100 hubungan kriteria–skenario telah dihitung dari katalog baseline.')
+y=title(659,'S07 / kriteria existing')
+tasks=['Jelaskan tahapan dan hubungan sifat bahan dengan kompresi.','Bandingkan fase luar, pelumasan dan variasi pembacaan sampel.','Rekam tooling, kedalaman pengisian, gaya dan rpm.','Dokumentasikan pengunci, operasi turret, penghentian dan hasil.','Bandingkan bobot, tebal, gaya pecah, reject dan hasil koreksi.']
+for item,t in zip(trace['S07'],tasks):
+ label(45,y,item['id']+'  /  '+item['indicator']+'  /  '+item['label']+'  /  '+str(item['max'])+' poin maksimum',10.5,True,teal);y=para(t,y-17)-6
+y=title(y-2,'Hubungan lintas modul')
+y=para('S03 memberi prinsip pencampuran. S05 memberi asal granul dan keputusan rute. S06 menyediakan interpretasi sifat granul untuk trial. Pengukuran IPC membuka diskusi evaluasi tablet S09. S14 menghubungkan tujuan mutu, risiko, desain pembandingan dan refleksi.',y)
+y=title(y-4,'Lima landasan')
+for t in ['RPS–OBE mengikat bukti percobaan ke indikator existing. CAMIL memakai fokus komponen, cutaway dan kontrol eksplorasi untuk mengatur beban visual.','TPACK menghubungkan visualisasi die dan punch dengan bobot serta kekuatan tablet. Cognitive Apprenticeship bergerak dari panduan Training menuju Practice, catatan alasan, koreksi dan refleksi.','CPOB/GMP dicontohkan melalui identitas lot, kondisi bersih, pengunci, pencatatan kehilangan serta pemisahan reject dan sampel. Jurnal lokal menjadi bahan diskusi dan review.']:y=para(t,y)
+end()
+start(6,'Verifikasi dan batas penerimaan','Bukti dipisahkan antara perhitungan, interaksi pada browser, inspeksi visual dan pengujian perangkat fisik.')
+y=title(659,'Uji aktual')
+y=para('Domain B02: 3 jalur dan 13 penolakan kondisi salah. Domain B03: 3 jalur ke tablet, 13 pemeriksaan penolakan/konflik, neraca setiap operasi dan neraca lot lengkap. Bukti rinci terdapat di qa/DOMAIN.json.',y)
+y=para('Chrome lokal: '+str(browser.get('status','berlangsung'))+'. Jalur selesai beserta muat ulang: '+(', '.join(v['route'] for v in browser.get('runs',[])) or 'belum terbukti')+'. Mode lokal yang diperiksa: '+', '.join(browser.get('modes',[]))+'. Ruang dan mesin dirender pada satu canvas.',y)
+y=para('Dua tab Chrome berbagi lot yang sama. Setelah tab pertama menampung alikuot, penyimpanan dari tab kedua ditolak dan hanya satu transaksi tersimpan. Layar penuh laptop berhasil masuk/keluar; emulasi sentuh 412 × 890 membuka XL 100 dengan satu canvas selebar viewport.',y)
+y=title(y-4,'Profil render')
+y=para('Pengelompokan punch pada turret B mengurangi mesh yang digambar dari 69 ke 33; pada D dari 61 ke 33. Jumlah segitiga tetap 11.424 (B) dan 9.888 (D). Ini perbandingan geometri XL 100 terisolasi. Angka berikut direkam untuk scene pada Chrome otomatis, 42 interval per kondisi.',y)
+for t in browser.get('performance',[]):
+ y=para(f"{t['phase']}: median {t['medianMs']:.1f} ms, p95 {t['p95Ms']:.1f} ms. Draw {t.get('calls','?')}, segitiga {t.get('triangles','?')}, material terlihat {t.get('materials','?')}, lampu {t.get('lights','?')}.",y)
+y=title(y-5,'Keputusan terbuka')
+for t in ['Ahli formulasi dan pengampu: validasi formula, kadar air, tingkat pengisian, distribusi sampel, paparan pelumas, hubungan formula/parameter dengan capping dan sticking, serta acuan IPC.','Owner dan ahli alat: nilai kesetiaan bentuk, akses pembersihan, arah mekanisme, tooling, ruang kerja dan penyangga BT 120. Rancangan lokal memiliki telapak 1,17 × 1,22 m untuk acuan BT 120 sekitar 425 kg; verifikasi struktur/penjangkaran tetap diperlukan.','Perangkat: kenyamanan dan frame time pada laptop target, HP sentuh, Cardboard serta Quest 3 fisik memerlukan uji. Review visual dan validasi ilmiah masih terbuka. Private staging dan produksi HOLD. Nilai akademik resmi OFF.']:y=para(t,y)-3
+link(y-2,'Referensi dukungan mekanis / Alexanderwerk BT 120 Pharma','https://www.alexanderwerk.com/en/products/details/bt-120-pharma/')
+end();doc.save()
+

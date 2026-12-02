@@ -1,0 +1,8 @@
+@echo off
+setlocal
+if exist "%ProgramFiles%\PowerShell\7\pwsh.exe" (
+  "%ProgramFiles%\PowerShell\7\pwsh.exe" -NoProfile -File "%~dp0START-R03-A.ps1"
+) else (
+  "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File "%~dp0START-R03-A.ps1"
+)
+if errorlevel 1 pause

@@ -1,0 +1,233 @@
+<?php
+
+namespace App\Services\Obe;
+
+use InvalidArgumentException;
+
+final class ObeDocument {
+
+ public const KINDS=['cpl','cpmk','sub_cpmk','indicator','assessment_binding','rubric','evidence_rule'];
+
+ public function issues(array $d, bool $publication=false, ?float $expectedTotal=null):array {
+
+  $e=[];try{$encoded=json_encode($d,JSON_THROW_ON_ERROR);}catch(\JsonException $ex){return ['Dokumen harus JSON dengan angka hingga dan UTF-8 valid.'];}if(strlen($encoded)>524288)return ['Dokumen melebihi 512 KiB.'];
+
+  if(($d['schema_version']??null)!==1)$e[]='schema_version harus 1.';
+
+  if(array_diff(array_keys($d),['schema_version','course','nodes']))$e[]='Kolom dokumen tidak dikenal.';
+
+  $c=$d['course']??null;
+
+  if(!is_array($c))return [...$e,'course harus objek.'];
+
+  foreach(['code','name']as$k)if(!is_string($c[$k]??null)||trim($c[$k])===''||mb_strlen($c[$k])>255)$e[]="course.$k wajib, maksimal255.";
+
+  foreach(['academic_year','semester']as$k)if(isset($c[$k])&&(!is_int($c[$k])||$c[$k]<1||$c[$k]>9999))$e[]="course.$k tidak valid.";
+
+  $courseKeys=['code','name','academic_year','semester','semester_label','credits','description','assessment_weight_total'];
+
+  if(array_diff(array_keys($c),$courseKeys))$e[]='Kolom course tidak dikenal.';
+
+  foreach(['semester_label'=>100,'description'=>20000]as$key=>$limit)if(isset($c[$key])&&(!is_string($c[$key])||mb_strlen($c[$key])>$limit))$e[]="course.$key harus teks maksimal$limit.";
+
+  if(isset($c['assessment_weight_total'])&&(!$this->number($c['assessment_weight_total'])||$c['assessment_weight_total']<=0||$c['assessment_weight_total']>1000))$e[]='Total bobot harus angka lebih0 maksimal1000.';
+
+  if(isset($c['credits'])){
+
+   if(!is_array($c['credits'])||array_diff(array_keys($c['credits']),['total','theory','practice','label']))$e[]='SKS harus objek dengan kolom yang dikenal.';
+
+   else{foreach(['total','theory','practice']as$key)if(isset($c['credits'][$key])&&(!is_int($c['credits'][$key])||$c['credits'][$key]<0||$c['credits'][$key]>100))$e[]="SKS $key harus integer0..100.";
+
+    if(isset($c['credits']['label'])&&(!is_string($c['credits']['label'])||mb_strlen($c['credits']['label'])>100))$e[]='Label SKS harus teks maksimal100.';
+
+   }
+
+  }
+
+  if($expectedTotal===null&&isset($c['assessment_weight_total'])&&(is_int($c['assessment_weight_total'])||is_float($c['assessment_weight_total']))&&is_finite((float)$c['assessment_weight_total'])&&$c['assessment_weight_total']>0)$expectedTotal=(float)$c['assessment_weight_total'];
+
+  $nodes=$d['nodes']??null;if(!is_array($nodes)||array_diff(array_keys($nodes),self::KINDS))return [...$e,'Jenis node tidak valid.'];
+
+  $ids=[];$all=[];$count=0;
+
+  foreach(self::KINDS as$kind){
+
+   $list=$nodes[$kind]??[];if(!is_array($list)||!array_is_list($list)||count($list)>100){$e[]="$kind harus daftar maksimal100.";continue;}
+
+   foreach($list as$n){
+
+    if(!is_array($n)){$e[]="$kind node bukan objek.";continue;}
+
+    $id=$n['id']??null;
+
+    if(!is_string($id)||!preg_match('/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/D',$id)||isset($ids[$id])){$e[]="$kind ID invalid/duplikat.";continue;}
+
+    $ids[$id]=$kind;$all[$id]=$n;$count++;
+
+    if(array_diff(array_keys($n),['id','code','ordinal','statement','refs','weight','levels','binding','archived','activity_policy']))$e[]="$kind kolom node tidak dikenal.";
+
+    if(array_key_exists('activity_policy',$n))$e=array_merge($e,$kind==='assessment_binding'?$this->activityPolicyIssues($n,$d):["$id kebijakan kegiatan hanya pada rencana asesmen."]);
+
+    if(isset($n['archived'])&&!is_bool($n['archived']))$e[]='Status arsip harus boolean.';
+
+    if(isset($n['code'])&&(!is_string($n['code'])||mb_strlen($n['code'])>100))$e[]="$id kode harus teks maksimal100 atau null.";
+
+    if(isset($n['ordinal'])&&(!is_int($n['ordinal'])||$n['ordinal']<1||$n['ordinal']>10000))$e[]="$id urutan harus integer1..10000 atau null.";
+
+    if(isset($n['binding'])){
+
+     if(!is_array($n['binding'])||array_diff(array_keys($n['binding']),['type','description','target_kind','target_id','target_version','target_node_id']))$e[]="$id binding harus objek type/description.";
+
+     else foreach(['type'=>100,'description'=>12000]as$key=>$limit)if(isset($n['binding'][$key])&&(!is_string($n['binding'][$key])||mb_strlen($n['binding'][$key])>$limit))$e[]="$id binding.$key harus teks maksimal$limit.";
+
+    }
+
+    if(is_array($n['binding']??null)){
+     $b=$n['binding'];
+     if(isset($b['target_kind'])&&!in_array($b['target_kind'],['module','scene','question','rubric'],true))$e[]="$id unknown target kind.";
+     if(isset($b['target_id'])&&(!is_int($b['target_id'])||$b['target_id']<1))$e[]="$id target_id must be positive integer.";
+     foreach(['target_version','target_node_id']as$key)if(isset($b[$key])&&(!is_string($b[$key])||strlen($b[$key])>255))$e[]="$id $key invalid.";
+     if($publication&&array_intersect(array_keys($b),['target_kind','target_id','target_version','target_node_id'])&&(!isset($b['target_kind'])||trim((string)($b['target_version']??''))===''))$e[]="$id target identity/version unresolved.";
+    }
+    if(isset($n['levels'])){
+
+     if(!is_array($n['levels'])||!array_is_list($n['levels'])||count($n['levels'])>20)$e[]="$id level harus daftar maksimal20.";
+
+     else foreach($n['levels']as$l){
+
+      if(!is_array($l)||array_diff(array_keys($l),['label','description','score'])){$e[]="$id kolom level tidak valid.";continue;}
+
+      foreach(['label'=>255,'description'=>12000]as$key=>$limit)if(isset($l[$key])&&(!is_string($l[$key])||mb_strlen($l[$key])>$limit))$e[]="$id level.$key harus teks maksimal$limit.";
+
+      if(isset($l['score'])&&(!$this->number($l['score'])||$l['score']<0||$l['score']>1000000))$e[]="$id skor level harus angka hingga0..1000000.";
+
+      if($publication&&!($n['archived']??false)&&(!is_string($l['label']??null)||trim($l['label'])===''||!is_string($l['description']??null)||trim($l['description'])===''||!isset($l['score'])))$e[]="$id isi level publikasi belum lengkap.";
+
+     }
+
+    }
+
+    if(isset($n['statement'])&&(!is_string($n['statement'])||mb_strlen($n['statement'])>12000))$e[]="$id pernyataan tidak valid.";
+
+    if(isset($n['refs'])&&(!is_array($n['refs'])||!array_is_list($n['refs'])||count($n['refs'])>100))$e[]="$id refs harus daftar.";
+
+    if(isset($n['weight'])&&((!is_int($n['weight'])&&!is_float($n['weight']))||!is_finite((float)$n['weight'])||$n['weight']<0||$n['weight']>100))$e[]="$id bobot tidak valid.";
+
+   }
+
+  }
+
+  if($count>350)$e[]='Maksimal350 node.';
+
+  $parent=['cpmk'=>['cpl'],'sub_cpmk'=>['cpmk'],'indicator'=>['sub_cpmk'],'assessment_binding'=>['indicator'],'rubric'=>['assessment_binding'],'evidence_rule'=>['assessment_binding']];
+
+  foreach($all as$id=>$n){$kind=$ids[$id];$refs=$n['refs']??[];if(!is_array($refs)||!array_is_list($refs))continue;
+
+   foreach($refs as$r)if(!is_string($r)||!isset($ids[$r])||!in_array($ids[$r],$parent[$kind]??[],true)||($all[$r]['archived']??false))$e[]="$id referensi tidak sesuai/arsip.";
+
+   if($publication&&!($n['archived']??false)){
+
+    if(!is_string($n['statement']??null)||trim($n['statement'])==='')$e[]="$id pernyataan belum diisi.";
+
+    if(isset($parent[$kind])&&!$refs)$e[]="$id relasi belum ditentukan.";
+
+    if($kind==='assessment_binding'&&!isset($n['weight']))$e[]="$id bobot belum ditentukan.";
+
+    if($kind==='rubric'&&empty($n['levels']))$e[]="$id level rubrik belum ditentukan.";
+
+   }
+
+  }
+
+  if($publication){
+
+   // Validate outgoing coverage per active node, not merely one node per kind.
+
+   foreach($all as$id=>$n){
+
+    if($n['archived']??false)continue;
+
+    $kind=$ids[$id];
+
+    $required=$kind==='indicator'?['assessment_binding']:($kind==='assessment_binding'?['rubric','evidence_rule']:[]);
+
+    foreach($required as$childKind){$covered=false;foreach($all as$childId=>$child){$refs=$child['refs']??[];if($ids[$childId]===$childKind&&!($child['archived']??false)&&is_array($refs)&&in_array($id,$refs,true)){$covered=true;break;}}if(!$covered)$e[]="$id belum memiliki $childKind aktif.";}
+
+   }
+
+   foreach(self::KINDS as$k)if(empty(array_filter($nodes[$k]??[],fn($n)=>!($n['archived']??false))))$e[]="$k belum tersedia.";
+
+   if($this->weightReview($d,$expectedTotal)['requires_review'])$e[]='WEIGHT_REVIEW_REQUIRED: Lengkapi bobot dan tinjau total sebelum persetujuan. Bobot tidak dinormalisasi.';
+
+  }
+
+  return array_values(array_unique($e));
+
+ }
+
+ public function weightReview(array $document, ?float $expectedTotal=null, ?array $provenance=null):array {
+  $course=$document['course']??[];
+  if($expectedTotal===null&&$this->number($course['assessment_weight_total']??null)&&$course['assessment_weight_total']>0)$expectedTotal=(float)$course['assessment_weight_total'];
+  if($expectedTotal!==null&&(!is_finite($expectedTotal)||$expectedTotal<=0))$expectedTotal=null;
+  $sum=0.0;$missing=0;$invalid=0;$known=0;
+  $rows=$document['nodes']['assessment_binding']??[];if(!is_array($rows)){$rows=[];$invalid++;}
+  foreach($rows as $node){
+   if(!is_array($node)){ $invalid++;continue; }
+   if(isset($node['archived'])&&!is_bool($node['archived'])){$invalid++;continue;}
+   if($node['archived']??false)continue;
+   if(!array_key_exists('weight',$node)||$node['weight']===null){$missing++;continue;}
+   if(!$this->number($node['weight'])||$node['weight']<0||$node['weight']>100){$invalid++;continue;}
+   $sum+=(float)$node['weight'];$known++;
+  }
+  // Source facts are reference provenance, NEVER an accepted grade policy.
+  $printed=null;$sourceSum=null;
+  $facts=$provenance['source']['unresolved_validation']??[];if(!is_array($facts))$facts=[];
+  foreach($facts as $fact)if(is_array($fact)&&($fact['id']??null)==='WEIGHTS_CONFLICT'){
+   if($this->number($fact['printed_total']??null))$printed=(float)$fact['printed_total'];
+   if($this->number($fact['visible_sum']??null))$sourceSum=(float)$fact['visible_sum'];
+  }
+  $sourceConflict=$printed!==null&&$known>0&&abs($sum-$printed)>0.000001;
+  $requires=$known===0||$missing>0||$invalid>0||$expectedTotal===null||abs($sum-$expectedTotal)>0.000001||$sourceConflict;
+  return ['code'=>$requires?'WEIGHT_REVIEW_REQUIRED':'WEIGHTS_COMPLETE_PENDING_APPROVAL','requires_review'=>$requires,
+   'known_sum'=>$known>0?$sum:null,'known_count'=>$known,'source_total_conflict'=>$sourceConflict,'missing_count'=>$missing,'invalid_count'=>$invalid,'policy_total'=>$expectedTotal,
+   'source_printed_total'=>$printed,'source_visible_sum'=>$sourceSum,
+   'difference_from_policy'=>$expectedTotal===null||$known===0?null:$sum-$expectedTotal,
+   'difference_from_source'=>$printed===null||$known===0?null:$sum-$printed,'normalized'=>false];
+ }
+
+ public function activityPolicyIssues(array $node,array $document,bool $ready=false):array {
+  $p=$node['activity_policy']??null;if($p===null)return $ready?['Kebijakan penilaian belum tersedia.']:[];
+  if(!is_array($p)||array_is_list($p))return ['Kebijakan kegiatan harus objek.'];
+  $keys=['schema_version','kind','module_id','scene_id','scene_step_id','step_slug','method','evidence_kind','criterion','max_score','completion_score','not_met_score','max_attempts','selection','rubric_id','evidence_rule_id'];$e=[];
+  if(array_diff(array_keys($p),$keys))$e[]='Kolom kebijakan kegiatan tidak dikenal.';
+  if(($p['schema_version']??null)!==1)$e[]='Versi kebijakan harus1.';
+  foreach(['kind'=>['vr_step'],'method'=>['completion_participation','rubric_quality'],'evidence_kind'=>['completion_record','observed_performance'],'selection'=>['first','latest','highest']]as$k=>$values)
+   if(isset($p[$k])&&!in_array($p[$k],$values,true))$e[]="$k kebijakan tidak valid.";
+  foreach(['module_id','scene_id','scene_step_id']as$k)if(isset($p[$k])&&(!is_int($p[$k])||$p[$k]<1))$e[]="$k harus integer positif.";
+  if(isset($p['step_slug'])&&(!is_string($p['step_slug'])||!preg_match('/\A[a-z0-9_\-]{1,100}\z/D',$p['step_slug'])))$e[]='Identitas langkah tidak valid.';
+  if(isset($p['criterion'])&&(!is_string($p['criterion'])||trim($p['criterion'])===''||mb_strlen($p['criterion'])>4000))$e[]='Kriteria harus teks1..4000.';
+  foreach(['max_score','completion_score','not_met_score']as$k)if(isset($p[$k])&&(!$this->number($p[$k])||$p[$k]<0||$p[$k]>1000000||abs(round((float)$p[$k],4)-(float)$p[$k])>0.00000001))$e[]="$k harus angka hingga0..1000000, maksimal4desimal.";
+  if(isset($p['max_score'])&&$this->number($p['max_score'])&&$p['max_score']<=0)$e[]='Skor maksimum harus lebih0.';
+  if(isset($p['completion_score'],$p['max_score'])&&$this->number($p['completion_score'])&&$this->number($p['max_score'])&&$p['completion_score']>$p['max_score'])$e[]='Skor kriteria melebihi maksimum.';
+  if(isset($p['not_met_score'],$p['max_score'])&&$this->number($p['not_met_score'])&&$this->number($p['max_score'])&&$p['not_met_score']>$p['max_score'])$e[]='Skor kriteria belum terpenuhi melebihi maksimum.';
+  if(isset($p['max_attempts'])&&(!is_int($p['max_attempts'])||$p['max_attempts']<1||$p['max_attempts']>100))$e[]='Batas kegiatan bernilai harus1..100.';
+  foreach(['rubric_id'=>'rubric','evidence_rule_id'=>'evidence_rule']as$k=>$kind)if(isset($p[$k])){
+   $found=false;foreach($document['nodes'][$kind]??[]as$n)if(($n['id']??null)===$p[$k]&&!($n['archived']??false)&&in_array($node['id']??null,$n['refs']??[],true))$found=true;
+   if(!$found)$e[]="$k harus merujuk butir aktif milik rencana asesmen ini.";
+  }
+  if($ready){
+   foreach(['kind','module_id','scene_id','scene_step_id','step_slug','method','evidence_kind','criterion','max_score','max_attempts','selection','evidence_rule_id']as$k)if(!isset($p[$k]))$e[]="$k belum ditentukan.";
+   if(($p['method']??null)==='completion_participation'&&(($p['evidence_kind']??null)!=='completion_record'||!isset($p['completion_score'],$p['not_met_score'])))$e[]='Nilai penyelesaian perlu bukti catatan dan skor kriteria eksplisit.';
+   if(($p['method']??null)==='rubric_quality'&&(($p['evidence_kind']??null)!=='observed_performance'||!isset($p['rubric_id'])))$e[]='Kualitas perlu rubrik dan bukti performa teramati.';
+  }
+  return $e;
+ }
+
+ private function number(mixed $v):bool {return (is_int($v)||is_float($v))&&is_finite((float)$v);}
+
+ public function assertDraft(array $d):void {if($e=$this->issues($d))throw new InvalidArgumentException(implode(' ',$e));}
+
+ public function hash(array $d):string {$sort=function($v)use(&$sort){if(!is_array($v))return $v;if(!array_is_list($v))ksort($v);return array_map($sort,$v);};return hash('sha256',json_encode($sort($d),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));}
+
+}
+

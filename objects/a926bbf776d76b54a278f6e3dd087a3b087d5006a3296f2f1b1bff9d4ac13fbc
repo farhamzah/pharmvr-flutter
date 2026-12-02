@@ -1,0 +1,149 @@
+import { createRequire } from 'node:module';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+
+const require = createRequire('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/package.json');
+const { chromium, devices } = require('playwright');
+const api = 'http://127.0.0.1:8766/api/v1/rnd-pilot/trials';
+const web = 'http://127.0.0.1:8767';
+const authPath = new URL('../backend/runtime/fixture-auth.json', import.meta.url);
+const auth = JSON.parse(await readFile(authPath, 'utf8'));
+
+function credential(roles) {
+  for (const possible of [auth, auth.tokens, auth.roles, auth.accounts, auth.fixtures]) {
+    for (const role of roles) {
+      const found = possible?.[role];
+      if (typeof found === 'string') return found;
+      if (typeof found?.token === 'string') return found.token;
+    }
+  }
+  throw new Error(`Fixture role not found: ${roles.join(', ')}`);
+}
+
+const student = credential(['student', 'learner']);
+const teacher = credential(['teacher', 'instructor', 'assigned_teacher', 'assigned_instructor']);
+const other = credential(['other_student', 'second_student', 'foreign_student', 'otherStudent']);
+const providedTrial = process.env.PHVR_P1_QA_TRIAL;
+const evidenceDir = new URL(providedTrial ? './xr-readback/' : './artifacts/', import.meta.url);
+await mkdir(evidenceDir, { recursive: true });
+const evidence = { source: 'Actual localhost Laravel plus Chromium readback. Data sintetis.', runs: [] };
+
+async function apiRequest(path, token, data) {
+  const response = await fetch(api + path, {
+    method: data ? 'POST' : 'GET',
+    headers: { Accept: 'application/json', Authorization: `Bearer ${token}`, ...(data && { 'Content-Type': 'application/json' }) },
+    ...(data && { body: JSON.stringify(data) }),
+    signal: AbortSignal.timeout(25000),
+  });
+  assert(response.ok, `${response.status} ${path}`);
+  const envelope = await response.json();
+  assert.equal(envelope.success, true);
+  return envelope.data;
+}
+
+async function fixtureTrial() {
+  let state = await apiRequest('', student, { mode: 'assessment' });
+  const identifier = state.id;
+  async function action(name, input = {}) {
+    state = await apiRequest(`/${identifier}/events`, student, {
+      event_id: randomUUID(), sequence: state.sequence + 1, action: name, input,
+    });
+  }
+  await action('choose_route', { route: 'wet' });
+  await action('verify_readiness', { material: true, equipment: true });
+  await action('operate_wet');
+  await action('collect_sample');
+  await action('transfer_sample');
+  await action('receive_sample', { label: 'P1-WRONG-LABEL' });
+  assert(state.hold, 'Synthetic wrong label must cause HOLD');
+  await action('correct_label', { label: state.label });
+  await action('run_test', { sample: 'granule' });
+  await action('run_test', { sample: 'comparison' });
+  await action('submit_interpretation', { reason: 'Pertahankan jejak lot dan laporkan perbedaan pada dua sampel latihan untuk ditinjau.' });
+  return state;
+}
+
+const completed = providedTrial
+  ? await apiRequest(`/${encodeURIComponent(providedTrial)}`, student)
+  : await fixtureTrial();
+assert.equal(completed.stage, 'complete');
+assert.equal(completed.mode, 'assessment');
+assert.equal(completed.criteria['S06-R05'].points, null, 'Use an unreviewed test trial');
+evidence.upstream = providedTrial ? 'Supplied trial from local XR flow, unreviewed' : 'Completed using actual Laravel API, no XR input asserted';
+evidence.trial = completed.id;
+
+const browser = await chromium.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe' });
+async function load(page, token, expected) {
+  await page.goto(`${web}/?trial=${encodeURIComponent(completed.id)}`);
+  await page.locator('#session-token').fill(token);
+  await page.locator('#load-button').click();
+  await page.waitForFunction(message => document.querySelector('#status').textContent.includes(message), expected, { timeout: 35000 });
+}
+
+const rejects = [];
+try {
+  const desktop = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+  await desktop.route('**/*', route => {
+    const target = new URL(route.request().url());
+    if ([web, 'http://127.0.0.1:8766'].includes(target.origin)) return route.continue();
+    rejects.push(target.origin);
+    return route.abort();
+  });
+
+  const learnerPage = await desktop.newPage();
+  await load(learnerPage, student, 'dibaca dari server');
+  assert.equal(await learnerPage.locator('#review-form').isVisible(), false);
+  assert.match(await learnerPage.locator('[data-criterion="S06-R05"]').innerText(), /Belum dinilai/);
+  assert.match(await learnerPage.locator('#facts').innerText(), /Mahasiswa/);
+  assert.match(await learnerPage.locator('#events').innerText(), /HOLD/);
+  assert.match(await learnerPage.locator('#measurements').innerText(), /Serbuk pembanding/);
+  assert.equal(await learnerPage.locator('a[href^="#evidence-"]').count() > 0, true);
+  evidence.runs.push({ check: 'Learner reads trace, two samples and pending manual criterion', status: 'PASS' });
+
+  const deniedPage = await desktop.newPage();
+  await load(deniedPage, other, 'tidak');
+  assert.equal(await deniedPage.locator('#trial-detail').isVisible(), false);
+  evidence.runs.push({ check: 'Another student cannot read this trial in browser', status: 'PASS' });
+
+  const teacherPage = await desktop.newPage();
+  await load(teacherPage, teacher, 'dibaca dari server');
+  assert.equal(await teacherPage.locator('#review-form').isVisible(), true);
+  assert.match(await teacherPage.locator('#facts').innerText(), /Dosen/);
+  await teacherPage.locator('#review-level').selectOption('0');
+  await teacherPage.locator('#review-note').fill('Fixture teknis. Interpretasi belum mendukung simpulan yang dituntut pada contoh ini.');
+  await teacherPage.locator('#review-button').click();
+  await teacherPage.waitForFunction(() => document.querySelector('#status').textContent.includes('tersimpan'), null, { timeout: 35000 });
+  assert.match(await teacherPage.locator('[data-criterion="S06-R05"] dd').innerText(), /^0\s*\/\s*15$/);
+  await teacherPage.screenshot({ path: fileURLToPath(new URL('readback-dosen.png', evidenceDir)), fullPage: true });
+  evidence.runs.push({ check: 'Assigned teacher writes review with actual zero and evidence', status: 'PASS' });
+
+  const mobile = await browser.newContext({ ...devices['Pixel 7'], serviceWorkers: 'block' });
+  await mobile.route('**/*', route => {
+    const target = new URL(route.request().url());
+    if ([web, 'http://127.0.0.1:8766'].includes(target.origin)) return route.continue();
+    rejects.push(target.origin);
+    return route.abort();
+  });
+  const mobilePage = await mobile.newPage();
+  await load(mobilePage, student, 'dibaca dari server');
+  assert.match(await mobilePage.locator('[data-criterion="S06-R05"] dd').innerText(), /^0\s*\/\s*15$/);
+  assert.match(await mobilePage.locator('[data-criterion="S06-R02"] dd').innerText(), /Belum dinilai/);
+  assert.equal(await mobilePage.locator('#review-form').isVisible(), false);
+  assert(await mobilePage.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+  await mobilePage.screenshot({ path: fileURLToPath(new URL('readback-mahasiswa-hp.png', evidenceDir)), fullPage: true });
+  evidence.runs.push({ check: 'Learner sees zero and pending as distinct on Android emulation', status: 'PASS' });
+  assert.deepEqual(rejects, []);
+  const ownRead = await apiRequest(`/${encodeURIComponent(completed.id)}`, student);
+  await writeFile(new URL('own-readback.fixture.json', evidenceDir),
+    JSON.stringify({ success: true, data: ownRead }, null, 2) + '\n');
+  evidence.status = 'PASS';
+} catch (error) {
+  evidence.status = 'FAIL';
+  evidence.error = error.message;
+  throw error;
+} finally {
+  await browser.close();
+  await writeFile(new URL('READBACK-RESULT.json', evidenceDir), JSON.stringify(evidence, null, 2) + '\n');
+}

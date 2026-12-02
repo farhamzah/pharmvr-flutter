@@ -1,0 +1,184 @@
+"""Start a private synthetic MariaDB and the main Laravel HTTP app for one QA child."""
+
+import argparse
+import json
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import time
+import urllib.request
+
+
+ROOT = Path(__file__).resolve().parents[1]
+MYSQL_BIN = Path("C:/xampp/mysql/bin")
+HOST = "127.0.0.1"
+DB_NAME = "pharmvr_wave3_synthetic"
+DB_USER = "rnd_fixture"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+PORT_MIN = 49152
+PORT_MAX = 65000
+
+
+def free_port():
+    for _ in range(64):
+        port = PORT_MIN + secrets.randbelow(PORT_MAX - PORT_MIN + 1)
+        try:
+            with socket.socket() as listener:
+                listener.bind((HOST, port))
+        except OSError:
+            continue
+        return port
+    raise RuntimeError("No available isolated MariaDB loopback port in the approved range.")
+
+
+def connect(port, root_password, sql):
+    return subprocess.run(
+        [str(MYSQL_BIN / "mysql.exe"), "--no-defaults", "--protocol=TCP", f"--host={HOST}",
+         f"--port={port}", "--connect-timeout=3", "--user=root", "--batch", "--skip-column-names"],
+        input=sql + "\n", text=True, capture_output=True, timeout=12,
+        env=os.environ | {"MYSQL_PWD": root_password}, creationflags=NO_WINDOW,
+    )
+
+
+def launch(process_arguments, env, log):
+    with log.open("wb") as output:
+        return subprocess.Popen(process_arguments, cwd=ROOT, env=env, stdout=output,
+                                stderr=subprocess.STDOUT, creationflags=NO_WINDOW)
+
+
+def stop(child):
+    if child is None or child.poll() is not None:
+        return
+    child.terminate()
+    try:
+        child.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait(timeout=10)
+
+
+def prepare_database(runtime):
+    datadir = runtime / "data"
+    datadir.mkdir()
+    port = free_port()
+    root_password = secrets.token_hex(24)
+    app_password = secrets.token_hex(24)
+    with (runtime / "maria-init.log").open("wb") as logfile:
+        result = subprocess.run(
+            [str(MYSQL_BIN / "mysql_install_db.exe"), f"--datadir={datadir}",
+             f"--password={root_password}", f"--port={port}", "--skip-networking"],
+            cwd=ROOT, stdout=logfile, stderr=subprocess.STDOUT, timeout=90, creationflags=NO_WINDOW,
+        )
+    if result.returncode != 0:
+        raise RuntimeError(f"Isolated MariaDB initialization failed ({result.returncode})")
+
+    server = launch(
+        [str(MYSQL_BIN / "mysqld.exe"), "--no-defaults", f"--datadir={datadir}",
+         f"--bind-address={HOST}", f"--port={port}", "--skip-name-resolve", "--skip-log-bin", "--innodb-buffer-pool-size=64M",
+         "--explicit-defaults-for-timestamp=ON",
+         f"--pid-file={runtime / 'mysqld.pid'}", f"--log-error={runtime / 'mysqld-error.log'}"],
+        os.environ, runtime / "mysqld-stdio.log",
+    )
+    try:
+        identity = None
+        for _ in range(45):
+            if server.poll() is not None:
+                raise RuntimeError("Isolated MariaDB stopped during startup")
+            try:
+                with socket.create_connection((HOST, port), timeout=1):
+                    pass
+            except OSError:
+                time.sleep(.2)
+                continue
+            result = connect(port, root_password, "SELECT @@port, @@datadir, VERSION();")
+            if result.returncode == 0:
+                identity = result.stdout.strip().split("\t")
+                break
+            time.sleep(.2)
+        if identity is None or len(identity) != 3 or int(identity[0]) != port:
+            raise RuntimeError("Isolated MariaDB target could not be verified")
+        if Path(identity[1]).resolve() != datadir.resolve() or "MariaDB" not in identity[2]:
+            raise RuntimeError("MariaDB data directory or engine disagrees with the isolated run")
+
+        # Port and data directory are verified before even an isolated DB write.
+        sql = (
+            f"CREATE DATABASE {DB_NAME} CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+            f"CREATE USER '{DB_USER}'@'127.0.0.1' IDENTIFIED BY '{app_password}';"
+            f"CREATE USER '{DB_USER}'@'localhost' IDENTIFIED BY '{app_password}';"
+            f"GRANT ALL ON {DB_NAME}.* TO '{DB_USER}'@'127.0.0.1';"
+            f"GRANT ALL ON {DB_NAME}.* TO '{DB_USER}'@'localhost';"
+        )
+        if connect(port, root_password, sql).returncode != 0:
+            raise RuntimeError("Isolated MariaDB fixture schema could not be provisioned")
+        (runtime / "isolated-maria.marker").write_text("trusted local installation", encoding="utf-8")
+        print(f"Isolated MariaDB {identity[2]} verified on loopback.", flush=True)
+        return server, port, app_password, root_password
+    except BaseException:
+        stop(server)
+        raise
+
+
+def wait_laravel(server, port):
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    for _ in range(35):
+        if server.poll() is not None:
+            raise RuntimeError("Laravel server stopped during startup")
+        try:
+            with opener.open(f"http://{HOST}:{port}/up", timeout=15) as response:
+                if response.status == 200:
+                    return
+        except OSError:
+            time.sleep(.15)
+    raise RuntimeError("Laravel health check did not complete")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8776)
+    parser.add_argument("command", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    runtime = ROOT / "runtime" / ("maria-" + secrets.token_hex(8))
+    runtime.mkdir(parents=True)
+    print(f"Isolated runtime: {runtime.name}", flush=True)
+    maria, php = None, None
+    try:
+        maria, port, password, root_password = prepare_database(runtime)
+        env = os.environ | {
+            "PHARMVR_RND_QA_MARIA_RUN": runtime.name,
+            "PHARMVR_RND_QA_MARIA_PORT": str(port),
+            "PHARMVR_RND_QA_MARIA_PASSWORD": password,
+            "PHARMVR_RND_FIXTURE_AUTH": str(runtime / "fixture-auth.json"),
+            "PHARMVR_RND_SCHEMA_PROOF": str(runtime / "schema-proof.json"),
+            "PHARMVR_RND_API": f"http://{HOST}:{args.port}",
+        }
+        subprocess.run(["php", "qa/prepare.php"], cwd=ROOT, env=env, check=True, timeout=120)
+        if not (runtime / "fixture-auth.json").is_file():
+            raise RuntimeError("Main Laravel fixture accounts did not complete provisioning")
+        schema = json.loads((runtime / "schema-proof.json").read_text(encoding="utf-8"))
+        if len(schema["main_migrations"]) < 20 or "MariaDB" not in schema["database_engine"]:
+            raise RuntimeError("The main schema was not verified for this run")
+        server = ["php", "-S", f"{HOST}:{args.port}", "-t", str(ROOT / "qa"), str(ROOT / "qa/server.php")]
+        php = launch(server, env, runtime / "php-http.log")
+        wait_laravel(php, args.port)
+        print(f"Main Laravel with MariaDB ready at {env['PHARMVR_RND_API']}.", flush=True)
+        if command:
+            return subprocess.run(command, cwd=ROOT, env=env).returncode
+        print("Press Ctrl+C to stop this private preview.", flush=True)
+        return php.wait()
+    except KeyboardInterrupt:
+        return 130
+    finally:
+        stop(php)
+        if maria and maria.poll() is None:
+            try:
+                connect(port, root_password, "SHUTDOWN;")
+                maria.wait(timeout=10)
+            except (OSError, subprocess.TimeoutExpired):
+                stop(maria)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

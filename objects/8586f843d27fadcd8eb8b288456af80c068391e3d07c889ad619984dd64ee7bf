@@ -1,0 +1,7 @@
+$dir='E:\Flutter\pharmvrpro\output\PharmVR-P1-Wave7-20261129\release\d'
+$ErrorActionPreference='Stop'
+$local=Join-Path $dir 'STG01-NATIVE-OPERATOR.zip'
+if((Get-FileHash -Algorithm SHA256 -LiteralPath $local).Hash.ToLowerInvariant() -ne '9942be526f9615b67e14b32594209d9a1e99fcd1d8a3d121ffa4489c680b40dc'){throw 'BUNDLE_HASH_MISMATCH'}
+$options=@('-F','none','-oStrictHostKeyChecking=yes','-oPreferredAuthentications=password','-oPubkeyAuthentication=no','-oNumberOfPasswordPrompts=1','-oConnectTimeout=20','-oServerAliveInterval=15','-oServerAliveCountMax=3')
+Write-Host 'STG-01 Learning saja. Sandi VPS diminta pada transfer dan SSH. Setelah precheck PASS, pilih sandi privat Learning baru (minimum 16 karakter), dua kali. Username privat: owner-learning. Jangan kirim sandi ke chat.'
+Write-Output 'LOCAL_PREFIX_PASS_NO_NETWORK'

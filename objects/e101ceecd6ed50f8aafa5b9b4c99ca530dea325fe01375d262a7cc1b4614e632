@@ -1,0 +1,20 @@
+const fs=require('node:fs'),path=require('node:path'),root=path.resolve(__dirname,'..'),esbuild=require('../xr/node_modules/esbuild');
+const code=`
+import {machine,workstation} from './src/features/particle-b06/models';
+import {makeStation} from './src/features/particle-b02/models';
+import {GLTFExporter} from 'three/examples/jsm/exporters/GLTFExporter.js';
+import {Box3,Vector3} from 'three';
+import fs from 'node:fs';import path from 'node:path';
+globalThis.FileReader=class{readAsArrayBuffer(blob){blob.arrayBuffer().then(result=>{this.result=result;this.onloadend?.();});}};
+const out=process.argv[2];fs.mkdirSync(out,{recursive:true});const summary=[];
+for(const id of ['wurster','spray','preparation']){
+ const model=id==='preparation'?null:machine(id);if(model)model.animate(0,true,false);const root=model?model.root:workstation();
+ const glb=await new GLTFExporter().parseAsync(root,{binary:true,onlyVisible:false});
+ const file=path.join(out,id+'.glb');fs.writeFileSync(file,new Uint8Array(glb));const b=fs.readFileSync(file);if(b.toString('ascii',0,4)!=='glTF'||b.readUInt32LE(8)!==b.length)throw Error(id);
+ summary.push({id,file:id+'.glb',bytes:b.length,sceneBoundsIncludingStand:new Box3().setFromObject(root).getSize(new Vector3()).toArray()});
+}fs.writeFileSync(path.join(out,'INDEX.json'),JSON.stringify(summary,null,2));
+`;
+(async()=>{const bundle=path.join(__dirname,'export-temp.b06.mjs');try{
+ await esbuild.build({stdin:{contents:code,resolveDir:path.join(root,'xr')},bundle:true,platform:'node',format:'esm',outfile:bundle,logLevel:'silent'});
+ require('node:child_process').execFileSync(process.execPath,[bundle,path.join(root,'model')],{stdio:'inherit'});
+}finally{if(fs.existsSync(bundle))fs.unlinkSync(bundle);}})().catch(e=>{console.error(e);process.exitCode=1;});

@@ -1,0 +1,93 @@
+from pathlib import Path
+from runpy import run_path
+import json
+
+root = Path(__file__).resolve().parents[1]
+w13 = root.with_name('PharmVR-P1-Wave13-20261130')
+styles = run_path(str(w13/'qa/W13-pdf.py'))
+p, heading, table, banner, A4 = (styles[name] for name in ('p','heading','table','banner','A4'))
+Image, PageBreak, SimpleDocTemplate = (styles[name] for name in ('Image','PageBreak','SimpleDocTemplate'))
+
+
+def load(file):
+    path=root/file
+    return json.loads(path.read_text(encoding='utf-8-sig')) if path.is_file() else {}
+
+
+def footer(canvas, document):
+    canvas.setStrokeColor(styles['LINE'])
+    canvas.line(46,43,A4[0]-46,43)
+    canvas.setFillColor(styles['MUTED'])
+    canvas.setFont('PharmBody',8)
+    canvas.drawString(46,29,'PharmVR · R&D industri · Wave 14 R02')
+    canvas.drawRightString(A4[0]-46,29,f'30 November 2026  |  {document.page}')
+
+
+m=load('release/RELEASE-MANIFEST.json')
+b=load('qa/R02-BATCH-RESULT.json')
+workbook=load('qa/R02-SIMULATOR.json')
+batch_pass=b.get('status')=='PASS_LINKED_LOCAL_BROWSER_AND_VR_API'
+touch_pass=m['evidence']['gallery_touch']['status']=='PASS_LOCAL_GALLERY_GRANULATION'
+finished=b.get('final',{})
+browser_total=len(b.get('browser',[]))
+room_total=len(b.get('scene_browser',[]))
+http_total=len(b.get('http',[]))
+
+story=[p('PENERIMAAN KANDIDAT PHARMVR','label'),p('Wave 14 R02','hero'),p(m['candidate'],'label'),
+    p('Empat belas Sub-CPMK tetap memakai tujuh ruang R&D industri. Production, QC, QA, Warehouse dan Learning Gallery mendukung latihan proses dan pemeriksaan. Hasil Wave 14 yang diterima Owner menjadi baseline revisi ini.'),
+    table(['Bidang','Bukti kandidat','Keputusan'],[
+        ('R&D dan mesin',m['machine_summary']+' '+m['gallery_summary'],'Penerimaan visual dan kesetaraan terhadap OEM untuk 41 alat masih menunggu.'),
+        ('Batch tablet',m['batch_summary'],'Penyelesaian semua ruang 3D melalui browser dan neraca bahan antar mesin belum dibuktikan.'),
+        ('Assessment','Level objektif dan level dosen dipisah pada 100 pasangan kriteria–kasus.' if workbook else 'Workbook belum mempunyai bukti hitung.',
+         'Bobot dan metode dipertahankan. Skor resmi OFF.'),
+        ('Lintas aplikasi',m['browser_summary'],'Bukti lokal disematkan ke hash release.'),
+        ('Validasi', 'Register 210 butir dan 11 masukan LS4 tersedia pada portal offline.','Keputusan R02 tercatat menunggu pemeriksa.'),
+    ],[104,208,191]),
+    banner('Catatan penerimaan','Kandidat teknis lokal dapat diuji. Produk tervalidasi dan kesiapan penelitian menunggu bukti. Private staging serta Production HOLD.'),
+    PageBreak(),*heading('EXPLORER, TRAINING DAN PRACTICE','Inspeksi alat dan cara pengoperasian'),
+    p('Penanda komponen dibuat kecil dan nama serta fungsi tampil di panel. FBD memperlihatkan pengikat housing, dudukan filter, detail visual kantong dan potongan chamber. Pengunci troli, gerak blower dan keluaran HSG dipertahankan.'),
+    p('Panduan latihan pada alat utama mengikuti aliran bahan dan keadaan mesin. Pembanding mencakup model GEA untuk proses granulasi, Fette untuk kempa putar, Agilent untuk HPLC, Uhlmann untuk packaging, serta katalog pengujian tablet SOTAX. Rujukan lengkap dan batas fungsi tersedia pada portal mesin.'),
+]
+if (root/'qa/W14-FBD-PART.png').is_file():
+    story.extend([Image(str(root/'qa/W14-FBD-PART.png'),width=503,height=350,hAlign='LEFT'),
+                  p('Kantong filter FBD pada Machine Explorer. Tangkapan Chrome dari build Learning R02.','caption')])
+story.extend([p('Pemeriksaan OEM per alat masih diperlukan untuk proporsi, interaksi, ketepatan visual, toleransi dan perilaku operasional. Simulasi menggunakan parameter latihan.'),
+    PageBreak(),*heading('BATCH LATIHAN LOKAL','Satu identitas dari dokumen sampai FG'),
+    p(f"{browser_total} kelompok tindakan browser dan {http_total} pemeriksaan atau transaksi HTTP tercatat pada bukti batch."),
+    table(['Bagian','Arti bukti'],[
+        ('Order sampai bahan baku','Dokumen Order, PPIC dan PO disimpan melalui panel. Warehouse memeriksa lot, jumlah wadah, dan rujukan pemeriksaan bahan.'),
+        ('Higiene sampai Primary',f'Browser membuka {room_total} rute ruang asli dan mengirim UUID batch saat memulai sesi. Langkah yang tercatat mengikuti tindakan tiap ruang, dengan bukti sintetis yang dikirim lewat API uji.' if room_total else 'Sembilan sesi VR terikat pada UUID yang sama dan baru maju setelah server mengonfirmasi semua langkah latihan wajib.'),
+        ('Secondary','Pengendali pengemasan aktual dijalankan dari panel browser. BPR menyimpan karton baik, reject, sampel, sisa, dan rujukan sesi Blister. Jumlah berasal dari rekonsiliasi Secondary.'),
+        ('Warehouse, QC dan QA','Peran berbeda mencatat karantina, bukti uji, investigasi, koreksi, izin pemeriksaan ulang, pembacaan ulang, pelulusan dan dispatch.' if batch_pass else 'Langkah yang lulus dan tahap berhenti tercatat pada receipt batch. Otentikasi dan keputusan QA tetap diwajibkan.'),
+    ],[143,360]),
+])
+if batch_pass:
+    story.append(p(f"Riwayat akhir berisi {finished['revisions']} revisi dan {finished['cartons']} karton baik. Uji menolak pelulusan terlalu awal, pengiriman sebelum QA, penggantian langsung FAIL ke PASS, lot yang salah, dan sampel ulang yang sama dengan hasil gagal."))
+else:
+    story.append(p('Bagian batch yang belum lulus tetap menunggu pemeriksaan pada kandidat ini.'))
+if (root/'qa/R02-BATCH-DISPATCH.png').is_file():
+    story.extend([Image(str(root/'qa/R02-BATCH-DISPATCH.png'),width=435,height=297,hAlign='LEFT'),
+        p('Tangkapan Warehouse setelah server menyimpan pengiriman. BPR, lot dan revisi tetap dapat ditelusuri.','caption')])
+story.extend([PageBreak(),*heading('PENILAIAN, VALIDASI DAN PENELITIAN','Bukti, skor dan keputusan reviewer'),
+    table(['Bidang','Cara meninjau'],[
+        ('72 kriteria dan 108 aktivitas','Pertahankan pemetaan aktivitas Practice, 13 tugas Assessment dan 100 kaitan kriteria–kasus. Rancangan benar, parsial dan salah tetap tersedia pada matriks akademik.'),
+        ('Simulasi Master','Masukkan level 0–4 pada setiap pasangan kasus. Kriteria hibrida menunggu kedua level. Kriteria dirata-ratakan atas seluruh kasus. Modul dijumlahkan dari kriteria, lalu dikalikan bobot resmi produk.'),
+        ('RPS dan lima landasan','Pemetaan RPS–OBE, CAMIL, TPACK, Cognitive Apprenticeship dan CPOB dipertahankan. Master produk berjumlah 100%. S06 berbobot 8% di produk dan 7,5% di RPS asli.'),
+        ('210 butir dan LS4','Filter berdasarkan modul, mesin, materi, pedagogi, rubrik, metode ilmiah, atau perangkat. Keputusan dari formulir bersifat catatan reviewer yang ditautkan pada versi register.'),
+        ('Instrumen penelitian','Blueprint proposal 19 November, lembar observasi kosong, panduan kalibrasi, dan dokumen analisis kebutuhan disediakan. Naskah final tes 25 butir dan skala CAMIL 27 butir serta persetujuan akademik dan etik menunggu verifikasi.'),
+    ],[132,371]),
+    p('Pembagian existing tetap 34 deterministik, 32 hibrida, dan 6 review dosen. Level 0 yang sah tetap numerik. Kriteria belum lengkap tidak menghasilkan skor modul.'),
+    PageBreak(),*heading('PERANGKAT DAN STAGING','Batas penerimaan akhir'),
+    table(['Status','Lingkup','Bukti berikutnya'],[
+        ('VERIFIED LOCAL','Chrome desktop dan lintas aplikasi','Periksa receipt kandidat serta panduan mahasiswa, dosen dan administrator.'),
+        ('VERIFIED EMULATION' if touch_pass else 'PENDING','Layar sentuh di Chrome','Perangkat Android fisik dan APK sesudah sambungan HTTPS privat masih menunggu.'),
+        ('NOT RUN','Android Cardboard dan Meta Quest 3','Lakukan pemeriksaan gaze, HMI, controller, pause dan pemulihan memakai perangkat fisik.'),
+        ('PENDING','Penerimaan OEM 41 alat, penelitian dan keputusan validator','Sertakan perbandingan alat, pengujian langsung, keputusan dan rujukan pada butir register.'),
+        ('HOLD','Private staging dan Production','Diagnosis dan aktivasi privat memiliki persetujuan tersendiri. Bukti HTTPS, pemisahan akses, dan rollback mengikuti Agent D dan Root.'),
+    ],[120,181,202]),
+    p('Gunakan launcher R&D lokal dari kandidat. Portal review bisa dibuka dari ZIP yang diekstrak, dengan tautan ke Master, laporan dan bukti. Manifest memuat hash source, build, migrasi, dan APK build 14 yang dipertahankan.'),
+])
+
+pdf=root/'PharmVR-Laporan-Wave14-R02-2026-11-30.pdf'
+doc=SimpleDocTemplate(str(pdf),pagesize=A4,leftMargin=46,rightMargin=46,topMargin=47,bottomMargin=58,title='PharmVR Wave 14 R02')
+doc.build(story,onFirstPage=footer,onLaterPages=footer)

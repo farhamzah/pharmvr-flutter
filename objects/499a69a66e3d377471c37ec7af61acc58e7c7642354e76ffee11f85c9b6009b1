@@ -1,0 +1,359 @@
+"""Run Wave 10's admitted case/checkpoint paths against the actual Laravel and local MariaDB."""
+
+from collections import Counter
+from hashlib import sha256
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+import os
+from pathlib import Path
+import sys
+from uuid import uuid4
+
+
+QA = Path(__file__).resolve().parent
+ROOT = QA.parent
+W9 = ROOT.parent.parent / "PharmVR-P1-Wave9-20261130" / "backend-main"
+RUNTIME = Path(os.environ["PHARMVR_RND_SCHEMA_PROOF"]).parent
+spec = spec_from_file_location("wave9_qa", QA / "W9-operator-evidence-native.py")
+old = module_from_spec(spec)
+spec.loader.exec_module(old)
+
+CASES = [
+    "S08-CAPSULE", "S09-QC-PAIR", "S10-FILM", "S10-SUGAR", "S11-FBC", "S11-SD",
+    "S12-PROFILE", "S13-SUP", "S13-OVU", "S14-QBD",
+]
+FACTORIAL = ["factorial_ll", "factorial_lh", "factorial_hl", "factorial_hh"]
+CENTER = ["centre_1", "centre_2", "centre_3"]
+DESIGN = {"factorIds": ["blend", "compression"], "factorialRunRefs": FACTORIAL,
+          "centerRunRefs": CENTER, "confirmationRef": "confirm_1"}
+REASON = "Jurnal latihan menghubungkan pilihan saya dengan pembacaan batch pada lembar kerja."
+
+
+def save(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def object_step(trial, spec, value, *, actor="reviewer_xr", event=None, status=200):
+    return old.call(old.trial_path(trial) + "/events", actor, {
+        "event_id": event or str(uuid4()), "sequence": trial["sequence"] + 1, "action": "object_action",
+        "input": {"operation": spec["operation"], "intent": "perform", "value": value,
+                  "gesture": {"picked": spec["picked"], "destination": spec["destination"],
+                              "contact_points": list(range(1, spec["contact_count"] + 1))},
+                  "context": {"device_mode": "desktop", "input_method": "pointer", "assistance": "none"}},
+    }, status)
+
+
+def mechanical(trial, choices=None):
+    for spec in old.PLAN[trial["scenario_id"]]["operations"]:
+        default = spec["input"]
+        value = (choices or {}).get(spec["operation"], default.get("accepted", [default.get("min")])[0])
+        trial = object_step(trial, spec, value)
+        assert trial["events"][-1]["outcome"] == "accepted"
+
+    assert trial["stage"] == "complete"
+    return trial
+
+
+class Worksheet:
+    def __init__(self, trial):
+        self.trial = trial
+        self.path = old.trial_path(trial) + "/operator-records"
+        self.packet = old.call(self.path, "reviewer_xr")
+
+    def write(self, record, values, *, event=None, status=200, revision=None):
+        body = {"event_id": event or str(uuid4()), "revision": self.packet["revision"] if revision is None else revision,
+                "record_id": record, "values": values}
+        next_packet = old.call(self.path, "reviewer_xr", body, status)
+        if status == 200:
+            assert next_packet["revision"] == self.packet["revision"] + 1
+            saved = self.forms(next_packet)[record]
+            assert saved["values"] == values and saved["submitted"] and not saved["correction_required"]
+            self.packet = next_packet
+        return body
+
+    def forms(self, packet=None):
+        return {form["id"]: form for form in (packet or self.packet)["records"]}
+
+    def example(self, record):
+        return old.example(self.forms()[record])
+
+    def read(self):
+        return old.raw_own(self.trial)[0]["data"]
+
+
+def qc(w):
+    def count():
+        row = next(row for row in w.read()["technical_readbacks"] if row["methodRevision"] == "S09-QC-METHOD-SET-1")
+        assert row["results"]["draftCapProposal"] == 69 and row["results"]["draftCapApplied"] is False
+        return row["results"]["distinctCount"]["value"], row["results"]["bothFormsIncluded"]
+
+    w.write("qc_repeat", {"testId": "qc_visual_tablet", "conditionsConfirmed": True}, status=422)
+    w.write("qc_principle", w.example("qc_principle"))
+    for form in ["tablet", "capsule"]:
+        w.write("method_panel_" + form, w.example("method_panel_" + form))
+    for method in ["visual_tablet", "mass_tablet", "hardness", "thickness", "friability", "disintegration_tablet"]:
+        w.write("qc_" + method, {"conditionsConfirmed": method != "thickness"})
+    assert count() == (5, False)
+    assert w.read()["criteria"]["S09-R03"]["evidence_status"] == "pending"
+    w.write("qc_visual_capsule", {"conditionsConfirmed": True})
+    assert count() == (5, True)
+    w.write("qc_repeat", {"testId": "qc_visual_tablet", "conditionsConfirmed": True})
+    assert count() == (5, True)
+    w.write("qc_mass_capsule", {"conditionsConfirmed": True})
+    w.write("qc_disintegration_capsule", {"conditionsConfirmed": True})
+    w.write("qc_interpretation", w.example("qc_interpretation"))
+    own = w.read()
+    assert count() == (5, True)
+    bad = next(row for row in own["technical_readbacks"] if row.get("methodId") == "thickness")
+    assert bad["valid"] is False and bad["invalidReason"] == "METHOD_CONDITIONS_UNCONFIRMED"
+    report = own["criteria"]["S09-R05"]["typed_evidence"]["qc_report"][0]["value"]
+    test_set = own["criteria"]["S09-R03"]["typed_evidence"]["unique_valid_tests"][0]["value"]
+    assert bad["resultRef"] in report["resultRefs"] and bad["resultRef"] not in test_set["testRefs"]
+    repeat = next(row for row in own["technical_readbacks"] if row.get("originalRef"))
+    assert repeat["methodId"] == "visual" and repeat["originalRef"] in test_set["testRefs"]
+    assert repeat["resultRef"] in report["repeatRefs"]
+
+
+def dissolution(w):
+    w.write("dissolution_principle", w.example("dissolution_principle"))
+    w.write("dissolve_capsule", {"methodId": "basket", "conditionsConfirmed": False, "reason": REASON})
+    assert w.read()["criteria"]["S12-R03"]["evidence_status"] == "pending"
+    w.write("dissolve_repeat_capsule", {"methodId": "basket", "conditionsConfirmed": True, "reason": REASON})
+    for material in ["tablet", "granule"]:
+        w.write("dissolve_" + material, {"methodId": "paddle", "conditionsConfirmed": True, "reason": REASON})
+    w.write("dissolution_record", {"reason": REASON})
+    own = w.read()
+    profiles = own["criteria"]["S12-R04"]["typed_evidence"]["profile_calculation"]
+    assert len(profiles) == 3 and len({profile["value"]["methodRevision"] for profile in profiles}) == 3
+    assert all(len(profile["value"]["profileValues"]) == 2 for profile in profiles)
+    readbacks = own["technical_readbacks"]
+    assert len({row["sampleId"] for row in readbacks}) == 3
+    assert sum(not row["valid"] for row in readbacks) == 1 and sum(bool(row["originalRef"]) for row in readbacks) == 1
+    assert all(point["signal"]["unit"] == "AU" and point["profile"]["unit"] == "SIM_INDEX"
+               for row in readbacks for point in row["results"]["points"])
+    assert all([point["scheduledTime"]["value"] for point in row["results"]["points"]] == [2, 5] for row in readbacks)
+
+
+def qbd(w):
+    for record in ("qtpp_cqa_map", "risk_factor_register"):
+        w.write(record, w.example(record))
+    w.write("doe_run_confirm_1", {"execute": True}, status=422)
+    w.write("doe_design", DESIGN | {"factorIds": ["blend"]}, status=422)
+    w.write("doe_design", DESIGN | {"centerRunRefs": ["centre_1", "centre_2", "factorial_ll"]}, status=422)
+    w.write("doe_design", DESIGN)
+    assert "doe_run_confirm_1" not in w.forms()
+    w.write("doe_run_factorial_ll", {"execute": False}, status=422)
+    for slot in FACTORIAL + CENTER:
+        w.write("doe_run_" + slot, {"execute": True})
+    assert w.read()["criteria"]["S14-R03"]["evidence_status"] == "pending"
+    w.write("doe_run_confirm_1", {"execute": True})
+    for record in ("model_analysis", "confirmation_control", "reflection_transfer"):
+        w.write(record, w.example(record))
+    own = w.read()
+    readings = [row for row in own["technical_readbacks"] if row["source"] == "INSTRUMENT_OBSERVATION"]
+    assert len(readings) == 8 and len({row["resultRef"] for row in readings}) == 8
+    coords = [(row["raw"]["codedA"], row["raw"]["codedB"]) for row in readings]
+    assert set(coords[:4]) == {(-1, -1), (-1, 1), (1, -1), (1, 1)}
+    assert coords[4:7] == [(0, 0)] * 3 and coords[7] not in coords[:7]
+    calculation = next(row for row in own["technical_readbacks"] if row["source"] == "SERVER_DERIVATION")
+    assert calculation["results"]["centerSampleSd"] == {"value": 0.8, "unit": "SIM_INDEX"}
+    assert abs(calculation["results"]["confirmationResidual"]["value"] - 0.45) < 0.0001
+    design = own["criteria"]["S14-R03"]["typed_evidence"]["doe_design"][0]["value"]
+    assert design["factorIds"] == DESIGN["factorIds"] and design["confirmationRef"] == readings[-1]["resultRef"]
+
+
+def worksheet_case(case):
+    trial = old.start(case, "reviewer_xr")
+    w = Worksheet(trial)
+    assert w.packet["available"] is False and w.packet["records"] == [] and w.packet["observations"] == []
+    if case == "S08-CAPSULE":
+        old.call(w.path, None, status=401)
+        old.call(w.path, "other_student", status=404)
+        old.call(w.path, "teacher", status=403)
+        old.call(w.path, "inactive", status=403)
+        old.call(w.path + "?case_id=S13-OVU", status=422)
+        old.call(old.http.OWN + trial["id"], "reviewer_xr", status=403)
+        w.write("capsule_ipc", {"decision": "HOLD", "reason": REASON}, status=409)
+    trial = mechanical(trial, {"first": 2, "second": 5} if case == "S12-PROFILE" else None)
+    w = Worksheet(trial)
+    assert w.packet["available"] is True and w.packet["revision"] == 0
+    before = w.read()["criteria"]
+    if case in ("S09-QC-PAIR", "S12-PROFILE", "S14-QBD"):
+        {"S09-QC-PAIR": qc, "S12-PROFILE": dissolution, "S14-QBD": qbd}[case](w)
+    else:
+        for index, record in enumerate(w.forms()):
+            values = w.example(record)
+            if case == "S08-CAPSULE" and index == 0:
+                w.write(record, values | {"source": "SERVER_EVENT"}, status=422)
+                w.write(record, values, event=trial["events"][0]["event_id"], status=409)
+            body = w.write(record, values)
+            if case == "S08-CAPSULE" and index == 0:
+                assert old.call(w.path, "reviewer_xr", body) == w.packet
+                old.call(w.path, "reviewer_xr", body | {"values": values | {"riskId": "underfill"}}, 409)
+                w.write(record, values, revision=0, status=409)
+                w.write(record, values, status=409)
+    envelope, digest = old.raw_own(trial, str(QA / ("W10-own-" + case + ".json")))
+    own = envelope["data"]
+    after = own["criteria"]
+    assert set(before) == set(after)
+    assert all(value["evidence_status"] == "valid" for value in after.values()), (case, after)
+    assert own["official_grade_available"] is False and own["attainment"] == {"state": "not_assessed", "value": None}
+    assert own["events"] == trial["events"] and own["sequence"] == trial["sequence"]
+    assert not own["can_review"]
+    assert "fixture_snapshot" not in own and "operator_record_revision" not in own
+    readbacks = own["technical_readbacks"]
+    stored_refs = {event["event_id"] for event in own["events"]}
+    derived_stored_refs = {event for row in readbacks for event in row["eventRefs"]}
+    assert all(row["methodRevision"] and row["sampleId"] and row["datasetKind"] == "SYNTHETIC" for row in readbacks)
+    source_counts = Counter()
+    for id, row in after.items():
+        assert row["points"] is None and row["grade_status"] == "not_graded"
+        assert row["evidence_event_ids"] and set(row["evidence_event_ids"]) & stored_refs
+        for key, typed in row["typed_evidence"].items():
+            assert key in old.CATALOG[id]["evidence_keys"]
+            source_counts.update(item["source"] for item in typed)
+    if case.startswith("S13"):
+        cavities = after["S13-R04"]["typed_evidence"]["cavity_fill"]
+        batch = after["S13-R08"]["typed_evidence"]["batch_document"][0]["value"]
+        assert len(cavities) == 10 and len({event["value"]["unitId"] for event in cavities}) == 10
+        assert batch["cavityRefs"] == [event["value"]["cavityId"] for event in cavities]
+        assert batch["formId"] == ("sup" if case == "S13-SUP" else "ovu")
+    if case in ("S08-CAPSULE", "S09-QC-PAIR"):
+        faculty = old.call(old.trial_path(trial), "teacher")
+        assert faculty["criteria"] == after and faculty["technical_readbacks"] == readbacks
+        old.call(old.trial_path(trial), "other_teacher", status=404)
+        old.call(old.trial_path(trial) + "/reviews", "teacher", {
+            "review_id": str(uuid4()), "expected_revision": 0, "level": 4, "note": REASON,
+        }, 409)
+    print(f"PASS {case}: {len(after)} linked case/criterion pairs, {len(readbacks)} readbacks", flush=True)
+    return {"trial_id": own["id"], "case_revision": own["scenario_version"], "raw_own_sha256": digest,
+            "before": {key: value["evidence_status"] for key, value in before.items()},
+            "after": {key: value["evidence_status"] for key, value in after.items()},
+            "pair_proof": {key: {"sources": value["typed_evidence"], "event_ids": value["evidence_event_ids"]}
+                           for key, value in after.items()},
+            "source_counts": dict(source_counts), "mechanical_sequence": own["sequence"],
+            "operator_revision": w.packet["revision"], "readback_count": len(readbacks),
+            "readback_event_ref_count": len(derived_stored_refs)}
+
+
+def write_matrix(results):
+    parent_path = W9 / "qa/W9-criterion-case-matrix.json"
+    parent_raw = parent_path.read_bytes()
+    rows = json.loads(parent_raw)["pairs"]
+    inherited = [row for row in rows if row["evidence_status"] == "valid"]
+    assert len(inherited) == 51 and len({row["criterion_id"] for row in inherited}) == 37
+    for row in rows:
+        case = results.get(row["case_id"])
+        if case:
+            key = row["criterion_id"]
+            row["wave10_observed_before"] = case["before"][key]
+            row["wave10_native_recheck"] = case["after"][key]
+            if row["evidence_status"] == "valid":
+                assert case["before"][key] == "valid", (row["case_id"], key)
+            else:
+                row["evidence_status"] = case["after"][key]
+                row["basis"] = "W10_NATIVE_MARIADB"
+    added = [row for row in rows if row["basis"] == "W10_NATIVE_MARIADB"]
+    assert len(added) == 49 and len({row["criterion_id"] for row in added}) == 35
+    assert len(rows) == 100 and all(row["evidence_status"] == "valid" and row["official_grade_available"] is False for row in rows)
+    save(QA / "W10-criterion-case-matrix.json", {
+        "wave9_matrix_sha256": sha256(parent_raw).hexdigest(), "retained_pairs": len(inherited), "added_pairs": len(added),
+        "verified_criteria": len({row["criterion_id"] for row in rows}), "verified_pairs": len(rows),
+        "basis_counts": dict(Counter(row["basis"] for row in rows)), "pairs": rows,
+    })
+
+
+def local():
+    old.authorize_reviewer()
+    cases = {case: worksheet_case(case) for case in CASES}
+    trial = mechanical(old.start("S12-PROFILE", "reviewer_xr"), {"first": 4, "second": 2})
+    worksheet = Worksheet(trial)
+    worksheet.write("dissolve_tablet", {"methodId": "paddle", "conditionsConfirmed": True, "reason": REASON})
+    reading = worksheet.read()["technical_readbacks"][0]
+    assert reading["valid"] is False and reading["invalidReason"] == "SAMPLE_TIMES_NOT_INCREASING"
+    assert "dissolution_record" not in worksheet.forms()
+    old.QA = RUNTIME
+    old.verify(high_case_operator_status=200)
+    old.verify_receipt_and_faculty()
+    regression = json.loads((RUNTIME / "W9-operator-evidence-native-result.json").read_text(encoding="utf-8"))
+    assert regression["pair_count"] == 43 and regression["criterion_count"] == 33
+    write_matrix(cases)
+    schema = json.loads((RUNTIME / "schema-proof.json").read_text(encoding="utf-8"))
+    save(QA / "W10-native-result.json", {
+        "status": "PASS_W10_LARAVEL_MARIADB", "database_engine": schema["database_engine"],
+        "migrations": len(schema["main_migrations"]), "cases": cases,
+        "new_pairs": 49, "new_criteria": 35, "retained_pairs": 51, "retained_criteria": 37,
+        "combined_pairs": 100, "combined_criteria": 72, "wave9_live_regression_pairs": regression["pair_count"],
+        "wave8_mechanical_rechecks": 8, "w9_faculty_receipt_rechecked": True, "official_grade_available": False,
+        "negative_checks": ["unauthenticated", "inactive", "foreign student", "foreign faculty", "early submission",
+            "cross-ledger UUID", "same-ID different request", "stale revision", "mutable saved record", "client-authored source",
+            "QC one form", "QC duplicate", "QC invalid measurement", "dissolution invalid conditions", "dissolution reversed times",
+            "DoE premature confirmation", "DoE one factor", "DoE wrong design points", "DoE unexecuted action", "official review locked"],
+    })
+
+
+def faults():
+    old.authorize_reviewer()
+    cases = {}
+    targets = {
+        "S10-SUGAR": ("coat_defect_review", "S10-R05", {"phaseId": "polish", "defectId": "roughness",
+                                                         "decision": "HOLD", "rationale": REASON}),
+        "S11-FBC": ("diagnosis", "S11-R04", {"symptomId": "wet", "causeCandidateId": "air",
+                                               "decision": "HOLD", "explanation": REASON}),
+        "S13-OVU": ("shape_diagnosis", "S13-R07", {"cavityId": "MOLD-OVU-10", "defectId": "short_fill",
+                                                    "decision": "HOLD", "reason": REASON}),
+    }
+    for case, (record, criterion, values) in targets.items():
+        trial = old.start(case, "reviewer_xr")
+        plan = old.PLAN[case]
+        deviation = plan["deviation"]
+        hold_id = correction_id = None
+        for spec in plan["operations"]:
+            setting = spec["input"]
+            value = setting.get("accepted", [setting.get("min")])[0]
+            if spec["operation"] == deviation["operation"]:
+                trial = object_step(trial, spec, value)
+                assert trial["events"][-1]["outcome"] == "hold" and trial["hold"]
+                hold_id = trial["events"][-1]["event_id"]
+                assert old.call(old.trial_path(trial) + "/operator-records", "reviewer_xr")["available"] is False
+                path = old.trial_path(trial) + "/events"
+                trial = old.call(path, "reviewer_xr", {
+                    "event_id": str(uuid4()), "sequence": trial["sequence"] + 1, "action": "object_action",
+                    "input": {"operation": spec["operation"], "intent": "correct", "value": deviation["accepted"],
+                              "gesture": {"picked": deviation["picked"], "destination": deviation["destination"],
+                                          "contact_points": list(range(1, deviation["contact_count"] + 1))},
+                              "context": {"device_mode": "desktop", "input_method": "pointer", "assistance": "none"}},
+                })
+                last = trial["events"][-1]
+                assert last["outcome"] == "corrected" and last["correction_ref"] == hold_id and not trial["hold"]
+                correction_id = last["event_id"]
+                if case == "S13-OVU":
+                    path = old.trial_path(trial) + "/events"
+                    partial_fill = {
+                        "operation": "fill", "intent": "perform", "value": value,
+                        "gesture": {"picked": spec["picked"], "destination": spec["destination"],
+                                    "contact_points": list(range(1, 10))},
+                        "context": {"device_mode": "desktop", "input_method": "pointer", "assistance": "none"},
+                    }
+                    old.call(path, "reviewer_xr", {"event_id": str(uuid4()), "sequence": trial["sequence"] + 1,
+                                                   "action": "object_action", "input": partial_fill}, 422)
+            trial = object_step(trial, spec, value)
+            assert trial["events"][-1]["outcome"] == "accepted"
+        worksheet = Worksheet(trial)
+        worksheet.write(record, values)
+        own = worksheet.read()
+        result = own["criteria"][criterion]
+        assert result["evidence_status"] == "valid" and result["points"] is None
+        assert hold_id in result["evidence_event_ids"] and correction_id in result["evidence_event_ids"]
+        cases[case] = {"criterion_id": criterion, "hold_event_id": hold_id, "corrected_event_id": correction_id,
+                       "related_event_ids": result["evidence_event_ids"], "typed_evidence": result["typed_evidence"]}
+        print(f"PASS {case}: fault, correction and faculty-review context retained.", flush=True)
+    save(QA / "W10-deviation-result.json", {"status": "PASS_W10_LARAVEL_MARIADB_DEVIATIONS", "cases": cases,
+                                             "partial_ten_cavity_fill_rejected": True, "official_grade_available": False})
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--faults"]:
+        faults()
+    else:
+        local()

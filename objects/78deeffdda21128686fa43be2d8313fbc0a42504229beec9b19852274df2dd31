@@ -1,0 +1,10 @@
+@props(['controlId' => 'studio-language'])
+<form action="{{ route('admin.language.update') }}" method="POST" class="flex flex-wrap items-center gap-2 text-sm">
+    @csrf
+    <label for="{{ $controlId }}" class="font-semibold">{{ __('Language settings') }}</label>
+    <select id="{{ $controlId }}" name="locale" class="studio-field" aria-label="{{ __('Display language') }}">
+        <option value="id" @selected(app()->getLocale() === 'id')>Bahasa Indonesia</option>
+        <option value="en" @selected(app()->getLocale() === 'en')>English</option>
+    </select>
+    <button type="submit" class="rounded-xl border border-divider px-3 py-2 font-semibold">{{ __('Save language') }}</button>
+</form>

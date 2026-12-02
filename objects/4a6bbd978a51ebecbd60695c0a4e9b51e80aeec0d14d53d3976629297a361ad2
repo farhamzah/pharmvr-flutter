@@ -1,0 +1,181 @@
+import fs from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { Workbook, SpreadsheetFile } from '@oai/artifact-tool';
+
+const leaf = name => fileURLToPath(new URL(name, import.meta.url));
+const data = JSON.parse(await fs.readFile(leaf('W10-report-data.json'), 'utf8'));
+const workbook = Workbook.create();
+const palettes = { ink: '#193743', navy: '#153A45', green: '#076660', pale: '#EAF5F2', amber: '#FFF1D3', white: '#FFFFFF' };
+const ordered = ['Ringkasan','Modul 14','Rubrik 72','Hubungan Bukti','Skenario','Aktivitas VR','Alat 41','Perangkat',
+  'Formula','Roadmap','Blocker','Kurikulum','Indikator RPS','Definisi Bukti','RPS asli','Sumber'];
+const sheets = Object.fromEntries(ordered.map(name => [name, workbook.worksheets.add(name)]));
+const column = n => n < 26 ? String.fromCharCode(65+n) : column(Math.floor(n/26)-1)+column(n%26);
+const titlePos = 2;
+const headersPos = 4;
+const start = headersPos+1;
+
+function table(name, title, note, headers, rows, widths, rowHeight=32) {
+  const sheet = sheets[name];
+  const last = column(headers.length-1);
+  const end = headersPos+rows.length;
+  sheet.showGridLines = false;
+  const area = sheet.getRange('A2:'+last+end);
+  area.format.font.name = 'Arial';
+  area.format.font.size = 10;
+  area.format.font.color = palettes.ink;
+  area.format.verticalAlignment = 'center';
+  sheet.getRange('A'+titlePos).values = [[title]];
+  sheet.getRange('A'+titlePos).format.font.size = 15;
+  sheet.getRange('A'+titlePos).format.font.bold = true;
+  sheet.getRange('A'+titlePos+':'+last+titlePos).format.rowHeight = 25;
+  sheet.getRange('A3').values = [[note]];
+  sheet.getRange('A3').format.font.italic = true;
+  const head = sheet.getRange('A'+headersPos+':'+last+headersPos);
+  head.values = [headers];
+  head.format.fill = palettes.navy;
+  head.format.font.color = palettes.white;
+  head.format.font.bold = true;
+  head.format.horizontalAlignment = 'center';
+  head.format.wrapText = true;
+  head.format.rowHeight = 29;
+  const body = sheet.getRange('A'+start+':'+last+end);
+  if (rows.length) body.values = rows;
+  body.format.wrapText = true;
+  body.format.rowHeight = rowHeight;
+  widths.forEach((width,index) => sheet.getRange(column(index)+':'+column(index)).format.columnWidth = width);
+  if (rows.length>20) sheet.freezePanes.freezeRows(headersPos);
+  return sheet;
+}
+
+const summary = table('Ringkasan','PharmVR | Master Pengembangan Wave 10','30 November 2026 · R&D industri dan keterlacakan OBE',
+  ['Ukuran', 'Hasil', 'Target / konteks', 'Keterangan'],
+  [
+    ['Kriteria S08–S14 dengan bukti lokal Wave 10',data.counts.focus,data.counts.focusTarget,'MariaDB lokal, data latihan sintetis'],
+    ['Hubungan kriteria–skenario teruji total',data.counts.verifiedPairs,100,'Termasuk 51 hubungan yang dipertahankan dari Wave 9'],
+    ['Kriteria dengan pembuktian teknis',data.counts.verifiedCriteria,72,data.counts.openPairs+' hubungan bukti teknis masih terbuka'],
+    ['Total bobot master produk',null,100,'Bobot master produk dalam satuan persen'],
+    ['Subtotal 14 Sub-CPMK pada RPS asli',null,99.5,'UAS tercetak 10%, UTS tidak mencantumkan bobot'],
+    ['Bobot S06 pada master produk',null,8,'Bobot pada RPS asli 7,5%'],
+    ['Kartu edukasi peralatan',data.counts.educationCards,41,'15 indikator mutu untuk 41 alat. Lihat tab Alat 41.'],
+    ['STG-01', 'Belum aktif','Diagnosis selesai','Status HTTP percobaan belum diketahui. Lihat Blocker.'],
+    ['Skor akademik resmi','OFF','Seluruh modul','Poin simulasi Excel dan draf uji tersendiri.'],
+  ],[47,17,21,68],31);
+summary.tabColor = palettes.green;
+summary.getRange('B8:B10').formulas = [
+  ["=SUM('Modul 14'!E5:E18)"], ["=SUM('Modul 14'!D5:D18)"], ["='Modul 14'!E10"],
+];
+summary.getRange('B5:B7').format.fill = palettes.pale;
+
+const modules = table('Modul 14','Status 14 Sub-CPMK','Bobot ditulis dalam satuan persen. Validasi dan penerimaan berlaku per build.',
+  ['ID','Topik','CPMK dari RPS','RPS (%)','Master (%)','Cakupan','Skenario','Rubrik','Bukti lokal','Bukti W10',
+   'Implementasi','Pengujian','Validasi','Penerimaan','Cakupan teknis'],
+  data.modules,[8,29,30,13,13,23,37,11,13,12,29,29,24,24,65],46);
+modules.tabColor = palettes.green;
+modules.getRange('D5:E18').setNumberFormat('0.##');
+
+const rubric = table('Rubrik 72','Rubrik dan status bukti per kriteria','Level simulasi Excel dapat diisi 0–4 setelah menilai bukti pada percobaan latihan.',
+  ['ID','Modul','Indikator VR','Kriteria','Poin maks.','Metode','Level 0','Level 1','Level 2','Level 3','Level 4','Status bukti',
+   'Hubungan lulus','Status skor','Level simulasi','Poin simulasi'],
+  data.criteria.map(row=>[...row,null,null]),[15,9,15,38,11,23,43,43,43,43,48,29,13,24,13,13],58);
+rubric.getRange('O5:O76').format.fill = palettes.amber;
+rubric.dataValidations.add({range:'O5:O76',rule:{type:'whole',operator:'between',formula1:0,formula2:4}});
+rubric.getRange('P5:P76').formulas = data.criteria.map((_,index)=>{
+  const row=index+5;
+  return ['=IF(O'+row+'="","",IF(AND(ISNUMBER(O'+row+'),O'+row+'=INT(O'+row+'),O'+row+'>=0,O'+row+'<=4),E'+row+'*O'+row+'/4,""))'];
+});
+rubric.getRange('P5:P76').setNumberFormat('0.00');
+
+const pairSheet = table('Hubungan Bukti','100 hubungan kriteria–skenario','Bukti lokal melekat pada kasus dan revisi tertentu.',
+  ['Kriteria','Modul','Kasus','Revisi kasus','Definisi bukti','Hasil teknis','Tanda terima'],data.pairs,
+  [14,10,31,35,56,27,51],48);
+pairSheet.getRange('F5:F104').conditionalFormats.add('containsText',{text:'Terbuka',format:{fill:palettes.amber}});
+
+table('Skenario','18 skenario industri R&D','Tujuh ruang digunakan sesuai alur fasilitas yang sudah tersedia.',
+  ['Kasus','Revisi','Skenario','Modul','Ruang dari registry','Alat terkait','Operasi','Operasi HOLD'],
+  data.cases,[30,36,54,17,22,50,13,25],38);
+table('Aktivitas VR','108 operasi Practice','Kode tindakan dan target fisik mengikuti registry dan workbench.',
+  ['Kasus','Urutan','ID operasi','Operasi','Sumber','Tujuan','Jenis input','Kontak unik','Kunci bukti lokal'],
+  data.operations,[30,12,22,45,20,22,17,13,28],36);
+
+const gateTitles = {
+  visual_realism:'Realisme',oem_reference_fit:'Acuan OEM',component_completion:'Detail komponen',
+  educational_material:'Materi',part_interactivity:'Interaksi bagian',internal_mechanism:'Mekanisme',
+  parameter_control:'Parameter',full_operation:'Operasi',process_response:'Respons',
+  troubleshooting:'Troubleshooting',four_learning_modes:'Mode belajar',obe_integration:'OBE',
+  device_test:'Perangkat',scientific_validation:'Validasi ilmiah',owner_visual_acceptance:'Penerimaan Owner',
+};
+table('Alat 41','Tracker mutu 41 alat','Status penerimaan per indikator berasal dari baseline. Kartu dan bukti teknis ditunjukkan sesuai lingkup.',
+  ['ID alat','Nama','Modul','Fasilitas','Kartu edukasi','Pembaruan yang tercatat','Tanda terima',...data.gates.map(key=>gateTitles[key]??key)],
+  data.machines,[25,37,25,31,29,61,54,...data.gates.map(()=>18)],49);
+table('Perangkat','Matriks empat mode perangkat','Uji Chrome lokal, emulasi dan uji perangkat fisik dicatat menurut lingkup masing-masing.',
+  ['Jenis','ID','Mode','Lingkungan target','Bukti lokal / emulasi','Uji target fisik','Validasi','Target pemeriksaan'],
+  data.devices,[15,32,23,47,60,24,25,77],44);
+
+table('Formula','Rumus penilaian dan status penggunaan','Skor akademik resmi tetap OFF.',
+  ['Keluaran','Rumus','Syarat penggunaan','Status'],
+  [
+    ['Poin kriteria draf','Poin maksimum × level ÷ 4','Level 0–4 dari evaluasi yang sah. Bukti dan alasan tinjauan terdokumentasi.','Draf'],
+    ['Skor modul','Jumlah poin kriteria, maksimum 100','Semua kriteria wajib diperiksa. Bila bukti belum cukup, hasil modul tetap kosong.','Draf'],
+    ['Agregat master produk','Σ (skor modul × bobot produk) ÷ 100','14 skor modul lengkap; bobot S06 8%.','Rumus master produk'],
+    ['Indeks empat modul disertasi','Σ (skor × bobot RPS 5, 7,5, 10, 5) ÷ 27,5',
+      'Hanya bila disahkan dan seluruh nilai yang dipersyaratkan tersedia.','Menunggu persetujuan protokol'],
+    ['Nilai akademik RPS','Belum diaktifkan','Sahkan pemetaan, komponen UTS/UAS dan bobot resmi.','OFF'],
+    ['CPL','Belum dihitung','Sahkan tautan CPL–CPMK dan aturan agregasi yang tercatat.','HOLD'],
+    ['Panel QC S09','Sedikitnya lima metode unik sah; uji ulang tidak menambah jumlah',
+      'Mencakup tablet dan kapsul. Rancangan cap 69 menunggu pengesahan dan tidak diterapkan sebagai nilai resmi.','Draf'],
+    ['Porsi S10','Film coating 70%, sugar coating 30%','Porsi pembelajaran sesuai rancangan. Penggunaan untuk skor menunggu pengesahan.','Draf'],
+  ],[35,54,72,30],50);
+table('Roadmap','Target Wave 9–14','Target penerimaan dikunci sampai Wave 14.',
+  ['Wave','Fokus','Penerimaan','Dependency','PIC'],data.roadmap,[10,45,69,56,27],55);
+table('Blocker','Blocker dan keputusan terbuka','D membatasi operasi VPS pada izin dan kandidat yang sah.',
+  ['Topik','Status','Temuan','PIC','Target berikutnya'],data.blockers,[38,17,64,28,76],52);
+table('Kurikulum','CPL, CPMK dan Sub-CPMK','Rumusan sumber. Pemetaan resmi CPL ke CPMK per pasangan menunggu pengampu.',
+  ['Jenis','Kode','Pernyataan','Lokasi sumber'],
+  [...data.statements,...data.originalOutcomes.map(([code,body])=>['Sub-CPMK',code,body,'RPS p. 1'])],
+  [17,16,106,22],42);
+table('Indikator RPS','Indikator asli dan kode operasional','Kode tercetak dipertahankan. Baris S01 7.3 berakhir pada potongan scan.',
+  ['Modul','Halaman','Kode tercetak','Rumusan sumber','Kode operasional dan kriteria'],
+  data.rpsIndicators.map(row=>[...row,data.criteria.filter(criterion=>criterion[1]===row[0])
+    .map(criterion=>criterion[2]+' / '+criterion[0]).filter((_,index,all)=>all.indexOf(all[index])===index).join(', ')]),
+  [12,12,16,74,65],45);
+table('Definisi Bukti','80 definisi bukti bertipe','Otoritas bukti tercatat pada kontrak. Validitas akademik tetap memerlukan telaah.',
+  ['Kunci','Otoritas','Field wajib','Satuan','Syarat validitas','Pemakaian skor','Status persetujuan'],data.definitions,
+  [30,24,60,27,75,45,33],48);
+table('Sumber','Sumber dan sidik berkas','Jalur di bawah relatif terhadap folder output PharmVR.',
+  ['Berkas','Lokasi','SHA-256'],data.knownSources,[54,82,68],39);
+
+const scan = sheets['RPS asli'];
+scan.showGridLines = false;
+scan.getRange('A2').values = [['RPS asli | Formulasi dan Teknologi Sediaan Solid Universitas Padjadjaran']];
+scan.getRange('A2').format.font.name = 'Arial';
+scan.getRange('A2').format.font.size = 15;
+scan.getRange('A2').format.font.bold = true;
+scan.getRange('A3').values = [['Sidik SHA-256 PDF ' + data.rpsPdfSha256]];
+const scanWidth=890;
+const scanHeight=Math.round(scanWidth*1263/893);
+const scanRows=Math.ceil(scanHeight/20)+3;
+for(const [index,path] of data.originalScans.entries()){
+  const row=5+index*scanRows;
+  scan.getRange('A'+row+':M'+(row+scanRows-1)).format.rowHeightPx = 20;
+  scan.getRange('A'+row).values = [['Halaman '+(index+1)+(index===3?' · Kosong pada dokumen asli':'')]];
+  scan.images.add({dataUrl:'data:image/png;base64,'+(await fs.readFile(path)).toString('base64'),
+    anchor:{from:{row:row,col:0},extent:{widthPx:scanWidth,heightPx:scanHeight}}});
+}
+
+workbook.recalculate();
+const [master,rps,s06] = summary.getRange('B8:B10').values.flat();
+if (master!==100 || rps!==99.5 || s06!==8) throw new Error('Perhitungan bobot di workbook tidak sesuai baseline.');
+if (rubric.getRange('P5').values[0][0]!=='') throw new Error('Level kosong harus mempertahankan poin simulasi kosong.');
+rubric.getRange('O5').values=[[0]];
+if (rubric.getRange('P5').values[0][0]!==0) throw new Error('Level sah 0 harus menghasilkan poin 0.');
+rubric.getRange('O5').values=[[4]];
+if (rubric.getRange('P5').values[0][0]!==data.criteria[0][4]) throw new Error('Level 4 harus menghasilkan poin maksimum.');
+rubric.getRange('O5').values=[[null]];
+workbook.recalculate();
+
+const output = leaf('../PharmVR-Master-Wave10-2026-11-30.xlsx');
+const file = await SpreadsheetFile.exportXlsx(workbook);
+await file.save(output);
+const preview = await workbook.render({sheetName:'Ringkasan',range:'A1:D13',scale:1,format:'png'});
+await fs.writeFile(leaf('W10-Excel-ringkasan.png'),new Uint8Array(await preview.arrayBuffer()));
+console.log(JSON.stringify({workbook:output,sheets:ordered.length,master,rps,s06,criteria:data.criteria.length,pairs:data.pairs.length}));

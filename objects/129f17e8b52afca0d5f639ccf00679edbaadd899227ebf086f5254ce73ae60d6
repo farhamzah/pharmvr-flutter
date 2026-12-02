@@ -1,0 +1,61 @@
+from pathlib import Path
+import json
+from xml.sax.saxutils import escape
+from reportlab.pdfgen.canvas import Canvas
+from reportlab.lib.pagesizes import landscape,A4
+from reportlab.lib import colors
+from reportlab.platypus import Paragraph
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.utils import ImageReader
+root=Path(__file__).resolve().parents[1]
+j=json.loads((root/'qa/B02-ACTUAL.json').read_text())
+def proof(p):return json.loads((root/'qa'/p).read_text())
+doc=Canvas(str(root/'LAPORAN-R03-B02.pdf'),pagesize=landscape(A4));doc.setTitle('PharmVR R03-B02 | Review Pilot Plant 04')
+w,h=landscape(A4);ink='#153e42';accent='#176a68';muted='#486368'
+def text(x,y,txt,size=12,width=360,bold=False,color=ink):
+ para=Paragraph(escape(txt),ParagraphStyle('p',fontName='Helvetica-Bold' if bold else 'Helvetica',fontSize=size,leading=size*1.32,textColor=colors.HexColor(color)))
+ _,height=para.wrap(width,1000);para.drawOn(doc,x,y-height);return y-height-7
+def photo(p,x,y,width,height):
+ if not p.exists():return
+ im=ImageReader(str(p));iw,ih=im.getSize();scale=min(width/iw,height/ih);a,b=iw*scale,ih*scale
+ doc.drawImage(im,x+(width-a)/2,y+(height-b)/2,width=a,height=b,mask='auto')
+def page(n,title):
+ doc.setFillColor(colors.HexColor('#f5f8f5'));doc.rect(0,0,w,h,fill=1,stroke=0)
+ text(32,h-20,'PHARMVR   /   R&D FORMULASI   /   PILOT PLANT 04',10,700,True,accent);text(32,h-45,title,22,780,True)
+ doc.setStrokeColor(colors.HexColor('#c1d0c9'));doc.line(32,32,w-32,32);text(32,25,'1 Desember 2026   |   R03-B02   |   Kandidat lokal untuk penelaahan Owner dan pengampu',9,660,False,muted);text(w-55,25,str(n)+'/5',9,40,True)
+def next():doc.showPage()
+page(1,'Pengembangan ukuran partikel dan granulasi kering')
+photo(root/'qa/B02-PANORAMA.png',32,218,467,276)
+y=text(524,492,'Apa yang dapat diuji',15,275,True)
+for t in ['Profil B memadukan HSG 10 L dengan MP-1 Development Bowl. Premiks 2–3 kg merupakan usulan trial simulasi.','Empat alat B02 memakai mekanisme dan wadah berbeda. Pita kompak dipindah ke mill tersendiri.','Preview lokal memakai satu Canvas. Pilih “Trial ukuran partikel dan kompaksi”, kemudian “Meja trial partikel”.']:
+ y=text(524,y-7,t,12,275)
+y=text(32,194,'Tiga perjalanan bahan',15,730,True)
+for t in ['Basah: premiks ke HSG, alikuot ke CW-50, pengeringan di FBD, lalu sampel kering ke AS 200.','Kering: premiks melalui BT 120, pita ditampung dan digiling di HW-1, kemudian dianalisis.','Kempa langsung: premiks dibagi antara pengayakan analitik dan wadah kempa langsung.']:
+ y=text(32,y,t,11,774)
+next()
+entries=[
+('hsg','Glatt VG.Lab · Profil B','Bowl nominal 10 L; 3–8 L volume kerja acuan. Volume premiks dihitung dari massa dan densitas. Larutan binder dicatat terpisah.','Model menggunakan impeller, chopper, inlet dan outlet yang ditempatkan kembali terhadap bowl. Volume nominal geometris belum dikurangi perpindahan komponen.'),
+('fbd','GEA MP-1 · Development Bowl','Umpan kandidat 0,4–6 kg pada 0,5 kg/L. Kapasitas bergantung pada produk. Neraca melacak air teruapkan dan kehilangan penanganan.','Penampungan parsial dan endpoint lokal dibedakan. Server S06 memegang bukti akademik tersendiri.'),
+('hw','Frewitt FlexMill-Lab HW-1','Alikuot kering 50–1.000 g/batch. Rotor palu dan screen bekerja pada bahan kering atau pita hasil kompaksi.','HOLD saat screen dilepas. Inspeksi dilakukan setelah mesin berhenti.'),
+('cw','Frewitt FlexMill-Lab CW-50','Alikuot granul basah 50–1.000 g/batch. Rotor mendorong bahan melalui screen kerucut menuju penerima.','HOLD pada head tersumbat. Pada Chrome, pengiriman 2.000 g ditolak sebelum proses berjalan.'),
+('as','RETSCH AS 200 control','Alikuot demonstrasi hingga 50 g; nilai OEM hingga 3 kg mengacu pada total umpan. Catat fraksi dua ayakan dan pan.','HOLD bila susunan pan salah. Massa fraksi ditambah kehilangan harus sama dengan muatan.'),
+('bt','Alexanderwerk BT 120 Pharma','Rol berlawanan arah mengeluarkan pita. Laju analog laktosa dan durasi membatasi massa yang dapat diproses.','HOLD pada umpan terputus. Batas 8 kg/jam tidak digunakan sebagai kapasitas batch.')]
+for k,title in enumerate(['Bowl dan muatan Profil B','Penggilingan dan sizing basah','Analisis ayakan dan kompaksi kering']):
+ page(k+2,title)
+ for col,(key,name,cap,obs) in enumerate(entries[k*2:k*2+2]):
+  x=32+col*398;y=text(x,494,name,16,375,True)
+  photo(root/'qa'/('B01-B02-'+key.upper()+'.png'),x,293,376,182)
+  y=text(x,278,cap,12,365);y=text(x,y-5,obs,12,365)
+  rows=[r['readback'] for r in j['runs'] if r['id']==key]
+  if rows:text(x,y-10,'Pembacaan Chrome: '+rows[0],11,365,True,accent)
+ next()
+page(5,'Ergonomi, integritas dan keputusan penerimaan')
+y=text(32,495,'Interval frame Chrome',16,365,True)
+for v in j.get('performance',[]):y=text(32,y,v['phase'].capitalize()+' · median '+str(round(v['p50'],1))+' ms · p95 '+str(round(v['p95'],1))+' ms',12,365)
+y=text(32,y-10,'Sampel 80 interval per aktivitas. Pengukuran ini masih memperlihatkan perlambatan. Ukuran buffer mono menyesuaikan beban. Ketajaman teks antarmuka tetap mengikuti layar.',11,365)
+y=text(32,y-8,'Cardboard lanskap',15,365,True)
+roll=proof('B02-HORIZON.json');y=text(32,y,'Orientasi emulasi '+str(roll['angle'])+'°, roll netral '+format(abs(roll['rollDegrees']),'.2f')+'°. Satu Canvas; tatapan ke Jeda diuji. Kenyamanan pada viewer fisik belum diuji.',12,365)
+y=text(430,495,'14 Sub-CPMK · 72 kriteria · 100 hubungan',15,368,True)
+for t in ['Register, sumber backend, data akademik dan build Assessment tetap merujuk baseline yang telah diterima. Trial B02 dapat ditinjau di lingkungan Learning lokal.','Terbuka untuk pengampu: kapasitas formula, densitas bahan, metode ayakan, metode endpoint, dan aktivasi profil akademik.','Terbuka untuk ahli fasilitas: dimensi terpasang CW-50, dudukan dan orientasi BT 120, sambungan utilitas, akses cleaning, dan penerimaan visual per zona.','Pengujian ponsel fisik, Cardboard dan Meta Quest 3: NOT RUN. Private staging dan Production: HOLD. Official academic score: OFF.']:
+ y=text(430,y-5,t,12,365)
+next();doc.save()

@@ -1,0 +1,123 @@
+<?php
+
+namespace App\Services\AgentJ;
+
+final class IntakePayload
+{
+    public const KINDS = ['question', 'card', 'raw', 'reference'];
+    public const PARTITIONS = ['PRACTICE_DRAFT', 'ASSESSMENT_CANDIDATE_RESTRICTED'];
+    public const MODULES = ['HYG' => 'M02', 'TAB' => 'M07', 'QA' => 'M16', 'WEI' => 'M04'];
+
+    public static function require(bool $ok, string $code): void
+    {
+        if (!$ok) { throw new IntakeException($code); }
+    }
+
+    public static function json(#[\SensitiveParameter] array $payload): string
+    {
+        return json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    }
+
+    public static function metadata(string $kind, #[\SensitiveParameter] array $p): array
+    {
+        self::require(in_array($kind, self::KINDS, true), 'INVALID_KIND');
+        self::require(strlen(self::json($p)) <= 131072, 'PAYLOAD_TOO_LARGE');
+        self::require(is_string($p['id'] ?? null) && preg_match('/\A[A-Za-z0-9_.:-]{1,120}\z/D', $p['id']) === 1, 'INVALID_ID');
+        $module = $p['module_id'] ?? self::MODULES[$p['module'] ?? ''] ?? ($kind === 'reference' ? 'GLOBAL' : '');
+        self::require(is_string($module) && (($kind === 'reference' && ($module === 'GLOBAL' || preg_match('/\AM(?:0[1-9]|1[0-7])\z/', $module))) || ($kind !== 'reference' && preg_match('/\AM(?:0[1-9]|1[0-7])\z/', $module))), 'INVALID_MODULE');
+        $section = $p['section_code'] ?? 'UNASSIGNED';
+        self::require(is_string($section) && preg_match('/\A[A-Za-z0-9_.-]{1,48}\z/D', $section) === 1, 'INVALID_SECTION');
+        foreach (['is_active', 'approved', 'published', 'research_use'] as $flag) {
+            self::require(!array_key_exists($flag, $p) || $p[$flag] === false, 'ACTIVATION_NOT_ALLOWED');
+        }
+        foreach (['database_module_id', 'official_module_db_id', 'release_id', 'assessment_form'] as $binding) {
+            self::require(!isset($p[$binding]), 'OFFICIAL_BINDING_NOT_ALLOWED');
+        }
+        self::require(!isset($p['validation']['approval_record_id']), 'APPROVAL_NOT_ALLOWED');
+        $draft = in_array($kind, ['question', 'card'], true);
+        if ($draft) {
+            self::require(($p['status'] ?? null) === 'DRAFT' && ($p['is_active'] ?? null) === false && ($p['research_use'] ?? null) === false, 'INVALID_DRAFT_STATUS');
+        } else {
+            self::require(($p[$kind === 'raw' ? 'content_status' : 'record_status'] ?? null) === 'RAW_UNREVIEWED', 'INVALID_RAW_STATUS');
+        }
+        $partition = $kind === 'question' ? ($p['bank_partition'] ?? '') : ($kind === 'card' ? 'CURATED_CARD_DRAFT' : 'RAW_INTAKE');
+        if ($kind === 'question') {
+            self::require(in_array($partition, self::PARTITIONS, true) && ($p['official_usage_scope'] ?? null) === 'UNASSIGNED', 'INVALID_PARTITION');
+            self::text($p, 'stem');
+            self::require(is_array($p['options'] ?? null) && count($p['options']) === 4, 'INVALID_OPTIONS');
+            $keys = []; $correct = [];
+            foreach ($p['options'] as $option) {
+                self::require(is_array($option), 'INVALID_OPTIONS');
+                self::text($option, 'text');
+                self::require(is_bool($option['is_correct'] ?? null), 'INVALID_OPTIONS');
+                $keys[] = $option['key'] ?? '';
+                if ($option['is_correct']) { $correct[] = $option['key']; }
+            }
+            sort($keys);
+            self::require($keys === ['A', 'B', 'C', 'D'] && count($correct) === 1 && $correct[0] === ($p['correct_key'] ?? null), 'INVALID_KEY_STRUCTURE');
+        } elseif ($kind === 'card') {
+            self::text($p, 'topic'); self::text($p, 'answer_short');
+            self::require(is_array($p['allowed_modes'] ?? null) && !array_diff($p['allowed_modes'], ['TRAINING', 'PRACTICE']), 'INVALID_CARD_MODE');
+            self::require(is_array($p['blocked_modes'] ?? null) && !array_diff(['ASSESSMENT', 'PRETEST', 'POSTTEST'], $p['blocked_modes']), 'INVALID_CARD_MODE');
+            self::require(($p['practice_requires_request'] ?? null) === true, 'INVALID_CARD_MODE');
+        } elseif ($kind === 'raw') {
+            self::text($p, 'topic'); self::text($p, 'raw_question');
+            foreach (['answer', 'options', 'correct_key', 'rationale'] as $field) {
+                self::require(!isset($p[$field]) || $p[$field] === [], 'RAW_ANSWER_NOT_ALLOWED');
+            }
+        } else {
+            self::text($p, 'title');
+        }
+        return ['kind' => $kind, 'external_id' => $p['id'], 'module_code' => $module,
+            'section_code' => $section, 'content_status' => $draft ? 'DRAFT' : 'RAW', 'bank_partition' => $partition];
+    }
+
+    private static function text(array $p, string $field): void
+    {
+        self::require(is_string($p[$field] ?? null) && trim($p[$field]) !== '' && mb_strlen($p[$field]) <= 20000, 'INVALID_TEXT');
+    }
+
+    public static function edit(string $kind, #[\SensitiveParameter] array $input, #[\SensitiveParameter] ?array $old = null): array
+    {
+        $fields = match ($kind) {
+            'question' => ['stem', 'rationale', 'correct_key', 'option_A', 'option_B', 'option_C', 'option_D', 'bank_partition'],
+            'card' => ['topic', 'answer_short', 'answer_detail', 'alternative_questions'],
+            'raw' => ['topic', 'raw_question', 'alternative_intent_candidates'],
+            'reference' => ['title', 'publisher', 'source_url', 'discovery_note', 'version_seen'],
+            default => throw new IntakeException('INVALID_KIND'),
+        };
+        $allowed = array_merge($fields, ['module_id', 'section_code', 'section_name', 'collection_note']);
+        self::require(!array_diff(array_keys($input), $allowed), 'UNEXPECTED_FIELDS');
+        $p = $old ?? ['id' => 'MANUAL-'.\Illuminate\Support\Str::uuid(), 'is_active' => false, 'research_use' => false];
+        if (!$old) {
+            if (in_array($kind, ['question','card'], true)) {
+                $p += ['status' => 'DRAFT', 'validation' => ['approval_record_id' => null], 'release_id' => null];
+            } else { $p[$kind === 'raw' ? 'content_status' : 'record_status'] = 'RAW_UNREVIEWED'; }
+            if ($kind === 'question') { $p += ['official_usage_scope' => 'UNASSIGNED', 'assessment_form' => null]; }
+            if ($kind === 'card') { $p += ['allowed_modes' => ['TRAINING','PRACTICE'], 'blocked_modes' => ['ASSESSMENT','PRETEST','POSTTEST'], 'practice_requires_request' => true]; }
+        }
+        foreach ($input as $key => $value) {
+            if ($value === null) { $value = ''; }
+            self::require(is_string($value) && mb_strlen($value) <= 20000, 'INVALID_TEXT');
+            if (str_starts_with($key, 'option_') || $key === 'correct_key') { continue; }
+            $p[$key] = in_array($key, ['alternative_questions', 'alternative_intent_candidates'], true)
+                ? array_values(array_filter(array_map('trim', explode("\n", $value)))) : $value;
+        }
+        if ($kind === 'question') {
+            $correct = $input['correct_key'] ?? $p['correct_key'] ?? '';
+            $oldOptions = array_column($p['options'] ?? [], null, 'key');
+            $p['options'] = [];
+            foreach (['A','B','C','D'] as $key) {
+                $option = $oldOptions[$key] ?? ['key' => $key, 'rationale' => ''];
+                $option['text'] = $input['option_'.$key] ?? $option['text'] ?? '';
+                $option['is_correct'] = $key === $correct;
+                $p['options'][] = $option;
+            }
+            $p['correct_key'] = $correct;
+        }
+        // Original source/hash remains in the preceding immutable revision.
+        unset($p['content_sha256']);
+        self::metadata($kind, $p);
+        return $p;
+    }
+}

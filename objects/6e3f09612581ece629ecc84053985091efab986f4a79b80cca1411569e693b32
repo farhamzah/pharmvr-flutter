@@ -1,0 +1,68 @@
+const path=require('node:path'),fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const root=path.resolve(__dirname,'../..'),base='http://127.0.0.1:9009',entry=process.argv[2];
+assert(entry&&/^index-[a-zA-Z0-9_-]+\.js$/.test(entry),'Berikan nama entry build yang sudah dibekukan oleh Root.');
+const attempt=process.argv[3]||'';assert(/^(?:|retry[1-9][0-9]*)$/.test(attempt));
+const dir=path.join(__dirname,'D-CORRECTIONS-'+path.basename(entry,'.js')+(attempt?'-'+attempt:''));fs.mkdirSync(dir,{recursive:true});
+const receipt=path.join(dir,'BROWSER.json');if(fs.existsSync(receipt))throw Error('Tanda terima sudah ada. Simpan hasil sebelumnya sebelum menjalankan ulang.');
+const out={status:'IN_PROGRESS',entry,origin:base,scope:'Chrome desktop lokal. Interaksi UI melalui tombol dan isian, penyimpanan dibaca setelah transaksi.',cases:[],errors:[],apiCalls:[],images:[],official:false};
+const save=()=>fs.writeFileSync(receipt,JSON.stringify(out,null,2));
+const actions={
+ visual:['Tempatkan unit berurutan','Atur pencahayaan','Amati kedua sisi'],
+ dissolution:['Siapkan media dan unit','Pasang pengaduk','Jalankan dan ambil alikuot'],
+};
+const records=[['tablet','visual','Training'],['capsule','visual','Training'],['tablet','dissolution','Training'],['capsule','dissolution','Training'],['granule','dissolution','Practice']];
+async function main(){
+ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--enable-unsafe-swiftshader','--no-proxy-server']});
+ const page=await browser.newPage({viewport:{width:1366,height:820},deviceScaleFactor:1});page.setDefaultTimeout(17000);
+ const shot=async name=>{const f=name+'.png';await page.screenshot({path:path.join(dir,f)});out.images.push(f);};
+ const dlg=page.getByRole('dialog',{name:'Buku kerja Ruang 05'}),btn=name=>dlg.getByRole('button',{name,exact:true}),lab=name=>dlg.getByLabel(name,{exact:true}),message=msg=>dlg.locator('output').filter({hasText:msg}).waitFor();
+ const view=label=>dlg.locator('.c-read').filter({has:dlg.locator('b').filter({hasText:label})});
+ page.on('pageerror',e=>out.errors.push(e.message));page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/'))out.apiCalls.push([r.method(),new URL(r.url()).pathname]);});
+ try{
+  await page.goto(base+'/?lab=intake');assert.equal(path.basename(await page.locator('script[type=module]').first().getAttribute('src')),entry);
+  const open=page.getByRole('button',{name:'Ruang 05 · Buku kerja',exact:true});await open.waitFor({timeout:75000});await open.click();
+  await btn('Penerimaan sampel').click();
+  for(const [form,k,mode] of records){
+   out.step=[form,k,'penerimaan'];save();
+   const changed=k==='visual'||form==='granule',id=(changed?'SIM-D/':'SIM-C/')+form.toUpperCase()+'/'+k.toUpperCase();
+   await lab('Mode pembelajaran').selectOption(mode);await lab('Metode yang dituju').selectOption(k);await lab('Wadah dialokasikan').selectOption(id);
+   await btn('Pindai label wadah').click();await btn('Periksa dan terima').click();await message('Diterima');await btn('Ke instrumen').click();
+   await lab('Lembar kerja').selectOption('Sampel dan kontrol');await lab('Alikuot diterima').selectOption(id);
+   if(form==='granule'){await lab('Massa yang dikeluarkan (mg)').fill('500');}
+   await btn('Keluarkan untuk pengujian').click();await message('Alikuot dikeluarkan');
+   if(k==='dissolution'){
+    if(mode==='Practice'){
+     await lab('Konfigurasi pengaduk').selectOption('paddle');await lab('Media kerja').fill('Media simulasi D-01');
+     for(const [key,value] of [['Kecepatan kerja (rpm)','50'],['Suhu media (°C)','37'],['Volume kerja (mL)','750'],['Volume alikuot (mL)','5']])await lab(key).fill(value);
+     await lab('Ganti volume media').selectOption('ya');
+    }else await btn('Terapkan setelan lembar metode').click();
+   }
+   out.step=[form,k,'pengoperasian'];for(const action of actions[k])await btn(action).click();
+   if(form==='granule')await shot('01-granul-operasi');
+   await btn('Baca instrumen').click();await btn('Lihat lembar akuisisi').click();
+   if(mode==='Practice'){
+    assert.equal(await btn('Transfer pembacaan instrumen').count(),0);
+    const notebook=await dlg.locator('.c-read').filter({hasText:'Observasi sumber'}).locator('span').innerText();assert(notebook.includes('6,15,24,30'));assert(notebook.includes('500'));
+    await lab('Waktu sampling (menit)').fill('5,10,20,35');await lab('Konsentrasi sampel analitik sintetis (µg/mL)').fill('6,15,24,30');
+    await lab('Jumlah analit acuan sintetis per bejana (mg)').fill('25');await lab('Faktor pengenceran sampel (×)').fill('1');
+    await lab('Massa fraksi jika menggunakan granul lepas (mg)').fill('500');
+    await shot('02-granul-observasi');
+   }else await btn('Transfer pembacaan instrumen').click();
+   await lab('Interpretasi dan alasan').fill(k==='visual'?'Saya mencatat unit dengan temuan menurut urutan pengamatan.':'Saya mengoreksi massa analit terhadap alikuot sebelumnya dan membandingkan bentuk sediaan.');
+   await btn('Catat hasil pengujian').click();await message('Pengujian tercatat');const record=await page.evaluate(()=>JSON.parse(localStorage.getItem('pharmvr.rnd.analytical.c.v1')).tests.at(-1));
+   assert.equal(record.sourceId,id);assert.equal(record.mode,mode);assert.equal(record.status,'selesai diuji');assert(record.result.values.every(v=>v.unit));
+   if(k==='visual'){assert.equal(record.result.values[1].value,form==='tablet'?1:2);await shot('visual-'+form);}
+   if(form==='granule'){assert.equal(record.issuedMg,500);assert.equal(record.quantity,500);assert.equal(record.result.series.length,4);assert(Math.abs(record.result.series.at(-1).y-90.9)<1e-8);await dlg.locator('svg').waitFor();await shot('03-granul-hasil');}
+   out.cases.push({form,station:k,mode,testId:record.id,methodVersion:record.methodVersion,datasetId:record.datasetId,raw:record.raw,values:record.result.values,series:record.result.series??null,issuedMg:record.issuedMg,unitIds:record.unitIds});
+   if(k==='dissolution'){
+    await btn('Ke LIMS').click();const coverage=await dlg.locator('.c-read').filter({hasText:'Cakupan latihan setempat'}).innerText();out.cases.at(-1).coverage=coverage;
+    if(form==='capsule')assert(coverage.includes('belum lengkap'));if(form==='granule'){assert(coverage.includes('tablet, kapsul dan granul pembanding tercatat'));await shot('04-lims-tiga-bentuk');}
+   }
+   await btn('Semua zona').click();await btn('Penerimaan sampel').click();save();
+  }
+  assert.deepEqual(out.errors,[]);assert.deepEqual(out.apiCalls,[]);out.status='PASS';delete out.step;
+ }catch(error){out.status='STOP';out.reason=error.message;out.visible=(await page.locator('body').innerText()).slice(-1200);await shot('STOP').catch(()=>{});throw error;}
+ finally{save();await browser.close();}
+}
+main().catch(e=>{console.error(out.step,e.message);process.exitCode=1;});

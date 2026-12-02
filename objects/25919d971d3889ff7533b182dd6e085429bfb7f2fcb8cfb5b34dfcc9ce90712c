@@ -1,0 +1,67 @@
+{
+  "status": "BLOCKED_FULL_BATCH_PARTIAL_CONTROLLER_PROOF",
+  "scope": "Synthetic Wave 13 controller rehearsal with pinned local source",
+  "batch": "SIM-TAB-001",
+  "observations": [
+    {
+      "step": "secondary_controller_cycle",
+      "scope": "SOURCE_CONTROLLER_LOCAL_SYNTHETIC",
+      "accepted": 24,
+      "rejected": 1,
+      "sampled": 1,
+      "cases": 2,
+      "events": 58,
+      "handover": "FINISHED GOODS — KARANTINA",
+      "reconciliation": {
+        "blister": {
+          "issued": 60,
+          "accepted": 48,
+          "rejected": 2,
+          "sample": 2,
+          "unused": 8
+        },
+        "carton": {
+          "issued": 30,
+          "accepted": 24,
+          "rejected": 1,
+          "sample": 1,
+          "unused": 4
+        },
+        "leaflet": {
+          "issued": 30,
+          "accepted": 24,
+          "rejected": 0,
+          "sample": 1,
+          "unused": 5
+        }
+      }
+    },
+    {
+      "step": "raw_material_receive_quarantine_request_sampling",
+      "scope": "LOCAL_SYNTHETIC",
+      "status": "QUARANTINE"
+    },
+    {
+      "step": "secondary_to_warehouse_attempt_with_actual_simulation_count",
+      "status": "BLOCKED_LOCAL_FIXTURES_NOT_RECONCILED",
+      "batch": "SIM-TAB-001",
+      "secondaryCartons": 24,
+      "warehouseExpectedCartons": 20,
+      "warehouseResponse": "RECEIPT_MISMATCH"
+    },
+    {
+      "step": "warehouse_own_fixture_separate_control",
+      "status": "FG_QUARANTINE_DISPATCH_BLOCKED",
+      "note": "Independent Warehouse input. Does not complete the attempted Secondary transfer."
+    }
+  ],
+  "blocker": "WAREHOUSE_SERVER_CONTRACT_PENDING",
+  "boundary": "Independent controller states share a displayed batch code. Genuine BPR, QC and QA disposition do not cross the tested handover.",
+  "deployments": false,
+  "official_academic_score": false,
+  "inputs": {
+    "xr/src/features/warehouse-complex-r01/wms.ts": "06554b27395ad56c869e109e21cb7def182a8269513528f842ba33066e438157",
+    "xr/src/features/secondary-factory-r01/secondary/model.ts": "e7e754f068b7edc79d28e6636c5853f6cb1f9ebbe25112dd5b14b825c0fe486a",
+    "xr/src/features/warehouse-complex-r01/WarehouseHostLeaf.tsx": "4448c77c7bfcf050c7dc809315a02aa46f1e33693c64049522f486faf0996d7a"
+  }
+}

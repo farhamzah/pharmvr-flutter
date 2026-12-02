@@ -1,0 +1,238 @@
+"""Main-application Laravel HTTP acceptance using only authorized synthetic SQLite fixtures."""
+
+import contextlib
+import http.cookiejar
+import json
+import os
+import pathlib
+import re
+import socket
+import subprocess
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT_API = "/api/v1/rnd-pilot/trials"
+OWN = "/api/v1/me/learning-results/rnd-pilot/"
+LEGACY = "/api/v1/me/learning-results"
+REPORT = "/teaching/cohorts/1/technical-trials/2"
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+
+
+@contextlib.contextmanager
+def server(environment="local", disabled=False):
+    with socket.socket() as listening:
+        listening.bind(("127.0.0.1", 0))
+        port = listening.getsockname()[1]
+    env = os.environ | {
+        "PHARMVR_RND_QA_APP_ENV": environment,
+        "PHARMVR_RND_QA_DISABLE": "1" if disabled else "0",
+    }
+    command = ["php", "-S", f"127.0.0.1:{port}", "-t", str(ROOT / "qa"), str(ROOT / "qa/server.php")]
+    with subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
+        try:
+            for _ in range(50):
+                if process.poll() is not None:
+                    raise RuntimeError("Main Laravel server stopped")
+                try:
+                    with socket.create_connection(("127.0.0.1", port), .2):
+                        break
+                except OSError:
+                    time.sleep(.2)
+            else:
+                raise RuntimeError("Main Laravel server did not start")
+            yield f"http://127.0.0.1:{port}"
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+
+
+def call(base, path, actor=None, body=None, status=200, *, form=False, http=HTTP):
+    headers = {"Accept": "text/html" if form else "application/json"}
+    if actor:
+        headers["Authorization"] = "Bearer " + TOKENS[actor]
+    if body is None:
+        data = None
+    elif form:
+        data = urllib.parse.urlencode(body).encode()
+    else:
+        headers["Content-Type"] = "application/json"
+        data = json.dumps(body).encode()
+    request = urllib.request.Request(base + path, data, headers)
+    try:
+        with http.open(request, timeout=35) as response:
+            assert response.status == status, (path, response.status, status)
+            result = response.read().decode()
+            return result if form else json.loads(result)["data"]
+    except urllib.error.HTTPError as error:
+        assert error.code == status, (path, error.code, status, error.read().decode()[:300])
+        return error.headers
+
+
+def step(base, state, action, data=None, status=200):
+    body = {
+        "event_id": str(uuid.uuid4()), "sequence": state["sequence"] + 1,
+        "action": action, "input": data if data is not None else {},
+    }
+    result = call(base, ROOT_API + "/" + state["id"] + "/events", "student", body, status)
+    return result, body
+
+
+def csrf(html):
+    matched = re.search(r'name="_token" value="([^"]+)"', html)
+    assert matched is not None
+    return matched.group(1)
+
+
+def main():
+    with server() as base:
+        legacy = call(base, LEGACY, "student")
+        assert legacy["contract_version"] and legacy["records"] == []
+        call(base, ROOT_API, body={"mode": "assessment"}, status=401)
+        call(base, ROOT_API, "other_student", {"mode": "assessment"}, 404)
+        call(base, ROOT_API, "inactive", {"mode": "assessment"}, 403)
+        initial = call(base, ROOT_API, "student", {"mode": "assessment"}, 201)
+        own_path = OWN + initial["id"]
+        assert initial["contract_version"] == "PHVR_RND_PILOT_DRAFT_1"
+        assert initial["learning_context"]["rps_version"]["state"] == "working"
+        assert initial["learning_context"]["data_purpose"] == "technical_fixture"
+        assert not initial["official_grade_available"]
+        assert initial["criteria"]["S06-R05"]["evidence_status"] == "pending"
+        assert "faculty_review" not in initial
+        call(base, own_path, "teacher", status=403)
+        call(base, own_path, "other_student", status=404)
+        call(base, ROOT_API + "/" + initial["id"], "other_teacher", status=404)
+        print("PASS authentic app, Sanctum, technical grant, class/RPS capture and old readback", flush=True)
+        state, _ = step(base, initial, "choose_route", {"route": "dry"})
+        assert state["stage"] == "route"
+        choice = {"event_id": str(uuid.uuid4()), "sequence": state["sequence"] + 1,
+                  "action": "choose_route", "input": {"route": "wet"}}
+        route = ROOT_API + "/" + state["id"] + "/events"
+        with server() as peer, ThreadPoolExecutor(2) as pool:
+            attempts = [pool.submit(call, host, route, "student", choice) for host in [base, peer]]
+            state, replay = [item.result() for item in attempts]
+        assert replay["sequence"] == state["sequence"] == choice["sequence"]
+        assert sum(event["event_id"] == choice["event_id"] for event in state["events"]) == 1
+        state, _ = step(base, state, "verify_readiness", {"material": False, "equipment": True})
+        step(base, state, "operate_wet", status=409)
+        state, _ = step(base, state, "verify_readiness", {"material": True, "equipment": True})
+        state, _ = step(base, state, "operate_wet")
+        state, _ = step(base, state, "collect_sample")
+        state, _ = step(base, state, "transfer_sample")
+        state, declined = step(base, state, "receive_sample", {"label": "SIM WRONG"})
+        assert state["hold"] and state["criteria"]["S06-R04"]["evidence_status"] == "invalid"
+        assert state["criteria"]["S06-R04"]["points"] is None
+        state, _ = step(base, state, "correct_label", {"label": state["label"]})
+        assert state["events"][-1]["correction_ref"] == declined["event_id"]
+        assert not state["hold"] and state["criteria"]["S06-R03"]["evidence_status"] == "valid"
+        duplicate = call(base, ROOT_API + "/" + state["id"] + "/events", "student", declined)
+        assert duplicate["sequence"] == state["sequence"]
+        call(base, ROOT_API + "/" + state["id"] + "/events", "student", declined | {"input": {"label": "different"}}, 409)
+        state, _ = step(base, state, "run_test", {"sample": "granule"})
+        state, _ = step(base, state, "run_test", {"sample": "comparison"})
+        state, _ = step(base, state, "submit_interpretation", {"reason": "Perbandingan pada data sintetis."})
+        assert state["criteria"]["S05-R04"]["grade_status"] == "draft"
+        assert state["criteria"]["S05-R04"]["points"] == 25
+        assert state["criteria"]["S06-R05"]["grade_status"] == "not_graded"
+        assert len(state["criteria"]["S05-R04"]["evidence_event_ids"]) == 5
+        assert state["criteria"]["S06-R05"]["points"] is None
+        assert state["measurements"]["granule"]["sample_id"] == state["sample_id"]
+        assert state["measurements"]["comparison"]["sample_id"] != state["sample_id"]
+        print("PASS invalid/HOLD distinction, separate samples, correction, replay and draft automation", flush=True)
+
+        teacher = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirect()
+        )
+        login_html = call(base, "/teaching/login", form=True, http=teacher)
+        call(base, "/teaching/login", body=TOKENS["teacher_web"] | {"_token": csrf(login_html)}, status=302, form=True, http=teacher)
+        overview = call(base, REPORT, form=True, http=teacher)
+        assert "Bukti draf R&amp;D S05–S06" in overview and "Belum dinilai" in overview
+        assert "Ringkasan tinjauan S06-R05" in overview
+        assert "Skor interpretasi menunggu keputusan dosen" in overview
+        assert "Perbandingan pada data sintetis." in overview
+        faculty_api = call(base, ROOT_API + "/" + state["id"], "teacher")
+        assert faculty_api["faculty_review"]["recommendation"]["points"] is None
+        assert len(faculty_api["faculty_review"]["recommendation"]["evidence_event_ids"]) == 3
+        assert faculty_api["faculty_review"]["existing_automatic_draft"]["points"] == 25
+        decision = {
+            "_token": csrf(overview), "review_id": str(uuid.uuid4()), "expected_revision": 0,
+            "level": 0, "note": "Nol sah menurut tinjauan kasus teknis.",
+        }
+        call(base, REPORT + "/rnd-review/" + state["id"], body=decision, status=302, form=True, http=teacher)
+        after = call(base, own_path, "student")
+        assert after["criteria"]["S06-R05"]["points"] == 0
+        assert after["criteria"]["S06-R05"]["grade_status"] == "draft"
+        assert len(after["reviews"][0]["evidence_event_ids"]) == 3
+        assert "faculty_review" not in after
+        after_report = call(base, REPORT, form=True, http=teacher)
+        assert "0 / 15 · draf" in after_report and "Riwayat tinjauan draf (1)" in after_report
+        assert call(base, LEGACY, "student") == legacy
+        assert not after["official_grade_available"]
+        print("PASS existing Teaching screen and CSRF review; own Student zero/null; old readback unchanged", flush=True)
+
+    identity = subprocess.run(["php", "qa/db_readback.php", initial["id"]], cwd=ROOT, check=True,
+                              stdout=subprocess.PIPE, text=True, timeout=30)
+    persisted = json.loads(identity.stdout)
+    numeric_session_id = persisted["session_id"]
+    assert "MariaDB" in persisted["engine"]
+    assert list(persisted[k] for k in ["total_score", "completion_verified_at", "completed_at", "platform"]) \
+        == [None, None, None, "rnd_technical_draft"]
+    assert persisted["draft_reviews"] == 1 and persisted["evidence_events"] == state["sequence"]
+    assert persisted["unexpected_pilot_tables"] == 0
+    with server() as recovered:
+        assert call(recovered, own_path, "student") == after
+        for prefix in ["/api/v1/vr/sessions/", "/api/v1/vr/webxr/sessions/"]:
+            assert call(recovered, prefix + "current", "student") is None
+            call(recovered, prefix + str(numeric_session_id), "student", status=404)
+    for environment, disabled in [("local", True), ("production", False)]:
+        with server(environment, disabled) as gated:
+            call(gated, ROOT_API, "student", {"mode": "assessment"}, 404)
+            call(gated, own_path, "student", status=404)
+            assert call(gated, LEGACY, "student") == legacy
+    with server() as enabled_again:
+        assert call(enabled_again, own_path, "student") == after
+    print("PASS existing session/event schema, persistence on restart and default/production gates", flush=True)
+    schema_proof = pathlib.Path(os.environ["PHARMVR_RND_SCHEMA_PROOF"]).read_bytes()
+    schema = json.loads(schema_proof)
+    receipt = {
+        "status": "PASS_MAIN_LARAVEL_MARIADB_SYNTHETIC_HTTP",
+        "database_engine": persisted["engine"],
+        "migration_count": len(schema["main_migrations"]),
+        "migrations": schema["main_migrations"],
+        "schema_proof_sha256": sha256(schema_proof).hexdigest(),
+        "explicit_timestamp_defaults": schema["explicit_timestamp_defaults"],
+        "testing_scope": "isolated database from unmodified main migrations",
+        "trial": state["id"],
+        "evidence_events": persisted["evidence_events"],
+        "teacher_revisions": persisted["draft_reviews"],
+        "checks": [
+            "Laravel main Sanctum, technical grant, assigned teacher, OBE working version, legacy results",
+            "two-process duplicate suppression, interlock, wrong-label HOLD, correction link, isolated samples",
+            "server auto draft, CSRF teacher review, valid zero distinguishable from pending/null, no faculty guide to learner",
+            "existing session/event tables only; no official total, verification or completion; restart and rollback/re-enable",
+        ],
+        "official_grade_available": False,
+        "startup": "python qa/run_mariadb.py --port 8778 -- python qa/verify_http.py",
+    }
+    (ROOT / "qa/MARIADB-EVIDENCE-WAVE3.json").write_text(
+        json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+if __name__ == "__main__":
+    if not os.getenv("PHARMVR_RND_QA_MARIA_RUN"):
+        raise SystemExit("Use: python qa/run_mariadb.py -- python qa/verify_http.py")
+    TOKENS = json.loads(pathlib.Path(os.environ["PHARMVR_RND_FIXTURE_AUTH"]).read_text(encoding="utf-8"))
+    main()

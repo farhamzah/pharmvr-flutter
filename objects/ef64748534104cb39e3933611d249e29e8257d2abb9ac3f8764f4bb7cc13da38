@@ -1,0 +1,90 @@
+<?php
+namespace App\Services;
+
+/** Read-only, reviewed visit links. This class never issues credentials or VR grants. */
+final class AdminRoomPreviewCatalog
+{
+    public function all(): array
+    {
+        try {
+            $data=json_decode(file_get_contents(resource_path('room-preview/catalog.json')),true,512,JSON_THROW_ON_ERROR);
+        } catch (\JsonException|\ValueError $e) { return []; }
+        return $this->verifiedTargets($data);
+    }
+
+    public function verifiedTargets(array $data): array
+    {
+        if (!in_array($data['schema']??null,[1,2],true) || ($data['origin']??null)!=='https://xr-staging.pharmvr.cloud'
+            || !preg_match('/^[a-f0-9]{64}$/',(string)($data['source_contract_sha256']??'')) || !is_array($data['targets']??null)) return [];
+        $rooms=[];$seen=[];$targets=[];
+        foreach ($data['targets'] as $target) {
+            if (!is_array($target) || !is_string($target['id']??null) || !preg_match('/^[a-z0-9-]+$/',$target['id'])
+                || isset($seen[$target['id']]) || !is_string($target['label']??null) || trim($target['label'])==='') return [];
+            $seen[$target['id']]=true;
+            $targets[$target['id']]=$target;
+            $url=$this->visitUrl($data['origin'],$target);
+            $previewUrls=[];
+            // Mode links come only from the reviewed XR contract in this local catalogue.
+            // They are presentation entries, never credentials, grants or official STARTs.
+            if (($data['schema']??null)===2 && is_array($target['previews']??null)) {
+                foreach (['free','scenario'] as $mode) {
+                    $preview=$target['previews'][$mode]??null;
+                    if (!is_array($preview)) continue;
+                    $previewUrl=$this->visitUrl($data['origin'],$preview);
+                    if ($previewUrl!==null) $previewUrls[$mode]=$previewUrl;
+                }
+            }
+            $rooms[]=['id'=>$target['id'],'label'=>$target['label'],'url'=>$url,'direct'=>$url!==null || $previewUrls!==[],
+                'preview_urls'=>$previewUrls,
+                'restricted'=>str_contains((string)($target['mode']??''),'private_owner'),
+                'via_id'=>null,'via_url'=>null];
+        }
+        // R03 supports these existing parent entries only, not direct child URLs.
+        $via=[
+            'training'=>['gallery','gallery_internal_world'],
+            'lab-gallery'=>['gallery','gallery_internal_world'],
+            'premises'=>['gallery','gallery_internal_exhibit'],
+            'pw-generator'=>['gallery','gallery_internal_exhibit'],
+            'airshower'=>['gowning','existing_private_owner_connected_journey'],
+            'corridor'=>['gowning','existing_private_owner_connected_journey'],
+            'coating'=>['gowning','existing_private_owner_connected_journey'],
+            'ppic'=>['factory','existing_private_owner_factory_draft'],
+            'purchasing'=>['factory','existing_private_owner_factory_draft'],
+            'engineering'=>['factory','existing_private_owner_factory_draft'],
+            'warehouse'=>['factory','existing_private_owner_factory_draft'],
+            'rnd'=>['factory','existing_private_owner_factory_draft'],
+        ];
+        $parentPaths=['gallery'=>'/learning-gallery','gowning'=>'/review/gowning-r02/index.html','factory'=>'/lobby/factory'];
+        foreach ($rooms as &$room) {
+            $target=$targets[$room['id']];$entry=$via[$room['id']]??null;
+            if (!$entry || $room['direct'] || ($target['direct']??null)!==false
+                || ($target['path']??null)!==null || ($target['officialStart']??null)!==false
+                || ($target['mode']??null)!==$entry[1]) continue;
+            $parent=$targets[$entry[0]]??null;
+            if (!$parent || ($parent['path']??null)!==$parentPaths[$entry[0]]) continue;
+            $url=$this->visitUrl($data['origin'],$parent);
+            if ($url===null) continue;
+            $room['via_id']=$entry[0];$room['via_url']=$url;
+        }
+        unset($room);
+        return $rooms;
+    }
+
+    private function visitUrl(string $origin,array $target): ?string
+    {
+        if (($target['direct']??null)!==true || ($target['officialStart']??null)!==false || !is_string($target['path']??null)) return null;
+        $path=$target['path'];
+        if (!str_starts_with($path,'/') || str_starts_with($path,'//') || str_contains($path,'..')
+            || preg_match('/[\x00-\x20\x7f\\\\]/',$path)) return null;
+        $parts=parse_url($origin.$path);
+        if (!$parts || ($parts['scheme']??null)!=='https' || ($parts['host']??null)!=='xr-staging.pharmvr.cloud'
+            || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment']) || isset($parts['port'])) return null;
+        $route=$parts['path']??'';
+        if (!in_array($route,['/lobby','/lobby/factory','/learning-gallery'],true) && !str_starts_with($route,'/review/')) return null;
+        parse_str($parts['query']??'',$query);
+        foreach (array_keys($query) as $key) {
+            if (preg_match('/token|password|secret|credential|handoff|redirect|authorization|session/i',(string)$key)) return null;
+        }
+        return $origin.$path;
+    }
+}

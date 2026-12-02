@@ -1,0 +1,47 @@
+import 'package:dio/dio.dart';
+import '../../domain/models/own_learning_results.dart';
+
+class OwnLearningResultsRepository {
+  OwnLearningResultsRepository(this._dio);
+  final Dio _dio;
+
+  Future<OwnLearningResults> getOwn({CancelToken? cancelToken}) async {
+    try {
+      final response = await _dio.get<Object?>(
+        '/me/learning-results',
+        cancelToken: cancelToken,
+      );
+      if (response.statusCode == 404) {
+        return const OwnLearningResults.unavailable();
+      }
+      if (response.statusCode != 200) {
+        throw OwnLearningResultsFailure(_status(response.statusCode));
+      }
+      return OwnLearningResults.fromJson(response.data);
+    } on OwnLearningResultsFailure {
+      rethrow;
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) {
+        throw const OwnLearningResultsFailure(
+          OwnLearningResultsFailureKind.cancelled,
+        );
+      }
+      if (e.response?.statusCode == 404) {
+        return const OwnLearningResults.unavailable();
+      }
+      throw OwnLearningResultsFailure(_status(e.response?.statusCode));
+    } catch (_) {
+      // No response body, transport exception, token or private identity escapes.
+      throw const OwnLearningResultsFailure(
+        OwnLearningResultsFailureKind.network,
+      );
+    }
+  }
+
+  static OwnLearningResultsFailureKind _status(int? status) => switch (status) {
+    401 => OwnLearningResultsFailureKind.authentication,
+    403 => OwnLearningResultsFailureKind.denied,
+    503 => OwnLearningResultsFailureKind.unavailable,
+    _ => OwnLearningResultsFailureKind.network,
+  };
+}

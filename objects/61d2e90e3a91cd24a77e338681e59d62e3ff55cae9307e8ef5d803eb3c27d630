@@ -1,0 +1,59 @@
+from hashlib import file_digest
+import json
+from pathlib import Path
+from zipfile import ZipFile, ZIP_DEFLATED
+
+root=Path(__file__).resolve().parents[1]
+r01=root.with_name('PharmVR-P1-Wave14-20261130')
+w13=root.with_name('PharmVR-P1-Wave13-20261130')
+w12=root.with_name('PharmVR-P1-Wave12-20261130')
+destination=root.with_name('PharmVR-Wave14-R02-2026-11-30.zip')
+files={}
+
+
+def add(source, arcname=None):
+    assert source.is_file(), source
+    files[arcname or source.relative_to(root).as_posix()]=source
+
+
+for leaf in ['00-MULAI-R02.md','PharmVR-Master-Wave14-R02-2026-11-30.xlsx','PharmVR-Laporan-Wave14-R02-2026-11-30.pdf',
+             'review/index.html','release/RELEASE-MANIFEST.json','release/R02-SOURCE-DELTA.json',
+             'qa/R02-SIMULATOR.json','qa/R02-TYPECHECK.txt','qa/R02-HARDWARE.json',
+             'qa/R02-BATCH-RESULT.json','qa/R02-BATCH-TEST-FIRST.json','qa/R02-BATCH-TEST-SECOND.json',
+             'qa/R02-BATCH-HTTP-PRIOR.json','backend-main/qa/batch-room-steps.json',
+             'qa/W14-INTEGRATED-RELEASE.json','qa/W14-PRODUCTION-REPORT.json','qa/gallery-desktop/RESULT.json','qa/gallery-touch/RESULT.json']:
+    add(root/leaf)
+for folder in ['release/manifests','panduan','penelitian']:
+    for file in (root/folder).iterdir():
+        if file.is_file():add(file)
+for leaf in ['W14-FBD-PART.png','W14-HSG-TRAINING.png','W14-HPLC-OPERASI.png','W14-ROLLER.png','W14-FLUID-BED-COATER.png',
+             'W14-S07-PRACTICE.png','gallery-desktop/hotspot-kompak.png','gallery-touch/hotspot-kompak.png',
+             'R02-BATCH-SECONDARY.png','R02-BATCH-INVESTIGASI.png','R02-BATCH-DISPATCH.png','R02-REVIEW.png','R02-REVIEW-BROWSER.json',
+             'R02-RND-LAUNCH.json','R02-WORKBOOK-READBACK.json','R02-EXCEL-NATIVE.json']:
+    if (root/'qa'/leaf).is_file():add(root/'qa'/leaf)
+for leaf in ['validation/W13-REGISTER-210-ASLI.csv','academic/PHVR-W14-ASSESSMENT-RECONCILIATION-R01.csv',
+             'academic/PHVR-W14-ASSESSMENT-RECONCILIATION-R01.json','academic/qa/W14-ASSESSMENT-HTTP-RESULT.json',
+             'work-machine/W14-FBD-OEM-DAN-BUKTI.md','work-batch/qa/W14-BATCH-LINK-HTTP.json','release/RELEASE-MANIFEST.json']:
+    add(r01/leaf,'arsip/Wave14/'+leaf)
+for leaf in ['PHVR-SUR-TRACEABILITY-R01.csv','PHVR-SUR-TRACEABILITY-R01.json','academic/PHVR-ASSESSMENT-ACTIONS-R01.json','qa/W13-RESEARCH-HTTP.json']:
+    add(w13/leaf,'arsip/Wave13/'+leaf)
+for leaf in ['qa/W12-TRACKER-41-ALAT.json','qa/W12-PRACTICE-PEDAGOGY.json','qa/W11-XR-DEVICE-MECHANISMS.json']:
+    add(w12/leaf,'arsip/Wave12/'+leaf)
+
+
+def pin(file):
+    with file.open('rb') as stream:
+        return {'sha256':file_digest(stream,'sha256').hexdigest(),'bytes':file.stat().st_size}
+
+
+index={'contents':{name:pin(file) for name,file in sorted(files.items())},
+       'runtime':'Folder kandidat R02 memuat build lokal beserta launcher. APK Android terpisah dipatok dalam manifest.'}
+temporary=destination.with_suffix('.zip.part')
+with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as archive:
+    for name,file in sorted(files.items()):archive.write(file,name)
+    archive.writestr('INDEKS-BUKTI.json',json.dumps(index,ensure_ascii=False,indent=2)+'\n')
+with ZipFile(temporary) as check:
+    assert check.testzip() is None
+    assert set(check.namelist())==set(files)|{'INDEKS-BUKTI.json'}
+temporary.replace(destination)
+print(json.dumps({'path':str(destination),'files':len(files)+1,**pin(destination)}))

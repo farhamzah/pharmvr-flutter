@@ -1,0 +1,42 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const root=path.join(__dirname,'..'),out=path.join(root,'review'),url='http://127.0.0.1:9007/',key='pharmvr.rnd.b03.local.v1';
+const report={completed:[],modes:[],performance:[],errors:[]},write=()=>fs.writeFileSync(path.join(__dirname,'B04-BROWSER.json'),JSON.stringify(report,null,2));
+let page,browser,where='';
+async function shot(file){await page.screenshot({path:path.join(out,file+'.png'),timeout:20000});}
+async function frame(name){const s=await page.evaluate(()=>new Promise(resolve=>{const times=[];let last;function loop(t){if(last)times.push(t-last);last=t;if(times.length<42)return requestAnimationFrame(loop);times.sort((a,b)=>a-b);const c=document.querySelector('canvas');resolve({n:42,median:times[20],p95:times[39],buffer:[c.width,c.height],...JSON.parse(c.dataset.profile||'{}')});}requestAnimationFrame(loop);}));report.performance.push({name,...s});}
+const run=async()=>{
+ browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--enable-unsafe-swiftshader','--disable-renderer-backgrounding']});
+ const ctx=await browser.newContext({viewport:{width:1350,height:850},acceptDownloads:true});page=await ctx.newPage();page.setDefaultTimeout(13000);
+ const button=(n,l=page)=>l.getByRole('button',{name:n,exact:true});
+ const d=page.getByRole('dialog',{name:'Meja pengembangan kapsul'}),part=page.getByRole('dialog',{name:'Meja trial partikel'});
+ const field=(s,kind='input')=>d.getByLabel(s).and(d.locator(kind));const save=async()=>await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);
+ page.on('pageerror',e=>report.errors.push(String(e)));
+ where='bay entry';await page.goto(url+'?view=particle&profil=1',{waitUntil:'domcontentloaded'});await button('Pengembangan kapsul').waitFor({timeout:40000});
+ assert.equal(await page.locator('canvas').count(),1);await shot('B04-masuk-sesudah');await page.keyboard.down('w');await frame('berjalan');await page.keyboard.up('w');
+ async function open(){await button('Pengembangan kapsul').click();await d.locator('h2').filter({hasText:'SA 9'}).waitFor();}
+ await open();await shot('SA9-utuh');await button('Cutaway',d).click();await field('Fokus bagian','select').selectOption('ring');await shot('SA9-ring');
+ await button('Lihat zona',d).click();await d.waitFor({state:'hidden'});await page.waitForTimeout(350);await shot('Zona-kapsul');await open();
+ await field('Mesin kapsul','select').selectOption('aft');await d.locator('h2').filter({hasText:'AFT LAB'}).waitFor();await shot('AFT-utuh');await button('Cutaway',d).click();await field('Fokus bagian','select').selectOption('tamp');await button('Amati gerakan',d).click();await button('Jeda mekanisme',d).waitFor();await frame('AFT LAB bergerak');await shot('AFT-tamping');await button('Jeda mekanisme',d).click();
+ await field('Mesin kapsul','select').selectOption('sa');await d.locator('h2').filter({hasText:'SA 9'}).waitFor();report.modes.push('Explorer');
+ where='lot';await field('Mode kapsul','select').selectOption('Training');await button('Buka lot di meja partikel',d).click();await part.getByLabel('Jalur eksperimen').selectOption('langsung');await button('Buka lot percobaan',part).click();await part.locator('output').filter({hasText:'dibuka'}).waitFor();await button('Tutup meja',part).click();await open();
+ for(const m of ['Training','Assessment','Practice']){await field('Mode kapsul','select').selectOption(m);
+ if(m==='Training')await d.getByText(/Hitungan pengisi trial 3900/).waitFor();else await d.getByText(/Hitungan pengisi trial 3900/).waitFor({state:'detached'});
+ report.modes.push(m);}
+ where='prepare';await field('Pengisi ditimbang').fill('3900');await field('Alikuot cangkang').fill('SHELL-UI-01');await field('Lot pengisi').fill('EX-UI-01');await field('Tujuan trial').fill('Bandingkan penguncian dan keluaran terpisah');
+ await field('Kondisi percobaan','select').selectOption('pengunci');
+ for(const b of await d.locator('input[type=checkbox]').all()){await b.click();await page.waitForFunction(x=>x.checked,await b.elementHandle());}
+ await button('Timbang dan siapkan trial',d).click();await d.locator('h3').filter({hasText:'Bahan siap'}).waitFor();
+ for(const [action,phase] of [['Orientasikan cangkang','Ring terisi'],['Pisahkan cap dan body','Cap dan body terpisah']]){
+ where=action;await button(action,d).click();await d.locator('h3').filter({hasText:phase}).waitFor();}
+ const mid=await save();await page.reload({waitUntil:'domcontentloaded'});await open();await field('Mode kapsul','select').selectOption('Practice');await d.locator('h3').filter({hasText:'Cap dan body terpisah'}).waitFor();assert.deepEqual(await save(),mid);
+ for(const [action,phase] of [['Isi body','Body terisi'],['Satukan dan kunci','Kapsul terkunci'],['Timbang dan ambil IPC','IPC selesai']]){
+ where=action;await button(action,d).click();await d.locator('h3').filter({hasText:phase}).waitFor();}
+ where='investigate';await button('Tampung dan simpan',d).click();await d.locator('output').filter({hasText:'investigasi'}).waitFor();await field('Investigasi dan tindak lanjut').fill('Karantina hasil gagal kunci; periksa pasangan cap dan body sebelum trial baru.');await button('Simpan investigasi',d).click();await d.locator('output').filter({hasText:'Checkpoint tersimpan'}).waitFor();
+ await button('Tampung dan simpan',d).click();await d.locator('output').filter({hasText:'identitas sampel tersimpan'}).waitFor();const download=page.waitForEvent('download');await button('Unduh catatan sampel',d).click();await (await download).saveAs(path.join(__dirname,'HASIL-IPC-UI.json'));
+ const handoff=JSON.parse(fs.readFileSync(path.join(__dirname,'HASIL-IPC-UI.json')));assert.equal(handoff.excipientLot,'EX-UI-01');assert.equal(handoff.sourceMg+handoff.excipientMg,handoff.feedMg);assert.equal(handoff.phase,'collected');assert.equal(handoff.good+handoff.reject+handoff.ipc,24);assert.equal(handoff.netGoodMg+handoff.netRejectMg+handoff.netIpcMg+handoff.holdMg+handoff.lossMg+handoff.unusedMg,handoff.feedMg);
+ await d.locator('table').scrollIntoViewIfNeeded();await shot('SA9-IPC');report.completed.push({parent:handoff.parent,source:handoff.source,checkpoint:'separated',final:handoff.trial,transactions:(await save()).events.length,ipc:handoff.ipc,reject:handoff.reject,download:true});write();
+ where='touch';const mobile=await browser.newContext({viewport:{width:412,height:890},hasTouch:true,isMobile:true,deviceScaleFactor:1});const m=await mobile.newPage();await m.goto(url+"?view=particle");await m.getByRole('button',{name:'Pengembangan kapsul'}).tap();await m.getByRole('dialog',{name:'Meja pengembangan kapsul'}).waitFor();report.touch={emulated:true,canvas:await m.locator('canvas').count(),viewport:m.viewportSize()};await m.screenshot({path:path.join(out,'SA9-touch.png')});await mobile.close();
+ assert.equal(report.errors.length,0);report.status='PASS';write();
+};
+run().catch(async e=>{report.status='STOP';report.where=where;report.reason=String(e);report.screen=await page?.locator('body').innerText().catch(()=> '');write();console.error(where,String(e),report.screen?.slice(-1000));process.exitCode=1;}).finally(async()=>{await browser?.close();});

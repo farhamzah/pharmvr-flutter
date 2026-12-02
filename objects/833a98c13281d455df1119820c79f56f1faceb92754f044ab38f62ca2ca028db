@@ -1,0 +1,23 @@
+enum ProfileUpdateStatus { success, failure, cancelled }
+
+/// Only an explicit success may trigger saved feedback or navigation.
+class ProfileUpdateOutcome {
+  const ProfileUpdateOutcome.success()
+    : status = ProfileUpdateStatus.success,
+      message = null;
+  const ProfileUpdateOutcome.failure(this.message)
+    : status = ProfileUpdateStatus.failure;
+  const ProfileUpdateOutcome.cancelled()
+    : status = ProfileUpdateStatus.cancelled,
+      message = null;
+  final ProfileUpdateStatus status;
+  final String? message;
+}
+
+/// Stable local validation feedback. Never include input values or file paths.
+class ProfileInputFailure implements Exception {
+  const ProfileInputFailure(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}

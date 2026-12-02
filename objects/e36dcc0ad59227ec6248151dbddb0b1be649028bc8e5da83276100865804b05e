@@ -1,0 +1,17 @@
+const fs=require('node:fs'),path=require('node:path'),Module=require('node:module'),assert=require('node:assert/strict');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const bundle=require('../xr/node_modules/esbuild').buildSync({stdin:{contents:"export {replay} from './features/tablet-b03/trial';export {coreTrial} from './features/coating-b05/coreTrial';export {standard,target} from './features/coating-b05/study'",resolveDir:path.resolve(__dirname,'../xr/src')},platform:'node',format:'cjs',bundle:true,write:false}).outputFiles[0].text;
+const mod=new Module(__filename);mod._compile(bundle,__filename);const {replay,coreTrial,standard,target}=mod.exports;
+const log=coreTrial('DIRECT-S10'),add=request=>{log.events.push({id:'C'+log.events.length,kind:'coating',request});return replay(log).coating.runs.at(-1);};
+const run=add({act:'load',plan:{source:replay(log).results.at(-1).id,count:650,density:.55,machine:'SLC-8',lot:'C-01',note:'Studio gerak pan',clean:true,identity:true,suitable:true}});
+add({act:'prepare',run:run.id,weighed:target(run),lot:'M-01',agitated:true});add({act:'apply',run:run.id,control:standard});
+const r={};let browser;
+(async()=>{browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--enable-unsafe-swiftshader']});
+const ctx=await browser.newContext({viewport:{width:1300,height:850}}),page=await ctx.newPage();page.setDefaultTimeout(8500);
+const key='pharmvr.rnd.b03.local.v1';await page.goto('http://127.0.0.1:9005/');await page.getByRole('button',{name:'Penyalutan tablet'}).click();const d=page.getByRole('dialog',{name:'Pengembangan salut tablet'});const field=t=>d.getByLabel(t).and(d.locator('select'));await field('Mode').selectOption('Practice');
+await d.locator('input[type=file]').setInputFiles({name:'trial-S07-S10.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(log))});await d.locator('output').filter({hasText:'Jurnal inti siap'}).waitFor();await field('Alat').selectOption('sugar');
+await field('Fokus komponen').selectOption('air');await field('Fokus komponen').selectOption('drum');await d.getByText(/fase wet$/).waitFor();
+for(const [x,y] of [[650,425],[615,410],[690,430],[645,460],[620,445]]){await page.mouse.click(x,y);await page.waitForTimeout(150);const n=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).events.length,key);if(n===log.events.length+1){r.point=[x,y];break;}}
+assert(r.point);const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);assert.equal(saved.events.at(-1).request.act,'distribute');r.status='PASS';r.part='pan';r.source='B03→S10 journal import';r.transition='wet → distributed';await page.screenshot({path:path.join(__dirname,'../review/pan-operasi-langsung.png')});
+})().catch(e=>{r.status='STOP';r.reason=String(e);console.error(e);process.exitCode=1;}).finally(async()=>{fs.writeFileSync(path.join(__dirname,'S10-OBJEK.json'),JSON.stringify(r,null,2));await browser?.close();});
+

@@ -1,0 +1,78 @@
+{
+  "status": "STOP",
+  "browser": [
+    {
+      "label": "Order, PPIC dan Purchasing disimpan lewat browser.",
+      "batch": "91f42926-5a0b-44c4-94c6-2d5643dc46a7"
+    },
+    {
+      "label": "Penerimaan bahan ditolak untuk lot salah dan diterima untuk PO yang cocok."
+    },
+    {
+      "label": "Tombol tahap batch menavigasi ke rute Higiene yang dipakai aplikasi."
+    }
+  ],
+  "http": [
+    {
+      "label": "anonymous batch list denied",
+      "status": 401
+    },
+    {
+      "label": "same Order safely replayed",
+      "status": 200
+    },
+    {
+      "label": "different duplicate Order blocked",
+      "status": 409
+    },
+    {
+      "label": "packing cannot post warehouse receipt",
+      "status": 403
+    },
+    {
+      "label": "VR cannot skip documents",
+      "status": 409
+    },
+    {
+      "label": "out of order scene rejected",
+      "status": 409
+    },
+    {
+      "label": "hygiene start with same tablet batch",
+      "status": 201,
+      "session": 1
+    },
+    {
+      "label": "unverified incomplete scene cannot advance the batch",
+      "status": 422
+    },
+    {
+      "label": "other actor cannot finalize bound scene",
+      "status": 403
+    },
+    {
+      "label": "hygiene accepted fixture input check",
+      "status": 201
+    },
+    {
+      "label": "hygiene accepted fixture output check",
+      "status": 201
+    },
+    {
+      "label": "hygiene verified finish",
+      "status": 200
+    },
+    {
+      "label": "readback of the same scene finish is idempotent",
+      "status": 200
+    },
+    {
+      "label": "gowning start with same tablet batch",
+      "status": 201,
+      "session": 2
+    }
+  ],
+  "scope": "Real Laravel/MariaDB and compiled browser. The nine VR scene sessions use installed API fixture steps, not nine human-equivalent 3D playthroughs.",
+  "problem": "gowning accepted fixture input check HTTP 403: Session mutation is not authorized.\n\n403 !== 201\n",
+  "stage": "VR session lifecycle"
+}

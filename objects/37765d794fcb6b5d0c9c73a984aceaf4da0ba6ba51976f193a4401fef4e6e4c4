@@ -1,0 +1,411 @@
+"""Publish a portable Owner review from explicitly selected local evidence."""
+import argparse
+import hashlib
+import html
+import io
+import json
+import re
+import zipfile
+from html.parser import HTMLParser
+from pathlib import Path, PurePosixPath
+from urllib.parse import unquote, urlsplit
+
+from PIL import Image
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, Image as FlowImage, Table, TableStyle, KeepTogether
+
+QA = Path(__file__).resolve().parent
+ROOT = QA.parent
+BASE = ROOT.parent / 'PharmVR-P1-Wave14-R03-B01-20261201'
+URL = 'http://127.0.0.1:8915/rnd'
+HTML = 'BUKA-REVIEW-R02.html'
+PDF = 'LAPORAN-R03-B01-R02.pdf'
+DATA = 'BUKTI-R02.json'
+MANIFEST = 'MANIFEST-BUKTI-R02.json'
+ARCHIVE = 'PharmVR-Wave14-R03-B01-R02-Laporan-dan-Bukti.zip'
+RECEIPTS = {
+    'R02-INTEGRITY': 'Integritas kurikulum, kontrak dan batas kewenangan',
+    'R02-VISUAL': 'Pasangan tampilan ruang dan mesin',
+    'B01-OPERATIONS': 'Operasi HSG, FBD, sampel dan S06',
+    'B01-INTEGRATED-RELEASE': 'Integrasi aplikasi lokal',
+    'B01-CARDBOARD-EMULATION': 'Emulasi stereo',
+    'B01-CADENCE-COMPARISON': 'Pengukuran interval gambar lokal',
+    'R02-LEMBAR-UJI': 'Lembar hitung kapasitas offline',
+    'R02-LAYAR-PENUH': 'Layar penuh pada FBD dan meja studi',
+}
+VIEWS = {'panorama':'Panorama Pilot Plant 04','bench':'Meja formulasi dan sampel','wet-bay':'Bay granulasi basah dari pintu ruang',
+         'hsg':'HSG dari jalur formulator','fbd':'FBD dari jalur formulator'}
+SAMPLES = {'SEBELUM':'Sebelum blower berjalan','PARSIAL':'Sesudah STOP, sebelum target','AKHIR':'Setelah siklus model dan pembongkaran'}
+FILES = ['ALUR-S05-S06.md','capacity/BUKA-AUDIT-KAPASITAS.html',
+         'capacity/MATRIKS-KAPASITAS.csv','capacity/MATRIKS-KAPASITAS.json','b02/USULAN-B02.html','capacity/LEMBAR-UJI-PROFIL.html','capacity/GEOMETRI-BOWL-VR.json']
+FOUNDATIONS = [
+    ('RPS–OBE','S05 mengikuti lot dari pengisian sampai granul keluar. S06 menghubungkan identitas alikuot basah, metode, hasil dan interpretasi. Hasil pengeringan tetap pengamatan lokal.'),
+    ('CAMIL','Mahasiswa memilih jarak pandang, membuka komponen, lalu memeriksa satu kondisi sampel pada satu waktu. Ketiga kondisi dapat dibandingkan setelah operasi.'),
+    ('TPACK','STOP, perubahan pembacaan model dan ID tiap alikuot menjadi bahan diskusi tentang pengaruh pengeringan dan perlunya pengukuran kadar air.'),
+    ('Cognitive Apprenticeship','Vira dan Training mendukung contoh dan petunjuk. Practice memberi kesempatan mencoba dan memperbaiki interlock. Pertanyaan dan catatan trial memberi ruang artikulasi dan refleksi sebelum Assessment.'),
+    ('CPOB/GMP','Pencocokan lot induk, tray kerja dan pertinggal, kondisi troli dan catatan pengambilan sampel melatih ketertelusuran. Keputusan pelulusan memerlukan otoritas dan bukti yang sesuai.'),
+]
+CAPACITY = [
+    ('Glatt VG.Lab','Wadah 5, 10 dan 15 L memiliki rentang kerja produk berturut-turut 1,5–4 L, 3–8 L dan 4,5–12 L. Konversi volume menjadi massa memerlukan densitas bahan.'),
+    ('GEA MP-1','Tabel pengeringan menunjukkan Lab Bowl 0,2–3 kg dan Development Bowl 0,4–6 kg. GEA menyertakan basis densitas dan membedakan konfigurasi proses dalam tabel OEM.'),
+    ('Wadah dalam model VR','HSG memiliki tinggi dalam 0,229 m, diameter dalam maksimum 0,514 m dan volume geometris sekitar 37,6 L sampai bibir wadah sebelum volume impeler dan poros dikurangkan. Selubung luar bowl FBD sekitar 66,5 L termasuk ruang di bawah distributor (tinggi 0,482 m, diameter 0,500 m). Keduanya memerlukan kalibrasi setelah bowl dipilih.'),
+    ('Profil simulasi','HSG menawarkan 1–10 kg dan FBD 10–70 kg dalam langkah 10 kg. Angka bersama 10 kg melampaui angka pengeringan kedua mangkuk MP-1 dalam tabel. Volume geometris model VR juga belum menetapkan muatan kerja.'),
+    ('Keputusan yang diminta','Pilih konfigurasi alat, ukur densitas, cairan pengikat, massa transfer, pengambilan sampel dan kehilangan. Perubahan profil memerlukan persetujuan Owner dan pengampu.'),
+]
+
+def jload(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+def enc(value):
+    return (json.dumps(value, ensure_ascii=False, indent=2)+'\n').encode('utf-8')
+
+def sha(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+def read_public(path):
+    """Only named proof summaries and allowlisted synthetic fields enter the review."""
+    raw = path.read_bytes()
+    data = json.loads(raw.decode('utf-8-sig'))
+    status = data.get('status','STATUS TIDAK TERSEDIA')
+    if not isinstance(status,str) or not re.fullmatch(r'[A-Z0-9_ -]{1,90}',status):
+        status = 'STATUS TIDAK TERSEDIA'
+    phases = [p for p in data.get('phases',data.get('checks',[])) if isinstance(p,str) and re.fullmatch(r'[a-zA-Z0-9_-]{1,160}',p)]
+    inputs = {k:v for k,v in data.get('inputs',{}).items() if k in ('normal','learning','assessment','student')
+              and isinstance(v,str) and re.fullmatch('[0-9a-f]{64}',v)}
+    return data,{'status':status,'phases':phases,'builds':inputs,'sha256':sha(raw)}
+
+def select(data, names):
+    return {k:data[k] for k in names if k in data}
+
+def include_reviewed_json(d,assets):
+    originals=[*RECEIPTS,'B01-BAY','B01-WET-TRACE','history/01-reviewer-routing/B01-WET-TRACE']
+    entries=[]
+    for stem in originals:
+        path=QA/(stem+'.json')
+        raw=path.read_bytes()
+        obj=json.loads(raw.decode('utf-8-sig'))
+        def inspect(v):
+            if isinstance(v,dict):
+                for k,w in v.items():
+                    if re.search(r'(?:password|cookie|credential|token|secret|authorization|e-?mail|username|requests|headers|logs)',k,re.I):
+                        raise ValueError('Unreviewed field in '+str(stem))
+                    inspect(w)
+            elif isinstance(v,list):
+                for w in v:inspect(w)
+            elif isinstance(v,str) and re.search(r'[\w.+-]+@[\w.-]+\.[a-z]{2,}|\bBearer\s+\S+|eyJ[\w-]{10,}\.eyJ',v,re.I):
+                raise ValueError('Sensitive field in '+str(stem))
+        inspect(obj)
+        if stem.endswith('B01-WET-TRACE') and (obj.get('dataset')!='synthetic' or obj.get('officialScore') is not False):raise ValueError('Dataset berubah')
+        member='qa/'+stem+'.json'
+        assets[member]=raw
+        entries.append({'path':member,'form':'original','source_sha256':sha(raw)})
+    prior=QA/'history/01-reviewer-routing/B01-OPERATIONS.json'
+    obj,receipt=read_public(prior)
+    if obj['status']!='STOP':raise ValueError('Receipt cabang historis berubah')
+    safe='qa/history/01-reviewer-routing/B01-OPERATIONS-SAFE.json'
+    assets[safe]=enc({'form':'safe_projection','source':'qa/history/01-reviewer-routing/B01-OPERATIONS.json','source_sha256':receipt['sha256'],
+                      'status':receipt['status'],'phases':receipt['phases'],'inputs':receipt['builds'],
+                      'reason':'Waktu tunggu pemilih reviewer habis' if obj.get('problem')=='locator.selectOption: Timeout 30000ms exceeded.' else 'Periksa sumber lokal',
+                      'omitted_fields':['requests','errors','problem']})
+    entries.append({'path':safe,'form':'safe_projection','source_sha256':receipt['sha256']})
+    d['published_receipts']=entries
+
+def collect():
+    data={'preview':URL,'receipts':{},'comparison':[],'timing':[]}
+    assets={p:(ROOT/p).read_bytes() for p in FILES}
+    for name,label in RECEIPTS.items():
+        src,receipt=read_public(QA/(name+'.json'))
+        data['receipts'][name]={'label':label,**receipt}
+        if name=='R02-LAYAR-PENUH':
+            data['fullscreen_r02']=select(src,('status','views','maximized','fullscreen','restored'))
+            if receipt['status']!='PASS':raise ValueError('Menunggu hasil akhir layar')
+        if name=='R02-VISUAL':
+            for row in src.get('pairs',[]):
+                kind=row['view']
+                if kind not in VIEWS: continue
+                file='B01-PILOT-'+kind.upper()+'.png'
+                if row.get('file')!=file: raise ValueError(file)
+                old=(BASE/'qa'/file).read_bytes()
+                new=(QA/file).read_bytes()
+                if sha(old)!=row['beforeSha256'] or sha(new)!=row['afterSha256']:raise ValueError('Visual drift '+file)
+                if list(Image.open(io.BytesIO(old)).size)!=row['frame'] or list(Image.open(io.BytesIO(new)).size)!=row['frame']:raise ValueError('Dimensions '+file)
+                paths=['review-baseline/'+file,'qa/'+file]
+                assets[paths[0]],assets[paths[1]]=old,new
+                data['comparison'].append(dict(kind=kind,title=VIEWS[kind],paths=paths,**select(row,['pose','frame','canvas','beforeSha256','afterSha256'])))
+        if name=='B01-CADENCE-COMPARISON':
+            for row in src.get('measurements',[]):
+                data['timing'].append({**select(row,('revision','r3f_commits','pose_reference_changes','room04_output_changes')),
+                    **select(row.get('cadence',{}),('sampled_frames','median_ms','p95_ms'))})
+        if name=='B01-INTEGRATED-RELEASE':
+            data['integrated_s14']=[select(r,('case','recordCount','toolsConfirmed','validCriteria')) for r in src.get('rows',[]) if r.get('case')=='S14-QBD']
+        if name=='R02-INTEGRITY':
+            def leaves(obj,prefix=''):
+                for k,v in obj.items():
+                    field=prefix+k
+                    if any(w in field.lower() for w in ('token','email','password','account','authorization','cookie','session','secret','path','user','host')):continue
+                    if isinstance(v,dict):
+                        if len(v)<35: yield from leaves(v,field+'.')
+                    elif type(v) in (bool,int) and len(field)<100:yield field,v
+                    elif isinstance(v,str) and re.fullmatch(r'(?:[0-9a-f]{64}|[A-Z][A-Z0-9_-]{1,65})',v):yield field,v
+            data['integrity']=dict(leaves(src))
+    if set(p['kind'] for p in data['comparison'])!=set(VIEWS):raise ValueError('Incomplete camera pairs')
+    for mode in SAMPLES:
+        p='qa/B01-S06-KONDISI-'+mode+'.png'
+        assets[p]=(ROOT/p).read_bytes()
+    stereo='qa/B01-STEREO-TATAPAN-JEDA.png'
+    assets[stereo]=(ROOT/stereo).read_bytes()
+    dwell=QA/'B01-STEREO-DWELL.json'
+    data['dwell']={**select(jload(dwell),('status','start','end','elapsed_ms','samples')),'sha256':sha(dwell.read_bytes())}
+    trace=jload(QA/'B01-WET-TRACE.json')
+    study=trace.get('practice',{}).get('formulationStudy',{})
+    assessment=trace.get('assessment',{})
+    comp=assessment.get('localSampleComparison',{})
+    data['trace']={'practice':select(trace.get('practice',{}),('nominalKg','outcome','inletMassAutomaticallyAdjusted')),
+        'study':select(study,('parent','work','retain')),
+        'assessment':select(assessment,('serverLot','serverWetAliquot','nominalKg','localDrySample','localDryParent','initialMoisture','stoppedMoisture')),
+        's06':select(trace.get('s06',{}),('stage','serverLot','serverWetAliquot','methodVersion','unit','moistureEndpoint','officialGradeAvailable')),
+        'samples':{k:select(comp.get(k,{}),('id','lot','parent','moisture','target','unit')) for k in ('before','partialAfterStop','afterDischarge')},
+        'endpoint':select(comp,('methodResult','endpoint'))}
+    data['trace_source_sha256']=sha((QA/'B01-WET-TRACE.json').read_bytes())
+    prior=trace.get('priorPracticeReceipt',{})
+    if prior.get('path')=='history/01-reviewer-routing/B01-OPERATIONS.json':
+        _,older=read_public(QA/prior['path'])
+        if prior['sha256']!=older['sha256'] or prior['completedPhase'] not in older['phases'] or not prior['inputs']==older['builds']==data['receipts']['B01-OPERATIONS']['builds']:
+            raise ValueError('Unmatched 4 kg study evidence')
+        data['prior_practice']=select(prior,('sha256','completedPhase'))
+        archtrace=(QA/prior['path']).with_name('B01-WET-TRACE.json')
+        preserved=jload(archtrace)
+        if preserved.get('dataset')!='synthetic' or preserved.get('officialScore') is not False or preserved.get('practice')!=trace.get('practice'):
+            raise ValueError('Practice trial lineage drift')
+        assets['review-baseline/R02-OPERASI-AWAL.json']=enc({'source':'qa/history/01-reviewer-routing/B01-OPERATIONS.json',**older})
+        assets['review-baseline/R02-TRIAL-AWAL.json']=enc({'source':'qa/history/01-reviewer-routing/B01-WET-TRACE.json',
+            'sha256':sha(archtrace.read_bytes()),'nominalKg':preserved['practice']['nominalKg'],'lot':preserved['practice']['lot'],
+            'outcome':preserved['practice']['outcome'],'aliquots':select(study,('work','retain','parent','destinations')),
+            'has_question':bool(study.get('question')),'has_observation':bool(study.get('observation')),'officialScore':False})
+    archive=BASE/'qa/B01-LAYAR-VERIFIKASI-DUA-DOKUMEN.json'
+    src,receipt=read_public(archive)
+    data['fullscreen_baseline']={**receipt,'revision':'R03-B01','states':{k: select(v,('available','canvas','fullscreen')) for k,v in src.get('states',{}).items() if isinstance(v,dict)}}
+    floor='review-baseline/B01-DENAH-AKTUAL.svg'
+    assets[floor]=(BASE/'qa'/PurePosixPath(floor).name).read_bytes()
+    for name in ('B01-LAYAR-UJI','B01-LAYAR-VERIFIKASI-DUA-DOKUMEN','R02-LAYAR','B01-BAY'):
+        f=QA/(name+'.json')
+        if f.is_file():
+            src,receipt=read_public(f)
+            data['receipts'][name]={'label':'Pemeriksaan tambahan kandidat R02',**receipt}
+    data['earlier_attempts']=[]
+    for f in sorted((QA/'history').rglob('*.json')):
+        if f.name not in ('B01-OPERATIONS.json','B01-INTEGRATED-RELEASE.json','B01-CARDBOARD-EMULATION.json','B01-BAY.json'):continue
+        _,rec=read_public(f)
+        data['earlier_attempts'].append({'file':f.name,**rec})
+    include_reviewed_json(data,assets)
+    return data,assets
+
+def trace_text(d):
+    t=d['trace']
+    out=[]
+    for k,label in zip(('before','partialAfterStop','afterDischarge'),SAMPLES.values()):
+        sample=t['samples'].get(k,{})
+        if 'id' in sample:
+            numeric=sample.get('moisture')
+            value=(f'{numeric:.2f}'.rstrip('0').rstrip('.').replace('.',',') if type(numeric) in (int,float) else 'belum tercatat')
+            out.append((label,str(sample['id'])+' · kadar air model '+value+' %.'))
+    return out
+
+def receipt_table(d):
+    return [(r['label'],r['status']+(' · '+str(len(r['phases']))+' fase tercatat' if r['phases'] else '')) for r in d['receipts'].values()]
+
+def timing_text(d):
+    parts=[]
+    for r in d['timing']:
+        if 'median_ms' in r:
+            def n(k):
+                value=r.get(k)
+                return (f'{value:.1f}'.removesuffix('.0').replace('.',',') if type(value) in (int,float) else '?')
+            name={'AWAL':'B01','AKHIR':'R02'}.get(r.get('revision'),r.get('revision',''))
+            parts.append(f"{name} · {n('sampled_frames')} interval, median {n('median_ms')} ms, p95 {n('p95_ms')} ms")
+    if not parts:return 'Nilai interval per revisi belum tersedia dalam receipt.'
+    quiet=all(r.get('r3f_commits')==0 and r.get('pose_reference_changes')==0 for r in d['timing'])
+    return '. '.join(parts)+'. '+('Kedua pengamatan mencatat nol pembaruan saat kamera diam. ' if quiet else '')+'Persentil ke-95 menunjukkan beberapa frame masih lambat. Angka ini berasal dari satu laptop pada pose yang sama.'
+
+def guide(d):
+    t=d['trace']
+    assessment=t['assessment']
+    s06=t['s06']
+    lot=assessment.get('serverLot','belum tercatat')
+    wet=s06.get('serverWetAliquot','belum tercatat')
+    return [
+        ('Mulai di meja formulasi','Rumuskan pertanyaan trial, pilih lot kerja dan catat apa yang ingin dibandingkan. Meja kecil menempatkan neraca, tray, vial kerja, vial pertinggal dan catatan dalam jangkauan. Alat pilot bergerak di lantai agar pengisian dan pembongkaran dapat diamati.'),
+        ('S05 · Operasikan HSG','Identifikasi wadah, isi bahan, periksa pelindung, jalankan penggerak dan tambahkan pengikat. Coba kondisi pelindung terbuka. Bandingkan lot latihan 4 kg yang tertahan dengan profil nominal bersama 10 kg.'),
+        ('Amati tiga kondisi FBD','Catat kondisi sebelum blower. Sesudah pembacaan berubah, tekan STOP dan ambil sampel parsial. Lanjutkan hingga target model, bongkar lalu ambil sampel akhir. Pembacaan sintetis dapat menjadi dasar pertanyaan trial lanjutan.'),
+        ('S06 · Periksa asal bukti','Trace kandidat mencatat lot '+str(lot)+' dan alikuot basah '+str(wet)+'. Metode '+str(s06.get('methodVersion','belum tercatat'))+' menghasilkan satuan '+str(s06.get('unit','belum tercatat'))+'. Penetapan endpoint pengeringan membutuhkan pengujian kadar air yang sesuai.'),
+    ]
+
+def seal_note(d):
+    present=', '.join(f'{row["recordCount"]} catatan, {len(row["validCriteria"])} kriteria' for row in d.get('integrated_s14',[]) if 'recordCount' in row and isinstance(row.get('validCriteria'),list))
+    return (('Kasus integrasi S14-QBD mencatat '+present+'. ') if present else '')+('Cabang Practice 4 kg dan dua tray tuntas pada sesi awal yang kemudian berhenti saat membuka reviewer. Sesi berikutnya meneruskan uji Assessment dan FBD pada build yang sama. ' if d.get('prior_practice') else '')
+
+def integrity_note(d):
+    values=d.get('integrity',{})
+    for k in ('backend-main/app','content','baseline-content'):
+        base='comparisons.'+k+'.'
+        if not values.get(base+'before') or values[base+'before']!=values.get(base+'after'):return ''
+    return ('Pembandingan isi menunjukkan '+str(values['comparisons.backend-main/app.afterCount'])+' berkas aplikasi backend, '+
+            str(values['comparisons.content.afterCount'])+' berkas materi dan '+str(values['comparisons.baseline-content.afterCount'])+
+            ' berkas acuan memiliki hash identik dengan B01. ')
+
+def window_note(d):
+    s=d.get('fullscreen_r02',{})
+    current=''
+    if s.get('status')=='PASS' and s.get('views')==['fbd','bench']:
+        size=lambda k:' × '.join(str(n) for n in s.get(k,[]))
+        current=f"Pada R02, FBD dan meja berhasil beralih dari jendela {size('maximized')} ke layar penuh {size('fullscreen')} dan kembali ke {size('restored')} piksel CSS. "
+    return current+WINDOW
+
+LIMITS='Penilaian visual dan ketepatan proses memerlukan review Owner serta ahli. Android sentuh fisik, Cardboard fisik dan Meta Quest 3 belum memperoleh bukti perangkat dari paket ini. Private staging dan produksi tetap HOLD. Skor akademik resmi tetap OFF.'
+VISUAL='Lima pasangan membandingkan B01 dengan R02 pada titik masuk dan arah kamera yang sama. Amati sambungan utilitas FBD, jalur pengikat HSG, bak cuci dengan penyimpanan alat bersih dan panel kaca interior. Klik gambar untuk membuka ukuran asli. Ukuran frame, jumlah kanvas dan identitas gambar tercantum di ringkasan bukti.'
+OEM='Buka audit kapasitas untuk tabel spesifikasi, tautan foto OEM dan analisis massa pengikat, massa basah, sampling serta susut. Tiga alternatif kapasitas untuk kajian belum diterapkan.'
+B02='Usulan B02 dilampirkan secara terpisah untuk review ruang, alat dan urutan pembelajaran berikutnya. Denah B01 memuat luas 399 m², terdiri dari 300 m² sayap dan 99 m² ruang penghubung.'
+WINDOW='Arsip B01 juga mencatat dua siklus layar penuh pada dua dokumen. Pada R02, tatapan pada emulasi sensor stereo berhasil menjeda simulasi. Pada frame lanskap sintetis, dunia dan label tampak miring sekitar 90° relatif terhadap antarmuka. Orientasi serta kenyamanan perlu diperiksa pada headset fisik.'
+REVIEW_QUESTIONS=[
+    ('Owner dan operator alat','Dari posisi kerja, dapatkah Anda mengenali jalur pengikat, mengamati gerak isi, serta menjangkau troli dan wadah saat mengisi dan membongkar?'),
+    ('Pengampu dan ahli formulasi','Pada konfigurasi bowl yang dipilih, data apa yang masih dibutuhkan untuk menjustifikasi muatan basah, kehilangan proses dan endpoint pengeringan?'),
+    ('Validator pembelajaran','Dapatkah mahasiswa menjelaskan perbedaan pembacaan FBD dengan hasil S06, menunjukkan ID lot asal dan mengusulkan percobaan berikutnya?'),
+]
+def esc(s):return html.escape(str(s),quote=True)
+
+def render_html(d):
+    def rows(values):return '<dl>'+''.join('<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>' for k,v in values)+'</dl>'
+    def link(p,k):return '<a href="'+esc(p)+'">'+esc(k)+'</a>'
+    def img(p,title):
+        return '<figure><a href="'+esc(p)+'"><img src="'+esc(p)+'" alt="'+esc(title)+'" loading="lazy"></a><figcaption>'+esc(title)+'</figcaption></figure>'
+    comparisons=''.join('<article><h3>'+esc(v['title'])+'</h3><div class="pair">'+img(v['paths'][0],'B01 · sebelum')+img(v['paths'][1],'R02 · sesudah')+'</div></article>' for v in d['comparison'])
+    receipts_html='<details><summary>Buka berkas receipt dan jejak trial</summary><ul>'+''.join('<li>'+link(r['path'],r['path'])+(' · ringkasan aman dari sesi awal yang STOP' if r['form']=='safe_projection' else ' · berkas asli')+'</li>' for r in d['published_receipts'])+'</ul></details>'
+    states=''.join(img('qa/B01-S06-KONDISI-'+k+'.png',v) for k,v in SAMPLES.items())
+    return ('''<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PharmVR · Review Pilot Plant 04 R02</title><style>*{box-sizing:border-box}body{margin:0;color:#163638;background:#fff;font:16px/1.58 system-ui,sans-serif}header,main{max-width:1080px;margin:auto;padding:1.4rem 3vw}header{padding-top:3rem;border-bottom:4px solid #376e68}p{max-width:88ch}a{color:#075d62}h1{font:700 clamp(2rem,4vw,3.5rem)/1.06 Georgia,serif;max-width:22ch;margin:.5rem 0}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}.states{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem}figure{margin:0}img{display:block;width:100%;height:auto;border-radius:4px;background:#e7efec}figcaption{font-size:.87rem;padding:.35rem 0}.links{display:flex;gap:.8rem;flex-wrap:wrap}h2{margin-top:2.2rem;border-bottom:1px solid #cddbd7;padding-bottom:.5rem}h3{margin:1.5rem 0 .5rem}dl{display:grid;grid-template-columns:minmax(150px,25%) 1fr;gap:.65rem 1rem}dt{font-weight:650}dd{margin:0}.kicker{font-size:.85rem;color:#41625e}footer{margin:2rem 0}code{overflow-wrap:anywhere}@media(max-width:720px){.pair,.states,dl{grid-template-columns:1fr}dd{margin-bottom:.6rem}}@media print{h2,h3{break-after:avoid}article,figure{break-inside:avoid}}</style>
+<header><div class="kicker">PharmVR · Wave 14 · R03-B01-R02 · 1 Desember 2026</div>
+<h1>Studi granulasi basah di Pilot Plant 04</h1><p>Review untuk Owner, pengampu dan validator. Ikuti satu lot dari pertanyaan formulasi hingga interpretasi hasil, lalu periksa bentuk alat dan bukti pada setiap tahap.</p><nav class="links">'''
+        +link(URL,'Buka preview lokal')+link(PDF,'Laporan PDF')+link('#foto','Sebelum dan sesudah')+link('#bukti','Hasil uji')+'</nav></header><main><h2>Percobaan peneliti</h2>'
+        +rows(guide(d))+'<h2 id="foto">Pilot Plant, meja dan mesin</h2><p>'+VISUAL+'</p>'+comparisons+
+        '<h2>Tiga sampel dari siklus pengeringan</h2><div class="states">'+states+'</div>'+rows(trace_text(d))+
+        '<p>Ketiga sampel memiliki ID lokal. Endpoint kadar air belum diverifikasi dengan metode uji. Alikuot basah server untuk S06 tetap memiliki identitas tersendiri.</p>'+
+        '<h2>Kapasitas alat dan usulan ruang</h2>'+rows(CAPACITY)+'<p>'+OEM+'</p><p>'+B02+'</p><nav class="links">'+
+        link(FILES[1],'Audit dan foto OEM')+link(FILES[5],'Lembar hitung tiga hipotesis profil')+link(FILES[6],'Geometri wadah VR')+link(FILES[2],'Matriks kapasitas CSV')+link(FILES[3],'Matriks kapasitas JSON')+link(FILES[4],'Usulan B02')+link('review-baseline/B01-DENAH-AKTUAL.svg','Denah berdimensi B01')+'</nav>'+
+        '<h2>Landasan pembelajaran</h2>'+rows(FOUNDATIONS)+'<h2 id="bukti">Hasil uji dan kewenangan</h2>'+rows(receipt_table(d))+receipts_html+
+        '<p>'+integrity_note(d)+seal_note(d)+esc(timing_text(d))+'</p><p>'+esc(window_note(d))+' '+link('qa/B01-STEREO-TATAPAN-JEDA.png','Lihat orientasi stereo dan aksi Jeda')+'</p><p><strong>'+LIMITS+'</strong></p><h2>Pertanyaan untuk review</h2>'+rows(REVIEW_QUESTIONS)+'<footer class="links">'+
+        link('ALUR-S05-S06.md','Panduan S05 dan S06')+link(DATA,'Rincian fase, sampel dan integritas')+link(MANIFEST,'Manifest berkas')+'</footer></main></html>').encode()
+
+def render_pdf(d,assets):
+    pdfmetrics.registerFont(TTFont('Review','C:/Windows/Fonts/segoeui.ttf'))
+    pdfmetrics.registerFont(TTFont('ReviewBold','C:/Windows/Fonts/segoeuib.ttf'))
+    styles={}
+    for name,font,size,leading,color in [('title','ReviewBold',28,33,'#123d40'),('h','ReviewBold',19,23,'#173f43'),('k','ReviewBold',10,14,'#307367'),('p','Review',10,15,'#243a3e'),('sm','Review',8.4,12,'#425c60')]:
+        styles[name]=ParagraphStyle(name,fontName=font,fontSize=size,leading=leading,textColor=colors.HexColor(color),spaceAfter=5)
+    def p(s,style='p'):return Paragraph(esc(s),styles[style])
+    def info(k,v):return KeepTogether([p(k,'k'),p(v),Spacer(1,3)])
+    def photo(path,width=175*mm,max_h=84*mm):
+        raw=assets[path];size=Image.open(io.BytesIO(raw)).size;scale=min(width/size[0],max_h/size[1])
+        return FlowImage(io.BytesIO(raw),width=size[0]*scale,height=size[1]*scale)
+    def tbl(rows,widths):
+        t=Table([[p(c,'sm') for c in row] for row in rows],colWidths=widths,hAlign='LEFT')
+        t.setStyle(TableStyle([('VALIGN',(0,0),(-1,-1),'TOP'),('ROWBACKGROUNDS',(0,0),(-1,-1),[colors.HexColor('#f0f5f2'),colors.white]),('TOPPADDING',(0,0),(-1,-1),3),('BOTTOMPADDING',(0,0),(-1,-1),2)]));return t
+    buf=io.BytesIO()
+    document=SimpleDocTemplate(buf,pagesize=A4,leftMargin=16*mm,rightMargin=16*mm,topMargin=19*mm,bottomMargin=19*mm,
+                               title='PharmVR · Review R03-B01-R02',author='PharmVR')
+    items=[p('WAVE 14   /   PILOT PLANT 04','k'),p('Studi granulasi basah','title'),p('Kandidat lokal R03-B01-R02 · Review Owner dan pengampu · 1 Desember 2026','sm'),
+           p('Amati satu lot selama granulasi, pengeringan dan pengambilan sampel. Nilai kesesuaian bentuk, cara kerja dan bukti belajar setiap kali bahan berpindah.'),Spacer(1,4)]
+    panorama=next(r for r in d['comparison'] if r['kind']=='panorama')
+    items.extend([photo(panorama['paths'][1],max_h=88*mm),p('Panorama aktual kandidat R02 dari titik masuk Pilot Plant.','sm'),
+                  p('Mulai review','h'),Paragraph('<a href="'+URL+'" color="#075d62"><u>'+URL+'</u></a>',styles['p']),
+                  p('Tautan membuka preview pada komputer yang menjalankan sesi lokal. Laporan HTML di dalam ZIP menyediakan lima pasangan gambar dalam ukuran asli, bukti operasi dan tautan OEM. Amati sambungan utilitas FBD, jalur pengikat HSG, bak cuci dan penyimpanan alat bersih.'),p(LIMITS,'sm'),PageBreak(),
+                  p('Pertanyaan, lot dan sampel','h')])
+    items.extend(info(k,v) for k,v in guide(d))
+    items.append(p('Tiga pembacaan model','h'))
+    items.extend(info(k,v) for k,v in trace_text(d))
+    items.append(PageBreak())
+    page_views=[('Ruang untuk formulasi',('panorama','bench')),('Alat pilot dan jalur operator',('hsg','fbd'))]
+    for title,keys in page_views:
+        items.extend([p(title,'h'),p('B01 di kiri, R02 di kanan. Pasangan berikut memakai titik masuk dan arah pandang yang sama.','sm')])
+        for key in keys:
+            view=next(v for v in d['comparison'] if v['kind']==key)
+            items.extend([Spacer(1,5*mm),p(view['title'],'k')])
+            t=Table([[photo(path,83*mm,87*mm) for path in view['paths']]],colWidths=[88*mm,88*mm])
+            items.extend([t,p('Frame '+str(view['frame'][0])+' × '+str(view['frame'][1])+' piksel · kanvas tercatat '+str(view['canvas'])+'.','sm')])
+        items.append(PageBreak())
+    items.extend([p('Pengeringan dalam satu trial','h'),p('Tangkap sampel sebelum blower, saat berhenti di tengah siklus, lalu sesudah pengambilan hasil. Periksa ID dan pembacaan masing-masing dalam gambar ukuran asli pada laporan HTML.')])
+    for name,title in SAMPLES.items():
+        items.extend([p(title,'k'),photo('qa/B01-S06-KONDISI-'+name+'.png',max_h=56*mm),Spacer(1,3)])
+    items.extend([PageBreak(),p('Kapasitas dan desain berikutnya','h')])
+    items.extend(info(k,v) for k,v in CAPACITY)
+    items.extend([p(OEM),p(B02),p('Dokumen pendamping','k'),p('Register menyertakan 29 parameter simulasi, 12 entri OEM dan 3 usulan. Buka lembar hitung offline untuk membandingkan tiga hipotesis profil dan satuannya. Keputusan penerapan masih menunggu Owner dan pengampu.'),
+                  Paragraph('<a href="capacity/LEMBAR-UJI-PROFIL.html" color="#075d62"><u>Lembar hitung tiga hipotesis profil</u></a> · <a href="b02/USULAN-B02.html" color="#075d62"><u>Usulan empat alat B02</u></a>',styles['p']),
+                  Paragraph('<a href="https://processtechnologypharma.glatt.com/products/high-shear-granulator/high-shear-granulator-vg-lab/" color="#075d62"><u>Glatt VG.Lab · tabel volume</u></a> · <a href="https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-rd-processing/#mp-1" color="#075d62"><u>GEA MP-1 · tabel konfigurasi</u></a>',styles['p']),PageBreak(),p('Pembelajaran dan penerimaan','h')])
+    items.extend(info(k,v) for k,v in FOUNDATIONS)
+    items.extend([p('Pertanyaan untuk review','h'),tbl(REVIEW_QUESTIONS,[51*mm,126*mm]),p('Batas kewenangan','k'),p(LIMITS),PageBreak(),p('Hasil pemeriksaan kandidat','h'),tbl(receipt_table(d),[111*mm,66*mm]),
+                  Spacer(1,7*mm),p('Perangkat dan waktu gambar','k'),p(timing_text(d)),p(window_note(d)),p(integrity_note(d)+seal_note(d),'sm'),
+                  p('Jejak bukti','k'),p('BUKTI-R02.json memuat fase yang mencapai pemeriksaan, hash receipt, pola pengambilan sampel dan ukuran frame. MANIFEST-BUKTI-R02.json mengikat setiap berkas zip yang didistribusikan, selain manifest itu sendiri.','sm')])
+    def frame(c,doc):
+        c.setFont('Review',8);c.setFillColor(colors.HexColor('#4b6767'));c.drawString(16*mm,10*mm,'PharmVR  /  Pilot Plant 04  /  R03-B01-R02');c.drawRightString(194*mm,10*mm,str(doc.page))
+    document.build(items,onFirstPage=frame,onLaterPages=frame)
+    return buf.getvalue()
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.refs=[];self.anchors=set()
+    def handle_starttag(self,tag,attrs):
+        fields=dict(attrs)
+        if fields.get('id'):self.anchors.add(fields['id'])
+        for key in ('href','src'):
+            if fields.get(key):self.refs.append(fields[key])
+
+def validate_links(entries):
+    import posixpath
+    parsed={}
+    for path,raw in entries.items():
+        if path.endswith('.html'):
+            parser=Links();parser.feed(raw.decode('utf-8-sig'));parsed[path]=parser
+    for path,page in parsed.items():
+        for value in page.refs:
+            u=urlsplit(value)
+            if u.scheme in ('http','https','data','mailto'):continue
+            dest=posixpath.normpath(posixpath.join(posixpath.dirname(path),unquote(u.path))) if u.path else path
+            if dest not in entries: raise ValueError('Missing local link '+path+' -> '+dest)
+            if u.fragment and dest in parsed and unquote(u.fragment) not in parsed[dest].anchors:raise ValueError('Missing anchor '+value)
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--publish',action='store_true',required=True)
+    parser.parse_args()
+    data,assets=collect()
+    assets[HTML]=render_html(data)
+    assets[PDF]=render_pdf(data,assets)
+    assets[DATA]=enc(data)
+    assets[MANIFEST]=enc({'version':'R03-B01-R02','algorithm':'SHA-256',
+        'files':[{'path':p,'bytes':len(raw),'sha256':sha(raw)} for p,raw in sorted(assets.items())]})
+    validate_links(assets)
+    buf=io.BytesIO()
+    with zipfile.ZipFile(buf,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=6) as archive:
+        for k in sorted(assets):
+            info=zipfile.ZipInfo(k,(2026,12,1,0,0,0));info.compress_type=zipfile.ZIP_DEFLATED
+            archive.writestr(info,assets[k])
+    raw=buf.getvalue()
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        assert archive.testzip() is None and len(archive.infolist())==len(assets)
+        assert all(sha(archive.read(k))==sha(v) for k,v in assets.items())
+    for path,content in assets.items():
+        target=ROOT/path
+        if target.exists() and target.read_bytes()==content:continue
+        if path not in (PDF,HTML,DATA,MANIFEST,'qa/history/01-reviewer-routing/B01-OPERATIONS-SAFE.json') and not path.startswith('review-baseline/'):raise ValueError('Evidence drift '+path)
+        target.parent.mkdir(exist_ok=True,parents=True)
+        target.write_bytes(content)
+    (ROOT/ARCHIVE).write_bytes(raw)
+    print(json.dumps({k:{'bytes':len(v),'sha256':sha(v)} for k,v in [(ARCHIVE,raw),(PDF,assets[PDF]),(HTML,assets[HTML]),(MANIFEST,assets[MANIFEST])]},indent=2))
+    print('Members',len(assets))
+
+if __name__=='__main__':main()

@@ -1,0 +1,99 @@
+{
+  "version": "PHVR-ANALYTICAL-TRANSFER-CANDIDATE/1",
+  "status": "RANCANGAN INTEGRASI. Transaksi produk saat ini lokal.",
+  "prior": [
+    "B07-KONTRAK-TRIAL.json",
+    "B07-KONTRAK-UJI.json"
+  ],
+  "local": {
+    "schema": "PHVR-ANALYTICAL-LOCAL/1",
+    "scope": "one browser origin; separate origin/sessions do not share stock",
+    "currency": "integer massMg and/or indivisible units; null unknown",
+    "source": [
+      "source.id",
+      "parent",
+      "originLot",
+      "form",
+      "condition",
+      "purpose",
+      "modelVersion",
+      "massMg",
+      "units",
+      "provenance",
+      "datasetId when synthetic"
+    ],
+    "method": "C-{STATION}-SIM/1",
+    "actions": [
+      "receive(sourceId,station,observed)",
+      "use(sampleId,station,quantity,mode)",
+      "finish(testId,raw,interpretation,mode)",
+      "review(testId,note)"
+    ],
+    "hold": "Eight identity fields compared to live allocation; HOLD retains observation, creates no receipt or debit.",
+    "transaction": "Shared Web Locks in B07 then C order. Stable event IDs and payload equality enforce retry idempotency. If a local write fails after B07.consume, retry can finish receipt for only its reserved source.",
+    "result": [
+      "local testId",
+      "sourceId",
+      "methodVersion",
+      "mode at issue and finish; old records preserve unknown provenance",
+      "test quantity",
+      "issuedMg",
+      "assigned unitIds",
+      "timestamp and transaction ID",
+      "raw by method and units described in registry",
+      "calculated values with unit",
+      "datasetId if relevant",
+      "observationOrigin",
+      "interpretation",
+      "review note when present"
+    ],
+    "origins": [
+      "pilot-placebo-observation",
+      "synthetic-reference",
+      "learner-entered-local"
+    ],
+    "states": [
+      "dialokasikan (B07 source or synthetic case)",
+      "diterima",
+      "digunakan",
+      "selesai diuji",
+      "ditinjau"
+    ],
+    "validation": "Reserved to authorized validator; no local validate command",
+    "systemBoundaries": [
+      "LocalStorage is user-editable and is not a trusted record for formal evidence.",
+      "No remote routes, official grades, research consent, expert review or authorisation from this record."
+    ]
+  },
+  "proposedServer": {
+    "authentication": "derive actor, tenant, class and grant from authenticated server session",
+    "sourceRevision": "pin actual candidate, lot revision, parent, fixture/method/configuration revision and canonical event payload",
+    "uniqueness": "unique(actor scope, source allocation, test/event) with atomic stock locking and digest-based request equality",
+    "measurement": "require raw provenance, method unit schema, sample identity, allocation and eventId. Recompute quantities and results server-side. Require the actual reading or verified linked analytical dataset.",
+    "retest": "new test on remaining stock or a new segregated allocation after destructive use. Link antecedent and reason; maintain original data.",
+    "review": "expert validation and correction routes require assigned reviewer, signed decision, audit stamp and immutable correction history",
+    "negativeContract": [
+      "scope mismatch or foreign class",
+      "unauthorized release, scoring or research flag",
+      "duplicate/different payload, missing parent, mismatched version",
+      "insufficient stock or simultaneous withdrawals",
+      "fabricated concentrations on placebo or raw-less result",
+      "historical correction without owner/reference/reason"
+    ],
+    "releaseGates": [
+      "Owner consent and isolated backend acceptance",
+      "mapping for each B07 source type and worksheet, unit/version normalization",
+      "actual tests of transactional concurrency, access controls and recovery",
+      "device and expert operation review"
+    ]
+  },
+  "academic": {
+    "S06": "4 × 2 forms",
+    "S09": "at least 5 distinct method families; both tablet/capsule",
+    "S12": "core tablet and capsule; optional local comparator. Legacy third form required for server projection.",
+    "progress": "local-training",
+    "officialScore": false,
+    "researchData": false
+  },
+  "proof": "qa/science/R03C-DOMAIN-RECEIPT.json"
+}

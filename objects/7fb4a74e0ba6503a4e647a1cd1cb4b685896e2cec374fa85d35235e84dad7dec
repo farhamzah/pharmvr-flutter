@@ -1,0 +1,308 @@
+"""Reconcile the Wave 10 Owner workbook with frozen curriculum and verified runtime evidence."""
+
+import hashlib
+import json
+from pathlib import Path
+
+
+BASE = Path(__file__).resolve().parents[1]
+OUTPUT = BASE.parent
+W8 = OUTPUT / 'PharmVR-P1-Wave8-20261130'
+W9 = OUTPUT / 'PharmVR-P1-Wave9-20261130'
+P0 = OUTPUT / 'PharmVR-P0-RnD-20261128'
+P1 = OUTPUT / 'PharmVR-P1-Next-20261129'
+RPS_SOURCE = OUTPUT / 'PharmVR-P1-Local-20261129/academic/rps-source.v1.json'
+RPS = P0 / 'input/references/RPS_Unpad_Sediaan_Solid_asli.pdf'
+FIELD_PROOF = W9 / 'backend-main/qa/W9-operator-evidence-native-result.json'
+WAVE10_PROOF = BASE / 'backend-main/qa/W10-native-result.json'
+WAVE10_MATRIX = BASE / 'backend-main/qa/W10-criterion-case-matrix.json'
+DIRECT_PROOF = BASE / 'qa/W10-DIRECT-COMPRESSION-RESULT.json'
+INDUSTRIAL_BROWSER = BASE / 'qa/W10-XR-industrial-browser.json'
+EQUIPMENT_EMULATION = BASE / 'qa/W10-XR-DEVICE-EQUIPMENT.json'
+INTEGRATED_BROWSER = BASE / 'qa/W10-COMPILED-WORKBENCH.json'
+DIAGNOSIS = BASE / 'release/d/SAFE-DIAGNOSTIC-RESULT.json'
+MACHINE_CARDS = BASE / 'content/W10-MACHINE-EDUCATION.json'
+
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def rows(scope, page, *pairs):
+    return [[scope, page, code, text] for code, text in pairs]
+
+
+RPS_INDICATORS = [
+    *rows('S01', 2, ('1.1', 'dalam menjelaskan rancangan formulasi sediaan padat bentuk granul'),
+          ('7.2', 'dalam menjelaskan rancangan formulasi sediaan padat bentuk tablet'),
+          ('7.3', 'dalam menjelaskan [teks berikutnya terpotong pada scan]')),
+    *rows('S02', 2, ('2.1', 'dalam menjelaskan inkompatibilitas dalam formulasi sediaan padat'),
+          ('2.2', 'dalam menjelaskan inkompatibilitas zat aktif dengan eksipien atau kemasan')),
+    *rows('S03', 2, ('3.1', 'dalam menjelaskan teknologi pembuatan serbuk'),
+          ('3.2', 'dalam menjelaskan teknologi pencampuran serbuk')),
+    *rows('S04', 2, ('4.1', 'dalam menjelaskan teori pengecilan ukuran partikel'),
+          ('4.2', 'dalam menjelaskan teknologi dan evaluasi dalam metode pengecilan ukuran partikel')),
+    *rows('S05', 3, ('5.1', 'dalam menjelaskan teori dan jenis granulasi'),
+          ('5.2', 'dalam menjelaskan teknologi dan metode pembuatan granul')),
+    *rows('S06', 3, ('6.1', 'dalam menjelaskan teori evaluasi sediaan granul'),
+          ('6.2', 'dalam menjelaskan evaluasi sediaan granul')),
+    *rows('S07', 3, ('7.1', 'dalam menjelaskan teori evaluasi sediaan tablet'),
+          ('7.2', 'dalam menjelaskan metode pembuatan sediaan tablet')),
+    *rows('S08', 3, ('8.1', 'dalam menjelaskan teori evaluasi sediaan kapsul'),
+          ('8.2', 'dalam menjelaskan metode pembuatan sediaan kapsul')),
+    *rows('S09', 3, ('9.1', 'dalam menjelaskan teori evaluasi sediaan tablet'),
+          ('9.2', 'dalam menjelaskan metode evaluasi sediaan kapsul')),
+    *rows('S10', 3, ('10.1', 'dalam menjelaskan teori dan mekanisme serta jenis penyalutan'),
+          ('10.2', 'dalam menjelaskan metode dan teknik serta evaluasi penyalutan')),
+    *rows('S11', 3, ('11.1', 'dalam menjelaskan teori dan mekanisme serta jenis penyalutan serbuk (mikroenkapsulasi)'),
+          ('11.2', 'dalam menjelaskan metode dan teknik serta evaluasi penyalutan')),
+    *rows('S12', 3, ('12.1', 'dalam menjelaskan teori dan mekanisme disolusi dari sediaan padat/solid'),
+          ('12.2', 'dalam menjelaskan metode dan teknik pengujian disolusi untuk sediaan padat')),
+    *rows('S13', 3, ('13.1', 'dalam menjelaskan teori dan pembuatan serta evaluasi sediaan suppositoria'),
+          ('13.2', 'dalam menjelaskan metode dan teknik pembuatan serta evaluasi')),
+    *rows('S14', 3, ('14.1', 'dalam menjelaskan teori Quality by design untuk sediaan solid'),
+          ('14.2', 'dalam merancang teknik quality by design sediaan solid')),
+]
+
+ROADMAP = [
+    [9, 'Penyempurnaan teknis S01–S07', 'Operator dan bukti per kriteria, uji terkompilasi, paket pemisahan akses',
+     'Bukti dasar Wave 9 diterima teknis', 'E, F, B/C, Root'],
+    [10, 'Penyempurnaan teknis S08–S14', 'Tuntaskan mesin dan kasus kapsul, QC, penyalutan, disolusi, cetak dan QbD',
+     'Bekukan skenario dan sumber metode dengan validator', 'E, F, validator'],
+    [11, '72 kriteria, scoring dan dashboard OBE', 'Validasi kecukupan bukti, tinjauan dosen dan uji dashboard',
+     'Persetujuan rubrik, aturan kasus, pemetaan CPL–CPMK', 'F, B/C, dosen'],
+    [12, 'Integrasi lintas fungsi dan staging', 'Rilis bertahap dengan satu operator, manifest terbaru dan regresi akses',
+     'Diagnosis STG-01, kandidat bersih, izin tiap tahap', 'D, Root'],
+    [13, 'Validasi ilmiah, akademik, OEM dan perangkat', 'Validasi model dan metode serta uji fisik empat mode',
+     'Manual/model, laboratorium, perangkat, validator', 'Owner, validator, QA'],
+    [14, 'Final Release Candidate', 'Perbaiki temuan validasi dan jalankan regresi artefak akhir',
+     'Kriteria penerimaan Wave 13 terpenuhi', 'Root, Owner'],
+]
+
+BLOCKERS = [
+    ['STG-01', 'BLOCKED', 'Rollback terkonfirmasi. Log baca saja tidak memuat status HTTPS dan upstream percobaan yang dicari.',
+     'D', 'Ajukan pemetaan lokasi nginx dan format log secara terbatas. Aktivasi ulang memerlukan persetujuan baru.'],
+    ['S01–S14 ilmiah dan OEM', 'PENDING', 'Acuan model, metode, skenario data dan respons proses perlu telaah.',
+     'Validator dan Owner', 'Sahkan berdasarkan model alat, skenario, versi, metode dan bukti yang tepat.'],
+    ['Ketercapaian CPL dan nilai resmi', 'HOLD', 'RPS menyebut CPL mata kuliah. Tautan per CPMK dan bobot resmi belum disahkan.',
+     'Pengampu dan Owner', 'Rekonsiliasi matriks CPL–CPMK, bobot RPS asli, UTS/UAS dan aturan agregasi.'],
+    ['Kesetaraan perangkat', 'NOT RUN', 'Uji fisik, pengukuran kesetaraan dan kenyamanan masih terbuka.',
+     'B/C, E, QA', 'Uji satu build yang sama di Desktop, HP, Cardboard fisik dan Quest 3 fisik.'],
+    ['STG-02, STG-03, produksi', 'HOLD', 'Persiapan lokal dapat diuji. Aktivasi di luar izin STG-01.',
+     'D dan Owner', 'Pertahankan pembatasan akses dan ajukan manifest baru setelah STG-01 stabil.'],
+]
+
+FOCUS = {
+    'S01': 'Kartu formula granul, tablet, dan kapsul. Pencocokan wadah, COA, massa bersih dan alur proses.',
+    'S02': 'Pembanding API–API, API–eksipien dan bahan pengemas. Sinyal HPLC/UV bersatuan dan usulan mitigasi.',
+    'S03': 'Pulvis dan pembagian sepuluh pulveres beretiket, dua titik homogenitas dan neraca massa.',
+    'S04': 'Rotor penggiling dan ayakan pemisah. Bukaan model, distribusi fraksi dan neraca massa.',
+    'S05': 'Basah dan kering, serta kempa langsung mandiri 8 langkah dengan 4 perpindahan lot dan 3 sampel IPC.',
+    'S06': 'Sifat alir, densitas, distribusi, LOD, identitas, rasio Hausner dan indeks Carr berbasis data simulasi.',
+    'S07': 'Final mix, tooling, IPC tiga unit, setelan, interlock, visualisasi capping dan sticking.',
+    'S08': 'Pengisi kapsul semiotomatis dan pembanding otomatis, ukuran shell, neto isi dan pemeriksaan sambungan.',
+    'S09': 'Uji fisik tablet dan kapsul dengan hitungan metode unik. Uji ulang mempertahankan hasil asal.',
+    'S10': 'Film coating dan sugar coating interaktif. Porsi rancangan pembelajaran 70% dan 30%.',
+    'S11': 'Fluid-bed coater melapisi partikel. Spray dryer mengatomisasi umpan lalu mengumpulkan hasil kering.',
+    'S12': 'Profil tablet, kapsul dan granul pembanding. Identitas, media, metode, alikuot dan hasil per waktu.',
+    'S13': 'Suppositoria dan ovula, basis, timbangan, pelelehan, 10 rongga, pendinginan, pelepasan dan evaluasi.',
+    'S14': 'QTPP/CQA/CMA/CPP, risiko, desain 4+3+1 dan strategi kontrol. Selisih konfirmasi Practice masih sintetis tetap.',
+}
+
+MACHINE_UPDATES = {
+    'receiving': ('Label wadah, COA dan rekonsiliasi identitas dalam S01.', 'W9-XR-activity-object-browser-result.json'),
+    'balance_precision': ('Tara dan massa bersih di meja S01.', 'W9-XR-activity-object-browser-result.json'),
+    'balance_analytical': ('Pembacaan penimbangan dan pencocokan wadah pada praktik S01/S03.', 'W9-XR-activity-object-browser-result.json'),
+    'stability_chamber': ('Lembar pembanding tiga konteks kompatibilitas di S02.', 'W9-XR-activity-object-browser-result.json'),
+    'mixer_drum': ('Drum di rute Learning dan pilihan homogenisasi pada workbench.', 'W9-XR-SOURCE-PROOF.json'),
+    'mill': ('Rotor pemecah dan fraksi terukur dipisahkan dari fungsi ayakan.', 'W9-XR-activity-object-browser-result.json'),
+    'wet_screen': ('Stasiun Wet Screen masuk jalur Learning. Mekanisme ayakan pada kasus granulasi.', 'W9-XR-SOURCE-PROOF.json'),
+    'analytical_sieve': ('Pembacaan fraksi dan bedakan ukuran partikel di S04/S06.', 'W9-XR-activity-object-browser-result.json'),
+    'hsg': ('Operasi Learning, materi, pengaduk dan chopper. HMI spasial memakai callback yang sama.', 'W9-XR-SOURCE-PROOF.json'),
+    'fluid_bed_dryer': ('Bagian, HMI, daya, pengisian, START dan STOP lewat tatapan emulasi.', 'W9-XR-DEVICE-RESULT.json'),
+    'roller_compactor': ('Mekanisme rol dan pita serta pembanding kempa langsung.', 'W9-XR-activity-object-browser-result.json'),
+    'powder_flow': ('Pembacaan alir dua bahan di meja S06.', 'W9-operator-evidence-native-result.json'),
+    'bulk_tap_density': ('Uji tatapan, jeda, lanjut di layar sentuh dan pembacaan densitas.', 'W9-XR-DEVICE-RESULT-DENSITY.json'),
+    'moisture_loss': ('Pembacaan kadar air atau LOD pada paket latihan S06.', 'W9-operator-evidence-native-result.json'),
+    'tablet_press': ('Cutaway rotary, pengaturan relatif, interlock, capping dan sticking.', 'W9-XR-DEVICE-RESULT-PRESS-ARM.json'),
+    'capsule_filler': ('Cutaway putar, pisah, isi dan tutup kapsul. Kasus S08 selesai di Chrome lokal.', 'W9-XR-activity-object-browser-result.json'),
+    'sugar_pan': ('Kartu edukasi dan kontrol volume Learning melalui pengendali bersama.', 'W9-XR-SOURCE-PROOF.json'),
+    'hplc': ('HPLC pada catatan pembanding S02. Flow pembelajaran HPLC dipertahankan.', 'W9-XR-activity-object-browser-result.json'),
+    'uvvis': ('Sampel berpasangan diperlihatkan pada meja kompatibilitas S02.', 'W9-XR-activity-object-browser-result.json'),
+}
+
+
+def main():
+    curriculum = read(P0 / 'input/curriculum_master.json')
+    source = read(RPS_SOURCE)
+    assert sha(RPS) == source['source_sha256']
+    assessment = read(W8 / 'content/W8-TRACKER-72-KRITERIA.json')
+    machine = read(W8 / 'content/W8-TRACKER-41-ALAT.json')
+    bindings = read(W8 / 'content/W8-CASE-ACTION-BINDINGS.json')['cases']
+    registry = read(P1 / 'content/registry.v1.json')
+    typed = read(P1 / 'content/evidence-definitions.v1.json')['definitionsByKey']
+    devices = read(W8 / 'qa/W8-DEVICE-COMPATIBILITY.json')
+    field = read(FIELD_PROOF) if FIELD_PROOF.is_file() else {}
+    if field and field.get('status') != 'PASS_W9_MARIADB_OPERATOR_RECORDS':
+        raise ValueError('The native receipt has not confirmed technical evidence.')
+    wave9_pairs = {(criterion, case) for case, run in field.get('cases', {}).items()
+                   for criterion, state in run.get('after', {}).items() if state == 'valid'}
+    new_field = read(WAVE10_PROOF) if WAVE10_PROOF.is_file() else {}
+    if new_field and new_field.get('status') != 'PASS_W10_LARAVEL_MARIADB':
+        raise ValueError('Bukti native Wave 10 tidak mengonfirmasi hasil teknis.')
+    matrix = read(WAVE10_MATRIX) if WAVE10_MATRIX.is_file() else {}
+    wave10_new = {(row['criterion_id'],row['case_id']) for row in matrix.get('pairs',[])
+                  if row['basis']=='W10_NATIVE_MARIADB' and row['evidence_status']=='valid'}
+    wave10_cases = {(criterion,case) for case, run in new_field.get('cases',{}).items()
+                    for criterion, state in run.get('after',{}).items() if state=='valid'}
+    assert wave10_new.issubset(wave10_cases)
+    cases, operations, criteria, pairs, modules, machines, device_rows = [], [], [], [], [], [], []
+    verified_baseline = set()
+    for key, row in assessment['criteria'].items():
+        for case, linked in row['cases'].items():
+            claim = 'Terbuka'
+            proof = ''
+            if linked['wave8AssessmentReceipt']:
+                claim = 'Lulus teknis Wave 8'
+                proof = 'W8-object-assessment-native-result.json'
+                verified_baseline.add((key, case))
+            elif linked['wave7AssessmentReceipt']:
+                claim = 'Lulus teknis Wave 7'
+                proof = 'W7-assessment-native-result.json'
+                verified_baseline.add((key, case))
+            if (key, case) in wave9_pairs:
+                claim = 'Lulus teknis Wave 9'
+                proof = FIELD_PROOF.name
+            if (key, case) in wave10_new:
+                claim = 'Lulus teknis Wave 10'
+                proof = WAVE10_PROOF.name
+            evidence_keys = ', '.join(item['key'] for item in linked['evidence'])
+            pairs.append([key, row['module'], case, linked['revision'], evidence_keys, claim, proof])
+        matching = [item for item in pairs if item[0] == key and item[5] != 'Terbuka']
+        criteria.append([key, row['module'], row['indicator'], row['label'], row['maxPointsLocked'],
+                         row['method'], *[row['levels'][str(level)] for level in range(5)],
+                         'Jalur bukti lokal' if matching else 'Belum ada bukti yang lolos',
+                         len(matching), 'Draf historis terbatas' if row['wave7Status'].startswith('DRAFT_')
+                         else 'Belum dinilai resmi'])
+    verified_pairs = verified_baseline | wave9_pairs | wave10_new
+    for mod in curriculum['modules']:
+        key = f"S{mod['sub_cpmk']:02}"
+        related = [row for row in criteria if row[1] == key]
+        proven = sum(row[12] > 0 for row in related)
+        wave10_count = len({criterion for criterion, _ in wave10_cases if criterion.startswith(key + '-')})
+        cs = ', '.join(name for name, case in bindings.items() if key in case['modules'])
+        modules.append([key, mod['topic'], ', '.join('CPMK' + str(n) for n in mod['cpmk_rps']),
+                        mod['weight_rps_percent'], mod['weight_master_percent'],
+                        'Produk dan disertasi' if key in {'S05', 'S06', 'S07', 'S10'} else 'Produk',
+                        cs, len(related), proven, wave10_count,
+                        'Jalur kasus lokal tersedia', 'MariaDB Wave 10' if wave10_count else 'Bukti lokal diwarisi',
+                        'Menunggu validasi', 'Menunggu penerimaan', FOCUS.get(key, mod['scenario_design'])])
+    for key, row in bindings.items():
+        cases.append([key, row['revision'], row['title'], ', '.join(row['modules']), ', '.join(row['mappedRooms']),
+                      ', '.join(row['equipment']), row['operationCount'], row['holdPath']['operation']])
+        for op in row['operations']:
+            operations.append([key, op['sequence'], op['id'], op['label'], op['sourceTool'], op['destinationTool'],
+                               op['inputKind'], op['distinctContactCount'], op['localEvidenceKey']])
+    local_devices = {k: {} for k in devices['compatibilityModes']}
+    for mode, refs in local_devices.items():
+        refs.update(read_local_device_evidence(mode))
+    for kind, records in [('Skenario', devices['scenarios']), ('Alat', devices['machines'])]:
+        for key, row in records.items():
+            for mode, proof in row['modes'].items():
+                inherited = bool(proof.get('wave8LocalEvidence') or proof.get('wave7BaselineEvidence'))
+                new = local_devices.get(mode, {}).get(key, '')
+                device_rows.append([kind, key, mode, proof['fixture'],
+                                    new or ('Bukti lokal pada versi sebelumnya' if inherited else 'Belum diuji'),
+                                    'Belum diuji' if mode != 'desktop' or not new else 'Chrome lokal',
+                                    'Menunggu kesetaraan', proof['coverage']])
+    gates = list(machine['gateDefinitions'])
+    w9_machines = machine_update()
+    cards = read(MACHINE_CARDS)['machines'] if MACHINE_CARDS.is_file() else {}
+    base_cards = read(W8 / 'content/W8-MACHINE-EDUCATION.json')['machines']
+    for key, row in machine['machineRecords'].items():
+        activity = w9_machines.get(key, {})
+        w10_scope = 'Kartu Learning Wave 10' if key in cards else 'Kartu Learning Wave 8' if key in base_cards else 'Tracker dan referensi'
+        machines.append([key, row['title'], ', '.join(row['moduleIds']), ', '.join(row['contexts']), w10_scope,
+                         activity.get('wave9', 'Basis Wave 8'), activity.get('proof', ''),
+                         *[row['wave7OriginalGateRecords'][gate]['status'] for gate in gates]])
+    assert len(operations) == 108 and len(cases) == 18 and len(criteria) == 72 and len(pairs) == 100
+    assert len(modules) == 14 and len(typed) == 80 and len(machines) == 41 and len(gates) == 15
+    assert len(verified_baseline) == 16 and sum(row[4] for row in modules) == 100 and modules[5][3:5] == [7.5, 8]
+    assert wave9_pairs.issubset({(row[0], row[2]) for row in pairs})
+    assert registry['officialGradeAvailable'] is False
+    data = {
+        'counts': {'focus': len({key for key, _ in wave10_cases}), 'focusTarget': 39,
+                   'wave10Pairs': len(wave10_new), 'newCriteria': len({key for key, _ in wave10_new}),
+                   'verifiedPairs': len(verified_pairs), 'openPairs': 100 - len(verified_pairs),
+                   'verifiedCriteria': len({key for key, _ in verified_pairs}), 'equipment': len(machines),
+                   'educationCards': len(base_cards.keys()|cards.keys())},
+        'modules': modules, 'cases': cases, 'operations': operations, 'criteria': criteria, 'pairs': pairs,
+        'machines': machines, 'gates': gates, 'devices': device_rows,
+        'definitions': [[key, value['source'], ', '.join(value['shape']['required']), value['unit'],
+                         value['validityCondition'], value['scoringUse'], value['approvalState']]
+                        for key, value in typed.items()],
+        'statements': [['CPL', code, phrase, 'RPS p. 1'] for code, phrase in source['cpl'].items()]
+        + [['CPMK', code, phrase, 'RPS p. 1'] for code, phrase in source['cpmk'].items()],
+        'originalOutcomes': [[key, phrase] for key, phrase in source['sub_cpmk'].items()],
+        'rpsIndicators': RPS_INDICATORS, 'roadmap': ROADMAP, 'blockers': BLOCKERS,
+        'rpsPdfSha256': sha(RPS), 'originalScans': [str(P0 / f'analisis/RPS-{i}.png') for i in range(1, 5)],
+        'knownSources': [[path.name, str(path.relative_to(OUTPUT)), sha(path)] for path in (
+            RPS, RPS_SOURCE, P0 / 'input/curriculum_master.json', P1 / 'content/registry.v1.json',
+            P1 / 'content/evidence-definitions.v1.json', W8 / 'content/W8-TRACKER-72-KRITERIA.json',
+            W8 / 'content/W8-TRACKER-41-ALAT.json', W8 / 'content/W8-CASE-ACTION-BINDINGS.json',
+            W8 / 'qa/W8-DEVICE-COMPATIBILITY.json', FIELD_PROOF, WAVE10_PROOF, WAVE10_MATRIX,
+            DIRECT_PROOF, INDUSTRIAL_BROWSER, EQUIPMENT_EMULATION, INTEGRATED_BROWSER,
+            DIAGNOSIS, MACHINE_CARDS) if path.is_file()],
+    }
+    (BASE / 'qa/W10-report-data.json').write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print(json.dumps(data['counts']))
+
+
+def read_local_device_evidence(mode):
+    direct = read(DIRECT_PROOF) if DIRECT_PROOF.is_file() else {}
+    direct_status = ({'S05-DRY-DIRECT':'Lulus Wave 10: siklus kempa langsung, 8 langkah dan jeda/lanjut'}
+                     if direct.get('status')=='PASS_STANDALONE_DIRECT_COMPRESSION_LOCAL' and mode in {'desktop','android_touch'} else {})
+    industrial = read(INDUSTRIAL_BROWSER) if INDUSTRIAL_BROWSER.is_file() else {}
+    industrial_rows = industrial.get('cases', []) if industrial.get('status') == 'PASS_S08_S14_LOCAL_PRACTICE' else []
+    desktop_wave10 = {row['case']: f'Practice Chrome Wave 10 · {len(row["order"])} operasi kanonik'
+                      for row in industrial_rows if row['contexts'] == 'desktop_click'}
+    touch_wave10 = {row['case']: f'Emulasi sentuh Wave 10 · {len(row["order"])} operasi kanonik'
+                    for row in industrial_rows if row['contexts'] == 'mobile_touch_emulation'}
+    equipment = read(EQUIPMENT_EMULATION) if EQUIPMENT_EMULATION.is_file() else {}
+    scoped_checks = {'android_cardboard': 'Emulasi Wave 10 · stereo, tatapan, pasangan objek dan progres potret',
+                     'webxr_immersive': 'Emulasi Wave 10 · ray, grip, pilihan ukuran dan progres'}
+    equipment_rows = equipment.get('evidence', []) if equipment.get('status') == 'PASS_LOCAL_DEVICE_ADAPTERS' else []
+    equipment_wave10 = {row['scenario']: scoped_checks[row['mode']] for row in equipment_rows if row['mode'] == mode}
+    if mode == 'desktop':
+        data = read(W9 / 'qa/W9-XR-activity-object-browser-result.json')
+        records = {row['case']: 'Practice Chrome Wave 9 seluruh operasi' for row in data['desktop']
+                   } if data['status'] == 'PASS_ALL_LOCAL_PRACTICE' else {}
+        press = read(W9 / 'qa/W9-XR-DEVICE-RESULT-PRESS-ARM.json')
+        if press['status'] == 'PASS_SCOPED_DESKTOP_PRESS_ARM':
+            records['tablet_press'] = 'Chrome lokal Wave 9: cutaway, setelan dan START/STOP'
+        return records | desktop_wave10 | direct_status
+    combined = read(W9/'qa/W9-XR-DEVICE-RESULT.json')
+    if combined['status'] != 'PASS_LOCAL_DEVICE_ADAPTERS':
+        return (touch_wave10 if mode == 'android_touch' else {}) | equipment_wave10 | direct_status
+    aliases = {'fbd': 'fluid_bed_dryer'}
+    records = {}
+    for row in combined['evidence']:
+        if row['mode'] == mode:
+            key = row.get('scenario', row.get('machine'))
+            records[aliases.get(key, key)] = 'Lulus emulasi Wave 9 · ' + ', '.join(row['checks'])
+    density = read(W9 / 'qa/W9-XR-DEVICE-RESULT-DENSITY.json')
+    if mode == 'android_cardboard' and density['status'] == 'PASS_LOCAL_DEVICE_ADAPTERS':
+        records['bulk_tap_density'] = 'Lulus emulasi Wave 9: tatapan, jeda, lanjut sentuh dan pembacaan'
+    return records | (touch_wave10 if mode == 'android_touch' else {}) | equipment_wave10 | direct_status
+
+
+def machine_update():
+    return {key: {'wave9': statement, 'proof': proof} for key, (statement, proof) in MACHINE_UPDATES.items()}
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,23 @@
+param([switch]$NoOpen)
+
+$ErrorActionPreference='Stop'
+$root=$PSScriptRoot
+$backend=Join-Path $root 'backend-main'
+$xr=Join-Path $root 'xr'
+$env:VITE_DEPLOYMENT_PROFILE='LOCAL_DEVELOPMENT'
+$env:VITE_API_BASE_URL='http://127.0.0.1:8801/api/v1'
+$env:VITE_MAIN_APP_BASE_URL='http://127.0.0.1:8800'
+$env:VITE_RND_P1_LOCAL='true'
+$env:RND_P1_LOCAL_API_PORT='8801'
+$env:PHARMVR_RND_QA_HSG_ASSESSMENT='1'
+$env:PHARMVR_RND_QA_HSG_WORKFLOW='1'
+
+$nodeArgs=@((Join-Path $root 'qa/wave5-launch.cjs'),$xr)
+if ($NoOpen) { $nodeArgs+='--no-open' }
+Push-Location -LiteralPath $backend
+try {
+    & python qa/run_mariadb.py --port 8801 -- node @nodeArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Preview review Wave 5 berakhir dengan kesalahan.' }
+} finally {
+    Pop-Location
+}

@@ -1,0 +1,1480 @@
+part of 'student_web_pages.dart';
+
+/// Recognizes only the observed scope denial. Never infers why it was denied.
+bool studentTrainingScopeDenied(Object error) {
+  if (error is! DioException ||
+      error.type != DioExceptionType.badResponse ||
+      error.response?.statusCode != 403 ||
+      error.requestOptions.method != 'GET' ||
+      error.requestOptions.path !=
+          '/vr/modules/produksi-tablet-non-steril/launch-readiness') {
+    return false;
+  }
+  final body = error.response?.data;
+  if (body is! Map ||
+      !const [
+        'success',
+        'message',
+        'data',
+        'meta',
+        'errors',
+      ].every(body.containsKey) ||
+      body['success'] != false ||
+      body['message'] is! String ||
+      body['data'] != null ||
+      body['meta'] != null) {
+    return false;
+  }
+  final errors = body['errors'];
+  return errors is Map && errors['code'] == 'TECHNICAL_ACCESS_DENIED';
+}
+
+class StudentSimulationPage extends ConsumerWidget {
+  const StudentSimulationPage({this.slug, super.key});
+  final String? slug;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (slug != null) return _SimulationDetail(slug: slug!);
+    return const _SimulationCatalog();
+  }
+}
+
+class _SimulationDetail extends ConsumerWidget {
+  const _SimulationDetail({required this.slug});
+  final String slug;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final moduleContext = studentModuleContext(slug);
+    if (moduleContext == null) {
+      return const StudentPageLayout(
+        children: [StudentAsyncState(message: 'Ruang tidak ditemukan.')],
+      );
+    }
+    final readiness = ref.watch(studentReadinessFor(slug));
+    final session = ref.watch(studentWebSessionSnapshotProvider);
+    return StudentPageLayout(
+      children: [
+        TextButton.icon(
+          onPressed: () => context.go('/simulation'),
+          icon: const Icon(Icons.arrow_back),
+          label: const Text('Semua simulasi'),
+        ),
+        StudentSectionHeading(
+          moduleContext.isTraining ? 'Persiapan latihan' : moduleContext.title,
+          subtitle: moduleContext.isTraining
+              ? 'Pengenalan CPOB · Produksi tablet nonsteril'
+              : 'Persiapan sesi WebXR',
+        ),
+        if (moduleContext.isTraining) ...[
+          StudentPanel(
+            key: const ValueKey('training-web-xr-distinction'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const StudentEyebrow('RUANG LATIHAN DI XR'),
+                const SizedBox(height: 10),
+                Text(
+                  moduleContext.title,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 10),
+                const Text(
+                  'Latihan 3D berlangsung di PharmVR XR. Di halaman ini, Anda dapat melihat status pretest dan kesiapan sesi sebelum masuk.',
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            TextButton.icon(
+              onPressed: () => context.go(moduleContext.pretestRoute),
+              icon: const Icon(Icons.quiz_outlined),
+              label: const Text('Periksa pretest'),
+            ),
+            TextButton.icon(
+              onPressed: () => context.go(moduleContext.posttestRoute),
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('Periksa posttest'),
+            ),
+            TextButton.icon(
+              onPressed: () {
+                // Reads only: returning from XR never grants completion here.
+                ref.invalidate(studentReadinessFor(slug));
+                ref.invalidate(studentWebCurrentSessionProvider);
+                ref.invalidate(studentWebSessionSnapshotProvider);
+                for (final type in StudentAssessmentType.values) {
+                  ref.invalidate(
+                    assessmentIntroProvider((
+                      moduleSlug: moduleContext.moduleSlug,
+                      type: type.backendType,
+                    )),
+                  );
+                }
+              },
+              icon: const Icon(Icons.refresh),
+              label: const Text('Perbarui status belajar'),
+            ),
+          ],
+        ),
+        readiness.when(
+          skipLoadingOnRefresh: false,
+          loading: () => const StudentAsyncState(
+            message: 'Memeriksa kesiapan simulasi…',
+            loading: true,
+          ),
+          error: (error, _) =>
+              moduleContext.isTraining && studentTrainingScopeDenied(error)
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const StudentAsyncState(
+                      message:
+                          'Izin uji Training tidak tersedia untuk modul ini. Hubungi pengelola.',
+                    ),
+                    TextButton.icon(
+                      key: const ValueKey('training-denial-progress'),
+                      onPressed: () => context.go('/progress'),
+                      icon: const Icon(Icons.trending_up),
+                      label: const Text('Lihat progres tersimpan'),
+                    ),
+                  ],
+                )
+              : StudentAsyncState(
+                  message:
+                      'Kesiapan belum tersedia. Simulasi belum dapat dibuka.',
+                  onRetry: () => ref.invalidate(studentReadinessFor(slug)),
+                ),
+          data: (state) => session.when(
+            skipLoadingOnRefresh: false,
+            loading: () => const StudentAsyncState(
+              message: 'Memeriksa sesi WebXR saat ini…',
+              loading: true,
+            ),
+            error: (_, _) => StudentAsyncState(
+              message:
+                  'Status sesi belum tersedia. Muat ulang sebelum membuka WebXR.',
+              onRetry: () {
+                ref.invalidate(studentWebCurrentSessionProvider);
+                ref.invalidate(studentWebSessionSnapshotProvider);
+              },
+            ),
+            data: (snapshot) {
+              final intent = sessionIntent(
+                requestedSlug: slug,
+                readiness: state,
+                current: snapshot.webXrSession,
+                activeSessionId: snapshot.activeSessionId,
+              );
+              final canOpen =
+                  intent == StudentWebSessionIntent.start ||
+                  intent == StudentWebSessionIntent.resume;
+              final isResume = intent == StudentWebSessionIntent.resume;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  StudentPanel(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const _Eyebrow('SESI SIMULASI'),
+                        const SizedBox(height: 12),
+                        Text(
+                          isResume
+                              ? 'Lanjutkan sesi yang aktif'
+                              : intent == StudentWebSessionIntent.start
+                              ? 'Mulai sesi baru'
+                              : 'Periksa status sesi',
+                          style: Theme.of(context).textTheme.headlineMedium,
+                        ),
+                        const SizedBox(height: 10),
+                        const Text('Akses simulasi: WebXR'),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Quest 3 (jika digunakan): ${state.quest3Connected
+                              ? 'terhubung'
+                              : state.quest3Paired
+                              ? 'dipasangkan, belum terhubung'
+                              : 'belum dipasangkan'}',
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Pretest: ${state.preTestCompleted ? 'Selesai' : 'Belum selesai'} · ${vrStatusLabel(state.vrStatus)}',
+                        ),
+                        const SizedBox(height: 8),
+                        Text(switch (intent) {
+                          StudentWebSessionIntent.resume =>
+                            'Sesi aktif sesuai dengan ruang ini. WebXR akan memvalidasi sesi kembali saat dibuka.',
+                          StudentWebSessionIntent.start =>
+                            'Sesi WebXR baru diizinkan untuk ruang ini.',
+                          StudentWebSessionIntent.refresh =>
+                            'Sesi aktif belum dapat diverifikasi. Muat ulang status sebelum melanjutkan.',
+                          StudentWebSessionIntent.unavailable =>
+                            'Sesi baru atau sesi aktif yang sesuai belum tersedia untuk ruang ini.',
+                        }),
+                        const SizedBox(height: 20),
+                        if (intent == StudentWebSessionIntent.refresh)
+                          OutlinedButton.icon(
+                            onPressed: () {
+                              ref.invalidate(studentWebCurrentSessionProvider);
+                              ref.invalidate(studentWebSessionSnapshotProvider);
+                              ref.invalidate(studentReadinessFor(slug));
+                            },
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('Muat ulang status sesi'),
+                          )
+                        else
+                          FilledButton.icon(
+                            onPressed: canOpen && !studentQaPresentation
+                                ? () async {
+                                    final generation = ref
+                                        .read(authProvider)
+                                        .sessionGeneration;
+                                    // Renew both facts before handoff; a changed
+                                    // intent requires another explicit action.
+                                    ref.invalidate(
+                                      studentWebCurrentSessionProvider,
+                                    );
+                                    try {
+                                      final freshSession = await ref.refresh(
+                                        studentWebSessionSnapshotProvider
+                                            .future,
+                                      );
+                                      if (!context.mounted ||
+                                          ref
+                                                  .read(authProvider)
+                                                  .sessionGeneration !=
+                                              generation) {
+                                        return;
+                                      }
+                                      final freshReadiness = await ref.refresh(
+                                        studentReadinessFor(slug).future,
+                                      );
+                                      if (!context.mounted ||
+                                          ref
+                                                  .read(authProvider)
+                                                  .sessionGeneration !=
+                                              generation) {
+                                        return;
+                                      }
+                                      final renewedIntent = sessionIntent(
+                                        requestedSlug: slug,
+                                        readiness: freshReadiness,
+                                        current: freshSession.webXrSession,
+                                        activeSessionId:
+                                            freshSession.activeSessionId,
+                                      );
+                                      if (renewedIntent != intent) return;
+                                      if (intent ==
+                                              StudentWebSessionIntent.resume &&
+                                          freshSession.webXrSession?.id !=
+                                              snapshot.webXrSession?.id) {
+                                        return;
+                                      }
+                                      await SecureWebXrLauncher.open(
+                                        context,
+                                        ref,
+                                        routePath: moduleContext.webXrPath,
+                                      );
+                                    } catch (_) {
+                                      // Providers expose a bounded retry state;
+                                      // never fall back to the previously read grant.
+                                    }
+                                  }
+                                : null,
+                            icon: const Icon(Icons.open_in_new),
+                            label: Text(
+                              !canOpen
+                                  ? 'Sesi belum tersedia'
+                                  : studentQaPresentation
+                                  ? isResume
+                                        ? 'Lanjutkan sesi — nonaktif di QA'
+                                        : 'Mulai sesi — nonaktif di QA'
+                                  : isResume
+                                  ? 'Lanjutkan di WebXR'
+                                  : 'Mulai di WebXR',
+                            ),
+                          ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Aplikasi WebXR dibuka melalui serah terima sesi yang aman.',
+                          style: TextStyle(
+                            color: StudentWebTheme.muted,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'Pemeriksaan kesiapan',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: 10),
+                  StudentPanel(
+                    child: Column(
+                      children: [
+                        if (state.checklist.isEmpty)
+                          const Text('Rincian pemeriksaan belum tersedia.'),
+                        for (final item in state.checklist)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              item.status
+                                  ? Icons.check_circle_outline
+                                  : Icons.radio_button_unchecked,
+                              color: item.status
+                                  ? StudentWebTheme.green
+                                  : StudentWebTheme.warning,
+                            ),
+                            title: Text(item.label),
+                          ),
+                        for (final reason in state.blockingReasons)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(
+                              Icons.warning_amber,
+                              color: StudentWebTheme.warning,
+                            ),
+                            title: Text(readinessReasonLabel(reason)),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class StudentAssessmentsPage extends StatelessWidget {
+  const StudentAssessmentsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const _AssessmentCatalog();
+}
+
+class StudentAssessmentPage extends ConsumerStatefulWidget {
+  const StudentAssessmentPage({
+    required this.slug,
+    required this.type,
+    super.key,
+  });
+  final String slug;
+  final String type;
+
+  @override
+  ConsumerState<StudentAssessmentPage> createState() =>
+      _StudentAssessmentPageState();
+}
+
+class _StudentAssessmentPageState extends ConsumerState<StudentAssessmentPage> {
+  int? _attemptId;
+  Assessment? _startedAssessment;
+  bool _resultReadbackRequired = false;
+  List<Question> _questions = const [];
+  final Map<int, int> _answers = {};
+  AssessmentResult? _result;
+  bool _busy = false;
+  String? _error;
+  int _index = 0;
+  int _contextRevision = 0;
+  AssessmentContextSelector? _selectedContext;
+  Object? _selectionIdentity;
+  bool _retakePrepared = false;
+
+  @override
+  void didUpdateWidget(covariant StudentAssessmentPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.slug != widget.slug || oldWidget.type != widget.type) {
+      _contextRevision++;
+      _selectedContext = null;
+      _retakePrepared = false;
+      _attemptId = null;
+      _startedAssessment = null;
+      _resultReadbackRequired = false;
+      _questions = const [];
+      _answers.clear();
+      _result = null;
+      _busy = false;
+      _error = null;
+      _index = 0;
+    }
+  }
+
+  bool _isCurrent(int revision, AuthState captured) {
+    if (!mounted || revision != _contextRevision) return false;
+    final current = ref.read(authProvider);
+    return current.isAuthenticated &&
+        current.sessionGeneration == captured.sessionGeneration &&
+        current.user?.id == captured.user?.id &&
+        current.user?.role == captured.user?.role &&
+        current.token == captured.token;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final identity = ref.watch(
+      authProvider.select(
+        (state) => (
+          state.isAuthenticated,
+          state.sessionGeneration,
+          state.user?.id,
+          state.user?.role,
+          state.token,
+        ),
+      ),
+    );
+    if (_selectionIdentity != identity) {
+      _selectionIdentity = identity;
+      _selectedContext = null;
+      _retakePrepared = false;
+    }
+    final assessmentType = StudentAssessmentType.fromRoute(widget.type);
+    if (studentModuleContext(widget.slug) == null || assessmentType == null) {
+      return const StudentPageLayout(
+        children: [StudentAsyncState(message: 'Asesmen tidak ditemukan.')],
+      );
+    }
+    final introRequest = (
+      moduleSlug: widget.slug,
+      type: assessmentType.backendType,
+    );
+    final metadata = ref.watch(assessmentIntroProvider(introRequest));
+    return StudentPageLayout(
+      children: [
+        TextButton.icon(
+          onPressed: () => context.go('/assessments'),
+          icon: const Icon(Icons.arrow_back),
+          label: const Text('Semua asesmen'),
+        ),
+        metadata.when(
+          loading: () => const StudentAsyncState(
+            message: 'Memeriksa detail asesmen…',
+            loading: true,
+          ),
+          error: (error, _) => StudentAsyncState(
+            message: studentAssessmentIntroErrorMessage(error),
+            onRetry: () =>
+                ref.invalidate(assessmentIntroProvider(introRequest)),
+          ),
+          data: (assessment) {
+            final needsContext =
+                _attemptId == null &&
+                _result == null &&
+                !_resultReadbackRequired &&
+                assessment.canStart &&
+                assessment.isEligible &&
+                assessment.attemptInfo.status != 'in_progress' &&
+                (!assessment.attemptInfo.hasPreviousAttempt || _retakePrepared);
+            final own = needsContext
+                ? ref.watch(ownAssessmentContextsProvider)
+                : null;
+            final contextReady =
+                own == null ||
+                studentAssessmentContextReady(own, _selectedContext);
+            return widget.slug == trainingModuleSlug &&
+                    (assessment.id <= 0 ||
+                        assessment.moduleSlug != widget.slug ||
+                        assessment.type.replaceAll('_', '') !=
+                            assessmentType.backendType)
+                ? StudentAsyncState(
+                    message: 'Identitas asesmen belum dapat diverifikasi.',
+                    onRetry: () =>
+                        ref.invalidate(assessmentIntroProvider(introRequest)),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      StudentSectionHeading(
+                        assessment.title,
+                        subtitle:
+                            '${assessment.moduleTitle} · ${assessmentType.label}',
+                      ),
+                      if (_error != null) ...[
+                        StudentAsyncState(
+                          message: _error!,
+                          onRetry: () => setState(() => _error = null),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      if (_resultReadbackRequired)
+                        _savedResultReadbackPanel()
+                      else if (_result != null)
+                        StudentPanel(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const _Eyebrow('HASIL ASESMEN'),
+                              const SizedBox(height: 10),
+                              Text(
+                                _result!.passed ? 'Lulus' : 'Tidak lulus',
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.headlineMedium,
+                              ),
+                              Text(
+                                'Skor: ${_result!.totalQuestions > 0 && _result!.percentage.isNotEmpty ? _result!.percentage : 'Belum tersedia'} · Pengerjaan ${_result!.attemptNumber}',
+                              ),
+                              StudentSavedAcademicContext(
+                                value: _result!.academicContext,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Kembali ke ruang belajar untuk memeriksa aktivitas berikutnya.',
+                              ),
+                              const SizedBox(height: 16),
+                              OutlinedButton(
+                                onPressed: () => context.go(
+                                  studentLearningReturnRoute(widget.slug),
+                                ),
+                                child: const Text('Kembali ke ruang belajar'),
+                              ),
+                            ],
+                          ),
+                        )
+                      else if (_attemptId == null) ...[
+                        if (own != null) ...[
+                          StudentOwnAssessmentContextPanel(
+                            value: own,
+                            selected: _selectedContext,
+                            busy: _busy,
+                            onChanged: (value) =>
+                                setState(() => _selectedContext = value),
+                            onRetry: () =>
+                                ref.invalidate(ownAssessmentContextsProvider),
+                          ),
+                          const SizedBox(height: 16),
+                        ],
+                        _AssessmentIntroPanel(
+                          assessment: assessment,
+                          slug: widget.slug,
+                          type: widget.type,
+                          busy: _busy,
+                          contextReady: contextReady,
+                          onStart: () => _start(assessment),
+                        ),
+                      ] else if (_questions.isEmpty)
+                        const StudentAsyncState(
+                          message:
+                              'Soal belum tersedia. Pengerjaan Anda belum dikirim.',
+                        )
+                      else
+                        _questionWorkspace(),
+                    ],
+                  );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _savedResultReadbackPanel() => StudentPanel(
+    child: Semantics(
+      liveRegion: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Hasil belum dapat diverifikasi',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Periksa hasil tersimpan untuk memuat catatan terbaru. Jawaban tidak akan dikirim ulang secara otomatis.',
+          ),
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            key: const ValueKey('assessment-result-readback'),
+            onPressed: () => context.go(
+              Uri(
+                path: '/assessments/${widget.slug}/${widget.type}',
+                queryParameters: const {'saved': 'true'},
+              ).toString(),
+            ),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Periksa hasil tersimpan'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  bool _matchesSubmittedResult(AssessmentResult result) {
+    final intro = _startedAssessment;
+    final type = StudentAssessmentType.fromRoute(widget.type);
+    return intro != null &&
+        type != null &&
+        (_attemptId ?? 0) > 0 &&
+        intro.id > 0 &&
+        (intro.moduleId ?? 0) > 0 &&
+        intro.moduleSlug == widget.slug &&
+        intro.type.replaceAll('_', '') == type.backendType &&
+        result.hasVerifiedFinalSnapshot &&
+        result.attemptId == _attemptId &&
+        result.assessmentId == intro.id &&
+        result.moduleId == intro.moduleId &&
+        result.moduleSlug == intro.moduleSlug &&
+        result.assessmentType.replaceAll('_', '') == type.backendType;
+  }
+
+  Widget _questionWorkspace() {
+    final question = _questions[_index];
+    return StudentPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _Eyebrow('ASESMEN BERLANGSUNG'),
+          const SizedBox(height: 10),
+          Text(
+            'Soal ${_index + 1} dari ${_questions.length}',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 15),
+          Text(
+            question.questionText,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 14),
+          RadioGroup<int>(
+            groupValue: _answers[question.id],
+            onChanged: (value) {
+              if (!_busy && value != null) {
+                setState(() => _answers[question.id] = value);
+              }
+            },
+            child: Column(
+              children: [
+                for (final option in question.options)
+                  RadioListTile<int>(
+                    value: option.id,
+                    title: Text('${option.label}. ${option.text}'),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              OutlinedButton(
+                onPressed: _index > 0 && !_busy
+                    ? () => setState(() => _index--)
+                    : null,
+                child: const Text('Sebelumnya'),
+              ),
+              if (_index < _questions.length - 1)
+                FilledButton(
+                  onPressed: !_busy ? () => setState(() => _index++) : null,
+                  child: const Text('Berikutnya'),
+                )
+              else
+                FilledButton(
+                  onPressed: !_busy && _answers.length == _questions.length
+                      ? _submit
+                      : null,
+                  child: Text(_busy ? 'Mengirim…' : 'Kirim jawaban'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _start(Assessment assessment) async {
+    if (_busy ||
+        _resultReadbackRequired ||
+        !assessment.canStart ||
+        !assessment.isEligible) {
+      return;
+    }
+    final revision = _contextRevision;
+    final auth = ref.read(authProvider);
+    if (!_isCurrent(revision, auth)) return;
+    if (!_retakePrepared &&
+        assessment.attemptInfo.hasPreviousAttempt &&
+        const {
+          'completed',
+          'failed',
+          'passed',
+        }.contains(assessment.attemptInfo.status)) {
+      setState(() => _busy = true);
+      final testName = widget.type == 'pre' ? 'pretest' : 'posttest';
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Ulangi $testName?'),
+          content: const Text(
+            'Anda akan memulai pengerjaan baru. Hasil sebelumnya tetap tersimpan dalam riwayat.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Mulai pengerjaan baru'),
+            ),
+          ],
+        ),
+      );
+      if (!_isCurrent(revision, auth)) return;
+      setState(() => _busy = false);
+      if (confirmed != true) return;
+      // Confirmation opens preparation only; no START before explicit context choice.
+      setState(() {
+        _retakePrepared = true;
+        _selectedContext = null;
+      });
+      return;
+    }
+    AssessmentContextSelector? selector;
+    if (assessment.attemptInfo.status != 'in_progress') {
+      final own = ref.read(ownAssessmentContextsProvider);
+      if (!studentAssessmentContextReady(own, _selectedContext)) {
+        setState(
+          () => _error =
+              'Pilih kelas yang tersedia atau perbarui konteks kelas terlebih dahulu.',
+        );
+        return;
+      }
+      if (own.asData!.value.featureAvailable &&
+          own.asData!.value.contexts.isNotEmpty) {
+        selector = _selectedContext;
+      }
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final repo = ref.read(assessmentRepositoryProvider);
+      final attempt = selector == null
+          ? await repo.startAttempt(assessment.id)
+          : await repo.startAttemptWithContext(assessment.id, selector);
+      if (!_isCurrent(revision, auth)) return;
+      final id = attempt['id'] as int;
+      final questions = await repo.getQuestions(id);
+      if (_isCurrent(revision, auth)) {
+        setState(() {
+          _attemptId = id;
+          _startedAssessment = assessment;
+          _questions = questions;
+          _index = 0;
+          _answers.clear();
+        });
+      }
+    } catch (_) {
+      if (_isCurrent(revision, auth)) {
+        setState(
+          () => _error = 'Asesmen belum dapat dimulai. Silakan coba lagi.',
+        );
+      }
+    } finally {
+      if (_isCurrent(revision, auth)) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_busy || _attemptId == null || _resultReadbackRequired) return;
+    final revision = _contextRevision;
+    final auth = ref.read(authProvider);
+    if (!_isCurrent(revision, auth)) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result = await ref
+          .read(assessmentRepositoryProvider)
+          .submitAttempt(_attemptId!, _answers);
+      if (_isCurrent(revision, auth)) {
+        if (!_matchesSubmittedResult(result)) {
+          setState(() {
+            _result = null;
+            _error = null;
+            _resultReadbackRequired = true;
+          });
+          return;
+        }
+        setState(() => _result = result);
+        // A successful submission is not a local readiness grant. Renew the
+        // existing server reads before the learner chooses another activity.
+        final assessmentType = StudentAssessmentType.fromRoute(widget.type)!;
+        ref.invalidate(
+          assessmentIntroProvider((
+            moduleSlug: widget.slug,
+            type: assessmentType.backendType,
+          )),
+        );
+        ref.invalidate(studentReadinessFor(widget.slug));
+        ref.invalidate(studentWebCurrentSessionProvider);
+        ref.invalidate(studentWebSessionSnapshotProvider);
+        ref.invalidate(productionJourneyProvider);
+        ref.invalidate(productionPathReportProvider);
+      }
+    } catch (_) {
+      if (_isCurrent(revision, auth)) {
+        // A lost or malformed reply cannot prove that submission failed.
+        // Preserve answers in memory and reconcile through authorized reads.
+        setState(() {
+          _result = null;
+          _error = null;
+          _resultReadbackRequired = true;
+        });
+      }
+    } finally {
+      if (_isCurrent(revision, auth)) setState(() => _busy = false);
+    }
+  }
+}
+
+/// Read-only module completion; separate from production-room coverage below.
+class StudentModuleLearningProgressPanel extends ConsumerWidget {
+  const StudentModuleLearningProgressPanel({
+    required this.moduleSlug,
+    required this.fallbackTitle,
+    super.key,
+  });
+  final String moduleSlug;
+  final String fallbackTitle;
+
+  String _status(String? value) => switch (value) {
+    'locked' => 'Terkunci',
+    'available' => 'Tersedia',
+    'in_progress' => 'Sedang dipelajari',
+    'completed' => 'Selesai',
+    _ => 'Belum tersedia',
+  };
+  String _assessment(String? value) => switch (value) {
+    'locked' => 'Terkunci',
+    'available' => 'Tersedia',
+    'passed' => 'Lulus',
+    'failed' => 'Belum lulus',
+    _ => 'Belum tersedia',
+  };
+  String _vr(String? value) => switch (value) {
+    'locked' => 'Terkunci',
+    'available' => 'Tersedia',
+    'completed' => 'Selesai',
+    _ => 'Belum tersedia',
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = moduleLearningProgressProvider(moduleSlug);
+    return StudentPanel(
+      key: const ValueKey('student-module-progress'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const StudentEyebrow('PROGRES MODUL PEMBELAJARAN'),
+          const SizedBox(height: 10),
+          ref
+              .watch(provider)
+              .when(
+                skipLoadingOnRefresh: false,
+                skipLoadingOnReload: false,
+                loading: () => const StudentAsyncState(
+                  message: 'Memuat progres modul…',
+                  loading: true,
+                ),
+                error: (error, _) => StudentAsyncState(
+                  message:
+                      error is ModuleProgressFailure &&
+                          error.kind == ModuleProgressFailureKind.authentication
+                      ? 'Progres modul memerlukan sesi masuk yang aktif.'
+                      : 'Progres modul belum dapat dimuat.',
+                  onRetry: () => ref.invalidate(provider),
+                ),
+                data: (progress) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        progress.moduleTitle ?? fallbackTitle,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 14),
+                      if (progress.availability ==
+                          ModuleProgressAvailability.unavailable)
+                        const Text('Progres modul belum tersedia.')
+                      else ...[
+                        Text('Status modul: ${_status(progress.status)}'),
+                        const SizedBox(height: 10),
+                        if (progress.completionPercentage
+                            case final int percent) ...[
+                          Text(
+                            'Penyelesaian tahap modul: $percent%',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 10),
+                          LinearProgressIndicator(value: percent / 100),
+                        ] else
+                          const Text('Persentase penyelesaian belum tersedia.'),
+                        const SizedBox(height: 16),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final cards = [
+                              _StudentProgressStage(
+                                title: 'Pretest',
+                                status: _assessment(progress.preTestStatus),
+                                value: progress.preTestStatus,
+                                icon: Icons.quiz_outlined,
+                                onOpen: () =>
+                                    context.go('/assessments/$moduleSlug/pre'),
+                              ),
+                              _StudentProgressStage(
+                                title: 'Simulasi VR',
+                                status: _vr(progress.vrStatus),
+                                value: progress.vrStatus,
+                                icon: Icons.view_in_ar_outlined,
+                                onOpen: () => context.go('/simulation'),
+                              ),
+                              _StudentProgressStage(
+                                title: 'Posttest',
+                                status: _assessment(progress.postTestStatus),
+                                value: progress.postTestStatus,
+                                icon: Icons.fact_check_outlined,
+                                onOpen: () =>
+                                    context.go('/assessments/$moduleSlug/post'),
+                              ),
+                            ];
+                            if (constraints.maxWidth < 720) {
+                              return Column(
+                                children: [
+                                  for (final card in cards)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 12,
+                                      ),
+                                      child: card,
+                                    ),
+                                ],
+                              );
+                            }
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (final card in cards)
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 12),
+                                      child: card,
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                        if (progress.availability ==
+                            ModuleProgressAvailability.partial) ...[
+                          const SizedBox(height: 12),
+                          const Text('Sebagian catatan modul belum tersedia.'),
+                        ],
+                      ],
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Penyelesaian tahap modul dicatat terpisah dari nilai asesmen dan kompetensi.',
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: () => ref.invalidate(provider),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Perbarui progres modul'),
+                      ),
+                    ],
+                  );
+                },
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StudentProgressStage extends StatelessWidget {
+  const _StudentProgressStage({
+    required this.title,
+    required this.status,
+    required this.value,
+    required this.icon,
+    required this.onOpen,
+  });
+  final String title;
+  final String status;
+  final String? value;
+  final IconData icon;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final complete = value == 'passed' || value == 'completed';
+    final failed = value == 'failed';
+    final hasResult = value == 'passed' || failed;
+    final tone = complete
+        ? StudentWebTheme.green
+        : failed
+        ? StudentWebTheme.warning
+        : StudentWebTheme.muted;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: complete
+            ? StudentWebTheme.successBackground
+            : StudentWebTheme.canvas,
+        border: Border.all(color: StudentWebTheme.line),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            complete ? Icons.check_circle_outline : icon,
+            color: tone,
+            size: 28,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            '$title: $status',
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(color: tone),
+          ),
+          const SizedBox(height: 8),
+          Text(switch (value) {
+            'passed' => 'Hasil asesmen sudah tersimpan.',
+            'failed' =>
+              'Hasil asesmen sudah tersimpan. Buka hasil untuk meninjaunya.',
+            'completed' => 'Penyelesaian simulasi sudah tercatat.',
+            'available' => 'Kegiatan ini tersedia untuk Anda.',
+            'locked' => 'Selesaikan prasyarat untuk membuka kegiatan ini.',
+            _ => 'Catatan kegiatan belum tersedia.',
+          }),
+          if (hasResult || value == 'available') ...[
+            const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: onOpen,
+              icon: const Icon(Icons.arrow_forward, size: 18),
+              label: Text(
+                hasResult
+                    ? 'Lihat hasil ${title.toLowerCase()}'
+                    : 'Buka ${title.toLowerCase()}',
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class StudentProgressPage extends ConsumerStatefulWidget {
+  const StudentProgressPage({this.rndTrialId, super.key});
+
+  final String? rndTrialId;
+
+  @override
+  ConsumerState<StudentProgressPage> createState() =>
+      _StudentProgressPageState();
+}
+
+class _StudentProgressPageState extends ConsumerState<StudentProgressPage> {
+  bool _coverageExpanded = false;
+
+  @override
+  Widget build(BuildContext context) => StudentPageLayout(
+    children: [
+      const StudentSectionHeading(
+        'Hasil belajar Anda',
+        subtitle:
+            'Tinjau catatan aktivitas dan hasil asesmen. Aktivitas VR dicatat terpisah dari kelulusan asesmen.',
+      ),
+      const StudentOwnLearningHistorySection(
+        ordinaryChild: StudentModuleLearningProgressPanel(
+          moduleSlug: trainingModuleSlug,
+          fallbackTitle: 'Pengenalan CPOB',
+        ),
+      ),
+      if (rndPilotResultsEnabled)
+        RndPilotProgressSection(initialTrialId: widget.rndTrialId),
+      const SizedBox(height: 24),
+      StudentPanel(
+        child: ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(top: 16),
+          title: const Text('Aktivitas ruang produksi'),
+          subtitle: const Text('Cakupan ruang, riwayat dan sertifikat'),
+          onExpansionChanged: (expanded) =>
+              setState(() => _coverageExpanded = expanded),
+          children: [if (_coverageExpanded) const _StudentProductionCoverage()],
+        ),
+      ),
+    ],
+  );
+}
+
+class _StudentProductionCoverage extends ConsumerWidget {
+  const _StudentProductionCoverage();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ref
+          .watch(productionPathReportProvider)
+          .when(
+            skipLoadingOnRefresh: false,
+            loading: () => const StudentAsyncState(
+              message: 'Memuat cakupan jalur produksi…',
+              loading: true,
+            ),
+            error: (error, _) {
+              final status = error is ApiException ? error.statusCode : null;
+              if (status == 403 || status == 401) {
+                return StudentAsyncState(
+                  message: status == 403
+                      ? 'Laporan ruang produksi tidak tersedia untuk akun ini.'
+                      : 'Masuk kembali untuk melihat laporan ruang produksi.',
+                );
+              }
+              return StudentAsyncState(
+                message: 'Cakupan jalur produksi belum dapat dimuat.',
+                onRetry: () => ref.invalidate(productionPathReportProvider),
+              );
+            },
+            data: (report) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                StudentPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const _Eyebrow('PERJALANAN PRODUKSI'),
+                      const SizedBox(height: 10),
+                      Text(
+                        report.totalScenes > 0
+                            ? 'Ruang selesai: ${report.completedScenes} dari ${report.totalScenes} ruang'
+                            : 'Cakupan ruang belum tersedia',
+                        style: Theme.of(context).textTheme.headlineMedium,
+                      ),
+                      const SizedBox(height: 14),
+                      if (report.totalScenes > 0)
+                        LinearProgressIndicator(
+                          value: (report.completedScenes / report.totalScenes)
+                              .clamp(0.0, 1.0),
+                        ),
+                      const SizedBox(height: 10),
+                      Text(certificateStatusLabel(report.certificate.status)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                _ResponsivePanels(
+                  width: MediaQuery.sizeOf(context).width,
+                  children: [
+                    StudentPanel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Asesmen jalur produksi',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            report.averageScorePercent == null
+                                ? 'Rata-rata skor belum tersedia.'
+                                : 'Rata-rata skor tercatat: ${report.averageScorePercent!.round()}%',
+                          ),
+                        ],
+                      ),
+                    ),
+                    StudentPanel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Aktivitas ruang produksi',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${report.totalHotspotsVisited} hotspot dikunjungi · '
+                            '${report.totalReflectionsCompleted} refleksi tercatat',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  'Riwayat ruang',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 10),
+                if (report.sceneResults.isEmpty)
+                  const StudentAsyncState(
+                    message: 'Belum ada hasil ruang yang tercatat.',
+                  ),
+                for (final result in report.sceneResults) ...[
+                  StudentPanel(
+                    child: StudentItemLayout(
+                      leading: Icon(
+                        result.completed
+                            ? Icons.check_circle_outline
+                            : Icons.pending_outlined,
+                        color: result.completed
+                            ? StudentWebTheme.green
+                            : StudentWebTheme.muted,
+                      ),
+                      body: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            result.title,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          Text(
+                            result.completedAt == null
+                                ? 'Tanggal penyelesaian belum tersedia'
+                                : 'Tercatat ${result.completedAt!.toLocal().toString().split('.').first}',
+                          ),
+                        ],
+                      ),
+                      trailing: Text(
+                        result.scorePercent == null
+                            ? 'Skor belum tersedia'
+                            : '${result.scorePercent!.round()}%',
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                const SizedBox(height: 12),
+                ref
+                    .watch(productionJourneyProvider)
+                    .when(
+                      loading: () => const SizedBox.shrink(),
+                      error: (_, _) => const StudentAsyncState(
+                        message: 'Status pengulangan belum tersedia.',
+                      ),
+                      data: (scenes) {
+                        final remediation = scenes
+                            .where(
+                              (item) => item.nextAction == 'retake_posttest',
+                            )
+                            .firstOrNull;
+                        return StudentPanel(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Opsi pengulangan',
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                remediation == null
+                                    ? 'Belum ada opsi pengulangan yang tersedia.'
+                                    : '${remediation.title}: opsi pengulangan posttest tersedia.',
+                              ),
+                              if (remediation != null)
+                                TextButton(
+                                  onPressed: () => context.go(
+                                    '/assessments/${remediation.slug}/post',
+                                  ),
+                                  child: const Text('Tinjau opsi pengulangan'),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+              ],
+            ),
+          ),
+    ],
+  );
+}
+
+class StudentKnowledgePage extends ConsumerWidget {
+  const StudentKnowledgePage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => StudentPageLayout(
+    children: [
+      const StudentSectionHeading(
+        'Pengetahuan',
+        subtitle: 'Materi dan dokumen yang tersedia untuk pembelajaran Anda.',
+      ),
+      ref
+          .watch(edukasiProvider)
+          .when(
+            loading: () => const StudentAsyncState(
+              message: 'Memuat materi yang tersedia…',
+              loading: true,
+            ),
+            error: (_, _) => StudentAsyncState(
+              message: 'Materi belum dapat dimuat.',
+              onRetry: () => ref.invalidate(edukasiProvider),
+            ),
+            data: (items) {
+              if (items.any((item) => item.sourceType == 'local_fallback')) {
+                return StudentAsyncState(
+                  message:
+                      'Layanan materi belum tersedia. Coba muat ulang beberapa saat lagi.',
+                  onRetry: () => ref.invalidate(edukasiProvider),
+                );
+              }
+              final visible = items.where(_visibleMaterial).toList();
+              if (visible.isEmpty) {
+                return const StudentAsyncState(
+                  message: 'Belum ada materi yang tersedia.',
+                );
+              }
+              return Column(
+                children: [
+                  for (final item in visible) ...[
+                    StudentPanel(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          StudentItemLayout(
+                            leading: Icon(
+                              item.type == 'video'
+                                  ? Icons.play_circle_outline
+                                  : Icons.description_outlined,
+                              color: StudentWebTheme.teal,
+                            ),
+                            body: Text(
+                              item.title,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            trailing: Text(
+                              resourceTypeLabel(item.type),
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                          const SizedBox(height: 9),
+                          Text(item.shortSummary ?? item.description),
+                          const SizedBox(height: 12),
+                          Text(
+                            '${item.category} · ${item.level}',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          if (_safeResourceUri(item) != null) ...[
+                            const SizedBox(height: 10),
+                            TextButton.icon(
+                              onPressed: () => launchUrl(
+                                _safeResourceUri(item)!,
+                                mode: LaunchMode.externalApplication,
+                              ),
+                              icon: const Icon(Icons.open_in_new),
+                              label: const Text('Buka materi'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                ],
+              );
+            },
+          ),
+    ],
+  );
+}
+
+Uri? _safeResourceUri(LearningModule item) {
+  final value = item.fileUrl ?? item.videoUrl;
+  if (value == null) return null;
+  final uri = Uri.tryParse(value);
+  return uri != null && (uri.scheme == 'https' || uri.scheme == 'http')
+      ? uri
+      : null;
+}
+
+class StudentProfilePage extends ConsumerWidget {
+  const StudentProfilePage({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final auth = ref.watch(authProvider);
+    if (!auth.isAuthenticated) {
+      return const StudentPageLayout(
+        children: [
+          StudentAsyncState(
+            message: 'Silakan masuk kembali untuk membuka profil.',
+          ),
+        ],
+      );
+    }
+    return _StudentProfileWorkspace(
+      key: ValueKey((auth.sessionGeneration, auth.user?.id)),
+    );
+  }
+}
+
+class _ProfileField extends StatelessWidget {
+  const _ProfileField(this.label, this.value);
+  final String label;
+  final String value;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final labelWidget = Text(
+          label,
+          style: Theme.of(context).textTheme.bodySmall,
+        );
+        if (box.maxWidth < 560 ||
+            MediaQuery.textScalerOf(context).scale(1) >= 1.6) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [labelWidget, const SizedBox(height: 4), Text(value)],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 150, child: labelWidget),
+            Expanded(child: Text(value)),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class StudentRouteErrorPage extends StatelessWidget {
+  const StudentRouteErrorPage({required this.message, super.key});
+  final String message;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: StudentAsyncState(
+          message: message,
+          onRetry: () => context.go('/dashboard'),
+        ),
+      ),
+    ),
+  );
+}

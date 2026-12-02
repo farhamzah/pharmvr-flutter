@@ -1,0 +1,36 @@
+$ErrorActionPreference='Stop'
+$PSModuleAutoLoadingPreference='None'
+$dir=[IO.Path]::GetDirectoryName($PSCommandPath)
+$local=[IO.Path]::Combine($dir,'resume_stg01_final.py')
+$phase='LOCAL_SETUP';$scp=-999;$code=-999;$localError=''
+function Save-State {
+ $text='{"phase":"'+$phase+'","scp_exit":'+$scp+',"ssh_exit":'+$code+',"local_error_type":"'+$localError+'","password_captured":false,"remote_receipt":"/srv/pharmvr-staging-008/operations/w7-learning-cb3c633091ac/RESULT.json"}'
+ [IO.File]::WriteAllText([IO.Path]::Combine($dir,'TRANSPORT-STATUS.json'),$text,([Text.UTF8Encoding]::new($false)))
+}
+if([IO.File]::Exists([IO.Path]::Combine($dir,'TRANSPORT-STATUS.json'))){throw 'SINGLE_ATTEMPT_STATUS_ALREADY_EXISTS'}
+try {
+ [Console]::Title='PharmVR STG-01 - transport singkat setelah approval'
+ Save-State
+ $stream=$null;$algorithm=$null
+ try {
+  $stream=[IO.File]::OpenRead($local);$algorithm=[Security.Cryptography.SHA256]::Create()
+  $actual=[BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-','').ToLowerInvariant()
+  if($actual -ne 'cc89a470ac48935a7688c80a700ee36c0290c11b5129910bf311be70c56546c3'){throw 'HELPER_HASH_MISMATCH'}
+ } finally {if($stream){$stream.Dispose()};if($algorithm){$algorithm.Dispose()}}
+ $phase='LOCAL_HASH_PASS';Save-State
+ $options=@('-F','none','-oStrictHostKeyChecking=yes','-oPreferredAuthentications=password','-oPubkeyAuthentication=no','-oNumberOfPasswordPrompts=1','-oConnectTimeout=20','-oServerAliveInterval=15','-oServerAliveCountMax=3')
+ [Console]::WriteLine('Tiga prompt: 1) sandi VPS untuk SCP; 2) sandi VPS untuk SSH; 3) sandi private Learning yang SAMA. Jangan kirim sandi ke chat. Tidak ada payload ulang atau sandi baru.')
+ $phase='TRANSFER_INVOKED';Save-State
+ & "$env:WINDIR\System32\OpenSSH\scp.exe" @options $local 'root@202.10.42.65:/root/phvr-w8-stg01-cc89a470ac48935a-20261130-r01.py'
+ $scp=$LASTEXITCODE;$phase='TRANSFER_RETURNED';Save-State
+ if($scp -ne 0){throw 'TRANSFER_FAILED_NO_EXECUTION'}
+ $remote='python3 -IB -c ''import os,stat,hashlib,sys;p=bytes([47, 114, 111, 111, 116, 47, 112, 104, 118, 114, 45, 119, 56, 45, 115, 116, 103, 48, 49, 45, 99, 99, 56, 57, 97, 52, 55, 48, 97, 99, 52, 56, 57, 51, 53, 97, 45, 50, 48, 50, 54, 49, 49, 51, 48, 45, 114, 48, 49, 46, 112, 121]).decode();d=os.lstat(os.path.dirname(p));assert stat.S_ISDIR(d.st_mode) and d.st_uid==0 and not d.st_mode&63;f=os.open(p,os.O_RDONLY|os.O_NOFOLLOW);s=os.fstat(f);assert stat.S_ISREG(s.st_mode) and s.st_uid==0 and s.st_nlink==1 and not s.st_mode&18 and s.st_size==7595;b=os.read(f,7596);os.close(f);assert len(b)==7595 and hashlib.sha256(b).hexdigest()==bytes([99, 99, 56, 57, 97, 52, 55, 48, 97, 99, 52, 56, 57, 51, 53, 97, 55, 54, 56, 56, 99, 56, 48, 97, 55, 48, 48, 101, 101, 51, 54, 99, 48, 50, 57, 48, 99, 49, 49, 98, 53, 49, 50, 57, 57, 49, 48, 98, 102, 51, 49, 49, 98, 101, 55, 48, 99, 53, 54, 53, 52, 54, 99, 51]).decode();sys.argv=[p];exec(compile(b,p,bytes([101,120,101,99]).decode()))'''
+ $phase='SSH_INVOKED';Save-State
+ & "$env:WINDIR\System32\OpenSSH\ssh.exe" @options -tt root@202.10.42.65 $remote
+ $code=$LASTEXITCODE;$phase='SSH_RETURNED';Save-State
+ [Console]::WriteLine('SSH exit '+$code+'. JSON hasil aman tampil di terminal; receipt tersimpan di VPS. Tidak ada SCP receipt otomatis atau retry. Jangan tutup sebelum hasil dicatat.')
+ $phase='COMPLETED'
+} catch {
+ $localError=$_.Exception.GetType().FullName
+ [Console]::WriteLine('STOP pada '+$phase+'; '+$localError+'. Tidak ada retry otomatis.')
+} finally {Save-State}

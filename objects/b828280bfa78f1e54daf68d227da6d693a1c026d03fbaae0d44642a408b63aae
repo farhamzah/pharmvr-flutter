@@ -1,0 +1,390 @@
+"""Bounded nginx structural projection. No network, credential or log-file reads."""
+import re
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+ROUTES=('/scene/rnd-machine-explorer','/rnd-learning-assets/index-BDfMSMD6.js','/learning-gallery')
+HOST='xr-staging.pharmvr.cloud'
+SECRET_FIELD=re.compile(r'^(?:http_authorization|http_cookie|request_body|cookie_.*|arg_.*|http_x_.*token.*)$',re.I)
+class Unresolved(Exception):pass
+@dataclass
+class Node:
+    head:tuple
+    children:object
+    source:str
+    line:int
+
+def parse(text,source):
+    if len(text.encode())>1048576 or '\0' in text:raise Unresolved('CONFIG_SIZE_OR_NUL')
+    tokens=[];i=0;line=1
+    while i<len(text):
+        c=text[i]
+        if c.isspace():line+=c=='\n';i+=1;continue
+        if c=='#':
+            end=text.find('\n',i);i=len(text)if end<0 else end;continue
+        start=line
+        if c in '{};':tokens.append((c,line));i+=1;continue
+        if c in "\"'":
+            quote=c;i+=1;value=''
+            while i<len(text)and text[i]!=quote:
+                if text[i]=='\\':
+                    if i+1>=len(text):raise Unresolved('UNTERMINATED_ESCAPE')
+                    n=text[i+1]
+                    value+=n if n in (quote,'\\')else '\\'+n;i+=2
+                else:value+=text[i];line+=text[i]=='\n';i+=1
+            if i>=len(text):raise Unresolved('UNTERMINATED_QUOTE')
+            i+=1;tokens.append((value,start));continue
+        value=''
+        while i<len(text)and not text[i].isspace()and text[i]not in '{};#':
+            if text[i]=='\\'and i+1<len(text):value+=text[i:i+2];i+=2
+            else:value+=text[i];i+=1
+        if not value:raise Unresolved('LEXICAL_UNSUPPORTED')
+        tokens.append((value,start))
+        if len(tokens)>150000:raise Unresolved('TOKEN_BOUND')
+    pos=0
+    def block(depth=0):
+        nonlocal pos
+        if depth>32:raise Unresolved('NESTING_BOUND')
+        rows=[]
+        while pos<len(tokens):
+            if tokens[pos][0]=='}':
+                if depth==0:raise Unresolved('UNEXPECTED_CLOSE')
+                pos+=1;return rows
+            h=[];ln=tokens[pos][1]
+            while pos<len(tokens)and tokens[pos][0]not in ('{','}',';'):h.append(tokens[pos][0]);pos+=1
+            if not h or pos>=len(tokens):raise Unresolved('INCOMPLETE_DIRECTIVE')
+            end=tokens[pos][0];pos+=1
+            if end==';':rows.append(Node(tuple(h),None,source,ln))
+            elif end=='{':rows.append(Node(tuple(h),block(depth+1),source,ln))
+            else:raise Unresolved('BAD_CLOSE')
+        if depth:raise Unresolved('UNCLOSED_BLOCK')
+        return rows
+    return block()
+
+def directives(nodes,key):return [n for n in nodes if n.head and n.head[0]==key]
+def unknown_include(nodes):return bool(directives(nodes,'__unresolved_include__'))
+def contexts(nodes):
+    http=directives(nodes,'http')
+    if len(http)==1 and http[0].children is not None:return http[0].children
+    if http:raise Unresolved('HTTP_CONTEXT_AMBIGUOUS')
+    return nodes
+def servers(nodes):return [n for n in contexts(nodes)if n.head==('server',)and n.children is not None]
+def listen_rows(server):
+    rows=[]
+    for n in directives(server.children,'listen'):
+        if len(n.head)<2:raise Unresolved('LISTEN_SHAPE')
+        value=n.head[1]
+        if value.isdigit():address='0.0.0.0';port=int(value)
+        else:
+            m=re.fullmatch(r'(127\.0\.0\.1|0\.0\.0\.0|localhost|\*):([0-9]+)',value)
+            if not m:continue
+            address=m[1];port=int(m[2])
+        rows.append((address,port,'default_server'in n.head[2:],n))
+    return rows
+def choose_server(nodes,port,host,address='127.0.0.1',require_exact_name=False):
+    candidates=[]
+    for server in servers(nodes):
+        matches=[r for r in listen_rows(server)if r[1]==port and r[0]in {address,'localhost','0.0.0.0','*'}]
+        if matches:
+            specificity=max(1 if r[0]in {address,'localhost'}else 0 for r in matches)
+            names=[v for n in directives(server.children,'server_name')for v in n.head[1:]]
+            candidates.append((specificity,host in names,any(r[2]for r in matches),server))
+    if not candidates:raise Unresolved('NO_MATCHING_LISTENER')
+    best=max(x[0]for x in candidates);candidates=[x for x in candidates if x[0]==best]
+    named=[x for x in candidates if x[1]]
+    if len(named)==1:return named[0][3]
+    if named or require_exact_name:raise Unresolved('SERVER_NAME_AMBIGUOUS_OR_UNKNOWN')
+    defaults=[x for x in candidates if x[2]]
+    if len(defaults)==1:return defaults[0][3]
+    if len(candidates)==1:return candidates[0][3]
+    raise Unresolved('SERVER_DEFAULT_UNRESOLVED')
+
+def regex_match(pattern,path,insensitive=False):
+    if len(pattern)>2048 or re.search(r'\(\?|\\[1-9pPKg]|\[[:]',pattern):raise Unresolved('PCRE_EXTENSION_UNSUPPORTED')
+    try:return re.search(pattern,path,re.I if insensitive else 0)is not None
+    except re.error:raise Unresolved('REGEX_UNSUPPORTED')from None
+
+def choose_location(server,path):
+    locations=directives(server.children,'location');exact=[n for n in locations if n.head[1:]==('=',path)]
+    if len(exact)>1:raise Unresolved('DUPLICATE_EXACT_LOCATION')
+    if exact:chosen=exact[0]
+    else:
+        prefix=[n for n in locations if (len(n.head)==2 or len(n.head)==3 and n.head[1]=='^~')and path.startswith(n.head[-1])and not n.head[-1].startswith('@')]
+        prefix.sort(key=lambda n:len(n.head[-1]),reverse=True)
+        if len(prefix)>1 and len(prefix[0].head[-1])==len(prefix[1].head[-1]):raise Unresolved('PREFIX_AMBIGUOUS')
+        chosen=prefix[0]if prefix else None
+        if chosen is None or chosen.head[1]!='^~':
+            for n in locations:
+                if len(n.head)==3 and n.head[1]in ('~','~*')and regex_match(n.head[2],path,n.head[1]=='~*'):chosen=n;break
+    if chosen is None:raise Unresolved('LOCATION_UNRESOLVED')
+    if chosen.children is None or directives(chosen.children,'location'):raise Unresolved('NESTED_LOCATION_UNSUPPORTED')
+    return chosen
+
+def inheritance(scopes,key,group=False):
+    for scope in reversed(scopes):
+        values=directives(scope,key)
+        if values:return values
+        if unknown_include(scope):raise Unresolved('INHERITED_INCLUDE_UNRESOLVED_'+key.upper())
+    return []
+
+def auth_projection(scopes):
+    headers=inheritance(scopes,'proxy_set_header',True)
+    authorization=[n for n in headers if len(n.head)>=2 and n.head[1].lower()=='authorization']
+    passrows=inheritance(scopes,'proxy_pass_request_headers')
+    if len(passrows)>1 or passrows and passrows[0].head not in [('proxy_pass_request_headers','on'),('proxy_pass_request_headers','off')]:raise Unresolved('REQUEST_HEADERS_UNRESOLVED')
+    pass_on=not passrows or passrows[0].head[1]=='on'
+    if len(authorization)>1:raise Unresolved('DUPLICATE_AUTHORIZATION_HEADER')
+    if authorization:
+        n=authorization[0]
+        if len(n.head)!=3:raise Unresolved('AUTHORIZATION_SHAPE')
+        value=n.head[2];classification='CLEAR'if value==''else'EXPLICIT_PRESERVE'if value=='$http_authorization'else'REPLACE'
+        origin={'file':n.source,'line':n.line}
+    else:classification='DEFAULT_PRESERVE'if pass_on else'CLEAR_BY_REQUEST_HEADERS_OFF';origin=None
+    return {'classification':classification,'proxy_set_header_group_count':len(headers),'request_headers':'ON'if pass_on else'OFF','rule_source':origin,'header_values_or_hashes_exported':False}
+
+def routing_controls(scopes):
+    result=[]
+    for scope in scopes:
+        for n in scope:
+            if n.head[0]in ('if','rewrite','return','try_files','error_page','__unresolved_include__'):
+                result.append({'directive':n.head[0],'file':n.source,'line':n.line})
+    return result
+
+def proxy_target(scopes,path,location,input_host):
+    rows=inheritance(scopes,'proxy_pass')
+    if len(rows)!=1 or len(rows[0].head)!=2:raise Unresolved('SINGLE_STATIC_PROXY_TARGET_UNRESOLVED')
+    literal=rows[0].head[1]
+    if '$'in literal:raise Unresolved('VARIABLE_PROXY_TARGET_UNRESOLVED')
+    u=urlsplit(literal)
+    try:port=u.port or(443 if u.scheme=='https'else 80)
+    except ValueError:raise Unresolved('PROXY_PORT_UNRESOLVED')from None
+    if u.scheme!='http'or u.hostname not in ('127.0.0.1','localhost')or u.username is not None or u.password is not None or u.query or u.fragment:raise Unresolved('NONSTATIC_LOOPBACK_PROXY_UNSUPPORTED')
+    destination=path
+    if u.path:
+        if len(location.head)!=2 and location.head[1]not in ('=','^~'):raise Unresolved('REGEX_PROXY_URI_UNSUPPORTED')
+        prefix=location.head[-1]
+        if not path.startswith(prefix):raise Unresolved('PROXY_URI_PREFIX_UNRESOLVED')
+        destination=u.path+path[len(prefix):]
+    hrows=inheritance(scopes,'proxy_set_header',True);hostrows=[n for n in hrows if len(n.head)>=2 and n.head[1].lower()=='host']
+    if len(hostrows)>1:raise Unresolved('DUPLICATE_PROXY_HOST')
+    value=hostrows[0].head[2]if hostrows and len(hostrows[0].head)==3 else'$proxy_host'if not hostrows else None
+    if value in ('$host','$http_host'):forwarded=input_host
+    elif value=='$proxy_host':forwarded=u.hostname
+    elif value in ('localhost','127.0.0.1',HOST):forwarded=value
+    else:raise Unresolved('FORWARDED_HOST_UNRESOLVED')
+    return {'port':port,'address':'LOOPBACK','forwarded_host_kind':'XR_HOST'if forwarded==HOST else'LOOPBACK_HOST','destination_path_kind':'UNCHANGED'if destination==path else'PREFIX_REPLACED','destination_path':destination if destination in ROUTES else'OUTSIDE_THREE_ROUTES_REDACTED'},forwarded,destination
+
+BUILTIN_COMBINED='$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent"'
+def log_formats(roots):
+    result={'combined':{'fields':sorted(set(re.findall(r'\$([A-Za-z0-9_]+)',BUILTIN_COMBINED))),'source':'BUILTIN','unsafe_credential_fields':False}}
+    duplicates=set()
+    for root in roots:
+        for n in contexts(root):
+            if n.head[0]!='log_format':continue
+            if n.children is not None or len(n.head)<3:raise Unresolved('LOG_FORMAT_SHAPE')
+            name=n.head[1]
+            if not re.fullmatch('[A-Za-z0-9_]{1,80}',name):raise Unresolved('LOG_FORMAT_NAME')
+            if name in result:duplicates.add(name)
+            fields=sorted(set(re.findall(r'\$\{?([A-Za-z0-9_]+)\}?',' '.join(n.head[2:]))))
+            if len(fields)>128 or any(len(x)>80 for x in fields):raise Unresolved('LOG_FORMAT_FIELDS_BOUND')
+            result[name]={'fields':fields,'source':n.source,'line':n.line,'unsafe_credential_fields':any(SECRET_FIELD.fullmatch(x)for x in fields)}
+    for name in duplicates:result[name]={'classification':'UNRESOLVED_DUPLICATE_FORMAT'}
+    return result
+
+def log_projection(scopes,formats):
+    result=[]
+    for kind in ('access_log','error_log'):
+        try:rows=inheritance(scopes,kind)
+        except Unresolved as e:result.append({'kind':kind,'classification':str(e)});continue
+        if not rows:result.append({'kind':kind,'classification':'DEFAULT_PATH_UNRESOLVED'});continue
+        if len(rows)>8:result.append({'kind':kind,'classification':'UNRESOLVED_LOG_DIRECTIVE_COUNT_BOUND'});continue
+        for n in rows:
+            if len(n.head)<2:result.append({'kind':kind,'classification':'UNRESOLVED_PATH'});continue
+            name=n.head[1]
+            if name=='off':result.append({'kind':kind,'classification':'OFF','file':n.source,'line':n.line});continue
+            safe=bool(re.fullmatch(r'/[A-Za-z0-9_./-]{1,240}',name))and'/../'not in name and not re.search(r'(?:secret|passwd|\.env|\.pem|\.key)',name,re.I)
+            row={'kind':kind,'file':n.source,'line':n.line,'classification':'STATIC_PATH_METADATA_ONLY'if safe else'VARIABLE_SYSLOG_OR_UNSUPPORTED_PATH','path':name if safe else None,'content_read':False}
+            if kind=='access_log':
+                fmt=n.head[2]if len(n.head)>2 and '='not in n.head[2]else'combined';info=formats.get(fmt)
+                row['format_name']=fmt if re.fullmatch('[A-Za-z0-9_]{1,80}',fmt)else'UNRESOLVED';row['format']=info or{'classification':'UNRESOLVED_FORMAT'}
+            else:row['format']={'classification':'NGINX_ERROR_FORMAT_NO_CONTENT_READ'}
+            result.append(row)
+    return result
+
+def node_ref(node):return {'file':node.source,'line':node.line,'location_kind':'EXACT'if node.head[1:2]==('=',)else'REGEX'if node.head[1:2]in [('~',),('~*',)]else'PREFIX','selector_value_exported':False}
+def project_route(edge,private,http,path,formats):
+    row={'route_id':ROUTES.index(path)+1,'method':'GET','path':path,'status':'UNRESOLVED','runtime_request_sent':False,'gaps':[]}
+    try:
+        server=choose_server(edge,443,HOST,require_exact_name=True);loc=choose_location(server,path);scopes=[http,server.children,loc.children]
+        row['edge_scope']={'server_name':HOST,'listen_port':443,'location':node_ref(loc)}
+        row['effective_authorization']=auth_projection(scopes);row['logs']=log_projection(scopes,formats)
+        control=routing_controls([server.children,loc.children]);row['rewrite_or_return_controls']=control
+        if control:raise Unresolved('EDGE_REWRITE_INCLUDE_OR_HANDLER_REQUIRES_PROOF')
+        target,forwarded,destination=proxy_target(scopes,path,loc,HOST);row['proxy']=target
+        if target['port']!=18288:raise Unresolved('PROXY_NOT_REQUESTED_18288')
+        innerhttp=contexts(private);inner=choose_server(private,18288,forwarded);innerloc=choose_location(inner,destination)
+        row['private_scope']={'listen_port':18288,'location':node_ref(innerloc)};row['private_logs']=log_projection([innerhttp,inner.children,innerloc.children],formats)
+        innercontrols=routing_controls([inner.children,innerloc.children]);row['private_rewrite_or_return_controls']=innercontrols
+        if innercontrols:raise Unresolved('PRIVATE_REWRITE_INCLUDE_OR_HANDLER_REQUIRES_PROOF')
+        row['status']='STRUCTURAL_SCOPE_MAPPED_NOT_HTTP_PROOF'
+    except Unresolved as e:row['gaps'].append(str(e))
+    return row
+
+
+"""STG-01 follow-up collector. Prepared offline; execution needs specific consent."""
+import datetime,hashlib,json,os,re,stat
+from pathlib import Path
+
+
+EDGE='/etc/nginx/sites-enabled/zzzz-phvr-staging-onepass-008.conf'
+PRIVATE='/srv/pharmvr-staging-008/nginx.conf'
+MAIN='/etc/nginx/nginx.conf'
+PINS={EDGE:'4914ff75cda0915257937cef0c790404a8a65dad8148e89d0c05ca21b67f75dc',PRIVATE:'d340c930b3b9e6cb8eacf75e47a0ed415918627a4cfa26f3fc9f8706823da4bb'}
+EXCLUDED=re.compile(r'(?:secret|passwd|htpasswd|password|credential|(?:^|/)private(?:/|$)|\.env(?:$|[./])|\.(?:key|pem|p12|pfx|php|cnf)$)',re.I)
+
+class ConfigReader:
+    def __init__(self):self.cache={};self.meta=[];self.includes=0;self.total=0;self.gaps=[]
+    def read(self,name,include=False):
+        if name in self.cache:return self.cache[name]
+        p=Path(name)
+        if not p.is_absolute()or'..'in p.parts or EXCLUDED.search(name)or not(name.startswith('/etc/nginx/')or name.startswith('/srv/pharmvr-staging-008/')):raise Unresolved('CONFIG_PATH_EXCLUDED')
+        if include:
+            self.includes+=1
+            if self.includes>8:raise Unresolved('CONFIG_INCLUDE_COUNT_BOUND')
+            if not(name.endswith('.conf')or p.name in {'mime.types','fastcgi_params','proxy_params','uwsgi_params','scgi_params'}):raise Unresolved('INCLUDE_NON_NGINX_CONFIG_NAME')
+        link=p.lstat();resolved=p.resolve(strict=True)
+        if not(str(resolved).startswith('/etc/nginx/')or str(resolved).startswith('/srv/pharmvr-staging-008/'))or EXCLUDED.search(str(resolved)):raise Unresolved('CONFIG_CANONICAL_PATH_EXCLUDED')
+        if stat.S_ISLNK(link.st_mode)and link.st_uid!=0:raise Unresolved('CONFIG_SYMLINK_OWNER')
+        s=resolved.lstat();parent=resolved.parent.stat()
+        if not stat.S_ISREG(s.st_mode)or s.st_uid!=0 or s.st_mode&0o022 or s.st_nlink!=1 or not 0<s.st_size<=1048576 or parent.st_uid!=0 or parent.st_mode&0o022:raise Unresolved('CONFIG_CUSTODY_OR_SIZE')
+        self.total+=s.st_size
+        if self.total>4194304:raise Unresolved('CONFIG_TOTAL_BYTES_BOUND')
+        fd=os.open(resolved,os.O_RDONLY|os.O_NOFOLLOW)
+        try:
+            before=os.fstat(fd);raw=os.read(fd,s.st_size+1);after=os.fstat(fd)
+            if (before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns)or len(raw)!=s.st_size or(before.st_dev,before.st_ino)!=(s.st_dev,s.st_ino):raise Unresolved('CONFIG_CHANGED_DURING_READ')
+        finally:os.close(fd)
+        digest=hashlib.sha256(raw).hexdigest()
+        if name in PINS and digest!=PINS[name]:raise Unresolved('FIXED_CONFIG_HASH_DRIFT')
+        try:text=raw.decode('utf-8')
+        except UnicodeError:raise Unresolved('CONFIG_ENCODING_UNSUPPORTED')from None
+        tree=parse(text,name);self.cache[name]=tree;self.meta.append({'path':name,'sha256':digest,'bytes':len(raw),'uid':s.st_uid,'mode':oct(stat.S_IMODE(s.st_mode)),'symlink':stat.S_ISLNK(link.st_mode)})
+        return tree
+    def expanded(self,name,stack=(),include=False):
+        if name in stack:raise Unresolved('CONFIG_INCLUDE_CYCLE')
+        rows=self.read(name,include);result=[]
+        for n in rows:
+            if n.head[0]=='include':
+                if len(n.head)!=2:raise Unresolved('INCLUDE_SHAPE')
+                target=n.head[1]
+                # No glob scan or implicit search tree. Unresolved includes stay visible to inheritance.
+                if re.search(r'[$*?\[\]]',target)or not target.startswith('/'):
+                    result.append(Node(('__unresolved_include__',),None,n.source,n.line));self.gaps.append('STATIC_ABSOLUTE_INCLUDE_REQUIRED');continue
+                try:result+=self.expanded(target,stack+(name,),True)
+                except (Unresolved,OSError):result.append(Node(('__unresolved_include__',),None,n.source,n.line));self.gaps.append('INCLUDE_UNRESOLVED_OR_EXCLUDED')
+            elif n.children is not None:
+                # Expand includes inside the same lexical scope without flattening unrelated blocks.
+                result.append(Node(n.head,self.expand_nodes(n.children,stack+(name,)),n.source,n.line))
+            else:result.append(n)
+        return result
+    def expand_nodes(self,rows,stack):
+        result=[]
+        for n in rows:
+            if n.head[0]=='include':
+                if len(n.head)!=2:raise Unresolved('INCLUDE_SHAPE')
+                value=n.head[1]
+                if not value.startswith('/')or re.search(r'[$*?\[\]]',value):result.append(Node(('__unresolved_include__',),None,n.source,n.line));self.gaps.append('STATIC_ABSOLUTE_INCLUDE_REQUIRED');continue
+                try:result+=self.expanded(value,stack,True)
+                except (Unresolved,OSError):result.append(Node(('__unresolved_include__',),None,n.source,n.line));self.gaps.append('INCLUDE_UNRESOLVED_OR_EXCLUDED')
+            elif n.children is not None:result.append(Node(n.head,self.expand_nodes(n.children,stack),n.source,n.line))
+            else:result.append(n)
+        return result
+
+def log_metadata(row):
+    path=row.get('path')
+    if not path:return
+    if not(path.startswith('/var/log/nginx/')or path.startswith('/srv/pharmvr-staging-008/logs/')):
+        row['path_scope']='OUTSIDE_PREVIOUS_CONTENT_ALLOWLIST_NO_STAT_OR_READ';return
+    row['path_scope']='PREVIOUS_CONTENT_ALLOWLIST_METADATA_ONLY'
+    try:
+        p=Path(path);s=p.lstat();row['metadata']={'regular':stat.S_ISREG(s.st_mode),'symlink':stat.S_ISLNK(s.st_mode),'uid':s.st_uid,'gid':s.st_gid,'mode':oct(stat.S_IMODE(s.st_mode)),'bytes':s.st_size,'mtime_utc':datetime.datetime.fromtimestamp(s.st_mtime,datetime.timezone.utc).isoformat()}
+        if not stat.S_ISREG(s.st_mode)or stat.S_ISLNK(s.st_mode):row['classification']='UNRESOLVED_LOG_NOT_REGULAR_NO_CONTENT_READ'
+    except OSError:row['metadata']={'status':'MISSING_OR_UNREADABLE'}
+
+def collect():
+    out={'status':'STG01_FOLLOWUP_UNRESOLVED','observed_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'scope':'THREE_GET_ROUTES_AUTH_PROXY_AND_LOG_METADATA_ONLY','routes':[],'configs':[],'gaps':[],'network_probes':0,'remote_writes':0,'log_content_bytes_read':0,'credentials_read':0,'nginx_test_reload_or_cutover':0,'STG02':'HOLD','STG03':'HOLD','production':'HOLD','official_score':'OFF'}
+    reader=ConfigReader()
+    try:
+        if os.geteuid()!=0:raise Unresolved('EXPECTED_ROOT_NATIVE_CONTEXT')
+        edge=reader.expanded(EDGE);private=reader.expanded(PRIVATE);main=reader.expanded(MAIN);httpnodes=directives(main,'http')
+        if len(httpnodes)!=1 or httpnodes[0].children is None:raise Unresolved('PUBLIC_PARENT_HTTP_CONTEXT_UNRESOLVED')
+        http=httpnodes[0].children
+        # The separately pinned edge file is selected explicitly; other unresolved HTTP includes
+        # can still invalidate inherited values. No arbitrary virtual host enumeration occurs.
+        formats=log_formats([main,private]);out['routes']=[project_route(edge,private,http,p,formats)for p in ROUTES]
+        for row in out['routes']:
+            for log in row.get('logs',[])+row.get('private_logs',[]):log_metadata(log)
+        if all(r['status']=='STRUCTURAL_SCOPE_MAPPED_NOT_HTTP_PROOF'for r in out['routes']):out['status']='STG01_STRUCTURAL_MAPPING_COMPLETE_NOT_HTTP_OR_CAUSE_PROOF'
+        else:out['gaps'].append('AT_LEAST_ONE_ROUTE_UNRESOLVED')
+    except (Unresolved,OSError,ValueError)as e:
+        out['gaps'].append(str(e)if isinstance(e,Unresolved)else type(e).__name__.upper())
+    finally:
+        out['configs']=reader.meta;out['gaps']=sorted(set(out['gaps']+reader.gaps));out['historical_request_status']='NOT_READ_NO_PROVEN_ATTEMPT_TIMESTAMP';out['root_cause']='NOT_ESTABLISHED_BY_METADATA_ALONE'
+        if out['gaps']:out['status']='STG01_FOLLOWUP_UNRESOLVED'
+    return out
+
+
+
+"""Prepared offline. New one-session consent is required before any execution on VPS."""
+import datetime,http.client,json,signal,socket,ssl,time
+
+W12_SCHEMA='PHVR_STG01_W12_READONLY_DIAG_1'
+def classify_challenge(value):
+    if value is None:return 'ABSENT'
+    text=value.strip().lower()
+    if text.startswith('basic ')or text=='basic':return 'BASIC'
+    return 'OTHER_REDACTED'
+
+def anonymous_header_observation(route_id,path,layer):
+    expected=200 if path=='/learning-gallery'else 401
+    row={'route_id':route_id,'method':'GET','path':path,'layer':layer,'expected_status':expected,'expected_status_meaning':'DESIRED_POLICY_ONLY_NOT_PROOF_OF_ROLLED_BACK_BASELINE','status':None,'status_matches_desired_policy':None,'challenge':'UNAVAILABLE','content_type_class':'UNAVAILABLE','request_sent':False,'result':'UNRESOLVED','error_class':None,'elapsed_ms':0,'body_read':False,'credentials_cookie_query_or_redirect':False,'upstream_status_from_log':'UNAVAILABLE_NOT_READ'}
+    conn=None;start=time.monotonic();old_handler=None
+    def deadline(signum,frame):raise TimeoutError('FIXED_REQUEST_DEADLINE')
+    try:
+        old_handler=signal.signal(signal.SIGALRM,deadline);signal.setitimer(signal.ITIMER_REAL,7)
+        if layer=='EDGE_HTTPS_443':
+            conn=http.client.HTTPSConnection('xr-staging.pharmvr.cloud',443,timeout=3,context=ssl.create_default_context())
+            conn._create_connection=lambda address,timeout=3,source_address=None:socket.create_connection(('127.0.0.1',443),timeout,source_address)
+            host='xr-staging.pharmvr.cloud'
+        elif layer=='DIRECT_LOOPBACK_18288':
+            conn=http.client.HTTPConnection('127.0.0.1',18288,timeout=3);host='127.0.0.1:18288'
+        else:raise ValueError('FIXED_LAYER_REQUIRED')
+        row['request_sent']=True;conn.request('GET',path,body=None,headers={'Host':host,'Connection':'close','Accept-Encoding':'identity'})
+        response=conn.getresponse();status=response.status
+        if type(status)is not int or not 100<=status<=599:raise ValueError('HTTP_STATUS_SHAPE')
+        row['status']=status;row['status_matches_desired_policy']=status==expected;row['challenge']=classify_challenge(response.getheader('WWW-Authenticate'))
+        ctype=(response.getheader('Content-Type')or'').split(';',1)[0].lower().strip()
+        row['content_type_class']='ABSENT'if not ctype else'HTML'if ctype=='text/html'else'JAVASCRIPT'if ctype in ('application/javascript','text/javascript')else'OTHER_REDACTED'
+        row['result']='HTTP_HEADERS_OBSERVED_NOT_AUTHENTICATED_PROOF'
+        # Deliberately no response.read(), body digest, response dump or redirect follow.
+    except Exception as e:
+        name=type(e).__name__;row['error_class']=name if name in ('TimeoutError','ConnectionRefusedError','ConnectionResetError','SSLCertVerificationError','SSLError','RemoteDisconnected','BadStatusLine','IncompleteRead','OSError','ValueError')else'OTHER_REDACTED'
+    finally:
+        if conn is not None:conn.close()
+        signal.setitimer(signal.ITIMER_REAL,0)
+        if old_handler is not None:signal.signal(signal.SIGALRM,old_handler)
+        row['elapsed_ms']=int((time.monotonic()-start)*1000)
+    return row
+
+def collect_w12():
+    metadata=collect()
+    required={p:h for p,h in PINS.items()}
+    actual={r['path']:r['sha256']for r in metadata['configs']}
+    pinned=all(actual.get(p)==h for p,h in required.items())
+    rows=[]
+    if pinned:
+        for number,path in enumerate(ROUTES,1):
+            for layer in ('EDGE_HTTPS_443','DIRECT_LOOPBACK_18288'):rows.append(anonymous_header_observation(number,path,layer))
+    return {'schema':W12_SCHEMA,'status':'W12_DIAGNOSIS_OBSERVED_UNPROVEN_CAUSE'if pinned else'W12_DIAGNOSIS_STOP_CONFIG_PINS','observed_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'config_pins_match':pinned,'metadata':metadata,'http_receipts':rows,'limits':{'max_requests':6,'connect_timeout_seconds':3,'request_deadline_seconds':7,'log_content_bytes_read':0,'request_or_response_body_read':False,'auth_credentials_sent':False,'redirects_followed':False,'remote_config_writes':0,'STG01_activation':'HOLD','STG02':'HOLD','STG03':'HOLD','production':'HOLD','official_score':'OFF'},'historical_authenticated_failure':'NOT_RECONSTRUCTED_CURRENT_ROLLBACK_ANONYMOUS_ONLY'}
+
+if __name__=='__main__':print(json.dumps(collect_w12(),separators=(',',':')))

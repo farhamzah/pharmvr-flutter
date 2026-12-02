@@ -1,0 +1,122 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../core/config/network_constants.dart';
+import '../features/auth/presentation/providers/auth_provider.dart';
+import '../features/vr_experience/application/secure_webxr_launcher.dart';
+import 'student_qa_fixture.dart';
+
+final studentLobbyNavigationProvider = Provider<Future<bool> Function(Uri)>(
+  (_) =>
+      (uri) => launchUrl(uri, webOnlyWindowName: '_self'),
+);
+
+/// Lobby navigation is not a scene START/RESUME grant.
+class StudentLobbyFrame extends ConsumerStatefulWidget {
+  const StudentLobbyFrame({required this.child, super.key});
+  final Widget child;
+  @override
+  ConsumerState<StudentLobbyFrame> createState() => _StudentLobbyFrameState();
+}
+
+class _StudentLobbyFrameState extends ConsumerState<StudentLobbyFrame> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _open() async {
+    if (_busy || studentQaPresentation) return;
+    final auth = ref.read(authProvider);
+    if (!auth.isAuthenticated) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final uri = await SecureWebXrLauncher.buildUrl(
+        context,
+        ref,
+        routePath: '/lobby',
+      );
+      if (!mounted ||
+          ref.read(authProvider).sessionGeneration != auth.sessionGeneration ||
+          !ref.read(authProvider).isAuthenticated) {
+        return;
+      }
+      final base = Uri.parse(NetworkConstants.webXrBaseUrl);
+      final keys = uri?.queryParametersAll.keys.toSet();
+      if (uri == null ||
+          uri.origin != base.origin ||
+          uri.path != '/lobby' ||
+          uri.userInfo.isNotEmpty ||
+          uri.fragment.isNotEmpty ||
+          keys == null ||
+          keys.length != 1 ||
+          !keys.contains('handoff_token') ||
+          uri.queryParametersAll['handoff_token']!.length != 1 ||
+          (uri.queryParameters['handoff_token'] ?? '').isEmpty ||
+          uri.queryParameters['handoff_token'] == auth.token) {
+        setState(() => _error = 'Lobby VR belum dapat dibuka. Coba lagi.');
+        return;
+      }
+      // Same-tab navigation works with popup blocking; the Student session stays
+      // in its existing storage. WebXR remains responsible for consuming handoff.
+      final opened = await ref.read(studentLobbyNavigationProvider)(uri);
+      if (mounted && !opened) {
+        setState(() => _error = 'Lobby VR belum dapat dibuka. Coba lagi.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Lobby VR belum dapat dibuka. Coba lagi.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => StudentLobbyHeaderScope(
+    action: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        FilledButton.icon(
+          style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed:
+              _busy ||
+                  studentQaPresentation ||
+                  !ref.watch(authProvider).isAuthenticated
+              ? null
+              : _open,
+          icon: const Icon(Icons.view_in_ar_outlined, size: 21),
+          label: Text(_busy ? 'Membuka Lobby…' : 'Buka Lobby VR'),
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Semantics(liveRegion: true, child: Text(_error!)),
+          ),
+      ],
+    ),
+    child: widget.child,
+  );
+}
+
+/// Positions the existing secure lobby control in the shell's context header.
+/// This scope carries presentation only; handoff validation stays in the frame.
+class StudentLobbyHeaderScope extends InheritedWidget {
+  const StudentLobbyHeaderScope({
+    required this.action,
+    required super.child,
+    super.key,
+  });
+  final Widget action;
+
+  static Widget? actionOf(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<StudentLobbyHeaderScope>()
+      ?.action;
+
+  @override
+  bool updateShouldNotify(StudentLobbyHeaderScope oldWidget) =>
+      action != oldWidget.action;
+}

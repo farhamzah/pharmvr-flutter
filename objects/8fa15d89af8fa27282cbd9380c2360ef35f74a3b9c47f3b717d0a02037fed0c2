@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+use Illuminate\Support\Str;
+
+/** Candidate descriptors for the synthetic S05-R04 workflow only. */
+final class AnalyticDraftPolicy
+{
+    public const VERSION = 'P1-EVIDENCE-DRAFT-2';
+    public const CRITERION = 'S05-R04';
+
+    public static function captured(array $state): bool
+    {
+        return ($state['fixture_snapshot']['engine_version'] ?? null) === self::VERSION;
+    }
+
+    /**
+     * Returns a level only when the complete primary evidence and console ledger
+     * agree. Four independent observations determine the draft level:
+     * first supported route, first verified readiness, no dosing incident, and
+     * a continuous operator run. Failure of a proof check never becomes a zero.
+     */
+    public function assess(array $state, array $events, array $observations, array $primary): array
+    {
+        $console = $state[HsgAssessment::SESSION_KEY] ?? [];
+        $process = $console['process'] ?? [];
+        if ($state['hold'] || ($process['alarm'] ?? null) !== null) {
+            return ['evidence_status' => 'invalid'];
+        }
+
+        $ledger = $this->ledger($events, 'sequence', $state['sequence']);
+        $machine = $this->ledger($observations, 'revision', $console['revision'] ?? null);
+        if ($primary === [] || $ledger === null || $machine === null
+            || !HsgWorkflow::captured($state) || !$this->validRun($machine, $process, $state['lot_id'])) {
+            return ['evidence_status' => 'unavailable_technical'];
+        }
+
+        $route = $this->byAction($events, 'action', 'choose_route')[0] ?? null;
+        $readiness = $this->byAction($events, 'action', 'verify_readiness')[0] ?? null;
+        $starts = $this->byAction($observations, 'observed_action', 'start');
+        if ($route === null || $readiness === null || $starts === []
+            || !in_array($route['outcome'] ?? null, ['accepted', 'reference_only'], true)
+            || !in_array($readiness['outcome'] ?? null, ['accepted', 'blocked'], true)
+            || ($starts[0]['observed_guard_closed'] ?? null) !== true
+            || $starts[0]['revision'] >= $machine[$process['completed_run_refs'][0]]['revision']) {
+            return ['evidence_status' => 'unavailable_technical'];
+        }
+
+        $interruptions = array_values(array_filter($observations, static fn (array $row): bool =>
+            $row['observed_action'] === 'stop'
+            || ($row['observed_action'] === 'record_decision' && ($row['decision'] ?? null) === 'hold')
+        ));
+        $incidents = array_values(array_filter($observations, static fn (array $row): bool =>
+            $row['observed_action'] === 'dose_binder' && ($row['alarm'] ?? null) === 'no_binder_flow'
+        ));
+        $checks = [
+            $route['outcome'] === 'accepted',
+            $readiness['outcome'] === 'accepted',
+            $incidents === [],
+            count($starts) === 1 && $interruptions === [],
+        ];
+        $supplement = [$route, $readiness, $starts[0]];
+        foreach ([$starts[1] ?? null, $interruptions[0] ?? null, $incidents[0] ?? null] as $evidence) {
+            if ($evidence !== null) {
+                $supplement[] = $evidence;
+            }
+        }
+
+        return [
+            'evidence_status' => 'valid',
+            'level' => count(array_filter($checks)),
+            'evidence_event_ids' => array_values(array_unique([...$primary, ...array_column($supplement, 'event_id')])),
+        ];
+    }
+
+    /** An absent, corrupt or out-of-order row is a technical evidence gap. */
+    private function ledger(array $rows, string $ordinal, mixed $count): ?array
+    {
+        if ($count !== count($rows) || !array_is_list($rows)) {
+            return null;
+        }
+        $index = [];
+        foreach ($rows as $position => $row) {
+            if (!is_array($row)) {
+                return null;
+            }
+            $id = $row['event_id'] ?? null;
+            if (!is_string($id) || !Str::isUuid($id) || isset($index[$id])
+                || ($row[$ordinal] ?? null) !== $position + 1) {
+                return null;
+            }
+            $index[$id] = $row;
+        }
+
+        return $index;
+    }
+
+    private function validRun(array $machine, array $process, mixed $expectedLot): bool
+    {
+        $previous = 0;
+        foreach ($machine as $row) {
+            if (($row['source'] ?? null) !== 'SYNTHETIC_SERVER_HMI'
+                || ($row['validation'] ?? null) !== HsgWorkflow::VALIDATION
+                || !is_string($row['observed_action'] ?? null) || !array_key_exists('alarm', $row)) {
+                return false;
+            }
+        }
+        $refs = $process['completed_run_refs'] ?? null;
+        if (!is_array($refs) || !array_is_list($refs) || count($refs) !== 4 || ($process['phase'] ?? null) !== 'discharged') {
+            return false;
+        }
+        $stages = [['dose_binder', 'dosing'], ['observe', 'ready'], ['record_decision', 'ready'], ['discharge', 'discharged']];
+        foreach ($stages as $i => [$action, $phase]) {
+            $row = is_string($refs[$i]) ? ($machine[$refs[$i]] ?? null) : null;
+            if ($row === null || $row['revision'] <= $previous || $row['observed_action'] !== $action
+                || ($row['observed_phase'] ?? null) !== $phase || $row['alarm'] !== null
+                || ($row['observed_guard_closed'] ?? null) !== true) {
+                return false;
+            }
+            $previous = $row['revision'];
+        }
+
+        return $previous === count($machine) && is_string($expectedLot)
+            && ($machine[$refs[2]]['decision'] ?? null) === 'end_batch'
+            && ($machine[$refs[3]]['lot_id'] ?? null) === $expectedLot;
+    }
+
+    private function byAction(array $rows, string $field, string $action): array
+    {
+        return array_values(array_filter($rows, static fn (array $row): bool => ($row[$field] ?? null) === $action));
+    }
+}

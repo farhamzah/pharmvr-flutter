@@ -1,0 +1,49 @@
+<?php
+
+namespace App\Console\Commands\Onboarding;
+
+use App\Services\Onboarding\EmailIdentity;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+
+class BackfillEmailIdentity extends Command
+{
+    protected $signature = 'onboarding:email-identity {--apply} {--disposable-test-database=}';
+    protected $description = 'Aggregate-only identity preflight/backfill for explicit disposable local MySQL test database.';
+    public function handle(): int
+    {
+        $connection = config('database.connections.'.config('database.default'));
+        if (($connection['driver'] ?? null) !== 'mysql' || ($connection['host'] ?? null) !== '127.0.0.1'
+            || ($connection['database'] ?? null) !== 'phvr_onboarding_r01_test'
+            || $this->option('disposable-test-database') !== 'phvr_onboarding_r01_test'
+            || !empty($connection['url']) || !empty($connection['unix_socket']) || config('onboarding.enabled')) {
+            $this->error('Explicit disabled disposable loopback test database required; no connection attempted.');
+            return self::FAILURE;
+        }
+        $seen = []; $unsupported = 0; $collisions = 0; $drift = 0;
+        DB::table('users')->select(['id','email','email_identity_key'])->orderBy('id')->chunkById(500,
+            function ($rows) use (&$seen, &$unsupported, &$collisions, &$drift) {
+                foreach ($rows as $row) {
+                    try { $key = EmailIdentity::key($row->email); }
+                    catch (\InvalidArgumentException $e) { $unsupported++; continue; }
+                    if (isset($seen[$key])) $collisions++;
+                    $seen[$key] = $row->id;
+                    if ($row->email_identity_key !== null && $row->email_identity_key !== $key) $drift++;
+                }
+            });
+        $this->line(json_encode(['supported' => count($seen), 'unsupported' => $unsupported, 'collisions' => $collisions, 'drift' => $drift]));
+        if ($unsupported || $collisions || $drift) return self::FAILURE;
+        if (!$this->option('apply')) return self::SUCCESS;
+        DB::transaction(function () {
+            $keys = [];
+            $rows = DB::table('users')->select(['id','email','email_identity_key'])->orderBy('id')->lockForUpdate()->get();
+            foreach ($rows as $row) {
+                $key = EmailIdentity::key($row->email);
+                if (isset($keys[$key]) || ($row->email_identity_key !== null && $row->email_identity_key !== $key)) throw new \RuntimeException('Concurrent identity drift; no merge.');
+                $keys[$key] = true;
+                DB::table('users')->where('id', $row->id)->update(['email_identity_key' => $key]);
+            }
+        }, 3);
+        return self::SUCCESS;
+    }
+}

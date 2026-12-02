@@ -1,0 +1,159 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Models\User;
+use App\Models\VrSession;
+use Closure;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+final class TabletBatchWorkflow
+{
+    public const DOCUMENTS = ['ORDER', 'PPIC', 'PURCHASE', 'RM_RECEIVE'];
+    public const SCENES = ['hygiene', 'gowning', 'airlock', 'weighing', 'granulation', 'final_mixing', 'tabletting', 'coating', 'blistering'];
+
+    public function role(?User $actor): ?string
+    {
+        if (!app()->environment('local', 'testing') || config('tablet_batch.enabled') !== true || !$actor?->isActive()) {
+            return null;
+        }
+        $roles = config('tablet_batch.actors');
+        if (count(array_unique($roles)) !== 4 || min($roles) < 1) {
+            return null;
+        }
+        $role = array_search((int) $actor->getAuthIdentifier(), $roles, true);
+        if ($role === false || (in_array($role, ['qc', 'qa'], true) && !$actor->isInstructor() && !$actor->isAdmin())) {
+            return null;
+        }
+        return $role;
+    }
+
+    public function events(string $batch): Builder
+    {
+        return DB::table('tablet_training_batch_events')->where('batch_id', $batch);
+    }
+
+    public function next(string $batch): ?string
+    {
+        $sequence = [...self::DOCUMENTS, ...self::SCENES];
+        $ledger = $this->events($batch)->whereIn('kind', [...self::DOCUMENTS, 'SCENE'])->orderBy('revision')->get(['kind', 'record']);
+        foreach ($ledger as $index => $row) {
+            $stage = $row->kind === 'SCENE' ? $this->decode($row->record)['scene'] : $row->kind;
+            abort_unless(($sequence[$index] ?? null) === $stage, 409, 'Urutan catatan batch tidak dapat diverifikasi.');
+        }
+        return $sequence[$ledger->count()] ?? null;
+    }
+
+    public function start(string $batch, string $scene, User $actor, Closure $start): VrSession
+    {
+        abort_unless($this->role($actor) === 'packing', 403);
+        abort_unless(in_array($scene, self::SCENES, true), 422, 'Ruang ini tidak termasuk alur batch tablet.');
+
+        return DB::transaction(function () use ($batch, $scene, $start): VrSession {
+            $row = $this->lock($batch);
+            abort_unless($row->status === 'PLANNING' && $this->next($batch) === $scene, 409, 'Selesaikan tahap batch sebelumnya.');
+            $session = $start();
+            $binding = DB::table('tablet_training_scene_bindings')->where('vr_session_id', $session->id)->first();
+            if ($binding) {
+                abort_unless($binding->batch_id === $batch && $binding->scene === $scene, 409, 'Sesi sudah terikat pada batch lain.');
+                return $session;
+            }
+            abort_unless($session->wasRecentlyCreated, 409, 'Mulai sesi baru melalui panel batch. Sesi lama tidak dapat ditautkan.');
+            DB::table('tablet_training_scene_bindings')->insert([
+                'vr_session_id' => $session->id, 'batch_id' => $batch, 'scene' => $scene, 'created_at' => now(),
+            ]);
+            return $session;
+        }, 3);
+    }
+
+    public function finish(VrSession $session, User $actor, Closure $finish): array
+    {
+        if (!app()->environment('local', 'testing') || config('tablet_batch.enabled') !== true) {
+            return $finish();
+        }
+        $binding = DB::table('tablet_training_scene_bindings')->where('vr_session_id', $session->id)->first();
+        if (!$binding) {
+            return $finish();
+        }
+        abort_unless($this->role($actor) === 'packing' && (int) $session->user_id === (int) $actor->id, 403);
+
+        return DB::transaction(function () use ($binding, $session, $actor, $finish): array {
+            $row = $this->lock($binding->batch_id);
+            if ($binding->verified_revision !== null || DB::table('tablet_training_scene_bindings')
+                ->where('vr_session_id', $session->id)->whereNotNull('verified_revision')->exists()) {
+                return $finish();
+            }
+            abort_unless($row->status === 'PLANNING' && $this->next($row->id) === $binding->scene, 409, 'Tahap batch sudah berubah.');
+            $facts = $finish();
+            abort_unless(($facts['completion_verified'] ?? null) === true
+                && $facts['required_count'] > 0 && $facts['missing_required_steps'] === [], 409, 'Bukti sesi belum lengkap.');
+            $record = [
+                'scene' => $binding->scene, 'session_id' => $session->id, 'rule_sha256' => $session->completion_rule_hash,
+                'required_count' => $facts['required_count'], 'verified_at' => $facts['verified_at'],
+                'evidence_scope' => 'VERIFIED_WEBXR_SESSION',
+            ];
+            $revision = (int) $row->revision + 1;
+            $this->append($actor, $row->id, Str::uuid()->toString(), $revision, 'packing', 'SCENE', $record);
+            $this->advance($row, 'PLANNING', $revision);
+            DB::table('tablet_training_scene_bindings')->where('vr_session_id', $session->id)->update(['verified_revision' => $revision]);
+            return $facts;
+        }, 3);
+    }
+
+    public function lock(string $id): object
+    {
+        $batch = DB::table('tablet_training_batches')->where('id', $id)->lockForUpdate()->first();
+        abort_unless($batch, 404);
+        return $batch;
+    }
+
+    public function advance(object $batch, string $status, int $revision): void
+    {
+        DB::table('tablet_training_batches')->where('id', $batch->id)
+            ->update(['status' => $status, 'revision' => $revision, 'updated_at' => now()]);
+        $batch->status = $status;
+        $batch->revision = $revision;
+    }
+
+    public function replay(object $previous, User $actor, array $input, string $role): void
+    {
+        abort_unless($previous->actor_role === $role && (int) $previous->actor_id === (int) $actor->getAuthIdentifier()
+            && hash_equals($previous->digest, $this->digest($input)), 409, 'ID transaksi sudah dipakai dengan isi berbeda.');
+    }
+
+    public function append(User $actor, string $id, string $command, int $revision, string $role, string $kind, array $record, ?string $digest = null): void
+    {
+        DB::table('tablet_training_batch_events')->insert([
+            'batch_id' => $id, 'command_id' => $command, 'revision' => $revision, 'actor_role' => $role,
+            'actor_id' => $actor->getAuthIdentifier(), 'kind' => $kind, 'digest' => $digest ?? $this->digest($record),
+            'record' => $this->encode($record), 'created_at' => now(),
+        ]);
+    }
+
+    public function digest(array $value): string
+    {
+        return hash('sha256', $this->encode($value));
+    }
+
+    public function decode(string $value): array
+    {
+        return json_decode($value, true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    public function encode(array $value): string
+    {
+        if (!array_is_list($value)) {
+            ksort($value);
+        }
+        foreach ($value as &$entry) {
+            if (is_array($entry)) {
+                $entry = $this->decode($this->encode($entry));
+            }
+        }
+        return json_encode($value, JSON_THROW_ON_ERROR);
+    }
+}

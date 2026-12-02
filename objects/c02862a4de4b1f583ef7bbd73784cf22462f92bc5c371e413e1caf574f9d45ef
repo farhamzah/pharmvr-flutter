@@ -1,0 +1,24 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\VrSession;
+use App\Services\RndPilot\OperatorCapture;
+use App\Services\RndPilot\RndPilotLearning;
+use Illuminate\Contracts\Console\Kernel;
+
+$app = require __DIR__ . '/bootstrap.php';
+$app->make(Kernel::class)->bootstrap();
+if (!$app->environment('local') || config('database.connections.mysql.database') !== 'pharmvr_wave3_synthetic'
+    || config('database.connections.mysql.host') !== '127.0.0.1' || config('database.default') !== 'mysql') {
+    throw new RuntimeException('Expected the isolated local MariaDB fixture.');
+}
+$session = VrSession::query()->where('summary_json->rnd_pilot_draft->id', $argv[1])->sole();
+$summary = $session->summary_json;
+$snapshot = &$summary[RndPilotLearning::KEY]['fixture_snapshot'];
+if ((int) $session->user_id !== 2 || $snapshot[OperatorCapture::COMPARISON_SNAPSHOT_KEY] !== OperatorCapture::COMPARISON_VERSION) {
+    throw new RuntimeException('Expected a new worksheet attempt for the synthetic subject.');
+}
+unset($snapshot[OperatorCapture::COMPARISON_SNAPSHOT_KEY]);
+$session->summary_json = $summary;
+$session->save();

@@ -1,0 +1,23 @@
+# PharmVR Wave 9
+
+**Hasil teknis lokal terverifikasi. STG‑01 kembali ke konfigurasi awal.**
+
+Laravel dan MariaDB lokal membuktikan 33 kriteria S01–S07 pada 43 hubungan kriteria–skenario. Total 51 dari 100 hubungan punya bukti teknis lokal, termasuk delapan yang dipertahankan dari Wave 8. Seluruh 18 skenario dan 108 operasi Practice lulus pada Chrome lokal dengan data latihan sintetis. Chrome terkompilasi menguji catatan operator S02 dan S07. S02 berhasil dibuka kembali setelah muat ulang dan hasil milik mahasiswa tampil di Student Web.
+
+## Buka hasil
+
+- [Master Excel](PharmVR-Master-Wave9-2026-11-30.xlsx) memuat RPS, CPL/CPMK, 14 modul, rubrik, rumus draf, bukti per skenario, 41 alat, empat mode perangkat dan roadmap.
+- [Laporan PDF](PharmVR-Laporan-Wave9-2026-11-30.pdf) memuat hasil, batas uji, status staging dan keputusan yang masih terbuka.
+- [Manifest build lokal](release/W9-LOCAL-BUILDS.json) mengikat Learning XR, Assessment XR, dan Student Web ke berkasnya.
+- [Bukti pengujian perangkat](qa/W9-XR-DEVICE-RESULT.json) menunjukkan emulasi layar sentuh, stereo dengan sensor dan tatapan, ray dan grab. Uji fisik Android, Cardboard dan Quest 3 menunggu pelaksanaan.
+- [Manifest APK Android](student-app/STUDENT-WAVE9-ANDROID-APK.json) serta [panduan uji](student-app/STUDENT-WAVE9-PHYSICAL-TEST.md) mendampingi APK staging debug 1.0.2 build 13. APK disediakan terpisah dari ZIP bukti.
+
+## Coba di workspace PharmVR
+
+Buka START-WAVE9-REVIEW.ps1 di PowerShell untuk preview Learning dengan akun latihan. Tambahkan -Assessment untuk memilih Assessment. Tambahkan -Verify untuk menjalankan pengujian terkompilasi lokal. Preview memakai build pada folder release/ serta MariaDB terisolasi. Tutup Chrome preview untuk mengakhiri sesi. Paket ZIP bukti menyertakan perubahan sumber dari Wave 8. Preview memakai dependensi dan build yang tersedia pada workspace yang sama.
+
+## Status staging
+
+Satu percobaan STG‑01 mengirim helper, melewati pemeriksaan awal, lalu rollback saat pemeriksaan HTTPS gagal. Pemeriksaan HTTPS sesudah rollback mengonfirmasi Lobby, Factory dan Gallery masih cocok dengan baseline publik. Alamat preview privat belum aktif. [Catatan aman](release/d/STG01-SAFE-OUTCOME.json) · [Observasi HTTPS](qa/W9-STG01-POST-ROLLBACK-HTTPS.json)
+
+STG‑02, STG‑03 dan production tetap HOLD. Nilai akademik resmi tetap OFF. Wave 14 tetap target Final Release Candidate.

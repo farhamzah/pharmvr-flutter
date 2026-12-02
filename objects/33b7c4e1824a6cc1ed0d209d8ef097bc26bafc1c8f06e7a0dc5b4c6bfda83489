@@ -1,0 +1,125 @@
+"""Check frozen scope and reconcile the missing direct Practice criterion links."""
+import csv
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+
+ACADEMIC = Path(__file__).resolve().parents[1]
+BASE = ACADEMIC.parent.parent / 'PharmVR-P1-Wave13-20261130'
+APP = 'backend-main/app/'
+NATIVE = 'backend-main/qa/W11-own-student-raw.json'
+QUALITY = 'backend-main/qa/W12-SCORING-QUALITY.json'
+PRACTICE = 'academic/PHVR-ASSESSMENT-ACTIONS-R01.json'
+CATALOG = APP + 'resources/obe/rnd-draft-criteria.v1.json'
+POLICY = APP + 'resources/obe/rnd-draft-scoring.v1.php'
+REPORT = 'qa/W13-INTEGRATED-RELEASE.json'
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+def write(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+catalog, prior, native, quality, browser = [read(BASE / key) for key in [CATALOG, PRACTICE, NATIVE, QUALITY, REPORT]]
+tasks = read(ACADEMIC / 'qa/w14-authored-assessment-tasks.json')
+php = Path(__file__).with_name('w14-assessment-source.php')
+forms = json.loads(subprocess.check_output(['php', str(php), str(BASE)], encoding='utf-8'))
+reviewed = set(item['id'] for item in tasks)
+direct = {link['id'] for row in prior['practice'] for link in row['criterion_links']}
+all_criteria = set(catalog['criteria'])
+assert len(reviewed) == 13 and len(direct) == 59 and direct.isdisjoint(reviewed) and direct | reviewed == all_criteria
+assert len(prior['practice'])==108 and len(prior['criterion_case_links'])==100
+assert len(catalog['evidence_definitions'])==80
+assert Counter(row['domain'] for row in prior['practice']) == {'Kognitif':35,'Psikomotorik simulasi':73}
+assert len(prior['affective_review_proposals'])==4
+assert Counter(row['method'] for row in catalog['criteria'].values())=={'DETERMINISTIC_CANDIDATE':34,'HYBRID_CANDIDATE':32,'HUMAN_REVIEW':6}
+assert sum(catalog['product_weight_percent'].values())==100 and catalog['product_weight_percent']['S06']==8 and catalog['s06_original_rps_weight_percent']==7.5
+assert not any((catalog['official_grade_available'], native['data']['official_grade_available'], quality['official_grade_available']))
+native_rows = {c['id']:c for module in native['data']['modules'] for c in module['criteria']}
+quality_rows = {c['criterion']:c for c in quality['criteria']}
+practice_rows = {}
+result = []
+for row in prior['practice']:
+    for link in row['criterion_links']:
+        practice_rows.setdefault(link['id'], []).append(row['id'])
+
+for task in tasks:
+    criterion_id = task['id']
+    evidence = task['evidence_key']
+    definition = catalog['criteria'][criterion_id]
+    runtime = native_rows[criterion_id]
+    receipt = quality_rows[criterion_id]
+    rule = forms['rules'][criterion_id]
+    assert definition['maximum_points_locked'] == runtime['max_points'] == receipt['maximum']
+    assert definition['evidence_keys'] == [evidence]
+    assert runtime['objective_share_percent'] == rule['objective_percent']
+    assert runtime['review_share_percent'] == 100 - rule['objective_percent']
+    assert list(definition['descriptor_levels_draft'].values()) == runtime['descriptors']
+    per_case = []
+    for case, revision in definition['linked_case_revisions'].items():
+        real = next(item for item in runtime['cases'] if (item['scenario_id'],item['scenario_version'])==(case,revision))
+        draft = next(item for item in receipt['cases'] if (item['case'],item['revision'])==(case,revision))
+        ids = [form['id'] for form in forms['forms'][criterion_id][case]]
+        source = real['source']
+        actor = [i for i in source['actor_responses'] if i['evidence_key']==evidence]
+        ledger = [i for i in source['event_types'] if i['ledger']=='operator_record' and i['action'] in ids
+                  and i['event_id'] in source['event_ids']]
+        assert real['evidence_status']=='valid' and real['assessment_status']=='scored_draft' and real['evidence_sha256']
+        assert len(actor)==len(ids)==len(ledger)
+        assert all(event['outcome']=='accepted' for event in ledger)
+        if criterion_id=='S04-R01':
+            assert draft['baseline_checks_met']==[False,True,True,True] and draft['baseline_level']==3
+        per_case.append({
+            'case':case,'revision':revision,'forms':forms['forms'][criterion_id][case],
+            'proof':{'source_fact_count':len(actor),'anchored_operator_records':len(ledger),
+                     'native_technical_evidence_status':real['evidence_status'],
+                     'native_technical_assessment_status':real['assessment_status'],
+                     'synthetic_objective_level_before_review':draft['baseline_level'],
+                     'synthetic_objective_checks_before_review':draft['baseline_checks_met']},
+        })
+    result.append(task | {'indicator':definition['indicator_id'],'criterion_label':definition['label'],'method':definition['method'],
+        'max_points':definition['maximum_points_locked'],'objective_percent':rule['objective_percent'],
+        'review_percent':100-rule['objective_percent'],'objective_checks':rule['checks'],
+        'critical_check_indexes_zero_based':rule['critical_check_indexes_zero_based'],'share_basis':rule['share_basis'],
+        'levels_0_to_4':list(definition['descriptor_levels_draft'].values()),'cases':per_case,
+        'status':'TERTAUT_SUMBER_DAN_BUKTI_SINTETIS','academic_status':'MENUNGGU_PENGAMPU'})
+
+assert len(browser['rows'])==1 and browser['rows'][0]['case']=='S14-QBD'
+assert sum(len(row['cases']) for row in result)==18
+proof = {
+    'schema':'PHVR_W14_ASSESSMENT_RECONCILIATION_R01',
+    'baseline':'Wave 13 immutable review and preserved W11/W12 synthetic captures',
+    'counts':{'rubric_criteria':72,'direct_practice_criteria':59,'assessment_operator_only_criteria':13,'reconciled_criterion_case_pairs':18,
+              'practice_actions':108,'all_criterion_case_links':100,'methods':{'deterministic':34,'hybrid':32,'faculty':6}},
+    'source_pins':{leaf:digest(BASE/leaf) for leaf in (CATALOG,POLICY,PRACTICE,NATIVE,QUALITY,REPORT)},
+    'formula':{
+        'criteria_case_objective':'M × wO × LO / 4','criteria_case_review':'M × wR × LR / 4',
+        'criteria_case_total':'Jumlah komponen yang berlaku setelah status lengkap dan sah. LO/LR merupakan level rubrik 0–4.',
+        'criterion_score':'Rerata dari seluruh skenario terkait setelah lengkap.',
+        'module_score':'Jumlah poin tiap kriteria pada modul setelah lengkap.',
+        'product_score':'Jumlah hasil modul tertimbang jika semua 72 kriteria dan 100 pasangan lengkap.',
+        'weight_note':'wO dan wR adalah pecahan persentase kebijakan draf. Tiap bukti dihitung melalui kriteria yang sama tanpa poin per aktivitas.',
+        'empty_note':'Belum dinilai, bukti tidak cukup, kesalahan teknis, atau bukti tidak sah ditampilkan sebagai status terpisah. Nilai nol eksplisit tetap nol.',
+    },
+    'direct_practice_index':practice_rows,
+    'assessment_operator_criteria':result,
+    'source_reproduction':forms['source_reproduction'],
+    'acceptance_limits':{'academic':'MENUNGGU_PENGAMPU','compiled_browser_before_wave14':'Catatan operator S14 dibuktikan. Bukti kasus sasaran berasal dari sumber dan tangkapan Laravel/MariaDB sintetis.',
+                         'physical_devices':'NOT_RUN','official_academic_score':False,'research_selection':None},
+}
+write(ACADEMIC / 'PHVR-W14-ASSESSMENT-RECONCILIATION-R01.json',proof)
+fields = ['id','indicator','criterion_label','kind','task','evidence_key','method','max_points','objective_percent','review_percent','correct','partial','incorrect','limitation','cases','academic_status']
+with (ACADEMIC / 'PHVR-W14-ASSESSMENT-RECONCILIATION-R01.csv').open('w', encoding='utf-8-sig', newline='') as output:
+    writer = csv.DictWriter(output, fieldnames=fields)
+    writer.writeheader()
+    for row in result:
+        writer.writerow({key:('; '.join(case['case'] for case in row[key]) if key=='cases' else row[key]) for key in fields})
+write(ACADEMIC / 'qa/W14-ASSESSMENT-READBACK.json', {'status':'PASS_TRACEABILITY_SCOPE_SYNTHETIC','counts':proof['counts'],
+     'limitation':'S04-R01 dan S02-R01 memerlukan koreksi jumlah catatan. Hasil synthetic bukan validasi ahli atau perangkat fisik.',
+     'pack_sha256':digest(ACADEMIC / 'PHVR-W14-ASSESSMENT-RECONCILIATION-R01.json')})
+print(json.dumps(proof['counts'], ensure_ascii=False))

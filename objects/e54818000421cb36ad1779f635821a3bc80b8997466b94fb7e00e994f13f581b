@@ -1,0 +1,76 @@
+# Paket implementasi awal untuk persetujuan Owner
+
+**29 November 2026 · 04 Pilot Plant & Scale-Up → 05 Prototype Testing & Dissolution**
+
+**Hasil yang ditargetkan.** Satu peserta demo dapat menyiapkan dan menjalankan granulasi basah, menghasilkan satu lot latihan, melabeli satu alikuot, menerimanya di ruang 05, membandingkan dengan sampel serbuk dan menyelesaikan satu pengujian terpilih. Riwayat muncul melalui pembacaan bukti di server dengan satu hasil kriteria deterministik dan satu hasil tinjauan dosen. Satu varian salah label menunjukkan HOLD dan koreksi berjejak. Seluruh data tahap ini **sintetis**. Paket menguji pola integrasi bagi 14 modul. Kriteria S05/S06 dan penilaian akhir modul yang belum dikerjakan tetap pending. [Roadmap induk](P1_MASTER_IMPLEMENTATION_PLAN.md) · [Masukan Agent E](INPUT-E.md) · [Masukan Agent F](INPUT-F.md)
+
+## 1. Irisan teknis dan batas perubahan
+
+| Lokasi dan pemilik | Usulan minimal untuk paket awal |
+|---|---|
+| **E · XR** | Gunakan `FactoryRoomReview`, `RdSharedHost` serta host Canvas, pintu dan pause. Tambah adapter state skenario pada ruang 04 dan 05. Cocokkan model HSG, FBD dan pengayak dengan konteks dan reuse HMI/interlock yang sesuai. P0 menemukan label wet/dry mill pada asset sieve; model diperlakukan sebagai pengayak selama validator belum memilih mill. Meja penerimaan, neraca, benda berlabel dan panel uji dipakai ulang. Klik, sentuh, gaze dan controller mengirim aksi yang sama. |
+| **F · Laravel** | Periksa seam `LearningContextService`, `VrLearningContextService`, `VrSessionStartService`, `VrSessionIntegrityService`, `VrSessionEvent`, `LearningActivityAssessmentService` dan `LearningActivityResult`. Reuse sesi, rekam event dan hasil draf yang benar-benar terikat scope. `OwnLearningResults` membuktikan pola membaca hasil sendiri, dengan kontrak spesifik rilis lama yang perlu dipertahankan. Pisahkan fungsi calon tampilan draf dari pemanggil lama. Tambah field/relasi atau API hanya jika diperlukan oleh kontrak yang diaudit. |
+| **J · Konten dan Vira** | Siapkan brief OP05/OP06, satu dataset basah dan satu serbuk pembanding, metode yang akan dipilih, kasus salah label, langkah koreksi, petunjuk Vira per mode, definisi kekeliruan kritis, serta contoh bukti expected dan deskriptor draf. |
+| **C/B/D · Pengguna dan validasi** | Untuk bukti pertama, gunakan satu cara readback dosen draf dan satu tampilan sendiri draf pada seam yang sama, di environment lokal sintetis. C/B meninjau parity. D menjalankan QA hak baca serta recovery setelah paket lokal siap. Rilis native/publik memerlukan penerimaan tahap berikutnya. |
+| **Root** | Pakai master 28 November dan keputusan rekonsiliasi Owner. Catat scope dan patch ledger. Setelah persetujuan awal, konfirmasi kandidat dan basis aktual sebelum review delta serta acceptance. |
+
+Jalur event saat ini menerima timestamp dan payload klien. P1 membutuhkan validasi event bertipe, bukti sumber yang terverifikasi dan kunci unik per sesi. Layanan hasil aktivitas saat ini menilai partisipasi dari penyelesaian langkah. Penilaian kualitas perlu aturan dan bukti tersendiri. Pertahankan referensi completion hanya untuk tahap yang benar-benar diverifikasi. Jalur hasil sendiri existing terbatas pada fixture teknis. Siapkan proyeksi P1 terikat subjek dengan hak kelas yang diperiksa ulang untuk dosen. Untuk review manual, gunakan revisi yang diharapkan saat simpan dan jejak audit tambah-saja agar dua reviewer tidak menimpa hasil satu sama lain. Tetapkan route/migrasi setelah F memverifikasi reuse. Ikat worktree dan preimage pada rilis aktual saat implementasi dimulai. [Bukti R&D dan backend P0](../PharmVR-P0-RnD-20261128/P0_EVIDENCE.md) · [Catatan desain Laravel](INPUT-F.md)
+
+## 2. Alur dan kontrak teknis kandidat
+
+| Langkah | Yang dilakukan peserta | Yang perlu tersimpan di server |
+|---|---|---|
+| 01 · Buka kasus | Pilih mode. Tinjau skala, brief, dokumen dan alasan memilih rute basah. Granulasi kering dan kempa langsung tampil sebagai pembanding pilihan; mesin kedua dan ketiga dikerjakan pada modul lengkap sesuai roadmap. | Actor berasal dari sesi yang berwenang. Kunci scenario revision, module/rubric, daftar mode dan fixture `SYNTHETIC`. Kajian akademik dan status penelitian terpisah. |
+| 02 · Proses 04 | Verifikasi kesiapan alat, label dan urutan, jalankan HSG/FBD dan operasi penanganan sampel yang dipilih. Tindakan sebelum syarat aman ditolak dengan alasan. | Simpan aksi sah, deteksi pelanggaran yang relevan, status HOLD/STOP, artefak hasil dan `lot_id`. Data fixture berunit bila diperlukan. Mode Training/Practice membawa tag tersendiri. |
+| 03 · Transfer | Buat label dan serahkan alikuot, kemudian berjalan ke ruang 05. Jeda di tengah langkah dan kembali pada state yang sama. | Ikat `lot_id`, `sample_id`, `material_stage`, identitas asal, case/session, keputusan dan referensi bukti. Sampel pembanding memiliki identitas terpisah. Serah terima dilindungi dari klik ulang. |
+| 04 · Terima dan uji | Cocokkan label, pilih metode, jalankan satu metode pada granul dan pembanding. Salah label → HOLD → verifikasi dan tindakan koreksi. | Simpan bacaan asli, satuan, versi metode, replikasi, kualitas/validitas, kalkulasi, keputusan, referensi koreksi serta data retained. Hasil usang/salah kasus ditolak untuk scoring. |
+| 05 · Finalisasi dan baca | Beri interpretasi. Mahasiswa melihat miliknya dalam bentuk draf. Dosen kelas yang berwenang menilai kriteria human. | Simpan hasil kriteria dengan ID/versi, referensi bukti dan status. Partial/pending tidak dipaksa menjadi 0 atau nilai modul 100. Catat aktor dan alasan review. |
+
+### Data minimum
+
+Usulan payload tetap mengikuti kontrak existing setelah review F. Nilai tahapan skematis di bawah hanya menunjukkan relasi. `fixture_id` menunjuk dataset uji yang dikendalikan. Angka proses, toleransi, formula ilmiah dan metode final belum dipilih.
+
+```json
+{
+  "dataset_kind": "SYNTHETIC",
+  "scenario_version": "P1-S05-S06-DRAFT-1",
+  "scope": "PRODUCT_DEMO",
+  "mode": "ASSESSMENT",
+  "lot_id": "SIM-LOT-A",
+  "sample_id": "SIM-ALIQUOT-A",
+  "comparison_sample_id": "SIM-POWDER-REF",
+  "material_stage": "TO_BE_VALIDATED",
+  "method_ref": null,
+  "raw_value": null,
+  "unit": null,
+  "evidence_links": ["SIM-EVIDENCE-PROCESS", "SIM-EVIDENCE-TRANSFER"],
+  "official_grade_available": false
+}
+```
+
+Paket implementasi memakai dataset sintetis versioned dengan expected results tertulis, termasuk null/invalid. Reviewer memvalidasi tahap material untuk istilah “granul basah” per metode. Server menolak scope/versi yang salah, menurunkan actor dari autentikasi, menyimpan waktu penerimaan, dan menduplikasi aman berdasarkan ID event dan sesi. Saat jaringan terputus, UI menandai belum tersinkron. Retry mengikuti idempotensi dan menawarkan pemulihan hanya pada sesi/otoritas yang sah.
+
+### Jejak kriteria paket awal
+
+| Modul | Master dipertahankan | Yang dibuktikan pada paket awal |
+|---|---|---|
+| S05 | R01 Teori granulasi 15, R02 Pemilihan metode 20, R03 Rancangan 25, R04 Operasi 25, R05 Evaluasi 15. | Uji bukti deterministik yang mendukung R04, misalnya kesiapan, urutan dan interlock versi draf. Penjelasan pilihan basah memberi contoh bukti untuk R02 oleh dosen bila diaktifkan di fixture. R01/R03/R05 tetap tertunda sepanjang bukti belum cukup. |
+| S06 | R01 Prinsip evaluasi 15, R02 Pemilihan metode 20, R03 Prosedur 25, R04 Pengujian 25, R05 Interpretasi 15. | Uji bukti yang mendukung R03/R04, misalnya identity check dan jejak hasil uji, serta contoh review dosen R05 untuk interpretasi. R01/R02 dan cakupan keseluruhan menunggu kegiatan dan deskriptor lengkap. |
+
+Kriteria draf dihitung di server setelah bukti diterima. Rujukan ke daftar bobot master menyimpan S06 8% untuk produk. Tidak ada agregat dari dua modul untuk mewakili 14. Konten, review dosen dan bukti algoritme menjadi dasar penerimaan tahap ini. [Master dan rincian 72 kriteria](../PharmVR-P0-RnD-20261128/input/curriculum_master.json)
+
+## 3. Kasus penerimaan sebelum ajukan staging
+
+| Uji | Kondisi yang harus dibuktikan |
+|---|---|
+| **T01 · Alur utuh** | Mulai di 04, jalankan proses, transfer satu alikuot, uji dan baca hasil 05. ID lot konsisten, sampel pembanding terpisah, satu Canvas, resume pada pose/fase yang benar. |
+| **T02 · Salah label dan koreksi** | Alikuot salah identitas atau scope tertahan, tidak lolos penilaian. Bukti tetap tersedia. Koreksi ditautkan ke data lama dan verifikasi ulang sebelum proses lanjut. |
+| **T03 · Retry dan replay** | Putus/pulih dan pengiriman ulang tidak membuat event atau skor ganda. Pelaku yang berbeda, versi usang dan duplicate finalization ditolak/ditangani deterministik. |
+| **T04 · Mode dan Vira** | Training menunjukkan contoh, Practice memberi hint hanya sesuai aturan, Assessment mempertahankan instruksi netral. Histori percobaan training/practice tidak menjadi nilai sumatif. |
+| **T05 · Penilaian dan hak baca** | Hasil kriteria otomatis dan satu review manual draf dapat dijelaskan kembali dari rule, actor dan bukti. Pemilik dan dosen yang berwenang dapat membacanya. Pengguna lain tidak dapat membacanya. Null, nol sah, HOLD dan sintetis terlihat berbeda. |
+| **T06 · Perangkat dan regresi** | Desktop, HP nyata dan Quest pada build kandidat diuji sesuai jalur dan mode target. Cek input, satu Canvas, akses awal, audio/subtitle serta pause/resume. Kondisi uji emulasi dilabeli terpisah. Bukti fisik yang belum ada tetap NOT RUN/BLOCKED. |
+| **T07 · Integritas rollout** | Receipt baseline dan kandidat ditautkan. Default publik serta kontrol akses dipertahankan. Bila simulasi rollback diperlukan, versi sebelumnya bisa dipakai kembali, sesi baru dihentikan dan histori bukti tidak hilang. |
+
+## 4. Persetujuan yang diajukan
+
+Owner diminta menyetujui **satu paket implementasi lokal uji 5→6** bersama pekerjaan desain 14 modul secara paralel. Untuk mulai, J/pengampu mengusulkan satu metode evaluasi dan material latihan dengan data sintetis, E/F mengikat antarmuka ke sumber aktual, dan Root menyetujui urutan integrasi. Bukti yang dibawa balik kepada Owner berupa perubahan terikat versi, skenario valid dan deviasi, readback draf, hasil tes serta usulan staging dan rollback. Scope penelitian dan Production tetap mengikuti keputusan Owner yang berlaku.

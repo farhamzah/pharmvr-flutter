@@ -1,0 +1,46 @@
+@extends('layouts.admin')
+@section('title',__('room_preview.title').' · PharmVR Studio')
+@section('header',__('room_preview.title'))
+@section('content')
+@include('admin.room-preview.ux-style')
+<div class="rpv"><div class="rpv-heading"><div><span class="rpv-mode">{{ __('room_preview.mode') }}</span><h2>{{ __('room_preview.title') }}</h2><p>{{ __('room_preview.intro') }}</p></div></div>
+<div class="rpv-context"><p>{{ __('room_preview.mode_help') }}</p><p>{{ __('room_preview.access_help') }}</p></div>
+@if($rooms->contains(fn($room)=>!empty($room['preview_urls'])))
+<section class="rpv-modes" aria-label="{{ __('room_preview.choose_mode') }}">
+    <div><span class="rpv-mode-number" aria-hidden="true">01</span><h3>{{ __('room_preview.preview_free') }}</h3><p>{{ __('room_preview.preview_free_help') }}</p></div>
+    <div><span class="rpv-mode-number" aria-hidden="true">02</span><h3>{{ __('room_preview.preview_scenario') }}</h3><p>{{ __('room_preview.preview_scenario_help') }}</p></div>
+</section>
+@endif
+@if($total===0)<section class="rpv-empty"><h3>{{ __('room_preview.unknown') }}</h3><p>{{ __('room_preview.unknown_help') }}</p></section>@else
+<div class="rpv-summary"><span><strong>{{ $total }}</strong> {{ __('room_preview.rooms') }}</span><span><strong>{{ $directCount }}</strong> {{ __('room_preview.direct_count') }}</span></div>
+@if($directCount<$total)<div class="rpv-pending-note" role="note"><strong>{{ __('room_preview.partial') }}</strong><p>{{ __('room_preview.partial_help') }}</p></div>@endif
+<form class="rpv-filters" method="GET" action="{{ route('admin.room-preview.index') }}"><div><label for="room-search">{{ __('room_preview.search') }}</label><input id="room-search" type="search" name="search" value="{{ request('search') }}" maxlength="120" placeholder="{{ __('room_preview.placeholder') }}"></div><div><label for="room-availability">{{ __('room_preview.availability') }}</label><select name="availability" id="room-availability">@foreach(['all','ready','pending'] as $filter)<option value="{{ $filter }}" @selected(request('availability','all')===$filter)>{{ __('room_preview.'.($filter==='pending'?'other_entries':$filter)) }}</option>@endforeach</select></div><button class="rpv-button primary" type="submit">{{ __('room_preview.apply') }}</button><a class="rpv-button" href="{{ route('admin.room-preview.index') }}">{{ __('room_preview.reset') }}</a></form>
+<p class="rpv-shown">{{ $rooms->count() }} {{ __('room_preview.rooms') }} {{ __('room_preview.shown') }}</p>
+@if($rooms->isEmpty())<section class="rpv-empty"><h3>{{ __('room_preview.empty') }}</h3><p>{{ __('room_preview.empty_help') }}</p></section>@else
+<div class="rpv-grid">@foreach($rooms as $room)@php
+    $key='room_preview.'.$room['id'];
+    $translated=__($key);
+    $title=$translated===$key?$room['label']:$translated;
+    $helpKey='room_preview.help_'.$room['id'];
+    $help=__($helpKey);
+    $hasHelp=$help!==$helpKey;
+    $viaUrl=$room['via_url']??null;
+    $viaLabel=$viaUrl?__('room_preview.open_via_'.$room['via_id']):null;
+    $previewUrls=$room['preview_urls']??[];
+@endphp
+<article class="rpv-card" data-room="{{ $room['id'] }}" data-entry="{{ $room['direct']?'direct':($viaUrl?'via':'unavailable') }}"><div class="rpv-card-top"><span class="rpv-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 21h16M6 21V4h12v17M10 21V8h5v13M12.5 14h.5"/></svg></span><span class="rpv-badge {{ $room['direct']?'ready':'pending' }}">{{ __('room_preview.'.($room['direct']?'ready':($viaUrl?'via':'pending'))) }}</span></div><h3>{{ $title }}</h3>
+@if($previewUrls)
+<p>{{ $hasHelp?$help:__('room_preview.preview_room_help') }}</p>
+<div class="rpv-actions">
+    @foreach(['free','scenario'] as $previewMode)
+        @if(isset($previewUrls[$previewMode]))
+        <a class="rpv-button {{ $previewMode==='free'?'primary':'' }}" data-preview-mode="{{ $previewMode }}" href="{{ $previewUrls[$previewMode] }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="{{ __('room_preview.preview_'.$previewMode).' — '.$title }}">{{ __('room_preview.preview_'.$previewMode) }} <span aria-hidden="true">↗</span></a>
+        @else
+        <span class="rpv-mode-unavailable">{{ __('room_preview.preview_'.$previewMode) }}: {{ __('room_preview.mode_unavailable') }}</span>
+        @endif
+    @endforeach
+</div>
+@elseif($room['direct'])<p>{{ $room['restricted']?__('room_preview.restricted'):__('room_preview.standard') }}</p>@if($hasHelp)<p>{{ $help }}</p>@endif<a class="rpv-button primary" href="{{ $room['url'] }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="{{ __('room_preview.open').' — '.$title }}">{{ __('room_preview.open') }}</a>@elseif($viaUrl)<p>{{ $room['restricted']?__('room_preview.restricted'):__('room_preview.standard') }}</p>@if($hasHelp)<p>{{ $help }}</p>@endif<a class="rpv-button primary" href="{{ $viaUrl }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="{{ $viaLabel.' — '.$title }}">{{ $viaLabel }}</a>@else<p>{{ $hasHelp?$help:__('room_preview.not_ready') }}</p><span class="rpv-unavailable">{{ __('room_preview.pending') }}</span>@endif
+</article>@endforeach</div>@endif @endif
+<a class="rpv-back" href="{{ route('admin.dashboard') }}">← {{ __('room_preview.back') }}</a></div>
+@endsection

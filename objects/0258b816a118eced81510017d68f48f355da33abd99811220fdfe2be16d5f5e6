@@ -1,0 +1,194 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:dio/dio.dart';
+import 'package:flutter/painting.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/config/network_constants.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
+import 'profile_provider.dart';
+
+/// Fixed safe error: never retains request headers, URI, server body or bytes.
+class ProfileAvatarFailure implements Exception {
+  const ProfileAvatarFailure();
+  @override
+  String toString() =>
+      'Foto profil belum dapat ditampilkan. Silakan coba lagi.';
+}
+
+Uri validateProfileAvatarUri(String raw, Uri api) {
+  final uri = Uri.tryParse(raw);
+  if (uri == null ||
+      raw.contains('%') ||
+      raw.contains('..') ||
+      raw.contains('\\') ||
+      uri.hasQuery ||
+      uri.hasFragment ||
+      uri.userInfo.isNotEmpty ||
+      api.scheme != 'https' ||
+      api.host.isEmpty ||
+      api.userInfo.isNotEmpty ||
+      api.hasQuery ||
+      api.hasFragment ||
+      api.path != '/api/v1') {
+    throw const ProfileAvatarFailure();
+  }
+  final resolved = api.resolveUri(uri);
+  if (resolved.scheme != 'https' ||
+      resolved.host != api.host ||
+      resolved.port != api.port ||
+      !RegExp(
+        r'^/api/v1/media/avatars/[a-zA-Z0-9]{40}\.(jpg|jpeg|png)$',
+      ).hasMatch(resolved.path)) {
+    throw const ProfileAvatarFailure();
+  }
+  return resolved;
+}
+
+/// Injectable creation boundary for deterministic offline tests, never logs.
+final profileAvatarClientFactoryProvider = Provider<Dio Function()>(
+  (ref) =>
+      () => Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 15),
+          followRedirects: false,
+        ),
+      ),
+);
+
+final profileAvatarProvider = FutureProvider.autoDispose
+    .family<Uint8List?, String>((ref, raw) async {
+      final auth = ref.watch(
+        authProvider.select(
+          (s) => (
+            s.isAuthenticated,
+            s.sessionGeneration,
+            s.user?.id,
+            s.user?.role,
+            s.token,
+          ),
+        ),
+      );
+      final profile = ref.watch(
+        profileProvider.select(
+          (s) => (s.user?.id, s.user?.role, s.user?.avatarUrl),
+        ),
+      );
+      if (!auth.$1 ||
+          auth.$3 == null ||
+          auth.$5 == null ||
+          auth.$5!.isEmpty ||
+          profile.$1 != auth.$3 ||
+          profile.$2 != auth.$4) {
+        throw const ProfileAvatarFailure();
+      }
+      if (raw.isEmpty && (profile.$3 == null || profile.$3!.isEmpty)) {
+        return null;
+      }
+      final api = Uri.parse(NetworkConstants.baseUrl);
+      final uri = validateProfileAvatarUri(raw, api);
+      if (profile.$3 == null ||
+          validateProfileAvatarUri(profile.$3!, api) != uri) {
+        throw const ProfileAvatarFailure();
+      }
+      final cancel = CancelToken();
+      final dio = ref.read(profileAvatarClientFactoryProvider)();
+      Uint8List? published;
+      bool disposed = false;
+      ref.onDispose(() {
+        disposed = true;
+        cancel.cancel();
+        dio.close(force: true);
+        if (published != null) {
+          MemoryImage(published).evict();
+        }
+      });
+      bool current() {
+        if (disposed || !ref.mounted) return false;
+        final now = ref.read(authProvider);
+        final user = ref.read(profileProvider).user;
+        return now.isAuthenticated &&
+            now.sessionGeneration == auth.$2 &&
+            now.user?.id == auth.$3 &&
+            now.user?.role == auth.$4 &&
+            now.token == auth.$5 &&
+            user?.id == auth.$3 &&
+            user?.role == auth.$4 &&
+            user?.avatarUrl == profile.$3;
+      }
+
+      try {
+        final response = await dio.getUri<ResponseBody>(
+          uri,
+          cancelToken: cancel,
+          options: Options(
+            responseType: ResponseType.stream,
+            followRedirects: false,
+            validateStatus: (status) => status == 200,
+            headers: {
+              'Authorization': 'Bearer ${auth.$5}',
+              'Accept': 'image/jpeg, image/png',
+            },
+          ),
+        );
+        if (!current() || response.statusCode != 200 || response.data == null) {
+          throw const ProfileAvatarFailure();
+        }
+        final mime = response.headers
+            .value(Headers.contentTypeHeader)
+            ?.split(';')
+            .first
+            .trim()
+            .toLowerCase();
+        if (mime != 'image/jpeg' && mime != 'image/png') {
+          throw const ProfileAvatarFailure();
+        }
+        const limit = 1024 * 1024;
+        final length = int.tryParse(
+          response.headers.value(Headers.contentLengthHeader) ?? '',
+        );
+        if (length != null && (length <= 0 || length > limit)) {
+          throw const ProfileAvatarFailure();
+        }
+        final builder = BytesBuilder(copy: false);
+        await for (final chunk in response.data!.stream) {
+          if (!current() || builder.length + chunk.length > limit) {
+            throw const ProfileAvatarFailure();
+          }
+          builder.add(chunk);
+        }
+        final bytes = builder.takeBytes();
+        final png =
+            bytes.length >= 8 &&
+            bytes.take(8).join(',') == '137,80,78,71,13,10,26,10';
+        final jpeg =
+            bytes.length >= 3 &&
+            bytes[0] == 255 &&
+            bytes[1] == 216 &&
+            bytes[2] == 255;
+        if ((mime == 'image/png' && !png) || (mime == 'image/jpeg' && !jpeg)) {
+          throw const ProfileAvatarFailure();
+        }
+        final codec = await ui.instantiateImageCodec(
+          bytes,
+          targetWidth: 512,
+          targetHeight: 512,
+          allowUpscaling: false,
+        );
+        try {
+          final frame = await codec.getNextFrame();
+          frame.image.dispose();
+        } finally {
+          codec.dispose();
+        }
+        if (!current()) throw const ProfileAvatarFailure();
+        published = bytes;
+        return bytes;
+      } catch (_) {
+        throw const ProfileAvatarFailure();
+      } finally {
+        // Close even on invalid MIME/oversize/redirect; no disk or global HTTP cache.
+        cancel.cancel();
+        dio.close(force: true);
+      }
+    }, retry: (_, _) => null);

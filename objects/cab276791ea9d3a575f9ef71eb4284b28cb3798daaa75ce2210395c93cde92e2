@@ -1,0 +1,716 @@
+part of 'student_web_pages.dart';
+
+// Selection and decoding are presentation concerns. B's adapter remains the
+// sole source of upload validation, typed fields and acknowledged save results.
+final studentProfilePhotoPickerProvider = Provider<Future<XFile?> Function()>(
+  (ref) =>
+      () => ImagePicker().pickImage(source: ImageSource.gallery),
+);
+final studentProfileCameraBrokerProvider = Provider<StudentProfileCameraBroker>(
+  (ref) {
+    final broker = createStudentProfileCameraBroker();
+    ref.onDispose(broker.dispose);
+    return broker;
+  },
+);
+final studentProfilePhotoDecoderProvider =
+    Provider<Future<void> Function(Uint8List)>(
+      (ref) => (bytes) async {
+        final codec = await ui.instantiateImageCodec(bytes);
+        try {
+          final frame = await codec.getNextFrame();
+          try {
+            if (frame.image.width <= 0 || frame.image.height <= 0) {
+              throw StateError('Invalid image');
+            }
+          } finally {
+            frame.image.dispose();
+          }
+        } finally {
+          codec.dispose();
+        }
+      },
+    );
+
+class _StudentProfileWorkspace extends ConsumerStatefulWidget {
+  const _StudentProfileWorkspace({super.key});
+  @override
+  ConsumerState<_StudentProfileWorkspace> createState() =>
+      _StudentProfileWorkspaceState();
+}
+
+class _StudentProfileWorkspaceState
+    extends ConsumerState<_StudentProfileWorkspace> {
+  final _form = GlobalKey<FormState>();
+  final _cameraOwnerAlive = ValueNotifier(true);
+  final _name = TextEditingController(),
+      _phone = TextEditingController(),
+      _university = TextEditingController(),
+      _semester = TextEditingController(),
+      _nim = TextEditingController();
+  final _editFocus = FocusNode(),
+      _pickerFocus = FocusNode(),
+      _cameraFocus = FocusNode();
+  Map<String, String> _initial = {};
+  SelectedProfileAvatar? _photo;
+  bool _editing = false,
+      _saving = false,
+      _picking = false,
+      _feedbackError = false;
+  String? _feedback, _photoMessage, _imageError;
+  bool _photoError = false;
+  int _selectionEpoch = 0, _portraitEpoch = 0;
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(() {
+      if (mounted) {
+        ref.read(profileProvider.notifier).fetchProfile();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    ++_selectionEpoch;
+    _cameraOwnerAlive.value = false;
+    _cameraOwnerAlive.dispose();
+    for (final c in [_name, _phone, _university, _semester, _nim]) {
+      c.dispose();
+    }
+    _editFocus.dispose();
+    _pickerFocus.dispose();
+    _cameraFocus.dispose();
+    _photo = null;
+    super.dispose();
+  }
+
+  Map<String, TextEditingController> get _fields => {
+    'Nama lengkap': _name,
+    'NIM': _nim,
+    'Perguruan tinggi': _university,
+    'Semester': _semester,
+    'Nomor telepon': _phone,
+  };
+  bool _selectionCurrent(int epoch, int generation, int? id) {
+    if (!mounted || !_editing || epoch != _selectionEpoch) {
+      return false;
+    }
+    final auth = ref.read(authProvider);
+    return auth.isAuthenticated &&
+        generation == auth.sessionGeneration &&
+        id == auth.user?.id;
+  }
+
+  void _edit() {
+    final user = ref.read(profileProvider).user;
+    if (user == null) {
+      return;
+    }
+    _name.text = user.name;
+    _phone.text = user.phone ?? '';
+    _university.text = user.university ?? user.institution ?? '';
+    _semester.text = user.semester?.toString() ?? '';
+    _nim.text = user.nim ?? '';
+    _initial = {
+      for (final entry in _fields.entries) entry.key: entry.value.text,
+    };
+    ++_selectionEpoch;
+    setState(() {
+      _editing = true;
+      _feedback = null;
+      _photoMessage = null;
+      _photo = null;
+    });
+  }
+
+  void _cancel() {
+    ++_selectionEpoch;
+    setState(() {
+      _editing = false;
+      _picking = false;
+      _photo = null;
+      _feedback = null;
+      _photoMessage = null;
+      _initial = {};
+      ++_portraitEpoch;
+    });
+    for (final c in _fields.values) {
+      c.clear();
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _editFocus.requestFocus();
+      }
+    });
+  }
+
+  void _cancelSelection() {
+    ++_selectionEpoch;
+    setState(() {
+      _picking = false;
+      _photoError = false;
+      _photoMessage =
+          'Pemilihan foto dibatalkan. Foto sebelumnya tetap digunakan.';
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _editing && !_picking) {
+        _pickerFocus.requestFocus();
+      }
+    });
+  }
+
+  ProfileField<String> _text(String label, TextEditingController c) =>
+      c.text.trim() == (_initial[label] ?? '').trim()
+      ? const ProfileField.omit()
+      : c.text.trim().isEmpty
+      ? const ProfileField.clear()
+      : ProfileField.set(c.text.trim());
+
+  Future<void> _choosePhoto({bool camera = false}) async {
+    if (!_editing || _picking || _saving) {
+      return;
+    }
+    final auth = ref.read(authProvider);
+    final generation = auth.sessionGeneration, id = auth.user?.id;
+    final epoch = ++_selectionEpoch;
+    setState(() {
+      _picking = true;
+      _photoError = false;
+      _feedback = null;
+      _photoMessage = camera
+          ? 'Menyiapkan kamera…'
+          : 'Pilih foto di jendela perangkat. Anda dapat membatalkan pilihan ini.';
+    });
+    try {
+      XFile? file;
+      if (camera) {
+        final route = DialogRoute<ProfileCameraPhoto>(
+          context: context,
+          builder: (_) => _ProfileCameraDialog(
+            ownerAlive: _cameraOwnerAlive,
+            broker: ref.read(studentProfileCameraBrokerProvider),
+          ),
+          animationStyle: MediaQuery.disableAnimationsOf(context)
+              ? AnimationStyle.noAnimation
+              : null,
+        );
+        final captured = await Navigator.of(context).push(route);
+        await route.completed;
+        if (!_selectionCurrent(epoch, generation, id)) {
+          return;
+        }
+        if (captured != null) {
+          file = XFile.fromData(
+            captured.bytes,
+            name: 'avatar.jpg',
+            mimeType: 'image/jpeg',
+          );
+        }
+      } else {
+        file = await ref.read(studentProfilePhotoPickerProvider)();
+      }
+      if (!_selectionCurrent(epoch, generation, id)) {
+        return;
+      }
+      if (file == null) {
+        setState(() {
+          _photoMessage = 'Tidak ada foto baru yang dipilih.';
+          _photoError = false;
+        });
+        return;
+      }
+      setState(() => _photoMessage = 'Membaca foto…');
+      final selected = await SelectedProfileAvatar.fromXFile(
+        file,
+      ).timeout(const Duration(seconds: 15));
+      if (!_selectionCurrent(epoch, generation, id)) {
+        return;
+      }
+      setState(() => _photoMessage = 'Memeriksa pratinjau foto…');
+      try {
+        await ref
+            .read(studentProfilePhotoDecoderProvider)(selected.bytes)
+            .timeout(const Duration(seconds: 10));
+      } on TimeoutException {
+        rethrow;
+      } catch (_) {
+        throw const ProfileInputFailure(
+          'Foto tidak dapat dibaca sebagai gambar. Pilih JPEG atau PNG lain.',
+        );
+      }
+      if (!_selectionCurrent(epoch, generation, id)) {
+        return;
+      }
+      setState(() {
+        _photo = selected;
+        _imageError = null;
+        _photoError = false;
+        ++_portraitEpoch;
+        _photoMessage =
+            'Foto siap. Pilih Simpan perubahan untuk mengunggahnya.';
+      });
+    } on ProfileInputFailure catch (e) {
+      if (_selectionCurrent(epoch, generation, id)) {
+        setState(() {
+          _photoMessage = e.message;
+          _photoError = true;
+        });
+      }
+    } on TimeoutException {
+      if (_selectionCurrent(epoch, generation, id)) {
+        setState(() {
+          _photoError = true;
+          _photoMessage =
+              'Foto terlalu lama diproses. Coba lagi atau pilih foto lain.';
+        });
+      }
+    } catch (_) {
+      if (_selectionCurrent(epoch, generation, id)) {
+        setState(() {
+          _photoError = true;
+          _photoMessage =
+              'Foto belum dapat dipilih. Coba lagi atau gunakan sumber foto lain.';
+        });
+      }
+    } finally {
+      if (_selectionCurrent(epoch, generation, id)) {
+        setState(() => _picking = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_selectionCurrent(epoch, generation, id) && !_picking) {
+            (camera ? _cameraFocus : _pickerFocus).requestFocus();
+          }
+        });
+      }
+    }
+  }
+
+  Future<void> _save() async {
+    if (!_editing ||
+        _saving ||
+        _picking ||
+        (_photo != null && _imageError != null) ||
+        !(_form.currentState?.validate() ?? false)) {
+      return;
+    }
+    final auth = ref.read(authProvider);
+    final generation = auth.sessionGeneration, id = auth.user?.id;
+    try {
+      final request = EditProfileRequest(
+        fullName: _text('Nama lengkap', _name),
+        phoneNumber: _text('Nomor telepon', _phone),
+        university: _text('Perguruan tinggi', _university),
+        nim: _text('NIM', _nim),
+        semester: _semester.text == _initial['Semester']
+            ? const ProfileField.omit()
+            : EditProfileRequest.parseSemester(_semester.text),
+        avatar: _photo,
+      );
+      if (request.toJson().isEmpty && _photo == null) {
+        setState(() {
+          _feedback = 'Belum ada perubahan.';
+          _feedbackError = false;
+        });
+        return;
+      }
+      setState(() {
+        _saving = true;
+        _feedback = null;
+        if (_photo != null) {
+          _photoError = false;
+          _photoMessage = 'Mengunggah foto dan menyimpan profil…';
+        }
+      });
+      final outcome = await ref
+          .read(profileProvider.notifier)
+          .updateProfile(request);
+      if (!mounted ||
+          generation != ref.read(authProvider).sessionGeneration ||
+          id != ref.read(authProvider).user?.id) {
+        return;
+      }
+      if (outcome.status == ProfileUpdateStatus.success) {
+        _cancel();
+        setState(() {
+          _feedback = 'Perubahan profil tersimpan.';
+          _feedbackError = false;
+          _imageError = null;
+        });
+      } else if (outcome.status == ProfileUpdateStatus.failure) {
+        setState(() {
+          _feedback =
+              outcome.message ??
+              'Perubahan belum dapat dikonfirmasi. Silakan coba lagi.';
+          _feedbackError = true;
+          if (_photo != null) {
+            _photoError = true;
+            _photoMessage =
+                'Foto belum tersimpan. Periksa pesan penyimpanan, lalu coba lagi.';
+          }
+        });
+      }
+    } on ProfileInputFailure catch (e) {
+      if (mounted &&
+          generation == ref.read(authProvider).sessionGeneration &&
+          id == ref.read(authProvider).user?.id) {
+        setState(() {
+          _feedback = e.message;
+          _feedbackError = true;
+        });
+      }
+    } finally {
+      if (mounted &&
+          generation == ref.read(authProvider).sessionGeneration &&
+          id == ref.read(authProvider).user?.id) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  void _reloadPhoto(String? url) {
+    if (url == null) {
+      return;
+    }
+    ref.invalidate(profileAvatarProvider(url));
+    setState(() {
+      _imageError = null;
+      ++_portraitEpoch;
+    });
+  }
+
+  Widget _field(String label) => Padding(
+    padding: const EdgeInsets.only(bottom: 20),
+    child: TextFormField(
+      key: ValueKey('profile-$label'),
+      controller: _fields[label],
+      enabled: !_saving,
+      decoration: InputDecoration(
+        labelText: label,
+        helperMaxLines: 3,
+        helperText: label == 'Semester' ? 'Isi 1–20 atau kosongkan' : null,
+      ),
+      keyboardType: label == 'Semester'
+          ? TextInputType.number
+          : label == 'Nomor telepon'
+          ? TextInputType.phone
+          : TextInputType.text,
+      textInputAction: label == 'Nomor telepon'
+          ? TextInputAction.done
+          : TextInputAction.next,
+      onFieldSubmitted: label == 'Nomor telepon' ? (_) => _save() : null,
+      autofillHints: label == 'Nama lengkap'
+          ? [AutofillHints.name]
+          : label == 'Nomor telepon'
+          ? [AutofillHints.telephoneNumber]
+          : null,
+      validator: (v) {
+        if (label == 'Nama lengkap' && (v ?? '').trim().isEmpty) {
+          return 'Nama lengkap wajib diisi';
+        }
+        if (label == 'Semester') {
+          try {
+            EditProfileRequest.parseSemester(v ?? '');
+          } on ProfileInputFailure catch (e) {
+            return e.message;
+          }
+        }
+        return null;
+      },
+    ),
+  );
+  @override
+  Widget build(BuildContext context) {
+    ref.watch(studentProfileCameraBrokerProvider);
+    final state = ref.watch(profileProvider), user = state.user;
+    final busy = _saving || _picking;
+    return StudentPageLayout(
+      children: [
+        const StudentEyebrow('AKUN PHARMVR'),
+        const SizedBox(height: 8),
+        const StudentSectionHeading(
+          'Profil saya',
+          subtitle: 'Informasi pribadi dan akademik Anda.',
+        ),
+        if (state.isLoading && !_editing)
+          const StudentAsyncState(message: 'Memuat profil Anda…', loading: true)
+        else if (state.error != null && !_editing)
+          StudentAsyncState(
+            message: state.error!,
+            onRetry: () => ref.read(profileProvider.notifier).fetchProfile(),
+          )
+        else if (user == null)
+          StudentAsyncState(
+            message: 'Profil belum tersedia.',
+            onRetry: () => ref.read(profileProvider.notifier).fetchProfile(),
+          )
+        else ...[
+          if (_feedback != null) ...[
+            _ProfileNotice(_feedback!, error: _feedbackError),
+            const SizedBox(height: 16),
+          ],
+          StudentPanel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact =
+                        constraints.maxWidth < 480 ||
+                        MediaQuery.textScalerOf(context).scale(16) > 24;
+                    final portraitEpoch = _portraitEpoch;
+                    final portrait = _ProfilePortrait(
+                      key: ValueKey('profile-portrait-$portraitEpoch'),
+                      name: user.name,
+                      url: user.avatarUrl,
+                      photo: _photo,
+                      onError: (message) {
+                        if (mounted &&
+                            portraitEpoch == _portraitEpoch &&
+                            _imageError != message) {
+                          setState(() => _imageError = message);
+                        }
+                      },
+                    );
+                    final identity = Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          user.name,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          user.nim?.isNotEmpty == true
+                              ? 'NIM ${user.nim}'
+                              : 'NIM belum diisi',
+                          key: const ValueKey('profile-header-nim'),
+                          style: const TextStyle(
+                            color: StudentWebTheme.teal,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        SelectableText(user.email),
+                      ],
+                    );
+                    return compact
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              portrait,
+                              const SizedBox(height: 16),
+                              identity,
+                            ],
+                          )
+                        : Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              portrait,
+                              const SizedBox(width: 24),
+                              Expanded(child: identity),
+                              if (!_editing) ...[
+                                const SizedBox(width: 20),
+                                _editButton(state.isLoading),
+                              ],
+                            ],
+                          );
+                  },
+                ),
+                if (!_editing) ...[
+                  const SizedBox(height: 16),
+                  LayoutBuilder(
+                    builder: (context, c) =>
+                        (c.maxWidth < 480 ||
+                            MediaQuery.textScalerOf(context).scale(16) > 24)
+                        ? Align(
+                            alignment: Alignment.centerLeft,
+                            child: _editButton(state.isLoading),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+                if (_editing) ...[
+                  const SizedBox(height: 24),
+                  const Divider(),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Foto profil',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      OutlinedButton.icon(
+                        focusNode: _pickerFocus,
+                        onPressed: busy ? null : () => _choosePhoto(),
+                        icon: const Icon(Icons.photo_library_outlined),
+                        label: const Text('Pilih dari perangkat'),
+                      ),
+                      OutlinedButton.icon(
+                        focusNode: _cameraFocus,
+                        onPressed: busy
+                            ? null
+                            : () => _choosePhoto(camera: true),
+                        icon: const Icon(Icons.photo_camera_outlined),
+                        label: const Text('Ambil dengan kamera'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'JPEG atau PNG, maksimal 1 MiB. Foto diunggah saat Anda menyimpan perubahan.',
+                    style: TextStyle(color: StudentWebTheme.muted),
+                  ),
+                ],
+                if (_photoMessage != null) ...[
+                  const SizedBox(height: 12),
+                  _ProfileNotice(_photoMessage!, error: _photoError),
+                ],
+                if (_imageError != null) ...[
+                  const SizedBox(height: 12),
+                  _ProfileNotice(_imageError!, error: true),
+                  if (_photo == null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => _reloadPhoto(user.avatarUrl),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Muat ulang foto'),
+                      ),
+                    ),
+                ],
+                if (_picking)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: _cancelSelection,
+                      child: const Text('Batalkan pemilihan foto'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Form(
+            key: _form,
+            child: AutofillGroup(
+              child: LayoutBuilder(
+                builder: (context, c) {
+                  final academic = _ProfileSection(
+                    'Informasi akademik',
+                    Icons.school_outlined,
+                    _editing
+                        ? [
+                            _field('Nama lengkap'),
+                            _field('NIM'),
+                            _field('Perguruan tinggi'),
+                            _field('Semester'),
+                          ]
+                        : [
+                            _ProfileDetail('NIM', user.nim ?? 'Belum diisi'),
+                            _ProfileDetail(
+                              'Perguruan tinggi',
+                              user.university ??
+                                  user.institution ??
+                                  'Belum diisi',
+                            ),
+                            _ProfileDetail(
+                              'Semester',
+                              user.semester?.toString() ?? 'Belum diisi',
+                            ),
+                          ],
+                  );
+                  final contact = _ProfileSection(
+                    'Kontak & akun',
+                    Icons.contact_mail_outlined,
+                    [
+                      if (_editing)
+                        _field('Nomor telepon')
+                      else
+                        _ProfileDetail(
+                          'Nomor telepon',
+                          user.phone ?? 'Belum diisi',
+                        ),
+                      const Text(
+                        'Perubahan email',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Email akun tercantum di bagian identitas. Perubahan email memerlukan verifikasi terpisah.',
+                        style: TextStyle(color: StudentWebTheme.muted),
+                      ),
+                    ],
+                  );
+                  return c.maxWidth >= 760 &&
+                          MediaQuery.textScalerOf(context).scale(16) <= 24
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: academic),
+                            const SizedBox(width: 20),
+                            Expanded(child: contact),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            academic,
+                            const SizedBox(height: 16),
+                            contact,
+                          ],
+                        );
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              if (_editing) ...[
+                FilledButton.icon(
+                  onPressed: busy || (_photo != null && _imageError != null)
+                      ? null
+                      : _save,
+                  icon: const Icon(Icons.check),
+                  label: Text(
+                    _saving ? 'Sedang menyimpan…' : 'Simpan perubahan',
+                  ),
+                ),
+                OutlinedButton(
+                  onPressed: _saving ? null : _cancel,
+                  child: const Text('Batal'),
+                ),
+              ],
+              OutlinedButton.icon(
+                onPressed: _saving
+                    ? null
+                    : () async {
+                        ++_selectionEpoch;
+                        _photo = null;
+                        await ref.read(authProvider.notifier).logout();
+                        if (context.mounted) {
+                          context.go('/login');
+                        }
+                      },
+                icon: const Icon(Icons.logout),
+                label: const Text('Keluar'),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _editButton(bool loading) => FilledButton.icon(
+    focusNode: _editFocus,
+    onPressed: loading ? null : _edit,
+    icon: const Icon(Icons.edit_outlined),
+    label: const Text('Edit profil'),
+  );
+}

@@ -1,0 +1,29 @@
+# STG-01 — persetujuan transport singkat
+
+**OFFLINE ONLY; menunggu persetujuan Owner yang baru dan automatic approval review.** Tidak ada SSH/SCP/network/launcher pada persiapan ini. Penyebab `Connection closed ... port22` terakhir belum diketahui; command panjang bukan diagnosis yang sudah terbukti. Observasi Root 2026-11-29 18:12:16 UTC masih fallback1280byte tanpa private gate.
+
+## Perubahan tunggal yang diajukan
+
+Gunakan SCP native untuk menaruh **helper identik 7595byte** ke `/root/phvr-w8-stg01-cc89a470ac48935a-20261130-r01.py`, lalu satu SSH native dengan perintah970karakter. Ini menggantikan inline compressed command20609karakter; tidak mengubah installer, release atau perilaku cutover. SCP pendek mengikuti transport yang sudah berhasil pada VPS; keberhasilan transport baru tetap belum diuji.
+
+- Helper lokal `release/d/resume_stg01_final.py` SHA-256 `cc89a470ac48935a7688c80a700ee36c0290c11b5129910bf311be70c56546c3` — byte-identik dengan helper yang telah direview.
+- Launcher lokal `release/d/OWNER-SHORT-TRANSPORT.ps1` SHA-256 `5fa19316333944ff0c52fa313f97af6433db4f12b56d85efbf84d11667a4ac45`.
+- Release tetap `w7-learning-cb3c633091ac`; ZIP Learning `cb3c633091acca86e0b86933f38c141634f8292b90fc3494d1db481b8662b8b4`. Tidak transfer ulang ZIP, rebuild, seed, provisioning atau reset sandi.
+
+Loader memverifikasi `/root` privat milikroot, file regular single-link tanpa symlink, root ownership, tiada write grup/publik, ukuran7595 dan SHA helper sebelum mengeksekusi bytes yang sudah diverifikasi. Wrapper memakai .NET checksum dan console/status, tanpa ketergantungan Get-FileHash atau Utility autoload. Local checksum WinPS5 `-NoProfile`, autoloadNone/Get-FileHash shadow-throw, quoting/body syntax dan parser wrapper PASS. Ini bukti offline, bukan remotePASS.
+
+## Tiga prompt native
+
+1. SCP: `root@202.10.42.65's password` = **sandi VPS**.
+2. SSH: promptroot yang sama = **sandi VPS**.
+3. Setelah guard/syntaxPASS: `Sandi private Learning yang sama` = **sandi privat Learning existing**, bukan sandi VPS. Helper memverifikasi sebelum cutover; tidak membuat sandi baru.
+
+Tidak ada password melalui chat/argumen/log. Tidak ada SCP receipt otomatis sesudahnya, agar tidak menambah promptkeempat. Safe JSON akhir terlihat pada terminal dan tetap tersimpan di `/srv/pharmvr-staging-008/operations/w7-learning-cb3c633091ac/RESULT.json`. `TRANSPORT-STATUS.json` lokal hanya membuktikan exit transport; exit0 sendiri tidak diklaim sebagai browser/E2E PASS. Owner dapat menyalin **JSON hasil aman saja** jika diperlukan. Launcher menolak jika status percobaan sudah ada dan tidak menghapus/menimpa bukti itu.
+
+## Guard dan batas yang tetap
+
+Seluruh detail di paket persetujuan sebelumnya `Wave7/release/d/W8-STG01-RETRY-APPROVAL.md` tetap berlaku: old private nginx SHA `d340c930b3b9e6cb8eacf75e47a0ed415918627a4cfa26f3fc9f8706823da4bb`, same-directory candidate exact reconstruction+nginx-t, root-owned versioned htpasswd existing, Gallery4285 receipt `e8179869e9546b0ba3a09bd79dc9fbbba57b017c4b26da03e32594cdcb9541f7`, guard SHA `a8961294bfb03b9f5cbbcf8cf88c455f28c200ad6e7007cc6d530f0802dc9e8d`, unchanged backend/Student/public nginx. Hanya private nginx18288 yang dapat berubah/reload, setelah semua guard dan sandi cocok.
+
+STOP pada transfer/authentication/hash/custody/state/syntax/password/probe gagal; tidak ada retry otomatis. Setelah cutover, kegagalan memicu rollback config exact dan SIGHUP dedicated master saja. Helper rollback existing tetap `python3 /root/phvr-w7-9942be526f9615b6/install_stg01.py rollback`. STG-02/03, production dan nilai resmi tetap HOLD/OFF; aplikasi tetap memerlukan autentikasi PharmVR sah selain Basic gate.
+
+**Tindakan yang dimintakan persetujuan:** Agent D melakukan satu percobaan transport singkat dan conditional resume yang dirinci di atas, setelah pemeriksaan approval otomatis. Belum diajukan/dijalankan pada persiapan offline ini.

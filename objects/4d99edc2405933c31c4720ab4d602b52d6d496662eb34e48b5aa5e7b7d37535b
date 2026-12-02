@@ -1,0 +1,284 @@
+part of 'student_web_pages.dart';
+
+class _ProfileNotice extends StatelessWidget {
+  const _ProfileNotice(this.message, {this.error = false});
+  final String message;
+  final bool error;
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Container(
+      key: const ValueKey('profile-notice'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: error
+            ? Theme.of(context).colorScheme.errorContainer
+            : StudentWebTheme.paleTeal,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            error ? Icons.error_outline : Icons.info_outline,
+            size: 20,
+            color: error
+                ? Theme.of(context).colorScheme.onErrorContainer
+                : StudentWebTheme.ink,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                color: error
+                    ? Theme.of(context).colorScheme.onErrorContainer
+                    : StudentWebTheme.ink,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ProfileSection extends StatelessWidget {
+  const _ProfileSection(this.title, this.icon, this.children);
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => StudentPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: StudentWebTheme.teal, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        ...children,
+      ],
+    ),
+  );
+}
+
+class _ProfileDetail extends StatelessWidget {
+  const _ProfileDetail(this.label, this.value);
+  final String label, value;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: StudentWebTheme.muted),
+        ),
+        const SizedBox(height: 6),
+        SelectableText(value, style: Theme.of(context).textTheme.bodyLarge),
+      ],
+    ),
+  );
+}
+
+// Image errors are observable alongside photo controls; a 200 response alone
+// never marks the avatar as rendered. Shared authenticated bytes must decode.
+class _ProfilePortrait extends ConsumerStatefulWidget {
+  const _ProfilePortrait({
+    super.key,
+    required this.name,
+    this.url,
+    this.photo,
+    required this.onError,
+  });
+  final String name;
+  final String? url;
+  final SelectedProfileAvatar? photo;
+  final ValueChanged<String?> onError;
+  @override
+  ConsumerState<_ProfilePortrait> createState() => _ProfilePortraitState();
+}
+
+class _ProfilePortraitState extends ConsumerState<_ProfilePortrait> {
+  bool _reported = false, _timedOut = false;
+  Timer? _deadline;
+  int _imageEpoch = 0;
+  Uint8List? _previewBytes;
+  @override
+  void initState() {
+    super.initState();
+    _previewBytes = widget.photo?.bytes;
+    _startDeadline();
+  }
+
+  void _startDeadline() {
+    _deadline?.cancel();
+    if (widget.photo != null || (widget.url?.isNotEmpty ?? false)) {
+      _deadline = Timer(const Duration(seconds: 15), () {
+        if (!mounted || _reported) {
+          return;
+        }
+        setState(() => _timedOut = true);
+        _report(
+          widget.photo == null
+              ? 'Foto tersimpan terlalu lama dimuat. Coba muat ulang foto.'
+              : 'Pratinjau foto terlalu lama dimuat. Pilih foto lain sebelum menyimpan.',
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _deadline?.cancel();
+    super.dispose();
+  }
+
+  void _report(String? message) {
+    if (_reported) {
+      return;
+    }
+    _reported = true;
+    final epoch = _imageEpoch;
+    _deadline?.cancel();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && epoch == _imageEpoch) {
+        widget.onError(message);
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProfilePortrait oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url || oldWidget.photo != widget.photo) {
+      ++_imageEpoch;
+      _reported = false;
+      _previewBytes = widget.photo?.bytes;
+      _timedOut = false;
+      _startDeadline();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final initials = widget.name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((s) => s.isNotEmpty)
+        .take(2)
+        .map((s) => s.characters.first)
+        .join()
+        .toUpperCase();
+    final fallback = Center(
+      child: Text(
+        initials.isEmpty ? '?' : initials,
+        style: Theme.of(context).textTheme.headlineSmall,
+      ),
+    );
+    Widget failed(BuildContext context, Object error, StackTrace? stack) {
+      _report(
+        widget.photo == null
+            ? 'Foto tersimpan belum dapat ditampilkan. Coba muat ulang foto.'
+            : 'Pratinjau foto belum dapat ditampilkan. Pilih foto lain sebelum menyimpan.',
+      );
+      return fallback;
+    }
+
+    Widget frame(BuildContext context, Widget child, int? n, bool synchronous) {
+      if (n != null || synchronous) {
+        _report(null);
+        return child;
+      }
+      return const Center(
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            semanticsLabel: 'Memuat foto',
+          ),
+        ),
+      );
+    }
+
+    final remote = widget.photo == null && (widget.url?.isNotEmpty ?? false)
+        ? ref.watch(profileAvatarProvider(widget.url!))
+        : null;
+    Widget remoteImage() =>
+        remote?.when(
+          skipLoadingOnRefresh: false,
+          skipLoadingOnReload: false,
+          loading: () => const Center(
+            child: SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                semanticsLabel: 'Memuat foto',
+              ),
+            ),
+          ),
+          error: (_, _) {
+            _report(
+              'Foto tersimpan belum dapat ditampilkan. Coba muat ulang foto.',
+            );
+            return fallback;
+          },
+          data: (bytes) {
+            if (bytes == null) {
+              _report(
+                'Foto tersimpan belum dapat ditampilkan. Coba muat ulang foto.',
+              );
+              return fallback;
+            }
+            return Image.memory(
+              bytes,
+              fit: BoxFit.cover,
+              errorBuilder: failed,
+              frameBuilder: frame,
+            );
+          },
+        ) ??
+        fallback;
+    return Semantics(
+      image: true,
+      label: widget.photo == null ? 'Foto profil' : 'Pratinjau foto baru',
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: SizedBox(
+          width: 84,
+          height: 84,
+          child: ColoredBox(
+            color: StudentWebTheme.paleTeal,
+            child: _timedOut
+                ? fallback
+                : widget.photo != null
+                ? Image.memory(
+                    _previewBytes!,
+                    fit: BoxFit.cover,
+                    errorBuilder: failed,
+                    frameBuilder: frame,
+                  )
+                : remoteImage(),
+          ),
+        ),
+      ),
+    );
+  }
+}

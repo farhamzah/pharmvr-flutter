@@ -1,0 +1,61 @@
+@php
+    $evidenceStatuses = [
+        'pending' => 'Menunggu bukti',
+        'invalid' => 'Bukti tidak sah',
+        'unavailable_technical' => 'Bukti tidak tersedia karena kendala teknis',
+        'valid' => 'Bukti sah',
+    ];
+@endphp
+<section class="tw-panel" aria-labelledby="tw-rnd-pilot">
+    <div class="tw-section-heading">
+        <div>
+            <h2 id="tw-rnd-pilot">Bukti draf R&amp;D S05–S06</h2>
+            <p class="tw-muted">Data simulasi teknis · {{ $pilot['scenario_id'] }} · {{ $pilot['rubric_version'] }}</p>
+        </div>
+    </div>
+    <dl>
+        <dt>Lot latihan</dt><dd>{{ $pilot['lot_id'] ?? 'Belum tersedia' }}</dd>
+        <dt>Alikuot</dt><dd>{{ $pilot['sample_id'] ?? 'Belum tersedia' }}</dd>
+        <dt>Status sampel</dt><dd>{{ $pilot['hold'] ? 'HOLD · identitas perlu dikoreksi' : 'Tidak ditahan' }}</dd>
+    </dl>
+    <table class="tw-table">
+        <caption>Kriteria dan status bukti</caption>
+        <thead><tr><th scope="col">Kriteria</th><th scope="col">Bukti</th><th scope="col">Nilai</th></tr></thead>
+        <tbody>
+            @foreach($pilot['criteria'] as $id => $criterion)
+                <tr>
+                    <th scope="row">{{ $id }} · {{ $criterion['label'] }}</th>
+                    <td>{{ $evidenceStatuses[$criterion['evidence_status']] ?? 'Status tidak tersedia' }}</td>
+                    <td>{{ $criterion['points'] === null ? 'Belum dinilai' : $criterion['points'].' / '.$criterion['max_points'].' · draf' }}</td>
+                </tr>
+            @endforeach
+        </tbody>
+    </table>
+    @if(!empty($pilot['measurements']))
+        <ul>
+            @foreach($pilot['measurements'] as $measurement)
+                <li>{{ $measurement['material_role'] === 'granule' ? 'Granul' : 'Serbuk pembanding' }} · {{ $measurement['value'] }} {{ $measurement['unit'] }}</li>
+            @endforeach
+        </ul>
+    @endif
+    @if($pilot['can_review'])
+        <form action="{{ route('teaching.rnd-review', ['cohort' => $cohort, 'student' => $student, 'id' => $pilot['id']]) }}" method="post">
+            @csrf
+            <input type="hidden" name="review_id" value="{{ \Illuminate\Support\Str::uuid() }}">
+            <input type="hidden" name="expected_revision" value="{{ $pilot['review_revision'] }}">
+            <fieldset>
+                <legend>Tinjauan draf S06-R05 · Interpretasi</legend>
+                <label for="rnd-review-level">Tingkat</label>
+                <select id="rnd-review-level" name="level" required>
+                    <option value="">Pilih tingkat</option>
+                    @foreach(range(0, 4) as $level)
+                        <option value="{{ $level }}">{{ $level }}</option>
+                    @endforeach
+                </select>
+                <label for="rnd-review-note">Alasan tinjauan</label>
+                <textarea id="rnd-review-note" name="note" required maxlength="1000"></textarea>
+                <button class="tw-button" type="submit">Simpan tinjauan draf</button>
+            </fieldset>
+        </form>
+    @endif
+</section>

@@ -1,0 +1,24 @@
+# Asesmen dan dashboard OBE Wave 11
+
+Katalog rubrik Wave 10 tetap menjadi sumber 72 identitas kriteria, 100 hubungan skenario, 80 bentuk bukti, lima deskriptor dan bobot. Kebijakan Wave 11 mengikat aturan draf yang terpisah pada sumber tersebut. Ekspor W11-draft-scoring-catalog.json menyediakan bentuk bukti, pemeriksaan terstruktur, bobot dan dasar usulan per kriteria untuk penelaah. Data dan toleransi model berasal dari latihan sintetis. Pemakaian akademik masih memerlukan pengesahan.
+
+## Penilaian draf
+
+- 34 kandidat deterministik memiliki empat pemeriksaan yang terikat bukti. Uji identitas, urutan, ketertelusuran atau perhitungan mengikuti karakteristik kriteria.
+- 32 kandidat hibrida memakai porsi objektif dan porsi dosen yang berbeda menurut kriteria. Mesin memperlihatkan komponen objektif ketika tinjauan dosen masih tertunda. Dosen menetapkan level deskriptor dan alasan untuk bagian yang perlu pertimbangan ilmiah.
+- Enam kriteria memerlukan tinjauan dosen. Jawaban bebas dipertahankan sebagai argumentasi dan tidak diberi nilai otomatis.
+- Nilai nol muncul ketika bukti sah pada aktivitas tertutup menunjukkan nol pemeriksaan yang terpenuhi, atau dosen menetapkan level 0. Bukti kurang, invalid, teknis gagal dan belum direview memiliki nilai kosong.
+- HOLD dan STOP protektif dipertahankan. Koreksi kesalahan operator memengaruhi level hanya pada tindakannya yang relevan dengan kriteria. Bukti keselamatan kritis yang gagal menghentikan penilaian draf pada kriteria yang terkait.
+- Status akhir sah per kriteria menunggu semua kasus tertaut mempunyai hasil draf. Skor kriteria merupakan rerata seluruh kasus yang diwajibkan. Setiap modul tetap berbobot maksimum 100 poin. Agregat produk hanya muncul setelah 72 kriteria dan 100 hubungan kasus memiliki skor draf. Bobot persentase produk berjumlah 100, dan bobot asli S06 tetap 7,5% dengan bobot produk 8%.
+
+## Akses dan histori
+
+API Student membaca akun sendiri. Instruktur mempunyai akses sesuai kelas dan lingkup RPS yang tersimpan. Pemilihan peserta memakai data penugasan dan grant yang aktif. Percobaan terbaru per skenario dipilih dalam cohort, modul, scene, versi RPS, hash dokumen dan revisi penugasan yang sama. Review terikat pada versi kebijakan, percobaan, kriteria dan digest bukti. Perubahan bukti mencabut penggunaan skor lama pada perhitungan baru sambil mempertahankan alasan dan histori. Penyimpanan review menolak hak akses yang tidak sesuai, nomor revisi usang, dan perubahan muatan pada ID pengulangan yang sama. Riwayat Wave 10 dan nilai resmi memakai jalur lama.
+
+Untuk pengujian lokal, aktifkan PHARMVR_RND_QA_FULL_DRAFT_OBE=1 bersama sakelar fixture object assessment, operator records, XR reviewer, HSG assessment/workflow, analytic draft, contextual draft dan method-aware repeat. Jalankan `python qa/run_mariadb.py --port 8894 -- python qa/W11-native.py` dari backend-main. Bukti level 0–4 dan kasus tepi independen berjalan dengan `php qa/W11-performance.php`.
+
+Flag PHARMVR_RND_FULL_DRAFT_OBE_ENABLED bernilai false secara bawaan. Kanal hanya tersedia pada lingkungan local/testing. Pengaturan PHARMVR_RND_RESEARCH_SELECTED_MODULES dapat menerima daftar terpisah koma dari seluruh S01–S14. Daftar awal kandidat penelitian dicatat terpisah dari pilihan aktual yang masih kosong. Konfigurasi tersebut tidak menulis bobot, protokol, nilai, atau data peserta.
+
+## Kalibrasi antarpenilai
+
+Gunakan sampel sintetis level 0–4 beserta kondisi HOLD protektif, koreksi, bukti parsial dan kasus dengan argumentasi yang bertentangan dengan hasil. Bekukan satu versi bukti dan deskriptor untuk semua penilai. Catat penilaian awal dan alasannya secara independen sebelum diskusi konsensus. Untuk kriteria hibrida, tampilkan komponen objektif terpisah dalam proses kalibrasi agar dosen dapat memeriksa perbedaan pada bagian pertimbangan. Catat ketepatan kesepakatan level, pergeseran satu level, sumber selisih dan hasil adjudikasi. Pengampu menetapkan standar penerimaan, aturan akhir dan kajian statistik penelitian.

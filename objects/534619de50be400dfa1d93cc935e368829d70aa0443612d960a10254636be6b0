@@ -1,0 +1,17 @@
+@extends('layouts.admin')
+@section('title', __('onboarding.queue_title'))
+@section('header', __('onboarding.queue_title'))
+@section('content')
+@include('admin.users.ux-style')
+<div class="usu">
+<div class="usu-heading"><div><h2>{{ __('onboarding.queue_title') }}</h2><p>{{ __('onboarding.queue_intro') }}</p></div>
+@if($studentId ?? null)<a class="usu-button" href="{{ route('admin.student-onboarding.index') }}">{{ __('onboarding.all_reviews') }}</a>@endif</div>
+<section aria-labelledby="accounts-heading"><h3 id="accounts-heading">{{ __('onboarding.account_queue') }}</h3>
+<p>{{ __('onboarding.account_help') }}</p>
+@forelse($accounts as $row) @include('admin.student-onboarding._request', ['kind'=>'account']) @empty <p>{{ __('onboarding.empty') }}</p> @endforelse
+{{ $accounts->links() }}</section>
+<section aria-labelledby="classes-heading"><h3 id="classes-heading">{{ __('onboarding.class_queue') }}</h3>
+<p>{{ __('onboarding.class_separate') }}</p>
+@if($classes) @forelse($classes as $row) @include('admin.student-onboarding._request', ['kind'=>'class']) @empty <p>{{ __('onboarding.empty') }}</p> @endforelse {{ $classes->links() }} @endif
+</section></div>
+@endsection

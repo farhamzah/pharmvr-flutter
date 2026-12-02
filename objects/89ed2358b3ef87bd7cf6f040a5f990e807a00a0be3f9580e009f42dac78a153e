@@ -1,0 +1,120 @@
+# Standar kontrol dan perpindahan ruang PharmVR
+
+Versi 1.0 — 20 November 2026. Penanggung jawab standar: Agent-0. Pemilik implementasi bersama: Agent E / WebXR Simulation. Berlaku untuk seluruh ruangan dan pengembangan berikutnya.
+
+Tujuannya: pengguna cukup mempelajari kontrol sekali, lalu dapat memakai seluruh ruangan PharmVR. Lobby Premium menjadi referensi tampilan dan kebiasaan interaksi; defect Lobby Premium tidak menjadi standar. Bentuk ruangan, mesin, prosedur, serta otorisasi boleh berbeda. Arti tombol, pola joystick, posisi kontrol, respons pintu, dan perilaku perpindahan harus konsisten.
+
+Ini kontrak produk yang harus diterapkan bertahap, bukan pernyataan bahwa semua ruangan sudah patuh. Rilis XR840 masih memiliki laporan gagal untuk jalur Premium–Factory dan posisi VR. Koreksi R02 tetap berjalan. Standar ini tidak memberi izin baru untuk perubahan database, production, atau publikasi.
+
+## Acuan dan keputusan produk
+
+Meta merekomendasikan teleport dan snap turn sebagai pilihan awal yang mengutamakan kenyamanan, serta pengaturan gerak yang dapat diubah dan diingat. PharmVR mengikuti prinsip ini untuk headset. [Meta, Locomotion user preferences](https://developers.meta.com/vr/design/locomotion-user-preferences/).
+
+W3C membedakan ruang acuan `local` dan `local-floor`; pada `local-floor`, sumbu Y nol berada di lantai. Posisi perangkat harus dibaca terhadap ruang acuan yang berlaku. [W3C, WebXR reference spaces](https://www.w3.org/TR/webxr/#xrreferencespace-interface).
+
+W3C XAUR menekankan akses melalui beragam cara input dan kemampuan menyesuaikan interaksi. Dokumen tersebut adalah panduan kebutuhan aksesibilitas, bukan sertifikat kepatuhan PharmVR. [W3C, motion agnostic interactions](https://www.w3.org/TR/xaur/#motion-agnostic-interactions).
+
+Semua angka berikut adalah keputusan profil internal PharmVR v1, bukan angka wajib dari W3C atau Meta. Nilai yang berasal dari Lobby Premium ditandai sebagai nilai existing. Perubahan nilai harus dilakukan pada profil bersama, bukan di satu ruangan diam-diam.
+
+## Pemetaan kontrol yang sama di semua ruangan
+
+| Kegiatan | Desktop | HP/tablet | Meta Quest + controller | Cardboard/gaze | Tangan jika didukung |
+| --- | --- | --- | --- | --- | --- |
+| Berjalan | WASD | Joystick kiri bawah | Stick kiri jika mode berjalan dipilih | Teleport ke target lantai; tidak berjalan otomatis saat menatap | Teleport yang disengaja; tidak otomatis berjalan |
+| Melihat | Drag area dunia; pointer lock opsional | Drag area kanan dengan jari kedua | Gerakan kepala | Gerakan kepala jika sensor tersedia | Gerakan kepala |
+| Berputar | Panah kiri/kanan atau mouse | Drag kanan | Stick kanan, snap turn | Target putar yang jelas jika diperlukan | Aksi putar yang tersedia secara eksplisit |
+| Memilih | Klik; E pada objek terdekat yang ditandai | Tap tombol/objek | Ray + trigger | Tatap target hingga indikator selesai | Ray + pinch atau sentuh langsung sesuai kemampuan |
+| Teleport | Opsi navigasi bila disediakan | Opsi target bila disediakan | Ray ke target lantai + satu konfirmasi | Tatap target teleport yang jelas hingga dwell selesai | Ray/pinch ke target yang sama jika adapter sudah tersedia |
+| Kembali | Pintu/jalur kembali dan tombol berlabel | Sama, dapat ditap | Pintu/jalur kembali dan kontrol spasial | Target kembali yang dapat ditatap | Aksi kembali dengan metode input yang aktif |
+| Jeda/menu | Tombol tetap; Escape menutup panel aplikasi | Tombol tetap | Tombol aplikasi yang tersedia di ruang VR | Target menu yang selalu dapat dicapai | Aksi menu yang dapat dicapai tanpa controller |
+
+Pemetaan stick kiri untuk gerak dan kanan untuk putar selaras dengan konvensi input Meta. Adaptasi harus mengikuti kemampuan perangkat, tanpa menjadikan gesture yang tidak didukung sebagai syarat akses. [Meta, artificial locomotion input maps](https://developers.meta.com/vr/design/locomotion-input-maps/).
+
+## Joystick dan WASD
+
+- Gunakan komponen `PremiumMoveStick` bersama, bukan membuat joystick baru per ruangan. Referensi existing: lingkaran 94 CSS px, knob 34 px, radius normalisasi input 36 px. Tampilan, warna, posisi kiri bawah, dan arah gerak sama. Pembesaran aksesibilitas berlaku global.
+- Joystick memperhatikan safe area dan tidak bertabrakan dengan navigasi browser atau tombol lain. Area drag pandangan berada di kanan dan tidak menangkap jari joystick.
+- Dua jari harus bekerja bersamaan: berjalan + melihat, atau berjalan + menekan tombol. Satu pointer memiliki satu pemilik; tombol tidak menimbulkan gerak dunia.
+- Lepas jari, pointer cancel/lost capture, tab tidak aktif, membuka modal, atau pindah ruang langsung menetralkan gerak. Tidak ada gerak tersangkut.
+- Kecepatan desktop/touch existing: 2,65 m/s; pilihan Lambat: 1,4 m/s. Gerak diagonal dinormalisasi dan berbasis waktu. Tidak ada sprint/lompat sebagai keharusan prosedur.
+- Arah maju mengikuti yaw horizontal, bukan pitch melihat ke atas/bawah. Tidak bergerak vertikal atau menembus dinding. WASD tidak aktif ketika mengetik di formulir.
+- Defleksi netral controller memakai deadzone 0,15 dari rentang ternormalisasi. Jangan menerapkan deadzone controller ke joystick touch secara diam-diam; keduanya memakai adapter input bersama dengan profil yang terdokumentasi.
+
+## Masuk VR dan tinggi pandangan
+
+- Tombol **Masuk VR** langsung terlihat pada layar utama scene yang mendukungnya; tidak hanya di dalam menu. Setelah aktif menjadi **Keluar VR**. Fullscreen layar dan immersive VR adalah dua kontrol berbeda.
+- Periksa HTTPS, dukungan WebXR, dan izin perangkat. Jika tidak didukung, tampilkan alasan yang benar serta pilihan layar biasa. Satu tindakan pengguna membuka paling banyak satu sesi native VR.
+- Semua scene memakai satu pemilik sesi, satu rig, dan satu pemilik tinggi. Tunggu pose native yang valid sebelum mengaktifkan gerak. Kamera desktop bukan bukti posisi headset.
+- Pilih acuan lantai yang tersedia. Jika harus memakai `local`, kalibrasi fallback sekali dari pose native dan tinggi virtual yang dinyatakan. Jangan mengklaim fallback mengukur lantai atau tinggi badan pengguna.
+- Jangan menjumlahkan offset tinggi saat pindah ruang, snap turn, teleport, atau menekan Lanjutkan. Jangan menulis pitch/roll kepala terlacak untuk memaksa pengguna melihat ke arah tertentu.
+- Tinggi tetap masuk akal ketika berdiri/duduk, masuk–keluar VR, masuk kembali, reset ruang acuan, tracking hilang lalu pulih, dan kembali dari ruangan lain. Bila tracking belum valid, hentikan input buatan dan tampilkan pemulihan; jangan menebak posisi bawah lantai.
+- Perpindahan dalam aplikasi yang sama mempertahankan sesi native jika jalurnya mendukung. Jalur lintas dokumen yang mengakhiri VR wajib diberi penjelasan dan tombol masuk VR lagi. Jangan mengklaim kesinambungan yang belum diterapkan; jalur review Gowning privat saat ini termasuk keterbatasan tersebut.
+
+## Kenyamanan VR dan teleport
+
+- Profil awal headset: teleport + snap turn. Berjalan kontinu adalah pilihan pengguna, awalnya 1,4 m/s. Preferensi bertahan antar ruangan; jangan menggantinya saat masuk scene baru.
+- Snap turn: 30 derajat, satu langkah per defleksi; perlu kembali netral sebelum langkah berikutnya. Ini keputusan internal v1. Jangan putar kamera mulus tanpa pilihan pengguna.
+- Target teleport ditandai jelas dengan tujuan valid/tidak valid. Target hanya di lantai yang dapat diinjak, memiliki ruang badan cukup, dan diotorisasi. Tidak di meja, mesin, balik kaca, balik pintu tertutup, atau ruang yang belum boleh diakses.
+- Target lintas pintu memeriksa lintasan dan ambang, bukan hanya titik akhir. Teleport tidak melewati pretest, kelas, airlock, atau guard Laravel.
+- Pindahkan rig berdasarkan posisi viewer sebenarnya pada bidang lantai; pertahankan kalibrasi vertikal. Arah pandang dipertahankan kecuali pengguna memilih arah tujuan secara eksplisit.
+- Menu/modal mengutamakan interaksi UI sehingga trigger, stick, atau gaze tidak sekaligus menjalankan aksi dunia. Menutup menu/masuk VR membersihkan input lama; gerak pulih setelah input netral.
+
+## Gaze dan Cardboard
+
+- Retikel selalu terlihat ketika mode gaze aktif. Saat target valid ditemukan, nama aksi dan cincin progres terlihat. Target ditentukan dari pandangan aktual dan objek terdekat yang tidak terhalang, bukan titik di belakang dinding.
+- Dwell awal bersama: 1.200 ms. Pilihan aksesibilitas: 2.000 atau 3.000 ms. Pengaturan berlaku ke seluruh ruangan, bukan hanya scene yang sedang dibuka.
+- Tatapan keluar target, berganti target, modal, navigasi, tracking hilang, atau target dinonaktifkan membatalkan dwell. Setelah satu aktivasi, harus keluar target lalu masuk lagi sebelum dapat mengulang. Satu tatapan tidak menghasilkan rentetan klik.
+- Tatap lantai biasa tidak otomatis memindahkan pengguna. Teleport hanya pada target teleport yang jelas. Selesaikan/FINISH, kirim jawaban, ganti sesi, dan tindakan penting memerlukan konfirmasi yang disengaja; jangan dipicu otomatis oleh tatapan lewat.
+- Cardboard menyediakan menu, kembali, pintu, aksi utama, dan teleport tanpa keharusan controller. Bila sensor/izin browser tidak tersedia, beri fallback touch dan keterangan; mode stereo/preview bukan bukti immersive WebXR atau pelacakan posisi 6DoF.
+
+## Controller dan tangan
+
+- Ray, sorotan target, label aksi, dan hasil tindakan mengikuti kontrak yang sama dengan klik/tap/gaze. Satu trigger/pinch menghasilkan satu aksi; DOM click dan event XR tidak boleh menggandakan tindakan.
+- Tangan adalah dukungan berdasarkan kemampuan perangkat dan adapter yang benar-benar terpasang. Deteksi dukungan serta penolakan izin. Jika belum tersedia, tampilkan controller/gaze yang berfungsi, bukan tangan dekoratif yang dianggap interaktif.
+- Pinch dapat memilih, dan grab dapat memegang objek yang memang mendukungnya. Gesture navigasi harus disengaja, tidak bersaing dengan gerakan tangan alami. Tidak ada auto-complete aktivitas belajar hanya karena tangan mendekati objek.
+- Kehilangan controller/hand tracking tidak meninggalkan tombol tertekan atau objek dalam status tidak dapat dipulihkan. Sediakan batal/lepas/kembali.
+
+## Pintu dan perpindahan ruang
+
+- Gunakan state pintu bersama: CLOSED → CHECKING → OPENING → OPEN → HOLD → CLOSING; DENIED/UNAVAILABLE memiliki alasan. Scene memasok bentuk pintu dan aturan akses, bukan state machine baru.
+- Sensor mendeteksi pendekatan dari kedua sisi yang sah. Target awal jarak pendekatan 2 m dan buka sekitar 700 ms; dimensi ruang dapat memerlukan parameter berbeda yang dicatat. Pintu tahan terbuka selama badan berada di ambang dan dapat membuka lagi saat pengguna kembali.
+- Daun pintu yang terlihat, collider, sensor, dan portal memakai geometri serta progres buka yang sama. Tidak ada panel penuh/mesh penutup tersembunyi di belakang pintu yang terlihat terbuka.
+- Perpindahan terjadi setelah badan melewati ambang yang benar-benar dapat dicapai. Jangan memindahkan sebelum daun pintu, meminta menembus dinding, atau menempatkan pengguna di dalam collider tujuan.
+- Setiap sambungan memiliki pose masuk, pose kembali, normal arah lintasan, dan lantai yang eksplisit. Arah kembali membawa pengguna ke sisi pintu yang tepat tanpa mengulang seluruh ruangan sebelumnya atau memicu redirect loop.
+- Fade singkat referensi existing 180 ms boleh menyamarkan pertukaran scene. Jangan memaksa gerakan kamera, menahan layar hitam tanpa status, atau membekukan input setelah fade selesai. Model/scene yang belum siap menampilkan status muat dan aksi kembali.
+- Airlock memakai interlock khusus. Standar pintu biasa tidak boleh membuka kedua sisi airlock bersamaan. Logout atau sesi dicabut menghentikan aksi terlarang dan menyediakan jalan keluar aman sesuai aturan backend.
+
+## UI dan aturan akses
+
+- Label tetap: **Masuk VR**, **Keluar VR**, **Menu**, **Kembali ke [tujuan]**, **Jeda**, **Lanjutkan**, **Bantuan kontrol**. Tombol kembali menyebut tujuan nyata, bukan tautan palsu.
+- Target tap sekurangnya 48 × 48 CSS px sebagai target desain internal; jarak antar tombol cukup agar tidak salah tekan. UI spasial disusun untuk ray/gaze dan diperiksa dalam headset, bukan menyalin panel desktop ke depan wajah.
+- Penanda hover/focus/progres/berhasil/ditolak menggunakan teks/ikon selain warna. Suara dapat dimatikan dan informasi penting tersedia secara visual.
+- Panel Vira/menu tidak menghalangi jalur dan tidak mengambil kendali kepala. Dapat ditutup dengan metode input yang sedang digunakan.
+- Semua metode input memanggil aksi semantik yang sama dengan guard yang sama. Memindahkan avatar atau membuka pintu tidak memberi hak akses, membuat evidence, atau menyimpan nilai secara otomatis.
+- Explorer, kelas aktif, pretest, sesi resmi, logout, dan pencabutan akses tetap diputuskan Laravel. Konfirmasi ganti sesi tidak boleh muncul sebagai persetujuan tersirat dari perpindahan scene.
+
+## Cara setiap agent menerapkannya
+
+Agent E memelihara komponen/profil bersama yang sudah ada: `PremiumMoveStick`, `premiumControlProfile`, `UnifiedInteractable`, presenter DOM/XR, scope input, pemilik sesi/rig, dan adapter pintu/transisi. Ini konsolidasi komponen existing, bukan perintah membangun sistem navigasi baru.
+
+Setiap agent ruangan hanya memasok data lokal: batas ruang/collider, lantai/target teleport, posisi serta lebar pintu, pose masuk/kembali, daftar aksi, dan aturan backend yang dirujuk. Jangan menyalin joystick atau membuat pemilik kamera/sesi kedua. Perbedaan yang diperlukan dicatat dengan alasan, ruang lingkup, pemilik, dan bukti.
+
+Setiap handoff source/build mencantumkan `interactionStandard: PHVR-XR-INTERACTION-R01`, versi profil bersama, daftar adapter scene, dan daftar ketidakpatuhan yang masih terbuka. Agent E meneruskan acuan ini kepada seluruh agent ruangan yang sudah ada; Agent C/B mempertahankan kontrak handoff satu akun, Agent F menjaga otoritas backend, Agent D memasang hanya kandidat terikat setelah review Root.
+
+## Bukti minimum tanpa tes ulang berlebihan
+
+Gunakan `SCENE-CONFORMANCE-TEMPLATE.json` untuk setiap ruangan. Status tiap metode input: PASS, FAIL, NOT_TESTED, atau NOT_SUPPORTED dengan alasan. Status perangkat fisik dipisahkan dari fixture/emulasi dan pemeriksaan berkas HTTPS.
+
+Perubahan komponen bersama diuji pada satu scene referensi dan satu sambungan nyata terlebih dahulu. Scene lain diperiksa singkat pada adapter/lintasan yang terdampak. Jangan mengulang regresi penuh tanpa perubahan terkait. Defect yang ditemukan menjadi kasus regresi terarah bersama.
+
+Kriteria yang harus dibuktikan:
+
+1. Joystick/WASD bergerak dan berhenti; dua jari tidak saling merebut; tidak ada input tersangkut.
+2. Pintu benar-benar didekati, dibuka, dilewati dua arah, menutup aman, dan membuka kembali. Visual/collider sesuai.
+3. Masuk VR dari tombol langsung; lantai/tinggi benar pada pose pertama, teleport, putar, keluar/masuk lagi, reset/tracking recovery.
+4. Controller memilih, teleport, menu, kembali; tidak ada aksi ganda. Native VR tetap aktif pada sambungan yang mengklaim dukungan tersebut.
+5. Gaze/Cardboard memilih, membatalkan, mengulang setelah rearm, teleport aman, membuka menu dan kembali tanpa controller.
+6. Tolak target/lintasan yang terhalang atau tidak berizin. Logout/pencabutan sesi tidak dapat dipakai untuk melanjutkan aktivitas resmi.
+7. Simpan route dua arah, perangkat/browser, source/build/release, status nyata, dan bukti ringkas. Jangan mencatat password, token atau pose pelacakan pribadi dalam laporan.
+
+Ruangan tidak boleh dinyatakan lulus seluruh perangkat jika hanya diuji dengan mouse atau fixture. Kekurangan harus terlihat pada laporan, dan screenshot saja tidak membuktikan collision, pintu atau teleport.

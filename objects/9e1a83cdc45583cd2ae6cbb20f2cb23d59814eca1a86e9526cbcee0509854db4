@@ -1,0 +1,56 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {createRequire} from 'node:module';
+const runtimeRequire=createRequire(path.resolve(path.dirname(process.execPath),'..','package.json'));
+const {SpreadsheetFile,Workbook}=await import(pathToFileURL(runtimeRequire.resolve('@oai/artifact-tool')));
+const here=path.dirname(fileURLToPath(import.meta.url));
+const input=JSON.parse(await fs.readFile(path.join(here,'B07-MATRIKS.json'),'utf8'));
+const stage=path.join(here,'work');
+await fs.mkdir(stage,{recursive:true});
+const book=Workbook.create();
+const widths={
+ 'B07 Mesin':[25,36,27,16,42,26,57,64,52,48,41,44,31,31,28,55,40,27,71,50,57,50],
+ 'B07 Modul':[10,33,40,16,16,18,39,64,44,14,18,19,16,24,62,28,23],
+ 'B07 Landasan':[25,74,63,63],
+ 'B07 Isu ilmiah':[35,31,62,25,70,66,60,48],
+ 'B07 Bukti':[25,34,60,59,57],
+ 'B07 Perangkat':[29,41,70,60],
+ 'B07 Regresi':[35,43,32,70,60,44],
+};
+for(const data of input.tabs){
+ const sheet=book.worksheets.add(data.name);
+ sheet.showGridLines=false;
+ const n=data.headers.length;
+ sheet.getCell(1,1).values=[[data.title]];
+ sheet.getCell(2,1).values=[[data.name]];
+ sheet.getCell(4,1).values=[[data.note]];
+ sheet.getRangeByIndexes(5,1,1,n).values=[data.headers];
+ sheet.getRangeByIndexes(6,1,data.rows.length,n).values=data.rows;
+ const all=sheet.getRangeByIndexes(1,1,data.rows.length+5,n);
+ all.format.font.name='Carlito';all.format.font.size=10;all.format.verticalAlignment='center';
+ sheet.getRangeByIndexes(1,1,1,n).format.font={name:'Carlito',size:14,bold:true,color:'#193D4E'};
+ sheet.getCell(2,1).format.font={name:'Carlito',size:10,italic:true,color:'#536970'};
+ sheet.getRangeByIndexes(5,1,1,n).format={fill:'#153B49',font:{bold:true,name:'Carlito',size:10,color:'#FFFFFF'},verticalAlignment:'center',horizontalAlignment:'center',wrapText:true,rowHeight:30};
+ const body=sheet.getRangeByIndexes(6,1,data.rows.length,n);
+ body.format.wrapText=true;body.format.verticalAlignment='center';
+ sheet.getRange('A1:A2').format.columnWidth=2.83;
+ const ws=widths[data.name];
+ ws.forEach((v,j)=>sheet.getCell(0,j+1).format.columnWidth=v);
+ data.rows.forEach((row,i)=>{
+   const lines=Math.max(1,...row.map((v,j)=>Math.ceil(String(v??'').length/Math.max(8,Math.floor(ws[j]*.81)))));
+   sheet.getCell(i+6,1).format.rowHeight=Math.min(145,Math.max(30,lines*15+7));
+ });
+ sheet.getCell(1,1).format.rowHeight=23;
+ sheet.getCell(4,1).format.rowHeight=23;
+ sheet.freezePanes.freezeRows(6);
+}
+book.recalculate();
+const check=await book.inspect({kind:'table',range:"'B07 Modul'!B7:F7",include:'values',tableMaxRows:1,tableMaxCols:5});
+console.log(check.ndjson);
+for(const tab of input.tabs){
+ const pic=await book.render({sheetName:tab.name,range:'A1:E8',scale:.83,format:'png'});
+ await fs.writeFile(path.join(stage,tab.name+'.png'),new Uint8Array(await pic.arrayBuffer()));
+}
+const artifact=await SpreadsheetFile.exportXlsx(book);
+await artifact.save(path.join(stage,'annex.xlsx'));

@@ -1,0 +1,59 @@
+"""Read back the public XR baseline and the private gate from staging HTTPS."""
+
+import hashlib
+import http.client
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+QA = Path(__file__).resolve().parent
+HOST = 'xr-staging.pharmvr.cloud'
+ENTRY = '/scene/rnd-machine-explorer'
+REVIEWER = '/scene/rnd-assessment-review'
+REALM = 'Basic realm="PharmVR private Learning Wave7"'
+
+
+def check(connection, path, expected_status, expected_hash=None, realm=None):
+    connection.request('GET', path, headers={'Cache-Control': 'no-cache'})
+    response = connection.getresponse()
+    body = response.read()
+    observed = {'path': path, 'status': response.status}
+    if expected_hash is not None:
+        observed['sha256'] = hashlib.sha256(body).hexdigest()
+    if realm is not None:
+        observed['basic_challenge'] = response.getheader('WWW-Authenticate') == realm
+    if (response.status != expected_status or
+            observed.get('sha256') != expected_hash or
+            (realm is not None and not observed['basic_challenge'])):
+        raise SystemExit(json.dumps({'status': 'STOP', 'expected': expected_status, 'observed': observed}))
+    return observed
+
+
+def main():
+    release = QA.parent / 'release/stg-01-xr'
+    manifest = json.loads((release / 'STG01-OPERATOR-MANIFEST.json').read_text(encoding='utf-8'))
+    index = (release / 'dist/index.html').read_bytes()
+    (entry_asset,) = re.findall(rb'<script\b[^>]*\bsrc="/(rnd-learning-assets/index-[\w-]+\.js)"', index)
+    if (hashlib.sha256(index).hexdigest() != manifest['payload']['index.html']['sha256'] or
+            entry_asset.decode('ascii') not in manifest['payload']):
+        raise SystemExit('STOP_STG01_LOCAL_ENTRY_DRIFT')
+    baseline = json.loads((QA / 'W7-LIVE-PUBLIC-READBACK.json').read_text(encoding='utf-8'))
+    connection = http.client.HTTPSConnection(HOST, timeout=20)
+    try:
+        results = [check(connection, row['path'], row['status'], row['sha256'])
+                   for row in baseline['checks']]
+        results.extend((check(connection, ENTRY, 401, realm=REALM),
+                        check(connection, '/' + entry_asset.decode('ascii'), 401, realm=REALM),
+                        check(connection, REVIEWER, 403)))
+    finally:
+        connection.close()
+    evidence = {'status': 'PASS_STG01_EXTERNAL_HTTPS', 'host': HOST,
+                'verified_at': datetime.now(timezone.utc).isoformat(), 'checks': results}
+    (QA / 'W7-STG01-EXTERNAL-HTTPS.json').write_text(json.dumps(evidence, indent=2) + '\n', encoding='utf-8')
+    print(json.dumps(evidence))
+
+
+if __name__ == '__main__':
+    main()

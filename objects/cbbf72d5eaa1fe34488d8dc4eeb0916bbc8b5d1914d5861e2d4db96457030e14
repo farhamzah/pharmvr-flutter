@@ -1,0 +1,268 @@
+part of 'student_web_pages.dart';
+
+class _ProfileCameraDialog extends ConsumerStatefulWidget {
+  const _ProfileCameraDialog({required this.broker, required this.ownerAlive});
+  final StudentProfileCameraBroker broker;
+  final ValueNotifier<bool> ownerAlive;
+  @override
+  ConsumerState<_ProfileCameraDialog> createState() =>
+      _ProfileCameraDialogState();
+}
+
+class _ProfileCameraDialogState extends ConsumerState<_ProfileCameraDialog>
+    with WidgetsBindingObserver {
+  late final StudentProfileCameraDriver _driver;
+  late final int _generation;
+  late final int? _userId;
+  Widget? _preview;
+  ProfileCameraPhoto? _photo;
+  bool _waiting = true, _capturing = false, _ready = false;
+  String? _error;
+  int _epoch = 0;
+  @override
+  void initState() {
+    super.initState();
+    final auth = ref.read(authProvider);
+    _generation = auth.sessionGeneration;
+    _userId = auth.user?.id;
+    _driver = widget.broker.createDriver();
+    _driver.onInterrupted = _interrupted;
+    widget.ownerAlive.addListener(_ownerChanged);
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _start();
+      }
+    });
+  }
+
+  void _ownerChanged() {
+    if (!widget.ownerAlive.value) {
+      _dismissInvalid();
+    }
+  }
+
+  void _dismissInvalid() {
+    ++_epoch;
+    _driver.stop();
+    _photo = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      final route = ModalRoute.of(context);
+      if (route != null && route.isActive) {
+        Navigator.of(context).removeRoute(route);
+      }
+    });
+  }
+
+  bool _current(int epoch) {
+    if (!mounted || epoch != _epoch) {
+      return false;
+    }
+    final auth = ref.read(authProvider);
+    return auth.isAuthenticated &&
+        auth.sessionGeneration == _generation &&
+        auth.user?.id == _userId;
+  }
+
+  void _interrupted() {
+    ++_epoch;
+    _driver.stop();
+    if (mounted) {
+      setState(() {
+        _waiting = false;
+        _capturing = false;
+        _ready = false;
+        _photo = null;
+        _error = 'Kamera dihentikan. Pilih Coba kamera lagi untuk melanjutkan.';
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _interrupted();
+    }
+  }
+
+  Future<void> _start() async {
+    final epoch = ++_epoch;
+    if (!_current(epoch)) {
+      return;
+    }
+    setState(() {
+      _waiting = true;
+      _ready = false;
+      _photo = null;
+      _error = null;
+      _preview = _driver.buildPreview();
+    });
+    try {
+      await _driver.start();
+      if (_current(epoch)) {
+        setState(() {
+          _waiting = false;
+          _ready = true;
+        });
+      }
+    } on ProfileCameraFailure catch (e) {
+      if (_current(epoch)) {
+        setState(() {
+          _waiting = false;
+          _error = e.message;
+        });
+      }
+    } catch (_) {
+      if (_current(epoch)) {
+        setState(() {
+          _waiting = false;
+          _error =
+              'Kamera belum dapat dibuka. Anda tetap dapat memilih foto dari perangkat.';
+        });
+      }
+    }
+  }
+
+  Future<void> _capture() async {
+    if (!_ready || _capturing) {
+      return;
+    }
+    final epoch = _epoch;
+    setState(() => _capturing = true);
+    try {
+      final photo = await _driver.capture().timeout(
+        const Duration(seconds: 10),
+      );
+      if (!_current(epoch)) {
+        return;
+      }
+      _driver.stop();
+      setState(() {
+        _photo = photo;
+        _ready = false;
+        _capturing = false;
+        _preview = null;
+      });
+    } catch (_) {
+      if (_current(epoch)) {
+        _driver.stop();
+        setState(() {
+          _ready = false;
+          _capturing = false;
+          _error =
+              'Foto belum dapat diambil. Coba kamera lagi atau pilih dari perangkat.';
+        });
+      }
+    }
+  }
+
+  void _close([ProfileCameraPhoto? photo]) {
+    ++_epoch;
+    _driver.stop();
+    Navigator.of(context).pop(photo);
+  }
+
+  @override
+  void dispose() {
+    ++_epoch;
+    widget.ownerAlive.removeListener(_ownerChanged);
+    _photo = null;
+    _driver.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(authProvider, (_, auth) {
+      if (auth.sessionGeneration != _generation ||
+          auth.user?.id != _userId ||
+          !auth.isAuthenticated) {
+        _dismissInvalid();
+      }
+    });
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          ++_epoch;
+          _driver.stop();
+        }
+      },
+      child: AlertDialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        title: const Text('Ambil foto profil'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Izinkan kamera saat browser meminta. Foto hanya diunggah setelah Anda menyimpan perubahan profil.',
+                ),
+                const SizedBox(height: 16),
+                AspectRatio(
+                  aspectRatio: 4 / 3,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: ColoredBox(
+                      color: StudentWebTheme.paleTeal,
+                      child: _photo != null
+                          ? Image.memory(
+                              _photo!.bytes,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Center(
+                                child: Text(
+                                  'Pratinjau tidak tersedia. Ambil ulang foto.',
+                                ),
+                              ),
+                            )
+                          : _preview ??
+                                const Center(
+                                  child: Icon(Icons.videocam_off_outlined),
+                                ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (_waiting)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      'Menunggu izin atau persiapan kamera… Anda dapat membatalkan kapan saja.',
+                    ),
+                  ),
+                if (_error != null) _ProfileNotice(_error!, error: true),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => _close(), child: const Text('Batal')),
+          if (_photo != null) ...[
+            OutlinedButton(onPressed: _start, child: const Text('Ambil ulang')),
+            FilledButton(
+              onPressed: () => _close(_photo),
+              child: const Text('Gunakan foto'),
+            ),
+          ] else if (_ready)
+            FilledButton(
+              onPressed: _capturing ? null : _capture,
+              child: Text(_capturing ? 'Mengambil foto…' : 'Ambil foto'),
+            )
+          else if (!_waiting)
+            OutlinedButton(
+              onPressed: _start,
+              child: const Text('Coba kamera lagi'),
+            ),
+        ],
+      ),
+    );
+  }
+}

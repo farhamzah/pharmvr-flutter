@@ -1,0 +1,205 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Models\User;
+use App\Services\Obe\ObeDocument;
+use App\Services\Onboarding\EmailIdentity;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Filesystem\Filesystem;
+use Illuminate\Foundation\ProviderRepository;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
+use Laravel\Sanctum\SanctumServiceProvider;
+
+$app = require __DIR__ . '/bootstrap.php';
+$packages = [
+    'laravel/sanctum' => ['providers' => [SanctumServiceProvider::class]],
+];
+file_put_contents($app->getCachedPackagesPath(), '<?php return ' . var_export($packages, true) . ';', LOCK_EX);
+$repository = new class($app, new Filesystem(), $app->getCachedServicesPath()) extends ProviderRepository {
+    public function prepare(array $providers): void
+    {
+        $this->compileManifest($providers);
+    }
+
+    public function writeManifest($manifest)
+    {
+        if (file_put_contents($this->manifestPath, '<?php return ' . var_export($manifest, true) . ';', LOCK_EX) === false) {
+            throw new RuntimeException('Local fixture service cache could not be created.');
+        }
+
+        return array_merge(['when' => []], $manifest);
+    }
+};
+$repository->prepare(ServiceProvider::defaultProviders()->merge([
+    SanctumServiceProvider::class,
+    ...require $app->basePath('bootstrap/providers.php'),
+])->toArray());
+
+$run = getenv('PHARMVR_RND_QA_MARIA_RUN');
+$isMaria = is_string($run) && preg_match('/\Amaria-[a-f0-9]{16}\z/D', $run) === 1;
+$runtime = dirname(__DIR__) . '/runtime' . ($isMaria ? '/' . $run : '');
+$file = $runtime . '/main.sqlite';
+$authFile = $runtime . '/fixture-auth.json';
+$captureBrowserLogin = $isMaria && getenv('PHARMVR_RND_QA_BROWSER_LOGIN') === '1';
+$browserLogins = [];
+if (($isMaria || is_file($file)) && is_file($authFile)) {
+    echo "Existing main-app synthetic fixture available.\n";
+    exit;
+}
+if ((is_file($file) && filesize($file) > 0) || is_file($authFile)) {
+    throw new RuntimeException('Partial fixture. Use a separate candidate directory to retain earlier artifacts.');
+}
+if (!$isMaria) {
+    touch($file);
+}
+
+try {
+    $kernel = $app->make(Kernel::class);
+    $kernel->bootstrap();
+    if ($isMaria) {
+        $identity = DB::selectOne('SELECT DATABASE() AS db, @@port AS port, @@datadir AS datadir, VERSION() AS version, @@explicit_defaults_for_timestamp AS explicit_timestamp_defaults');
+        $expectedDirectory = realpath($runtime . '/data');
+        if ($identity->db !== 'pharmvr_wave3_synthetic'
+            || (int) $identity->port !== (int) getenv('PHARMVR_RND_QA_MARIA_PORT')
+            || strcasecmp((string) realpath($identity->datadir), (string) $expectedDirectory) !== 0
+            || !str_contains($identity->version, 'MariaDB')) {
+            throw new RuntimeException('MariaDB identity failed before schema writes.');
+        }
+        if ($kernel->call('migrate', ['--force' => true]) !== 0) {
+            throw new RuntimeException('Main migrations did not complete. ' . $kernel->output());
+        }
+        file_put_contents($runtime . '/schema-proof.json', json_encode([
+            'database_engine' => $identity->version,
+            'database_identity' => 'isolated loopback',
+            'explicit_timestamp_defaults' => (bool) $identity->explicit_timestamp_defaults,
+            'main_migrations' => DB::table('migrations')->orderBy('id')->pluck('migration')->all(),
+        ], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT));
+        echo "Main MariaDB migrations complete.\n";
+    }
+    $tokens = DB::transaction(function () use ($isMaria, $captureBrowserLogin, &$browserLogins): array {
+        if (!$isMaria) {
+            DB::unprepared(file_get_contents(__DIR__ . '/schema.sql'));
+        }
+        $tokens = [];
+        $accounts = [
+            1 => ['teacher', 'instructor', 'active'],
+            2 => ['student', 'student', 'active'],
+            3 => ['other_teacher', 'instructor', 'active'],
+            4 => ['other_student', 'student', 'active'],
+            5 => ['inactive', 'student', 'inactive'],
+            9 => ['fixture_admin', 'admin', 'active'],
+        ];
+        if (getenv('PHARMVR_RESEARCH_PREVIEW_ENABLED') === 'true' && app()->environment('local')) {
+            $accounts += [
+                6 => ['fixture_research_admin', 'admin', 'active'],
+                8 => ['fixture_nonresearch_admin', 'admin', 'active'],
+                10 => ['fixture_second_observer', 'admin', 'active'],
+            ];
+        }
+        $productReportFixture = getenv('PHVR_W13_PRODUCT_REPORT_FIXTURE') === '1'
+            && app()->environment('local') && $isMaria;
+        if ($productReportFixture) {
+            $accounts[11] = ['fixture_production_student', 'student', 'active'];
+        }
+        foreach ($accounts as $id => [$key, $role, $status]) {
+            $password = bin2hex(random_bytes(20));
+            $email = $key . '@fixture.invalid';
+            if ($captureBrowserLogin && in_array($key, ['student', 'teacher'], true)) {
+                $browserLogins[$key] = ['email' => $email, 'password' => $password];
+            }
+            DB::table('users')->insert([
+                'id' => $id, 'name' => 'SIM ' . $key, 'email' => $email,
+                'role' => $role, 'status' => $status, 'password' => password_hash($password, PASSWORD_BCRYPT),
+                ...($key === 'fixture_production_student' ? ['email_verified_at' => now()] : []),
+                ...($isMaria ? ['email_identity_key' => EmailIdentity::key($email)] : []),
+            ]);
+            if ($key === 'fixture_admin') {
+                continue;
+            }
+            $tokens[$key] = User::findOrFail($id)->createToken('rnd-qa-parent-app', ['*'])->plainTextToken;
+            if ($key === 'student' && app()->environment('staging')) {
+                $subject = User::findOrFail($id);
+                $ability = [\App\Services\RndPilot\RndPilotAdmission::PRIVATE_OBJECT_ABILITY];
+                $tokens['scoped_reviewer'] = $subject->createToken('rnd-qa-scoped', $ability, now()->addHour())->plainTextToken;
+                $tokens['unbounded_reviewer'] = $subject->createToken('rnd-qa-unbounded', $ability)->plainTextToken;
+                $tokens['expired_reviewer'] = $subject->createToken('rnd-qa-expired', $ability, now()->subMinute())->plainTextToken;
+            }
+            if (in_array($key, ['teacher', 'other_teacher'], true)) {
+                $tokens[$key . '_web'] = ['email' => $email, 'password' => $password];
+            }
+        }
+
+        DB::table('cohorts')->insert([
+            ['id' => 1, 'name' => 'SIM Kelas A', 'status' => 'active'],
+            ['id' => 2, 'name' => 'SIM Kelas B', 'status' => 'active'],
+        ]);
+        if ($productReportFixture) {
+            DB::table('cohort_user')->insert(['user_id' => 11, 'cohort_id' => 2, 'role_in_cohort' => 'student']);
+        }
+        foreach ([[1, 1, 'instructor'], [2, 1, 'student'], [3, 2, 'instructor'], [4, 2, 'student']] as [$user, $cohort, $role]) {
+            DB::table('cohort_user')->insert(['user_id' => $user, 'cohort_id' => $cohort, 'role_in_cohort' => $role]);
+        }
+        DB::table('learning_data_purposes')->insert([
+            'user_id' => 2, 'purpose' => 'technical_fixture', 'run_id' => (string) Str::uuid(),
+            ...($isMaria ? ['created_at' => now('UTC')] : []),
+        ]);
+
+        $document = [
+            'schema_version' => 1,
+            'course' => ['code' => 'SIM-RND', 'name' => 'RPS simulasi teknis'],
+            'nodes' => array_fill_keys(ObeDocument::KINDS, []),
+        ];
+        $documents = app(ObeDocument::class);
+        $documents->assertDraft($document);
+        $hash = $documents->hash($document);
+        $working = ['operational_publication' => [
+            'schema_version' => 1, 'mode' => 'working', 'version_id' => 1, 'course_id' => 1,
+            'version_number' => 1, 'version_revision' => 1, 'document_sha256' => $hash,
+            'published_by' => 9, 'published_at' => now('UTC')->subHour()->toIso8601String(),
+            'reason' => 'Canonical main fixture, not official', 'academic_approval' => false,
+        ]];
+        DB::table('obe_courses')->insert(['id' => 1, 'code' => 'SIM-RND', 'title' => 'RPS simulasi teknis', 'revision' => 1]);
+        DB::table('obe_course_versions')->insert([
+            'id' => 1, 'course_id' => 1, 'number' => 1, 'status' => 'working', 'revision' => 1,
+            'document' => json_encode($document, JSON_THROW_ON_ERROR),
+            'provenance' => json_encode($working, JSON_THROW_ON_ERROR),
+            ...($isMaria ? ['editor_id' => 9] : []),
+        ]);
+        DB::table('obe_course_assignments')->insert([
+            'cohort_id' => 1, 'course_id' => 1, 'version_id' => 1, 'revision' => 1, 'status' => 'active',
+            ...($isMaria ? ['assigned_by' => 9, 'assigned_at' => now('UTC')] : []),
+        ]);
+        $slug = 'rnd-s05-s06-technical-pilot';
+        DB::table('training_modules')->insert(['id' => 10, 'slug' => $slug, 'title' => 'Draf R&D S05–S06']);
+        DB::table('scenes')->insert(['id' => 20, 'training_module_id' => 10, 'slug' => $slug, 'title' => 'R&D teknis']);
+        DB::table('technical_learning_grants')->insert([
+            'id' => (string) Str::uuid(), 'user_id' => 2, 'cohort_id' => 1, 'module_id' => 10, 'scene_id' => 20,
+            'rps_version_id' => 1, 'rps_document_hash' => $hash, 'assignment_revision' => 1, 'revision' => 1,
+            'approved_by' => 9, 'approved_at' => now('UTC')->subMinutes(5)->format('Y-m-d H:i:s'),
+            'expires_at' => now('UTC')->addHours(8)->format('Y-m-d H:i:s'), 'approval_reason' => 'Local synthetic QA grant',
+        ]);
+
+        return $tokens;
+    });
+} catch (Throwable $error) {
+    if ($app->bound('db')) {
+        DB::disconnect();
+    }
+    if (!$isMaria && is_file($file)) {
+        unlink($file);
+    }
+    throw $error;
+}
+
+file_put_contents($authFile, json_encode($tokens, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT) . PHP_EOL, LOCK_EX);
+if ($captureBrowserLogin) {
+    $loginFile = $runtime . '/fixture-login.json';
+    if (file_put_contents($loginFile, json_encode($browserLogins, JSON_THROW_ON_ERROR) . PHP_EOL, LOCK_EX) === false) {
+        throw new RuntimeException('Local browser fixture could not be prepared.');
+    }
+    chmod($loginFile, 0600);
+}
+echo $isMaria ? "Main Laravel source booted against isolated MariaDB.\n" : "Main Laravel source booted against isolated SQLite.\n";

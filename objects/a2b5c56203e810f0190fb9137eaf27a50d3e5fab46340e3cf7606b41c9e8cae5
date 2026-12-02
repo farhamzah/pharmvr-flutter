@@ -1,0 +1,83 @@
+"""Capture the existing Student result after one isolated Wave 4 synthetic trial."""
+
+import json
+import os
+import sys
+from hashlib import sha256
+from pathlib import Path
+from urllib.request import Request
+
+
+STUDENT = Path(__file__).resolve().parent
+sys.path.insert(0, str(STUDENT.parent / "backend-main" / "qa"))
+import verify_hsg as hsg
+import verify_http as http
+
+
+def main():
+    base = os.environ["PHARMVR_RND_API"]
+    assert base == "http://127.0.0.1:8793" and os.getenv("PHARMVR_RND_QA_MARIA_RUN")
+    schema_bytes = Path(os.environ["PHARMVR_RND_SCHEMA_PROOF"]).read_bytes()
+    schema = json.loads(schema_bytes)
+    assert "MariaDB" in schema["database_engine"]
+    http.TOKENS = json.loads(Path(os.environ["PHARMVR_RND_FIXTURE_AUTH"]).read_text(encoding="utf-8"))
+    trial = http.call(base, http.ROOT_API, "student", {"mode": "assessment"}, 201)
+    trial_id = trial["id"]
+    own_path = http.OWN + trial_id
+    hsg_path = http.ROOT_API + "/" + trial_id + "/hsg-assessment/events"
+    trial, _ = http.step(base, trial, "choose_route", {"route": "wet"})
+    trial, _ = http.step(base, trial, "verify_readiness", {"material": True, "equipment": True})
+    before = http.call(base, own_path, "student")
+    assert before == trial and before["criteria"]["S05-R04"]["points"] is None
+    actions = [
+        ("set_parameters", {"values": hsg.INPUT}),
+        ("set_guard", {"closed": True}),
+        ("start", {}),
+        ("stop", {}),
+    ]
+    for revision, (action, values) in enumerate(actions):
+        result = http.call(base, hsg_path, "student", hsg.operation(action, revision, values))
+        assert result["hmi"]["revision"] == revision + 1
+    assert http.call(base, own_path, "student") == before
+
+    for action, values in [("operate_wet", {}), ("collect_sample", {}), ("transfer_sample", {})]:
+        trial, _ = http.step(base, trial, action, values)
+    trial, _ = http.step(base, trial, "receive_sample", {"label": trial["label"]})
+    trial, _ = http.step(base, trial, "run_test", {"sample": "granule"})
+    trial, _ = http.step(base, trial, "run_test", {"sample": "comparison"})
+    trial, _ = http.step(base, trial, "submit_interpretation", {"reason": "Interpretasi data sintetis."})
+
+    request = Request(base + own_path, headers={
+        "Accept": "application/json", "Authorization": "Bearer " + http.TOKENS["student"],
+    })
+    with http.HTTP.open(request, timeout=20) as response:
+        assert response.status == 200
+        wire = response.read()
+    envelope = json.loads(wire)
+    data = envelope["data"]
+    assert envelope["success"] and data == trial and data["stage"] == "complete"
+    assert data["viewer_role"] == "student" and data["dataset_kind"] == "SYNTHETIC"
+    assert data["official_grade_available"] is False and "hsg_assessment" not in data
+    assert not any(token.encode() in wire for token in http.TOKENS.values() if isinstance(token, str))
+    (STUDENT / "WAVE4-STUDENT-LEGACY-WIRE.json").write_bytes(wire)
+    receipt = {
+        "trial_id": trial_id,
+        "database_engine": schema["database_engine"],
+        "migration_count": len(schema["main_migrations"]),
+        "schema_proof_sha256": sha256(schema_bytes).hexdigest(),
+        "http_status": 200,
+        "source": "main Laravel Student GET via loopback fixture; no browser",
+        "path": own_path,
+        "hsg_revisions": [1, 2, 3, 4],
+        "legacy_projection_unchanged_by_hsg": True,
+        "legacy_completion_steps": 7,
+        "sha256": sha256(wire).hexdigest(),
+    }
+    (STUDENT / "WAVE4-STUDENT-LEGACY-WIRE-RECEIPT.json").write_text(
+        json.dumps(receipt, indent=2) + "\n", encoding="utf-8",
+    )
+    print("PASS fresh Wave4 MariaDB Student legacy readback and HSG isolation.")
+
+
+if __name__ == "__main__":
+    main()

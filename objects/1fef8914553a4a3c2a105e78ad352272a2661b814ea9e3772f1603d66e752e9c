@@ -1,0 +1,84 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/dio_provider.dart';
+import '../../../../core/network/session_task.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../data/repositories/own_learning_results_repository.dart';
+import '../../domain/models/own_learning_results.dart';
+
+final ownLearningResultsRepositoryProvider =
+    Provider<OwnLearningResultsRepository>(
+      (ref) => OwnLearningResultsRepository(ref.watch(dioProvider)),
+    );
+
+/// Volatile own-history read. No retry, grant, polling or persistent result cache.
+/// UI must use BOTH skipLoading flags false and invalidate explicitly to retry;
+/// never expose AsyncValue's previous data during an identity change or reload.
+final ownLearningResultsProvider =
+    FutureProvider.autoDispose<OwnLearningResults>((ref) async {
+      final identity = ref.watch(
+        authProvider.select(
+          (s) => (
+            s.isAuthenticated,
+            s.sessionGeneration,
+            s.user?.id,
+            s.user?.role,
+            s.token,
+          ),
+        ),
+      );
+      if (!identity.$1 ||
+          identity.$3 is! int ||
+          (identity.$3 as int) <= 0 ||
+          identity.$5 == null ||
+          identity.$5!.isEmpty) {
+        throw const OwnLearningResultsFailure(
+          OwnLearningResultsFailureKind.authentication,
+        );
+      }
+      if (identity.$4?.toLowerCase() != 'student') {
+        throw const OwnLearningResultsFailure(
+          OwnLearningResultsFailureKind.denied,
+        );
+      }
+      final task = SessionTask(ref);
+      final cancel = CancelToken();
+      ref.onDispose(() => cancel.cancel());
+      bool current() {
+        if (!task.isCurrent) return false;
+        final now = ref.read(authProvider);
+        return now.isAuthenticated &&
+            now.sessionGeneration == identity.$2 &&
+            now.user?.id == identity.$3 &&
+            now.user?.role == identity.$4 &&
+            now.token == identity.$5;
+      }
+
+      try {
+        final result = await ref
+            .watch(ownLearningResultsRepositoryProvider)
+            .getOwn(cancelToken: cancel)
+            .timeout(
+              const Duration(seconds: 15),
+              onTimeout: () {
+                cancel.cancel();
+                throw const OwnLearningResultsFailure(
+                  OwnLearningResultsFailureKind.network,
+                );
+              },
+            );
+        if (!current()) {
+          throw const OwnLearningResultsFailure(
+            OwnLearningResultsFailureKind.cancelled,
+          );
+        }
+        return result;
+      } catch (_) {
+        if (!current()) {
+          throw const OwnLearningResultsFailure(
+            OwnLearningResultsFailureKind.cancelled,
+          );
+        }
+        rethrow;
+      }
+    }, retry: (_, _) => null);

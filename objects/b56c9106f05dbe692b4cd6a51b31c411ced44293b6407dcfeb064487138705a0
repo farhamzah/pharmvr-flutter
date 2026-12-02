@@ -1,0 +1,21 @@
+from pathlib import Path
+import hashlib,json,subprocess,os
+base=Path('E:/Flutter/pharmvrpro/output/PharmVR-P1-Wave11-20261130')
+root=base/'student-app/web-source';out=Path(__file__).parent
+sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+new=['lib/features/rnd_obe_draft/domain/models/rnd_obe_draft.dart','lib/features/rnd_obe_draft/data/repositories/rnd_obe_draft_repository.dart','lib/features/rnd_obe_draft/presentation/providers/rnd_obe_draft_provider.dart','test/rnd_obe_draft/rnd_obe_draft_model_test.dart','test/rnd_obe_draft/rnd_obe_draft_repository_test.dart','test/rnd_obe_draft/fixtures/wire.json']
+assert all(not(root/p).exists() for p in new)
+paths=[p for folder in ['lib/core','lib/features'] for p in (root/folder).rglob('*.dart')]+[root/'pubspec.yaml',root/'pubspec.lock']
+pins={p.relative_to(root).as_posix():sha(p) for p in sorted(paths)}
+receipt={'owner':'B shared Flutter only','root':str(root),'new_paths':{p:None for p in new},'preserved':pins,'wave10_not_modified':True,'no_build_deploy_flag_activation':True}
+(out/'LEASE-BASELINE.json').write_text(json.dumps(receipt,indent=2),encoding='utf8')
+sdk=Path('E:/Project IT/flutter');v=json.loads((sdk/'bin/cache/flutter.version.json').read_text(encoding='utf8'))
+assert v['frameworkVersion']=='3.41.4' and v['dartSdkVersion']=='3.11.1'
+env=dict(os.environ);env['CI']='true';env['FLUTTER_SUPPRESS_ANALYTICS']='true'
+with (out/'METADATA-ATTEMPT.json').open('x',encoding='utf8') as f:json.dump({'sdk':v,'offline':True,'enforce_lockfile':True},f)
+with (out/'metadata.log').open('w',encoding='utf8') as log:
+    r=subprocess.run([str(sdk/'bin/cache/dart-sdk/bin/dart.exe'),str(sdk/'bin/cache/flutter_tools.snapshot'),'--no-version-check','pub','get','--offline','--enforce-lockfile'],cwd=root,env=env,stdout=log,stderr=subprocess.STDOUT)
+drift=[p for p,h in pins.items() if sha(root/p)!=h]
+result={'exit':r.returncode,'preserved_source_drift':drift,'lock_sha256':sha(root/'pubspec.lock'),'sdk':v['frameworkVersion'],'dart':v['dartSdkVersion'],'metadata_ready':(root/'.dart_tool/package_config.json').exists()}
+(out/'METADATA-RESULT.json').write_text(json.dumps(result,indent=2),encoding='utf8')
+print(json.dumps(result));assert r.returncode==0 and not drift

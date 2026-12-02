@@ -1,0 +1,261 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\RndPilot;
+
+use App\Models\User;
+use Closure;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+final class TrialService
+{
+    public function __construct(
+        private readonly TrialTransition $transition,
+        private readonly EvidenceAssessment $assessment,
+    ) {}
+
+    public function start(User $actor, string $mode): array
+    {
+        abort_unless($actor->isStudent(), 403);
+        $enrollment = $this->enrollment($actor->id);
+        abort_if($enrollment === null, 403);
+
+        $snapshot = PilotFixture::snapshot();
+        $state = [
+            'id' => (string) Str::uuid(),
+            'stage' => 'route',
+            'mode' => $mode,
+            'sequence' => 0,
+            'hold' => false,
+            'lot_id' => null,
+            'sample_id' => null,
+            'comparison_sample_id' => null,
+            'label' => null,
+            'measurements' => [],
+            'review_revision' => 0,
+            'official_grade_available' => false,
+            'dataset_kind' => $snapshot['dataset_kind'],
+            'scenario_version' => $snapshot['scenario_version'],
+            'rubric_version' => $snapshot['rubric_version'],
+            'assessment_engine_version' => $snapshot['engine_version'],
+            'validation_status' => $snapshot['validation_status'],
+            'selected_route' => null,
+            'readiness_verified' => false,
+            'hold_event_id' => null,
+            'fixture_snapshot' => $snapshot,
+        ];
+
+        DB::table('rnd_pilot_trials')->insert([
+            'id' => $state['id'],
+            'student_id' => $actor->id,
+            'teacher_id' => $enrollment->teacher_id,
+            'class_id' => $enrollment->class_id,
+            'version' => 0,
+            'state' => $this->encode($state),
+        ]);
+
+        return $this->project($actor, $state);
+    }
+
+    public function read(User $actor, string $id): array
+    {
+        return DB::transaction(function () use ($actor, $id): array {
+            $row = $this->findTrial($id);
+            $this->assertScoped($actor, $row);
+
+            return $this->project($actor, $this->decode($row->state));
+        });
+    }
+
+    public function event(User $actor, string $id, array $operation): array
+    {
+        abort_unless($actor->isStudent(), 403);
+
+        return $this->mutate($actor, $id, function (array &$state) use ($actor, $operation): bool {
+            if ($this->isIdenticalReplay($state['id'], 'event', $operation['event_id'], $operation)) {
+                return false;
+            }
+
+            abort_unless($operation['sequence'] === $state['sequence'] + 1, 409, 'Urutan bukti sudah berubah.');
+            $result = $this->transition->apply($state, $operation['action'], $operation['input'], $operation['event_id']);
+            $record = [
+                ...$operation,
+                'input' => (object) $operation['input'],
+                ...$result,
+                'received_at' => $this->receivedAt(),
+            ];
+
+            $this->append($state['id'], 'event', $operation['event_id'], $operation['sequence'], $actor->id, $operation, $record);
+            $state['sequence'] = $operation['sequence'];
+
+            return true;
+        });
+    }
+
+    public function review(User $actor, string $id, array $decision): array
+    {
+        abort_unless($actor->isInstructor(), 403);
+
+        return $this->mutate($actor, $id, function (array &$state) use ($actor, $decision): bool {
+            if ($this->isIdenticalReplay($state['id'], 'review', $decision['review_id'], $decision)) {
+                return false;
+            }
+
+            abort_unless($state['mode'] === 'assessment' && $state['stage'] === 'complete' && !$state['hold'], 409, 'Asesmen belum siap ditinjau.');
+            abort_unless($decision['expected_revision'] === $state['review_revision'], 409, 'Revisi tinjauan sudah berubah.');
+            $criterionId = 'S06-R05';
+            $definition = $state['fixture_snapshot']['criteria'][$criterionId] ?? null;
+            abort_unless($definition['reviewable'] ?? false, 409);
+
+            $evidence = $this->assessment->reviewEvidence($this->records($state['id'], 'event'));
+            abort_unless(count($evidence) === 3, 409, 'Bukti pengujian dan interpretasi belum lengkap.');
+
+            $revision = $state['review_revision'] + 1;
+            $record = [
+                'review_id' => $decision['review_id'],
+                'revision' => $revision,
+                'criterion_id' => $criterionId,
+                'level' => $decision['level'],
+                'points' => $this->assessment->pointsForLevel($definition['max_points'], $decision['level']),
+                'note' => $decision['note'],
+                'received_at' => $this->receivedAt(),
+                'evidence_event_ids' => $evidence,
+            ];
+
+            $this->append($state['id'], 'review', $decision['review_id'], $revision, $actor->id, $decision, $record);
+            $state['review_revision'] = $revision;
+
+            return true;
+        });
+    }
+
+    private function mutate(User $actor, string $id, Closure $operation): array
+    {
+        return DB::transaction(function () use ($actor, $id, $operation): array {
+            // SQLite acquires the write lock before reading state or testing an idempotency key.
+            DB::table('rnd_pilot_trials')->where('id', $id)->update(['version' => DB::raw('version')]);
+            $row = $this->findTrial($id);
+            $this->assertScoped($actor, $row);
+            $state = $this->decode($row->state);
+
+            if ($operation($state)) {
+                DB::table('rnd_pilot_trials')->where('id', $id)->update([
+                    'version' => $row->version + 1,
+                    'state' => $this->encode($state),
+                ]);
+            }
+
+            return $this->project($actor, $state);
+        });
+    }
+
+    private function findTrial(string $id): object
+    {
+        $trial = DB::table('rnd_pilot_trials')->where('id', $id)->first();
+        abort_if($trial === null, 404);
+
+        return $trial;
+    }
+
+    private function enrollment(int $studentId): ?object
+    {
+        return DB::table('rnd_pilot_enrollments')->where('student_id', $studentId)->first();
+    }
+
+    private function assertScoped(User $actor, object $trial): void
+    {
+        $enrollment = $this->enrollment($trial->student_id);
+        abort_unless($enrollment
+            && $enrollment->class_id === $trial->class_id
+            && $enrollment->teacher_id === $trial->teacher_id
+            && (($actor->isStudent() && $actor->id === $trial->student_id)
+                || ($actor->isInstructor() && $actor->id === $trial->teacher_id)), 404);
+    }
+
+    private function project(User $actor, array $state): array
+    {
+        $events = $this->records($state['id'], 'event');
+        $reviews = $this->records($state['id'], 'review');
+
+        $state['criteria'] = $this->assessment->evaluate($state, $events, $reviews);
+        $state['events'] = $events;
+        $state['reviews'] = $reviews;
+        $state['measurements'] = (object) $state['measurements'];
+        $state['viewer_role'] = $actor->role;
+        $state['can_review'] = $actor->isInstructor()
+            && $state['mode'] === 'assessment'
+            && $state['stage'] === 'complete'
+            && !$state['hold'];
+        unset($state['fixture_snapshot'], $state['readiness_verified'], $state['hold_event_id']);
+
+        return $state;
+    }
+
+    private function isIdenticalReplay(string $trialId, string $kind, string $id, array $request): bool
+    {
+        $known = DB::table('rnd_pilot_records')
+            ->where(['trial_id' => $trialId, 'kind' => $kind, 'idempotency_key' => $id])
+            ->value('request_hash');
+        if ($known === null) {
+            return false;
+        }
+
+        abort_unless(hash_equals($known, hash('sha256', $this->encode($request))), 409, 'ID pengiriman sudah dipakai dengan isi berbeda.');
+
+        return true;
+    }
+
+    private function append(
+        string $trialId,
+        string $kind,
+        string $id,
+        int $sequence,
+        int $actorId,
+        array $request,
+        array $record,
+    ): void {
+        DB::table('rnd_pilot_records')->insert([
+            'trial_id' => $trialId,
+            'kind' => $kind,
+            'idempotency_key' => $id,
+            'sequence' => $sequence,
+            'actor_id' => $actorId,
+            'request_hash' => hash('sha256', $this->encode($request)),
+            'record' => $this->encode($record),
+        ]);
+    }
+
+    private function records(string $trialId, string $kind): array
+    {
+        return DB::table('rnd_pilot_records')
+            ->where(['trial_id' => $trialId, 'kind' => $kind])
+            ->orderBy('sequence')
+            ->pluck('record')
+            ->map(function (string $json) use ($kind): array {
+                $row = $this->decode($json);
+                if ($kind === 'event') {
+                    $row['input'] = (object) $row['input'];
+                }
+
+                return $row;
+            })
+            ->all();
+    }
+
+    private function receivedAt(): string
+    {
+        return now('UTC')->toISOString();
+    }
+
+    private function encode(array $value): string
+    {
+        return json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function decode(string $value): array
+    {
+        return json_decode($value, true, flags: JSON_THROW_ON_ERROR);
+    }
+}

@@ -1,0 +1,492 @@
+"""Build local learner projections and the separately held validation packet."""
+
+from collections import Counter
+from hashlib import sha256
+from pathlib import Path
+import json
+import sys
+
+from deterministic_review import RULES
+from science_activities import DATASETS, METHODS, MODULES, REFERENCES
+
+
+HERE = Path(__file__).resolve().parent
+PREVIOUS = HERE.parents[1] / "PharmVR-P1-Next-20261129" / "content"
+LOCAL = HERE.parents[1] / "PharmVR-P1-Local-20261129" / "content"
+MODES = ("training", "practice", "assessment")
+VARIANTS = ("normal", "deviation")
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write(name, data):
+    path = HERE / name
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def file_hash(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def verify(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def authored_cases():
+    cases = {}
+    for line in (HERE / "case-activities.txt").read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("@"):
+            case_id = line.removeprefix("@")
+            verify(case_id not in cases, f"Duplicate authored case: {case_id}")
+            cases[case_id] = {}
+            continue
+        key, prompt, target, alternative, rationale = (field.strip() for field in line.split("|"))
+        verify(key not in cases[case_id], f"Duplicate activity for {case_id}: {key}")
+        verify((target == "-") == (alternative == "-"), f"Missing choice alternative: {case_id}/{key}")
+        cases[case_id][key] = (prompt, target, alternative, rationale)
+    return cases
+
+
+def opaque_choice(case_id, key, label):
+    digest = sha256(f"{case_id}/{key}/{label}".encode("utf-8")).hexdigest()
+    return {"id": f"p-{digest[:12]}", "label": label}
+
+
+def build_activities(registry, definitions, catalog):
+    cases = registry["casesById"]
+    authored = authored_cases()
+    modules = {module["id"]: module for module in catalog["modules"]}
+    verify(set(authored) == set(cases), "Case identities drifted")
+    projections = {
+        mode: {
+            "schema_version": 1,
+            "mode": mode,
+            "data_origin": "SYNTHETIC",
+            "official_grade_available": False,
+            "casesById": {},
+        }
+        for mode in MODES
+    }
+    fixtures = {}
+    for case_id, case in cases.items():
+        links = [registry["moduleLinksById"][m][case_id] for m in case["moduleIds"]]
+        activity = authored[case_id]
+        normal = {key for link in links for key in link["evidenceKeysByVariant"]["normal"]}
+        dev = {key for link in links for key in link["evidenceKeysByVariant"]["deviation"]} - normal
+        verify(normal == set(activity), f"Normal evidence mismatch: {case_id}")
+        verify(dev == {"incident", "decision", "recheck"}, f"Deviation evidence mismatch: {case_id}")
+        catalog_cases = [
+            item for module_id in case["moduleIds"]
+            for item in modules[module_id]["scenarios"] if item["id"] == case_id
+        ]
+        primary = catalog_cases[0]
+        signals = list(dict.fromkeys(item["deviation"]["signal"] for item in catalog_cases))
+        activity = {
+            **activity,
+            "incident": (
+                "Rekam penyimpangan yang terlihat selama latihan.",
+                "Rekam kondisi dan identitas bukti yang terdampak",
+                "Tulis status normal tanpa mencatat kejadian",
+                "Pisahkan pengamatan pertama dari dugaan penyebab dan catat identitas bukti.",
+            ),
+            "decision": (
+                "Pilih tindakan untuk pekerjaan yang terdampak penyimpangan.",
+                "Tahan proses atau bukti yang terdampak untuk ditinjau",
+                "Lanjutkan proses dan abaikan kejadian",
+                "Tahan bagian yang terdampak dan lindungi catatan asli. Tinjauan menentukan tindakan berikutnya.",
+            ),
+            "recheck": (
+                "Periksa ulang kondisi setelah penanganan dan rekam hasil.",
+                "Tautkan hasil baru ke insiden dan hasil awal",
+                "Ganti hasil awal dengan hasil baru",
+                "Simpan hasil sebelumnya, alasan pemeriksaan ulang dan status bukti setelah koreksi.",
+            ),
+        }
+        common = {
+            "case_id": case_id,
+            "title": primary["title"],
+            "room_ids": case["roomIds"],
+            "module_ids": case["moduleIds"],
+            "scale": case["scale"],
+            "revision": case["revision"],
+            "deviation_observation": signals[0],
+        }
+        training_lines = " ".join(MODULES[module_id][4] for module_id in case["moduleIds"])
+        practice_lines = " ".join(MODULES[module_id][5] for module_id in case["moduleIds"])
+        mode_vira = {
+            "training": {
+                "role": "instruktur_rnd",
+                "opening": f"Selamat datang di PharmVR. {training_lines}",
+                "model": "Perhatikan hubungan observasi, keputusan, dan catatan. Ulangi langkah model dan jelaskan alasan Anda.",
+            },
+            "practice": {
+                "role": "pendamping_rnd",
+                "opening": "Kerjakan kasusnya sendiri dan catat alasan Anda. Jika buntu, minta satu petunjuk untuk menentukan apa yang perlu diperiksa.",
+                "reflection": practice_lines,
+            },
+            "assessment": {
+                "role": "pengawas_assessment",
+                "opening": "Kerjakan kasus dan simpan bukti sesuai tugas. Sampaikan kendala teknis melalui bantuan.",
+            },
+        }
+        mode_steps = {mode: [] for mode in MODES}
+        responses = {}
+        for index, (key, (prompt, target, alternative, rationale)) in enumerate(activity.items()):
+            is_open = target == "-"
+            correct = None if is_open else opaque_choice(case_id, key, target)
+            choices = [] if is_open else sorted(
+                [correct, opaque_choice(case_id, key, alternative)], key=lambda row: row["id"],
+            )
+            step = {
+                "id": f"{case_id}-step-{index + 1:02}",
+                "prompt": prompt,
+                "control": "text" if is_open else "choice",
+                "choices": choices,
+                "evidence_key": key,
+                "evidence_source": definitions[key]["source"],
+                "variant": "deviation" if key in dev else "both",
+            }
+            mode_steps["assessment"].append(step)
+            note = f"Contoh latihan: {target}. {rationale}" if correct else f"Contoh pendekatan: {rationale}"
+            mode_steps["training"].append({**step, "demonstration": note})
+            mode_steps["practice"].append({**step, "hint": rationale})
+            responses[step["id"]] = {
+                "evidence_key": key,
+                "synthetic_choice_id": correct["id"] if correct else None,
+                "review_focus": rationale,
+            }
+        fixtures[case_id] = {
+            "fixture_id": f"SYN-{case_id}-V1",
+            "case_id": case_id,
+            "variants": list(VARIANTS),
+            "initial_card_id": f"SYN-{case_id}-A",
+            "paired_card_id": f"SYN-{case_id}-B",
+            "scale": case["scale"],
+            "observable_synthetic_deviations": signals,
+            "authentic_mode_semantics": {
+                "training": "Demonstrate actions and narrate a model before replication.",
+                "practice": "Learner performs the work; offer a hint only on request.",
+                "assessment": "Present task controls with neutral messages; no coaching or answer feedback.",
+            },
+            "case_reference_ids": list(dict.fromkeys(
+                source for module_id in case["moduleIds"] for source in modules[module_id]["referenceIds"]
+            )),
+            "private_fixture_responses": responses,
+        }
+        for mode in MODES:
+            projections[mode]["casesById"][case_id] = {
+                **common, "steps": mode_steps[mode], "vira": mode_vira[mode],
+            }
+    return projections, fixtures
+
+
+def write_activities(projections):
+    permitted_step = {"id", "prompt", "control", "choices", "evidence_key", "evidence_source", "variant"}
+    permitted_case = {"case_id", "title", "room_ids", "module_ids", "scale", "revision", "deviation_observation", "steps", "vira"}
+    for case in projections["assessment"]["casesById"].values():
+        verify(set(case) == permitted_case, f"Unexpected assessment fields in {case['case_id']}")
+        verify(set(case["vira"]) == {"role", "opening"}, "Assessment Vira exposes extra data")
+        for step in case["steps"]:
+            verify(set(step) == permitted_step, "Assessment step exposes extra data")
+            verify(all(set(choice) == {"id", "label"} for choice in step["choices"]), "Extra assessment choice fields")
+    return [write(f"station-{mode}.v1.json", projections[mode]) for mode in MODES]
+
+
+def inputs():
+    registry_path = PREVIOUS / "registry.v1.json"
+    evidence_path = PREVIOUS / "evidence-definitions.v1.json"
+    reviewer_path = PREVIOUS / "reviewer-method-review.v1.json"
+    catalog_path = LOCAL / "curriculum-content.v1.json"
+    return registry_path, evidence_path, reviewer_path, catalog_path
+
+
+def project_evidence(keys, definitions):
+    return [
+        {
+            "evidence_key": key,
+            "source": definitions[key]["source"],
+            "required_fields": definitions[key]["shape"]["required"],
+            "validity_condition": definitions[key]["validityCondition"],
+        }
+        for key in keys
+    ]
+
+
+def review_rubric(registry, definitions, catalog, reviewer):
+    source_criteria = {
+        criterion["id"]: criterion
+        for module in catalog["modules"]
+        for criterion in module["rubric"]
+    }
+    recommendations = reviewer["recommendationsByCriterionId"]
+    verify(set(source_criteria) == set(registry["criteriaById"]), "Rubric identity mismatch")
+    verify(
+        set(recommendations) == {
+            identifier for identifier, row in registry["criteriaById"].items()
+            if row["legacyAuthority"] == "REVIEWER"
+        },
+        "Reviewer recommendation scope drift",
+    )
+    module_maxima = Counter()
+    criteria = {}
+    for identifier, row in registry["criteriaById"].items():
+        source = source_criteria[identifier]
+        module_maxima[row["moduleId"]] += row["maxPoints"]
+        for key in ("label", "maxPoints", "indicatorId", "evidenceKeys"):
+            verify(row[key] == source[key], f"Rubric {key} drift: {identifier}")
+        proposal = recommendations.get(identifier)
+        method = proposal["recommendedMethod"] if proposal else "DETERMINISTIC_CANDIDATE"
+        linked_cases = {
+            case_id: link["canonicalRevision"]
+            for case_id, link in registry["moduleLinksById"][row["moduleId"]].items()
+            if identifier in link["mappedCriterionIds"]
+        }
+        verify(bool(linked_cases), f"Criterion without scenario: {identifier}")
+        registry_projection = project_evidence(row["evidenceKeys"], definitions)
+        entry = {
+            "criterion_id": identifier,
+            "module_id": row["moduleId"],
+            "indicator_id": row["indicatorId"],
+            "label": row["label"],
+            "maximum_points_locked": row["maxPoints"],
+            "descriptor_levels_draft": source["descriptors"],
+            "linked_case_revisions": linked_cases,
+            "method": method,
+            "evidence_projection": registry_projection,
+            "state": "METHOD_APPROVAL_PENDING",
+            "approved_rule_ref": None,
+            "executable": False,
+            "official_score": None,
+        }
+        if method == "DETERMINISTIC_CANDIDATE":
+            rule_type, specification = RULES[identifier]
+            entry["candidate_rule"] = {
+                "type": rule_type,
+                "specification": specification,
+                "source_version_and_fixture_binding": None,
+                "signed_acceptable_alternatives": None,
+                "acceptance_tolerances": None,
+                "approval_dependency": proposal["needsApproval"] if proposal else "Signed method, expected behavior, counterexamples and adjudication of exceptions.",
+            }
+        elif method == "HYBRID_CANDIDATE":
+            entry["automatic_component"] = {
+                "role": "STRUCTURED_EVIDENCE_CHECK",
+                "specification": proposal["candidateChecks"],
+                "input_evidence_keys": row["evidenceKeys"],
+                "result_range": "A in [0,1] after method approval",
+                "result": None,
+            }
+            entry["human_component"] = {
+                "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+                "specification": proposal["reviewerWork"],
+                "input_evidence_keys": row["evidenceKeys"],
+                "result_range": "H in [0,1] after descriptor conversion approval",
+                "result": None,
+            }
+            entry["proposed_combination"] = {
+                "expression": "M × (w_auto × A + w_human × H)",
+                "maximum_points_M": row["maxPoints"],
+                "w_auto": None,
+                "w_human": None,
+                "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+                "rounding_policy": None,
+                "missing_component_policy": "PENDING, never coerce to zero",
+                "approval_dependency": proposal["needsApproval"],
+            }
+        else:
+            verify(method == "HUMAN_REVIEW", f"Unexpected authority for {identifier}")
+            entry["review_only"] = {
+                "display_preflight": proposal["candidateChecks"],
+                "reviewer_judgment": proposal["reviewerWork"],
+                "approval_dependency": proposal["needsApproval"],
+                "automatic_points": None,
+            }
+        criteria[identifier] = entry
+    counts = Counter(row["method"] for row in criteria.values())
+    verify(counts == {"DETERMINISTIC_CANDIDATE": 34, "HYBRID_CANDIDATE": 32, "HUMAN_REVIEW": 6}, "Rubric method totals changed")
+    verify(set(RULES) == {key for key, row in criteria.items() if row["method"] == "DETERMINISTIC_CANDIDATE"}, "Rule specification coverage changed")
+    verify(set(module_maxima) == set(MODULES) and all(value == 100 for value in module_maxima.values()), "Module maxima drifted")
+    return criteria, counts, module_maxima
+
+
+def dataset_for(case_id):
+    keys, normal, deviation = DATASETS[case_id]
+    columns = keys.split("|")
+    verify(all(len(value.split("|")) == len(columns) for value in normal + deviation), f"Columns drifted: {case_id}")
+    result = {}
+    for variant, values in (("normal", normal), ("deviation", deviation)):
+        result[variant] = [
+            {
+                "record_id": f"SYN-{case_id}-{variant.upper()}-{index + 1:02}",
+                "observation": dict(zip(columns, value.split("|"), strict=True)),
+            }
+            for index, value in enumerate(values)
+        ]
+    return result
+
+
+def write_review_packet(projections, fixtures, files, registry, definitions, catalog, reviewer):
+    verify(len(definitions) == 80, "Evidence definition count drifted")
+    verify(set(DATASETS) == set(fixtures), "Dataset coverage mismatch")
+    verify(set(METHODS) == set(MODULES), "Method validation coverage mismatch")
+    criteria, counts, maxima = review_rubric(registry, definitions, catalog, reviewer)
+    verify(len(registry["moduleLinksById"]) == len(MODULES) == 14, "Module coverage mismatch")
+    verify(sum(map(len, registry["moduleLinksById"].values())) == 19, "Link count changed")
+    verify(len(fixtures) == 18, "Case count changed")
+    verify(sum(row["productWeightPercent"] for row in catalog["modules"]) == 100, "Product weight total changed")
+    verify({row["id"] for row in catalog["modules"] if row["dissertationResearchScope"]} == {"S05", "S06", "S07", "S10"}, "Research scope changed")
+    scientific = {}
+    for original in catalog["modules"]:
+        module_id = original["id"]
+        topic, teaching_material, parameters, validation, modeling, practice, source_ids = MODULES[module_id]
+        method, method_sequence, candidate_math, review_gate = METHODS[module_id]
+        if module_id == "S06":
+            verify((original["productWeightPercent"], original["rpsWeightPercent"]) == (8, 7.5), "S06 product/RPS weights drifted")
+        identifiers = list(registry["moduleLinksById"][module_id])
+        sources = ["MASTER", "RPS", *source_ids.split()]
+        if "CPOB24" in sources:
+            sources.append("CPOB25")
+        verify(set(sources) <= set(REFERENCES), f"Undefined reference in {module_id}")
+        scientific[module_id] = {
+            "id": module_id,
+            "title": original["title"],
+            "topic": topic,
+            "lesson": teaching_material,
+            "operational_indicators_draft": original["operationalIndicators"],
+            "cpmk_rps": original["cpmkRps"],
+            "product_weight_percent": original["productWeightPercent"],
+            "rps_weight_percent": original["rpsWeightPercent"],
+            "dissertation_research_scope": original["dissertationResearchScope"],
+            "case_ids": identifiers,
+            "rubric_criterion_ids": [row["id"] for row in original["rubric"]],
+            "references": sources,
+            "scientific_parameter_inventory": [
+                {"parameter_and_unit_candidate": parameter.strip(), "approved_value": None, "approved_tolerance": None}
+                for parameter in parameters.split(";")
+            ],
+            "scientific_oracle_approval_required": validation,
+            "validator_protocol": {
+                "method_candidate": method,
+                "recording_sequence": method_sequence,
+                "candidate_formula_or_assumptions": candidate_math,
+                "investigation_or_review_gate": review_gate,
+                "validated_acceptance_test_vectors": None,
+                "formula_and_oracle_approved": False,
+            },
+            "approval": None,
+            "mode_design": {
+                "training_modeling": modeling,
+                "practice_hint_on_request_and_reflection": practice,
+                "assessment": "Neutral instructions, learner action, raw evidence, and technical assistance only.",
+            },
+        }
+    for case_id, fixture in fixtures.items():
+        fixture["records"] = dataset_for(case_id)
+        fixture["case_reference_ids"] = list(dict.fromkeys(
+            identifier
+            for module_id in registry["casesById"][case_id]["moduleIds"]
+            for identifier in scientific[module_id]["references"]
+        ))
+        assessment = projections["assessment"]["casesById"][case_id]
+        training = projections["training"]["casesById"][case_id]
+        practice = projections["practice"]["casesById"][case_id]
+        for assessed, trained, practiced in zip(assessment["steps"], training["steps"], practice["steps"], strict=True):
+            verify(assessed == {k: trained[k] for k in assessed}, f"Training projection mismatch {assessed['id']}")
+            verify(assessed == {k: practiced[k] for k in assessed}, f"Practice projection mismatch {assessed['id']}")
+            verify(bool(trained["demonstration"] and practiced["hint"]), f"Missing pedagogical text {assessed['id']}")
+            expected = fixture["private_fixture_responses"][assessed["id"]]["synthetic_choice_id"]
+            valid_choices = {choice["id"] for choice in assessed["choices"]}
+            verify(expected in valid_choices if assessed["control"] == "choice" else expected is None and not valid_choices, f"Invalid response projection {assessed['id']}")
+
+    private = {
+        "schema_version": 1,
+        "intended_audience": "AUTHORIZED_ACADEMIC_AND_SCIENTIFIC_REVIEW_ONLY",
+        "data_origin": "SYNTHETIC",
+        "status": "UNVALIDATED_DRAFT",
+        "official_grade_available": False,
+        "reference_catalog": {key: {"locator": label, "source": url} for key, (label, url) in REFERENCES.items()},
+        "academic_module_contents": scientific,
+        "case_fixtures": fixtures,
+        "pedagogical_activation": {
+            "CAMIL": "Offer direct actions in the existing scene with a bounded target, control of pacing, and visible consequence; use short cues and progressive interaction to manage load.",
+            "TPACK": "Join domain evidence to controls and apparatus that reproduce the relevant relation, such as sampling lineage or cover interlock; ask the learner to articulate a conclusion after operating.",
+            "Cognitive_Apprenticeship": "Model action and think aloud in Training; fade to learner-operated Practice with optional help, articulation, reflection, and a deviation exploration; preserve neutral Assessment.",
+            "fixture_scope": "These are content and design anchors. Actual controls, hint visibility and free movement require runtime evidence.",
+        },
+        "parameter_policy": "Select the exact edition, monograph, method, machine, material and educational intent before approving ranges, limits, units and modeled responses. Synthetic fixture observations use labels or relative states.",
+    }
+    rubric = {
+        "schema_version": 1,
+        "state": "METHOD_APPROVAL_PENDING",
+        "intended_audience": "AUTHORIZED_ACADEMIC_AND_SCIENTIFIC_REVIEW_ONLY",
+        "official_grade_available": False,
+        "method_counts": dict(counts),
+        "locked_module_maxima": dict(maxima),
+        "display_states": {
+            "PENDING": None,
+            "TECHNICAL_UNAVAILABLE": None,
+            "DRAFT_APPROVED_EVIDENCE_REVIEW": "allow zero only after authorized reviewed decision",
+            "OFFICIAL_FINAL": "DISABLED",
+        },
+        "evidence_integrity": "Resolve original typed evidence and actor, case revision, attempt, source authenticity, operation/data revision and latest non-superseded decision; retain original records when corrected.",
+        "dashboard_review_projection": "Show evidence references and provenance, valid/missing/superseded state, concise decision history and descriptor anchors. Restrict scoring proposals and reviewer input to assigned reviewers. Pin actor, rationale and previous/new values for correction.",
+        "s09_cap": {"state": "ACADEMIC_APPROVAL_PENDING", "applied": False, "original_draft": catalog["rubricPolicy"]["s09CandidateCap"]},
+        "criteria_by_id": criteria,
+    }
+    files += [write("private-scientific-validation.v1.json", private), write("private-rubric-review.v1.json", rubric)]
+    proof = {
+        "status": "OFFLINE_CONTENT_AND_PROJECTION_CHECKS_PASS",
+        "scope": "Document consistency and projection only. Academic validity, runtime behavior, device compatibility and staging are not assessed by these checks.",
+        "counts": {
+            "modules": len(scientific), "canonical_cases": len(fixtures), "module_case_links": 19,
+            "criteria": len(criteria), "evidence_definitions": len(definitions), "review_methods": dict(counts),
+            "assessment_steps": sum(len(row["steps"]) for row in projections["assessment"]["casesById"].values()),
+            "synthetic_dataset_observations": sum(len(rows) for case in fixtures.values() for rows in case["records"].values()),
+        },
+        "checks": [
+            "Exact canonical case, module, case revision and typed evidence projection for normal/deviation",
+            "One authored step for every scenario evidence key and three distinct deviation activities",
+            "Preserved criterion IDs, evidence, indicators, labels, descriptors and locked maxima",
+            "Product, RPS and research scope maintained; product total 100, S06 8 and 7.5",
+            "Strict Assessment shape and neutral Vira; no hint, private response key, recommendation or score in projection",
+            "Private synthetic option references resolve to opaque local fixtures; review and approved values remain pending",
+        ],
+        "input_files": {
+            f"{path.parents[1].name}/content/{path.name}": file_hash(path) for path in inputs()
+        },
+        "publication": {
+            "learner_by_mode": [f"station-{mode}.v1.json" for mode in MODES],
+            "review_only": ["private-scientific-validation.v1.json", "private-rubric-review.v1.json", "case-activities.txt", "science_activities.py", "deterministic_review.py", "build_wave3.py"],
+        },
+        "file_sha256": {
+            path.name: file_hash(path) for path in files + [
+                Path(__file__), HERE / "case-activities.txt", HERE / "science_activities.py", HERE / "deterministic_review.py",
+            ]
+        },
+    }
+    write("CONTENT-QA-RECEIPT.v1.json", proof)
+    print(json.dumps(proof["counts"]))
+
+
+def main():
+    registry_path, evidence_path, reviewer_path, catalog_path = inputs()
+    registry = read(registry_path)
+    definitions = read(evidence_path)["definitionsByKey"]
+    catalog = read(catalog_path)
+    projections, fixtures = build_activities(registry, definitions, catalog)
+    files = write_activities(projections)
+    if "--activities-only" in sys.argv:
+        print(json.dumps({"cases_per_mode": len(fixtures), "files": [p.name for p in files]}))
+        return
+    write_review_packet(projections, fixtures, files, registry, definitions, catalog, read(reviewer_path))
+
+
+if __name__ == "__main__":
+    main()

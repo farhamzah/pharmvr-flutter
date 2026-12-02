@@ -1,0 +1,30 @@
+# Student Web dan Android · Hasil percobaan R&D
+
+Kandidat ini memakai rute **Progres** yang sudah ada pada Student Web dan Android. Satu komponen Flutter, satu provider baca hasil, dan konfigurasi Dio/Sanctum existing digunakan bersama. Kontrak riwayat kursus lama dipertahankan.
+
+## Coba kandidat
+
+Kompilasi dengan flag `--dart-define=PHVR_RND_PILOT_READBACK_UI=true`. Secara default flag bernilai false. Masuk sebagai mahasiswa di lingkungan uji yang diotorisasi, buka **Progres**, masukkan ID dari sesi R&D milik akun tersebut, lalu pilih **Tampilkan hasil**. Rute `/progress?rndTrial=<UUID>` dapat mengisi kolom referensi. Referensi pada URL tidak memberikan akses hasil. Provider hanya membaca `GET /api/v1/me/learning-results/rnd-pilot/{UUID}` memakai sesi Student yang sudah aktif.
+
+| Tampilan | Sumber data |
+|---|---|
+| Belum dinilai | Poin null dan kriteria masih menunggu, termasuk bukti valid yang belum dinilai dosen. |
+| Bukti tidak tersedia karena kegagalan teknis | Server memberi evidence state teknis dan poin tetap null. Gangguan saat membuka halaman juga memberi pesan terpisah. |
+| Bukti tidak sah | Server menandai bukti invalid dan poin tetap null. |
+| Nilai draf 0 berdasarkan unjuk kerja | Server memublikasikan draf nilai berdasarkan bukti valid, dengan poin 0 yang benar-benar tersimpan. |
+| Nilai draf | Bukti valid dan draf diterbitkan untuk mahasiswa pemilik. |
+| Nilai final belum diterbitkan | Kontrak draf mengharuskan `official_grade_available=false`. Payload yang mengklaim publikasi final ditolak. |
+
+Saat sesi berakhir atau akun berganti, provider menolak hasil dari sesi lama serta membatalkan permintaan yang masih berlangsung. Formulir tidak menyimpan token maupun ID ke penyimpanan baru, dan rute tetap memakai penjagaan akun produksi yang sama.
+
+## Bukti lokal
+
+- Parser Dart membaca [rekaman respons HTTP main Laravel](../backend-main/qa/OWN-RND-WIRE-SYNTHETIC.json), mempertahankan 10 kriteria, draf 0 untuk S06-R05, pending null, dan nilai resmi nonaktif.
+- [Manifest source](SOURCE-MANIFEST.json) mengikat file kandidat ke baseline Student rilis daftar kelas yang sudah digunakan.
+- Tiga tes Flutter lulus. Fixture sintetis memverifikasi kontrak model, label UI tiap kondisi, GET bertoken via Dio existing, dan penghapusan hasil serta penolakan respons yang tertunda setelah sesi berakhir. Analisis Dart pada source terkait bersih. [Receipt QA](STUDENT-QA.json) · [Tes readback](test/rnd_pilot_readback_test.dart)
+- Kandidat ini belum dipasang di staging, perangkat Android fisik, atau browser Student yang berotorisasi. Proof Dart dan Flutter lokal tersedia terpisah dari penerimaan perangkat.
+
+```powershell
+flutter test --no-pub --dart-define=PHVR_RND_PILOT_READBACK_UI=true test/rnd_pilot_readback_test.dart
+dart test/verify_rnd_pilot_backed_wire.dart ../backend-main/qa/OWN-RND-WIRE-SYNTHETIC.json
+```

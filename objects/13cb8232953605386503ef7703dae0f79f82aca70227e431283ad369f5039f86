@@ -1,0 +1,103 @@
+"""Check the STG-01 activation option with a disposable local HTTPS credential."""
+from base64 import b64encode
+from hashlib import sha1
+from http.client import HTTPSConnection
+import json
+import re
+import runpy
+import secrets
+import ssl
+import subprocess
+import tempfile
+from time import sleep
+
+
+from pathlib import Path
+
+
+SHARED = runpy.run_path(str(Path(__file__).with_name("w7-nginx-concurrent.py")))
+
+
+def main():
+    tool = SHARED["TOOL"]
+    binary = next(tool.glob("nginx-*/nginx.exe"))
+    runtime = Path(tempfile.mkdtemp(prefix="basic-proof-", dir=tool))
+    (runtime/"temp").mkdir()
+    port = SHARED["address"]()
+    config = SHARED["new_config"](runtime, port, binary)
+    option = SHARED["DIST"]/"d/STG01-BASIC-AUTH.locations.conf"
+    rendered = option.read_text(encoding="utf-8-sig")
+    password = secrets.token_hex(32)
+    credential_file = runtime/"sole-local-owner.htpasswd"
+    credential_file.write_text(
+        "local-owner:{SHA}"+b64encode(sha1(password.encode()).digest()).decode()+"\n", encoding="ascii")
+    rendered = rendered.replace(
+        "/etc/pharmvr-private/wave7/W7_CREDENTIAL_VERSION.htpasswd", credential_file.as_posix())
+    for kind, dist in SHARED["ROOTS"].items():
+        rendered = rendered.replace(
+            "/srv/pharmvr-staging-008/wave7/releases/W7_RELEASE/"+kind+"/", dist.as_posix()+"/")
+    assert "/srv/pharmvr-staging-008/wave7/releases/W7_RELEASE/" not in rendered
+    (runtime/"locations.conf").write_text(rendered, encoding="utf-8")
+
+    command = [str(binary), "-p", runtime.as_posix()+"/", "-c", str(config)]
+    lint = subprocess.run([*command,"-t"],capture_output=True,text=True,creationflags=SHARED["HIDDEN"],timeout=12)
+    assert lint.returncode == 0, lint.stderr
+    rows = []
+
+    def request(path, code, login="guest", method="GET", match=None, challenge=False):
+        context = ssl._create_unverified_context()
+        connection = HTTPSConnection("127.0.0.1",port,timeout=5,context=context)
+        try:
+            credential = "local-owner:"+(password if login=="owner" else "wrong")
+            hdr = {"Authorization":"Basic "+b64encode(credential.encode()).decode()} if login!="guest" else {}
+            connection.request(method,path,headers=hdr)
+            response = connection.getresponse()
+            body = response.read()
+            assert response.status==code, (path,response.status,code)
+            if match is not None:
+                assert body==match.read_bytes(), path
+            if challenge:
+                assert response.getheader("WWW-Authenticate","").startswith("Basic "), path
+            rows.append({"path":path,"status":response.status,"method":method,"audience":login,"challenge":challenge})
+        finally:
+            connection.close()
+
+    with (runtime/"worker.txt").open("wb") as log:
+        worker=subprocess.Popen(command,cwd=runtime,stdout=log,stderr=subprocess.STDOUT,creationflags=SHARED["HIDDEN"])
+        try:
+            for _ in range(45):
+                try:
+                    if SHARED["try_request"](port,"/lobby")[0]==200:
+                        break
+                except OSError:
+                    sleep(.15)
+            else:
+                raise RuntimeError("Local nginx did not start.")
+            learning=SHARED["ROOTS"]["learning"]
+            index=learning/"index.html"
+            module=re.search(r'src="(/rnd-learning-assets/[^"]+\.js)"',index.read_text(encoding="utf-8")).group(1)
+            request(SHARED["LEARNS"],401,challenge=True)
+            request(SHARED["LEARNS"],401,"bad",challenge=True)
+            request(SHARED["LEARNS"],200,"owner",match=index)
+            request(module,401,challenge=True)
+            request(module,200,"owner",match=learning/module.lstrip("/"))
+            request("/rnd-learning/hsg/training.json",401,challenge=True)
+            request("/rnd-learning/hsg/training.json",200,"owner",match=learning/"rnd-learning/hsg/training.json")
+            request(SHARED["LEARNS"],403,"owner","POST")
+            request(SHARED["LEARNS"]+"?token=placeholder",400,"owner")
+            request("/rnd-learning-assets/absent.js",404,"owner")
+            request(SHARED["REVIEWS"],403,"owner")
+            request("/rnd-assessment-assets/absent.js",403,"owner")
+            request("/learning-gallery?room=gallery&mode=free",200,match=SHARED["DIST"]/"normal-parent/dist/index.html")
+        finally:
+            worker.terminate()
+            worker.wait(timeout=10)
+    payload={"status":"PASS_NGINX_HTTPS_STG01_BASIC_ONLY","tests":len(rows),"checks":rows,
+             "option_sha256":SHARED["sha"](option.read_bytes()),
+             "scope":"Disposable localhost credential; live user and deployment still pending."}
+    (SHARED["QA"]/"W7-NGINX-STG01-BASIC.json").write_text(json.dumps(payload,indent=2)+"\n",encoding="utf-8")
+    print(json.dumps({"status":payload["status"],"tests":len(rows)}))
+
+
+if __name__=="__main__":
+    main()

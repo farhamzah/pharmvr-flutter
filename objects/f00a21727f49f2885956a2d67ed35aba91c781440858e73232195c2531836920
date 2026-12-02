@@ -1,0 +1,31 @@
+param([string]$ApprovedScope='')
+if($ApprovedScope -cne 'STG01_SCOPE_METADATA_READONLY_ONCE'){throw 'SPECIFIC_OWNER_CONSENT_AND_AUTOMATIC_REVIEW_REQUIRED'}
+$ErrorActionPreference='Stop'
+$PSModuleAutoLoadingPreference='None'
+$dir=[IO.Path]::GetDirectoryName($PSCommandPath)
+$source=[IO.Path]::Combine($dir,'STG01-FOLLOWUP-COLLECTOR.py')
+if([IO.File]::Exists([IO.Path]::Combine($dir,'FOLLOWUP-STATUS.json'))){throw 'PRIOR_DIAGNOSTIC_ATTEMPT_EXISTS'}
+$phase='LOCAL_SETUP';$code=-999;$errorType=''
+function Save-State {
+ [IO.File]::WriteAllText([IO.Path]::Combine($dir,'FOLLOWUP-STATUS.json'),('{"phase":"'+$phase+'","ssh_exit":'+$code+',"error_type":"'+$errorType+'","password_captured":false,"remote_write_authorized":false}'),([Text.UTF8Encoding]::new($false)))
+}
+try {
+ [Console]::Title='PharmVR STG-01 - scope mapping read-only'
+ $stream=$null;$algorithm=$null
+ try {$stream=[IO.File]::OpenRead($source);$algorithm=[Security.Cryptography.SHA256]::Create();$hash=[BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-','').ToLowerInvariant();if($hash -ne '303d7f1a0123ed7e51abf118ab4d4d951b1b4649d61f6f5057dc4e7ccd12912c'){throw 'COLLECTOR_HASH_MISMATCH'}} finally {if($stream){$stream.Dispose()};if($algorithm){$algorithm.Dispose()}}
+ $program=[IO.File]::ReadAllText($source)
+ $OutputEncoding=[Text.ASCIIEncoding]::new()
+ [Console]::WriteLine('Diagnosis STG-01 hanya pemetaan tiga rute, header dan metadata log. Sandi VPS hanya pada prompt SSH native. Tidak ada upload, HTTP probe, pembacaan isi log/berkas sandi, perubahan atau aktivasi server.')
+ $phase='SSH_INVOKED';Save-State
+ $psi=[Diagnostics.ProcessStartInfo]::new()
+ $psi.FileName='C:\Python313\python.exe'
+ $psi.Arguments='"E:\Flutter\pharmvrpro\output\PharmVR-P1-Wave12-20261130\release\d\mock_native.py" nonzero'
+ $psi.UseShellExecute=$false;$psi.CreateNoWindow=$false;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$false
+ $child=[Diagnostics.Process]::Start($psi)
+ $child.StandardInput.Write($program);$child.StandardInput.Close()
+ $received=$child.StandardOutput.ReadToEnd();$child.WaitForExit();$code=$child.ExitCode;$child.Dispose()
+ $rows=$received.Split([char]10)
+ $safe=@();foreach($row in $rows){$text=([string]$row).Trim();if(($text.StartsWith('{"status":"STG01_FOLLOWUP_UNRESOLVED"') -or $text.StartsWith('{"status":"STG01_STRUCTURAL_MAPPING_COMPLETE_NOT_HTTP_OR_CAUSE_PROOF"')) -and $text.EndsWith('}')){$safe+=$text}}
+ if($code -eq 0 -and $safe.Length -eq 1 -and $safe[0].Length -le 262144){[IO.File]::WriteAllText([IO.Path]::Combine($dir,'SAFE-FOLLOWUP-RESULT.json'),$safe[0],([Text.UTF8Encoding]::new($false)));$phase='SAFE_RESULT_RECEIVED'}else{$phase='STOP_NO_VERIFIED_SAFE_RESULT'}
+ [Console]::WriteLine('Diagnosis selesai. SSH exit '+$code+'; '+$phase+'. Tidak ada retry otomatis.')
+} catch {$errorType=$_.Exception.GetType().FullName;[Console]::WriteLine('STOP lokal '+$errorType)} finally {Save-State}

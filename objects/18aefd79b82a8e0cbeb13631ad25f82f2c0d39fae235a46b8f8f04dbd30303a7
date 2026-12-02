@@ -1,0 +1,17 @@
+<?php
+
+namespace App\Services\Onboarding;
+
+final class EmailIdentity
+{
+    public static function key(string $email): string
+    {
+        $email = trim($email, " \t\n\r\0\x0B");
+        if (strlen($email) > 191 || !preg_match('/\A[\x21-\x7e]+\z/D', $email)
+            || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new \InvalidArgumentException('Unsupported email identity.');
+        }
+        // Deliberate application identity policy; never collapse provider aliases.
+        return strtolower($email);
+    }
+}

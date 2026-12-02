@@ -1,0 +1,32 @@
+# Permohonan satu diagnosis read-only STG-01
+
+**PENDING persetujuan Owner khusus dan automatic approval review.** Mandat Wave10 §9 meminta pengajuan diagnosis, bukan izin aktivasi. Agent D belum melakukan SSH, SCP, request HTTP atau perubahan VPS pada tugas ini. Tidak memakai launcher lama.
+
+**Keputusan yang diminta:** izinkan Agent D menjalankan satu sesi SSH native read-only pada `root@202.10.42.65`, tanpa upload, untuk mengeluarkan hanya metadata aman di bawah ini. Password SSH hanya diketik Owner pada prompt native. Tidak ada akun/sesi/login aplikasi atau kredensial privat yang diminta.
+
+## Ruang lingkup tepat
+
+1. **Riwayat tiga rute:** `/scene/rnd-machine-explorer`, `/rnd-learning-assets/index-BDfMSMD6.js`, `/learning-gallery` (query tidak dikeluarkan). Dari log existing, ambil hanya timestamp, metode, path konstan di atas, HTTP status dan upstream status. Interval maksimum ±10menit dari mtime `operations/w7-learning-cb3c633091ac/CONFIG-PINS.json`, disandingkan dengan mtime `rollback.tmp` bila masih ada; mtime hanya penunjuk interval, bukan bukti waktu request. Maksimum100 record aman per rute, tail16MiB per file, maksimum4 file existing current/`.1`; tidak membuka arsip terkompresi, tidak scan filesystem luas.
+2. **Aliran Authorization:** baca konfigurasi nginx yang sudah dipin hanya dalam memori, klasifikasikan aturan efektif pada edge XR443→upstream18288 dan tiga lokasi: `DEFAULT_PRESERVE`, `EXPLICIT_PRESERVE`, `CLEAR`, `REPLACE`, `UNRESOLVED`. Keluarkan nama direktif, nomorbaris, lokasi/scope dan klasifikasi; **jangan** keluarkan nilai header, konfigurasi mentah, atau ekspansi variabel. Catat aturan inheritance/proxy_pass_request_headers terkait. Bila include/map efektif tidak dapat ditentukan dalam scope, `UNRESOLVED`, bukan asumsi.
+3. **Worker dan file:** identitas uid/gid/supplementary groups worker dedicated nginx, status master/service; metadata uid/gid/mode/symlink serta hasil read/traverse sebagai user layanan untuk ancestor dan tiga file tetap: Learning `index.html`, `rnd-learning-assets/index-BDfMSMD6.js`, dan file auth existing berversi. **File auth hanya metadata/test readability, tidak dibaca/dihash/disalin.** Tidak mengubah owner/mode/ACL.
+4. **State setelah rollback:** SHA-256 config aktif/private, backup, protected global configs; allowlist field `CONFIG-PINS.json` (`before`, `after`, `mode`, `uid`, `gid`) tanpa dump lain; resolved target current XR/Student/backend; service `MainPID`, `ActiveState`, `SubState` dan metadata sockets loopback18286–18288 tanpa koneksi HTTP. Service aktif/socket listening hanya indikator proses, **bukan readiness HTTP/E2E PASS**. Root memiliki public HTTPS readback independen.
+
+## File/path yang diizinkan
+
+- `/srv/pharmvr-staging-008/nginx.conf` dan `/srv/pharmvr-staging-008/operations/w7-learning-cb3c633091ac/{nginx.before,CONFIG-PINS.json,rollback.tmp}` (file yang tidak ada cukup `MISSING`).
+- `/etc/nginx/sites-enabled/zzzz-phvr-staging-onepass-008.conf`; `/etc/nginx/sites-enabled/pharmvr-https-hold` hanya hash/resolved path. Hanya direct include yang berasal dari konfigurasi XR tersebut, berada di `/etc/nginx/` atau `/srv/pharmvr-staging-008/`, regular/nonsecret, dan diperlukan untuk klasifikasi routing/auth/logformat; maksimal8 include. Tidak membaca ssl_certificate_key, auth_basic_user_file, env, cache config PHP atau include yang mengarah ke secret.
+- Log existing yang **dinyatakan** access_log/error_log terkait XR: hanya regular files di `/var/log/nginx/` atau `/srv/pharmvr-staging-008/logs/`; jika path aktual berbeda, laporkan `OUTSIDE_ALLOWLIST` dan berhenti pada log itu. Tidak mengarang nama log.
+- Current links `/srv/pharmvr-staging-008/{xr,web,backend}/current`; prepared release `/srv/pharmvr-staging-008/wave7/releases/w7-learning-cb3c633091ac/learning`; auth metadata `/srv/pharmvr-staging-008/wave7/private/w7-learning-cb3c633091ac/owner.htpasswd`.
+- Metadata proses dedicated nginx/service dari systemd/proc (tidak membaca process environment atau command args yang berpotensi memuat secret).
+
+## Filter keluaran wajib
+
+Hanya JSON allowlisted: scope/status, UTC observasi, source config hash, bounded log interval/count, safe route/status rows, auth classification, file permission metadata, pointer target, state/proc/socket metadata dan gap codes. Tidak ada raw log lines, IP klien, usernames, referer, user-agent, request query/body, Authorization, Cookie, password, token, private key atau hash kredensial. Jangan membuat log baru di VPS. File lokal hanya JSON yang sudah difilter.
+
+Status/upstream diparse berdasarkan log_format yang dikenali, bukan menebak angka dari baris. Jika format unknown/mengandung credential logging yang tidak aman, skip dan laporkan `UNSAFE_OR_UNSUPPORTED_LOG_FORMAT`. Error log hanya menghasilkan kelas seperti `PERMISSION_DENIED`, `NOT_FOUND`, `UPSTREAM_ERROR`, path kategori allowlisted dan waktu; tidak menyalin pesan mentah. Tidak ada field aman yang terbukti berarti `UNAVAILABLE`, bukan0 atauPASS.
+
+## Batas, STOP dan langkah berikutnya
+
+Tidak ada upload/SCP, HTTP probe, login, credential read, pembuatan file remote, perubahan konfigurasi, nginx test/reload, restart, rollback ulang, forced cutover, atau replay installer. Tidak ada aktivasi STG-01, STG-02/03 maupun production. Collector menggunakan stdin/command read-only tanpa menyimpan helper di VPS; interpreter bytecode writes dinonaktifkan. Satu sesi saja, tanpa retry otomatis. Implementasi tepat dan hash harus diperiksa lokal sebelum pengajuan peluncuran otomatis; dokumen ini belum menjalankan collector.
+
+Jika bukti log tidak cukup, keluarkan gap dan berhenti. Desain diagnostik authenticated/temporary candidate atau aktivasi perbaikan memerlukan persetujuan baru. Tidak boleh menyimpulkan bahwa Basic password salah hanya dari expected200 yang gagal; password sudah diverifikasi sebelum cutover sebelumnya.

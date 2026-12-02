@@ -1,0 +1,28 @@
+{
+  "model_import": "package:pharmvrpro/features/rnd_obe_draft/domain/models/rnd_obe_draft.dart",
+  "provider_import": "package:pharmvrpro/features/rnd_obe_draft/presentation/providers/rnd_obe_draft_provider.dart",
+  "factory": "RndObeDraftDashboard.fromWire(Object?, {required int expectedStudentId})",
+  "provider": "rndObeDraftProvider: nonfamily FutureProvider.autoDispose<RndObeDraftDashboard>",
+  "flags": "rndObeDraftEnabledProvider defaults bool.fromEnvironment(PHVR_STUDENT_RND_OBE_DRAFT_ENABLED)=false. No request when disabled. Local QA override only.",
+  "refresh": "ref.invalidate(rndObeDraftProvider); when(skipLoadingOnReload:false,skipLoadingOnRefresh:false) required; no automatic retries",
+  "classes": [
+    "RndObeDraftDashboard",
+    "RndObeDraftScope",
+    "RndObeDraftResearch",
+    "RndObeDraftAggregate",
+    "RndObeDraftModule",
+    "RndObeDraftCriterion",
+    "RndObeDraftCase",
+    "RndObeDraftSource",
+    "RndObeSourceEvent",
+    "RndObeObservation",
+    "RndObeEvidenceValue"
+  ],
+  "status": "RndObeAssessmentStatus: notAssessed,insufficientEvidence,invalidEvidence,technicalFailure,pendingReview,scoredDraft",
+  "evidence": "RndObeEvidenceStatus: pending,unavailableTechnical,invalid,valid",
+  "method": "RndObeCriterionMethod: deterministic,hybrid,faculty",
+  "failure": "RndObeDraftFailure.kind enum RndObeDraftFailureKind: disabled,unauthenticated,denied,unavailable,technical,contract,cancelled; fixed diagnostic only",
+  "fields": "Public fields exactly match interface agreed with C; raw snake_case maps to camelCase. All lists and source JSON maps immutable, reviewHistory remains opaque immutable JSON (no reviewer schema invented).",
+  "protocol_scope": "Student own scoped14/72/100, productweights total100 and modulecriteria max100 validated; no server score recomputation. Zero valid only scored_draft; null otherwise. Aggregate scored only when complete. Research candidate/selected lists independent; selected may be any of14.",
+  "authority": "No write endpoint, local grant, academic grade, role change, assessment START, owner research selection or scientific-validation inference."
+}

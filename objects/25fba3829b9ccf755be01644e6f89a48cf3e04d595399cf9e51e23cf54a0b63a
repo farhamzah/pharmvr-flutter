@@ -1,0 +1,15 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Draft Beranda</title></head><body><main>
+<h1>Draft hero ID/EN</h1><p>Internal; menyimpan draft tidak menerbitkan website. Android tetap Segera Hadir; status portal mahasiswa tidak berubah.</p>
+<form method="POST" action="{{ route('cms.hero.save', $entry->id) }}">@csrf
+<input type="hidden" name="version" value="{{ $entry->lock_version }}">
+@foreach($locales as $locale => $row)<fieldset><legend>{{ strtoupper($locale) }}</legend>
+<label>Judul <input name="locales[{{ $locale }}][title]" maxlength="200" required value="{{ $row['copy']['title'] }}"></label>
+<label>Deskripsi <textarea name="locales[{{ $locale }}][description]" maxlength="1000" required>{{ $row['copy']['description'] }}</textarea></label><p>Status: {{ $row['state'] ?? 'Belum ada draft' }}</p></fieldset>@endforeach
+<button type="submit">Simpan draft</button></form>
+<a href="{{ route('cms.hero.preview',$entry->id) }}">Pratinjau privat</a>
+@foreach(['submit'=>'Ajukan review','review'=>'Setujui editorial'] as $action=>$label)
+<form method="POST" action="{{ route('cms.hero.'.$action,$entry->id) }}">@csrf
+@foreach($locales as $locale=>$row)@foreach(['revision_id','version','hash'] as $key)<input type="hidden" name="expected[{{ $locale }}][{{ $key }}]" value="{{ $row[$key] }}">@endforeach @endforeach
+<button type="submit">{{ $label }}</button></form>@endforeach
+<form method="POST" action="{{ route('cms.hero.export',$entry->id) }}">@csrf<button type="submit">Unduh snapshot yang telah disetujui</button></form>
+<p>Setiap tindakan memerlukan izin lingkup yang masih berlaku. Export tidak melakukan publish.</p></main></body></html>

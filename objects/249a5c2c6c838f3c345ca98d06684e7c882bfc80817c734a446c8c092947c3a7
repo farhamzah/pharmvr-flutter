@@ -1,0 +1,15 @@
+param([string]$ApprovedScope='')
+$ErrorActionPreference='Stop'
+if($ApprovedScope -cne 'W12_STG01_CONFIG_AND_SIX_ANON_GET_ONCE'){throw 'NEW_SPECIFIC_CONSENT_REQUIRED'}
+$dir=[IO.Path]::GetDirectoryName($PSCommandPath);$run=[IO.Path]::Combine($dir,'attempt-w12-r01')
+if([IO.Directory]::Exists($run)){throw 'ALREADY_ENTERED_NO_RETRY'}
+$algorithm=[Security.Cryptography.SHA256]::Create();try{$pin=[BitConverter]::ToString($algorithm.ComputeHash([IO.File]::ReadAllBytes([IO.Path]::Combine($dir,'OWNER-DIAGNOSTIC.ps1')))).Replace('-','').ToLowerInvariant()}finally{$algorithm.Dispose()}
+if($pin -cne '04480eb063715ad9b15d891b4df1ed4d32666c32600fa0dd0ea19bd82c49854e'){throw 'EXACT_NATIVE_WRAPPER_PIN'}
+$q=[char]34;$child=Start-Process "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe" -ArgumentList @('-NoExit','-NoProfile','-ExecutionPolicy','Bypass','-File',($q+[IO.Path]::Combine($dir,'OWNER-DIAGNOSTIC.ps1')+$q),'-ApprovedScope',$ApprovedScope) -WindowStyle Normal -PassThru
+[Console]::WriteLine('W12_DIAGNOSTIC_NATIVE_WINDOW_STARTED '+$child.Id)
+$timer=[Diagnostics.Stopwatch]::StartNew();$final=[IO.Path]::Combine($run,'FINAL.json')
+while($true){
+ if([IO.File]::Exists($final)){[Console]::WriteLine([IO.File]::ReadAllText($final));break}
+ if($child.WaitForExit(250)){[Console]::WriteLine('{"parent_status":"NATIVE_WINDOW_GONE_WITHOUT_FINAL","native_SSH_exit":null,"remote_execution":"UNKNOWN_NO_FINAL_RECEIPT","automatic_retry":false}');break}
+ if($timer.Elapsed.TotalSeconds -ge 230){[Console]::WriteLine('{"parent_status":"LOCAL_WAITER_DEADLINE_NO_FINAL","native_window_closed":false,"native_SSH_exit":null,"remote_execution":"UNKNOWN_NO_FINAL_RECEIPT","automatic_retry":false}');break}
+}

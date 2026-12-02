@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Progress;
+
+use App\Models\User;
+use App\Services\RndPilot\RndPilotLearning;
+use App\Services\RndPilot\RndPilotAdmission;
+use App\Services\TechnicalLearningAccess;
+use App\Services\RndPilot\TrialTransition;
+use App\Services\WebxrTokenLineage;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use JsonException;
+use Laravel\Sanctum\PersonalAccessToken;
+
+final class RndPilotController
+{
+    public function __construct(private readonly RndPilotLearning $trials) {}
+
+    public function start(Request $request): JsonResponse
+    {
+        $actor = $this->actor($request);
+        $this->rejectExtra($request->all(), ['mode']);
+        $values = $request->validate(['mode' => ['required', Rule::in(['training', 'practice', 'assessment'])]]);
+
+        return $this->respond($this->trials->start($actor, $values['mode']), 201);
+    }
+
+    public function read(Request $request, string $id): JsonResponse
+    {
+        $actor = $this->actor($request);
+        return $this->respond($this->trials->read($actor, $id, $this->isDerived($actor)));
+    }
+
+    public function own(Request $request, string $id): JsonResponse
+    {
+        $subject = $this->actor($request);
+        abort_unless($subject->isStudent(), 403);
+
+        return $this->respond($this->trials->read($subject, $id));
+    }
+
+    public function hsgAssessment(Request $request, string $id): JsonResponse
+    {
+        $actor = $this->actor($request);
+        $this->rejectExtra($request->all(), []);
+
+        return $this->respond($this->trials->readHsgAssessment($actor, $id));
+    }
+
+    public function hsgAssessmentEvent(Request $request, string $id): JsonResponse
+    {
+        $actor = $this->actor($request);
+        $this->rejectExtra($request->query(), []);
+        abort_unless($request->isJson() && strlen($request->getContent()) <= 4096, 422);
+        try {
+            $payload = json_decode($request->getContent(), false, 8, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            throw ValidationException::withMessages(['input' => 'Data konsol HSG tidak valid.']);
+        }
+
+        return $this->respond($this->trials->recordHsgAssessment($actor, $id, $payload));
+    }
+
+    public function event(Request $request, string $id): JsonResponse
+    {
+        $actor = $this->actor($request);
+        $this->rejectExtra($request->all(), ['event_id', 'sequence', 'action', 'input']);
+        $values = $request->validate([
+            'event_id' => ['required', 'uuid'],
+            'sequence' => ['required', 'integer', 'min:1'],
+            'action' => ['required', Rule::in(array_keys(TrialTransition::ACTION_STAGES))],
+            'input' => ['present', 'array'],
+        ]);
+        $operation = [
+            'event_id' => strtolower($values['event_id']),
+            'sequence' => (int) $values['sequence'],
+            'action' => $values['action'],
+            'input' => $this->eventInput($values['action'], $values['input']),
+        ];
+
+        return $this->respond($this->trials->event($actor, $id, $operation, $this->isDerived($actor)));
+    }
+
+    public function review(Request $request, string $id): JsonResponse
+    {
+        $actor = $this->actor($request);
+        $this->rejectExtra($request->all(), ['review_id', 'expected_revision', 'level', 'note']);
+        $values = $request->validate([
+            'review_id' => ['required', 'uuid'],
+            'expected_revision' => ['required', 'integer', 'min:0'],
+            'level' => ['required', 'integer', 'between:0,4'],
+            'note' => ['required', 'string', 'max:1000'],
+        ]);
+        $decision = [
+            'review_id' => strtolower($values['review_id']),
+            'expected_revision' => (int) $values['expected_revision'],
+            'level' => (int) $values['level'],
+            'note' => $values['note'],
+        ];
+
+        return $this->respond($this->trials->review($actor, $id, $decision));
+    }
+
+    private function actor(Request $request): User
+    {
+        $actor = $request->user();
+        $token = $actor instanceof User ? $actor->currentAccessToken() : null;
+        abort_unless($this->trials->enabled(), 404);
+        abort_unless($actor instanceof User && $actor->isActive() && $token instanceof PersonalAccessToken, 403);
+        if ($this->isDerived($actor)) {
+            abort_unless($actor->isStudent()
+                && app(TechnicalLearningAccess::class)->subject($actor)
+                && RndPilotAdmission::allowsDerivedRoute($request), 403);
+        }
+
+        return $actor;
+    }
+
+    private function isDerived(User $actor): bool
+    {
+        $token = $actor->currentAccessToken();
+
+        return $token instanceof PersonalAccessToken && app(WebxrTokenLineage::class)->isDerived($token);
+    }
+
+    private function eventInput(string $action, array $input): array
+    {
+        $rules = match ($action) {
+            'choose_route' => ['route' => ['required', Rule::in(['wet', 'dry', 'direct'])]],
+            'verify_readiness' => ['material' => ['present', 'boolean'], 'equipment' => ['present', 'boolean']],
+            'receive_sample', 'correct_label' => ['label' => ['required', 'string', 'max:128']],
+            'run_test' => ['sample' => ['required', Rule::in(['granule', 'comparison'])]],
+            'submit_interpretation' => ['reason' => ['required', 'string', 'max:1000']],
+            default => [],
+        };
+        $this->rejectExtra($input, array_keys($rules));
+        if ($action === 'verify_readiness'
+            && (!is_bool($input['material'] ?? null) || !is_bool($input['equipment'] ?? null))) {
+            throw ValidationException::withMessages(['input' => 'Pemeriksaan perlu konfirmasi boolean.']);
+        }
+
+        $validated = validator($input, $rules)->validate();
+        ksort($validated, SORT_STRING);
+
+        return $validated;
+    }
+
+    private function rejectExtra(array $input, array $keys): void
+    {
+        if (array_diff(array_keys($input), $keys) !== []) {
+            throw ValidationException::withMessages(['input' => 'Field tidak diizinkan.']);
+        }
+    }
+
+    private function respond(array $body, int $status = 200): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $body], $status, ['Cache-Control' => 'no-store']);
+    }
+}

@@ -1,0 +1,117 @@
+const {chromium,devices}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const {spawn}=require('node:child_process');
+const {writeFile}=require('node:fs/promises');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+
+const root=path.dirname(__dirname);
+const port=process.env.P1_XR_REGRESSION_PORT??'8769';
+const origin='http://127.0.0.1:'+port;
+const chrome='C:/Program Files/Google/Chrome/Application/chrome.exe';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',port,'--strictPort'],{
+  cwd:path.join(root,'xr'),
+  env:{...process.env,VITE_DEPLOYMENT_PROFILE:'LOCAL_DEVELOPMENT',VITE_API_BASE_URL:'http://127.0.0.1:8766/api/v1',VITE_MAIN_APP_BASE_URL:origin,VITE_RND_P1_LOCAL:'true'},
+  stdio:['ignore','pipe','pipe'],windowsHide:true,
+});
+server.stdout.on('data',bytes=>process.stdout.write(bytes));
+server.stderr.on('data',bytes=>process.stderr.write(bytes));
+const ready=async()=>{
+  const deadline=Date.now()+75000;
+  while(Date.now()<deadline){
+    if(server.exitCode!==null)throw Error('Loopback Vite exited '+server.exitCode);
+    try{if((await fetch(origin+'/p1-local.html',{signal:AbortSignal.timeout(2000)})).ok)return;}catch{}
+    await new Promise(resolve=>setTimeout(resolve,250));
+  }
+  throw Error('Loopback Vite not ready');
+};
+
+async function run(){
+  await ready();
+  const browser=await chromium.launch({executablePath:chrome,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const report={status:'NOT_RUN',scope:'DESKTOP_LEGACY_FACTORY_AND_RND_LOCAL_SCENE__ANDROID_EMULATION_P1',checks:[],requests:{api:0,blockedExternal:0},errors:[]};
+  try{
+    const desktop=await browser.newContext({viewport:{width:1050,height:720},serviceWorkers:'block'});
+    const page=await desktop.newPage();
+    page.on('pageerror',error=>report.errors.push(String(error)));
+    await desktop.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin!==origin){report.requests.blockedExternal++;return route.abort();}
+      if(url.pathname.startsWith('/api/')){report.requests.api++;return route.abort();}
+      if(url.pathname==='/qa-existing-rd.html')return route.fulfill({
+        contentType:'text/html',
+        body:`<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/src/components/lobby/prototype/arrival.css"></head><body style="margin:0"><div id="root"></div><script type="module">
+          import { injectIntoGlobalHook } from '/@react-refresh';
+          injectIntoGlobalHook(window);
+          window.$RefreshReg$ = () => {};
+          window.$RefreshSig$ = () => type => type;
+          await import('/src/features/rd-complex-r01/Preview.tsx');
+        </script></body></html>`,
+      });
+      return route.continue();
+    });
+
+    await page.goto(origin+'/qa-existing-rd.html?view=factory',{waitUntil:'domcontentloaded',timeout:90000});
+    await page.locator('canvas').waitFor({timeout:45000});
+    await page.getByText('Factory Lobby',{exact:false}).first().waitFor({timeout:25000});
+    assert.equal(await page.locator('canvas').count(),1);
+    await page.screenshot({path:path.join(__dirname,'regression-factory.png')});
+    await page.locator('button[data-scene-action="menu"]').click();
+    await page.locator('button[data-scene-action="room:map"]').click();
+    const factoryMap=page.getByRole('img',{name:'Denah Factory Lobby dengan sembilan departemen dan jalur personel'});
+    await factoryMap.waitFor();
+    await page.screenshot({path:path.join(__dirname,'regression-factory-map.png')});
+    report.checks.push('Original FactoryLobby synthetic preview renders one Canvas and opens the nine-department facility map');
+
+    await page.goto(origin+'/qa-existing-rd.html',{waitUntil:'domcontentloaded'});
+    await page.getByRole('button',{name:'Mulai eksplorasi R&D',exact:true}).click({timeout:45000});
+    const canvas=await page.locator('canvas').first().elementHandle();
+    await page.locator('button[data-scene-action="menu"]').click();
+    await page.locator('button[data-scene-action="room:map"]').click();
+    const map=page.getByRole('img',{name:'Denah R&D tujuh ruang terpisah'});
+    await map.waitFor();
+    const labels=await map.locator('text').allTextContents();
+    assert.deepEqual(labels.filter(label=>/^[0-9]{2}$/.test(label)),['01','02','03','04','05','06','07']);
+    assert.equal(await canvas.evaluate(node=>node===document.querySelector('canvas')),true);
+    await page.screenshot({path:path.join(__dirname,'regression-seven-room-map.png')});
+    report.checks.push('Unmodified legacy training map retains rooms 01–07 and same Canvas');
+    await page.getByRole('button',{name:'Tutup',exact:true}).click();
+    const start=await page.evaluate(()=>JSON.parse(document.body.dataset.rdProbe));
+    await page.keyboard.down('w');
+    await page.waitForTimeout(450);
+    await page.keyboard.up('w');
+    await page.waitForFunction(z=>JSON.parse(document.body.dataset.rdProbe??'{}').pose?.z<z-.035,start.pose.z,{timeout:4500});
+    report.checks.push('Legacy R&D movement remains active after closing its map');
+    await desktop.close();
+
+    const android=await browser.newContext({...devices['Pixel 7'],serviceWorkers:'block'});
+    await android.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      return url.origin===origin&&!url.pathname.startsWith('/api/')?route.continue():route.abort();
+    });
+    const phone=await android.newPage();
+    phone.on('pageerror',error=>report.errors.push(String(error)));
+    await phone.goto(origin+'/p1-local.html',{waitUntil:'domcontentloaded'});
+    await phone.getByTestId('pilot-token').fill('emulation-only');
+    await phone.getByTestId('pilot-connect').tap();
+    await phone.getByTestId('pilot-workspace').waitFor({timeout:40000});
+    assert.equal(await phone.locator('canvas').count(),1);
+    await phone.screenshot({path:path.join(__dirname,'regression-android-pilot.png')});
+    await phone.getByTestId('pilot-close').tap();
+    const contextButton=phone.locator('button[data-scene-action="context"]');
+    await contextButton.waitFor({timeout:12000});
+    await contextButton.tap();
+    await phone.getByTestId('pilot-workspace').waitFor({timeout:10000});
+    report.checks.push('Android emulation touch closes and reopens existing 3D station');
+    assert.deepEqual(report.errors,[]);
+    assert.equal(report.requests.api,0);
+    report.status='PASS';
+  }catch(error){
+    report.status='FAIL';
+    report.error=String(error);
+    throw error;
+  }finally{
+    await writeFile(path.join(__dirname,'XR-REGRESSION-RESULT.json'),JSON.stringify(report,null,2)+'\n');
+    await browser.close();
+  }
+}
+run().catch(error=>{console.error(error.stack);process.exitCode=1;}).finally(()=>server.kill());

@@ -1,0 +1,18 @@
+<?php
+
+return [
+    // Independent activation receipts are required; shipping source does not enable it.
+    'enabled' => (bool) env('ONBOARDING_ENABLED', false),
+    'identity_ready' => (bool) env('ONBOARDING_IDENTITY_READY', false),
+    'mail_enabled' => (bool) env('ONBOARDING_MAIL_ENABLED', false),
+    'mail_from' => env('ONBOARDING_MAIL_FROM'),
+    'queue_mail' => (bool) env('ONBOARDING_QUEUE_MAIL', false),
+    'class_requests_enabled' => (bool) env('ONBOARDING_CLASS_REQUESTS_ENABLED', false),
+    'contract_version' => 'PHVR_STUDENT_ONBOARDING_R02_DRAFT_1',
+    'login_url' => 'https://student-staging.pharmvr.cloud/#/login',
+    'callback' => 'https://student-staging.pharmvr.cloud/#/onboarding/verify',
+    'verification_minutes' => 30,
+    'setup_minutes' => 10,
+    'resend_seconds' => 60,
+    'maximum_outstanding' => 3,
+];

@@ -1,0 +1,48 @@
+"""Read public HTTPS and check the post-rollback guest surface without credentials."""
+
+from datetime import datetime, timezone
+from hashlib import sha256
+from http.client import HTTPSConnection
+import json
+from pathlib import Path
+
+
+QA = Path(__file__).resolve().parent
+W7 = QA.parents[1] / 'PharmVR-P1-Wave7-20261129'
+HOST = 'xr-staging.pharmvr.cloud'
+ENTRY = '/scene/rnd-machine-explorer'
+ASSET = '/rnd-learning-assets/index-BDfMSMD6.js'
+REVIEWER = '/scene/rnd-assessment-review'
+
+
+def main():
+    baseline = json.loads((W7 / 'qa/W7-LIVE-PUBLIC-READBACK.json').read_text(encoding='utf-8'))
+    parent = {row['path']: row for row in baseline['checks']}
+    paths = [*parent, ENTRY, ASSET, REVIEWER]
+    observed = []
+    connection = HTTPSConnection(HOST, timeout=15)
+    try:
+        for leaf in paths:
+            connection.request('GET', leaf, headers={'Cache-Control': 'no-cache'})
+            response = connection.getresponse()
+            body = response.read()
+            row = {'path': leaf, 'status': response.status, 'bytes': len(body),
+                   'sha256': sha256(body).hexdigest(),
+                   'basic_challenge': bool(response.getheader('WWW-Authenticate'))}
+            if leaf in parent:
+                row['matches_parent'] = row['sha256'] == parent[leaf]['sha256'] and row['status'] == parent[leaf]['status']
+            observed.append(row)
+    finally:
+        connection.close()
+    active = observed[-3]['status'] == 401 and observed[-3]['basic_challenge']
+    public_ok = all(item.get('matches_parent', True) for item in observed)
+    receipt = {'status': 'POST_ROLLBACK_HTTPS_OBSERVED', 'host': HOST,
+               'verified_at_utc': datetime.now(timezone.utc).isoformat(),
+               'public_parent_verified': public_ok, 'private_gate_observed': active,
+               'credentialed_application_auth': 'NOT_RUN', 'checks': observed}
+    (QA / 'W9-STG01-POST-ROLLBACK-HTTPS.json').write_text(json.dumps(receipt, indent=2) + '\n', encoding='utf-8')
+    print(json.dumps(receipt))
+
+
+if __name__ == '__main__':
+    main()

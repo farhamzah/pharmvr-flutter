@@ -1,0 +1,42 @@
+# PharmVR — acuan tampilan dan kontrol HP
+
+Standar induk: PHVR-XR-INTERACTION-R01, profil 1.0.0. Addendum UI HP revisi 1, 20 November 2026. PIC implementasi: Agent E; Root meninjau; D satu-satunya operator VPS. Ini panduan produk dan kriteria penerimaan, bukan klaim seluruh scene/perangkat sudah lulus. Tiga berkas standar induk tetap utuh.
+
+## Tujuan dan bukti defect
+
+Empat foto Owner memperlihatkan Premium portrait menyempit menjadi teks vertikal/terpotong serta perbedaan besar kontrol Premium dan Factory. Premium menjadi referensi perilaku kontrol yang sudah diterima; tampilan Premium yang rusak wajib diperbaiki. Gunakan satu komponen/presenter UI bersama beserta adapter scene, bukan menyalin empat implementasi atau membuat sistem navigasi baru.
+
+## Kontrak tampilan bersama
+
+- Bahasa awal Indonesia. Label tetap: Menu, Jeda/Lanjutkan, Masuk VR/Keluar VR, Cardboard, Layar penuh/Keluar layar penuh, Vira, Kembali ke [tujuan nyata]. Ikon mempunyai nama aksesibel; status bukan pengganti tombol.
+- Identitas ruang ringkas di kiri atas, aksi utama dan Menu di area atas yang sama pada setiap scene. Judul dapat membungkus secara normal, maksimal dua baris dengan detail lengkap tetap tersedia; tidak boleh menyusut menjadi satu huruf per baris.
+- Layar sempit memakai susunan adaptif satu atau dua baris sesuai ruang. Peta, audio, detail tugas dan aksi sekunder dapat masuk Menu. Jeda dan aksi masuk/keluar VR tetap mudah ditemukan; jangan menyembunyikan satu-satunya jalan keluar.
+- Satu pemilik tombol/sesi VR dan satu pemilik fullscreen. Jangan menumpuk tombol bawaan ENTER VR, banner status, tombol fullscreen kedua, dan kontrol scene sendiri. Fullscreen browser berbeda dari native immersive VR dan Cardboard stereo.
+- Dukungan VR diperiksa nyata. Quest yang mendukung menampilkan aksi Masuk VR langsung. HP yang tidak mendukung diberi alasan ringkas dan alternatif yang tersedia. Pesan sesi berakhir tidak boleh menetap sebagai banner besar atau mengatakan hanya lewat Pengaturan jika tombol langsung tersedia. Pesan sistem Chrome bukan UI aplikasi dan tidak diubah.
+- Joystick tetap PremiumMoveStick bersama di kiri bawah; area seret pandangan di kanan. Jangan ubah ukuran/perilaku profil induk untuk menyesuaikan satu scene. Vira/aksi kontekstual dan tugas ringkas ditempatkan tanpa menimpa joystick, tombol kembali, atau area sentuh utama.
+- Prioritaskan bidang pandang. Tugas panjang dilipat dan dapat dibuka; panel Vira/menu bisa ditutup dengan input aktif. Panel terbuka mencegah klik, drag, gaze atau teleport menembus ke dunia.
+- Gunakan palet, jenis huruf, ukuran tombol, radius, jarak dan status dari komponen bersama yang sudah ada. Peningkatan visual bukan alasan mengubah model bangunan/mesin, guard atau konteks pengguna.
+
+## Responsif dan aksesibilitas
+
+- Ukuran dihitung dalam CSS pixel/viewport aktual, bukan resolusi berkas foto HP. Tata letak menyesuaikan layar tegak/mendatar tanpa memaksa orientasi.
+- Terapkan batas lebar yang wajar, flex/grid yang dapat membungkus, min-width yang benar dan pembagian area; jangan memakai overflow hidden untuk menyamarkan tombol yang hilang. Overlay/panel baca tidak memerlukan gulir horizontal pada lebar 320 CSS px. Ini target UI; bukan klaim seluruh pengalaman 3D memenuhi WCAG.
+- Target internal tap minimal 48 × 48 CSS px, jarak antar target awal 8 CSS px. Nilai ini pilihan produk web. Rekomendasi Material Android menggunakan dp; dp tidak diklaim identik secara fisik dengan CSS px.
+- Perhitungkan safe-area dan tinggi viewport yang berubah saat bilah Chrome muncul/hilang. Panel panjang memiliki gulir internal yang dapat dioperasikan; tombol Tutup/Kembali tetap terjangkau. Hindari tumpang tindih saat rotasi atau teks diperbesar.
+- Kontras teks/UI, fokus yang terlihat, label ikon, urutan keyboard, status non-warna dan teks yang terbaca tetap diperiksa. Jangan mengklaim sertifikasi aksesibilitas dari satu pemeriksaan layout.
+- Tap tombol tidak menggerakkan kamera. Dua jari untuk joystick dan pandangan tetap bekerja; cancel/blur/modal/rotasi tidak meninggalkan input tersangkut. Label VR, Cardboard dan fullscreen akurat terhadap mode sebenarnya.
+
+## Penerapan dan bukti secukupnya
+
+Prioritas adapter: Premium, Factory, Gallery, Training. Ruang lain mengadopsi presenter bersama yang kompatibel; catat daftar yang sudah memakai serta pengecualian nyata, termasuk runtime Gowning privat lintas dokumen. Jangan menyatakan semua scene sudah diperbaiki dari empat screenshot.
+
+Cukup satu matriks layout komponen bersama pada 320/360/390/412 CSS px dan landscape pendek (misalnya 640 × 320), ditambah adapter ruang yang terdampak. Buktikan tidak ada kontrol keluar viewport, saling menimpa atau judul vertikal; Menu/Jeda/Tutup/Kembali bekerja; joystick tidak terhalang. Ambil screenshot WebGL portrait dan landscape Premium/Factory dan bukti ringkas Gallery/Training. Uji orientasi pada halaman yang sama. Fixture/emulasi dipisahkan dari hasil HP fisik.
+
+Pertahankan dua leaf gaze R03, pintu Premium ↔ Factory yang diterima Owner, native rig/pose, otorisasi Laravel dan seluruh backend/akun/data. Tidak perlu mengulang suite doorway, auth atau hardware yang tidak diubah. Source/diff dan bukti terkait diterima Root sebelum satu build koreksi; D menerapkan delta terhadap baseline staging aktual dengan backup/rollback. Production tetap HOLD.
+
+## Dasar rujukan
+
+- [W3C Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html): antarmuka baca menyesuaikan lebar tanpa kehilangan fungsi; pengecualian tampilan dua dimensi tidak membenarkan teks toolbar rusak.
+- [Android/Material touch targets](https://developer.android.com/develop/ui/compose/accessibility/api-defaults): acuan target sentuh Android 48 dp; angka CSS web di atas adalah pilihan internal terpisah.
+- [MDN CSS environment variables](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Environment_variables/Using): safe-area browser untuk menempatkan kontrol di wilayah yang dapat digunakan.
+- Acuan induk memuat panduan Meta locomotion serta W3C WebXR/XAUR. Posisi joystick, skema bar/menu dan palet adalah keputusan desain PharmVR yang diuji kenyamanannya, bukan layout universal yang diwajibkan standar tersebut.

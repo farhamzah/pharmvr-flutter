@@ -1,0 +1,15 @@
+$ErrorActionPreference='Stop'
+$PSModuleAutoLoadingPreference='None'
+function Get-FileHash {throw 'GET_FILEHASH_MUST_NOT_BE_CALLED'}
+$dir=[IO.Path]::GetDirectoryName($PSCommandPath)
+$local=[IO.Path]::Combine($dir,'STG01-NATIVE-OPERATOR.zip')
+$stream=$null;$algorithm=$null
+try {
+ $stream=[IO.File]::OpenRead($local)
+ $algorithm=[Security.Cryptography.SHA256]::Create()
+ $actual=[BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-','').ToLowerInvariant()
+ if($actual -ne '9942be526f9615b67e14b32594209d9a1e99fcd1d8a3d121ffa4489c680b40dc'){throw 'BUNDLE_HASH_MISMATCH'}
+} finally {if($stream){$stream.Dispose()};if($algorithm){$algorithm.Dispose()}}
+[IO.File]::WriteAllText([IO.Path]::Combine($dir,'DOTNET-HASH-WINPS51-PASS.json'),' {"status":"PASS","network_calls":0,"module_autoload":"None","Get-FileHash":"shadowed_throw"}')
+[Console]::WriteLine('PASS_DOTNET_HASH_NO_MODULE_AUTOLOAD_NO_NETWORK')
+exit 0

@@ -1,0 +1,13 @@
+# Usulan diagnosis lanjutan — belum diotorisasi
+
+Tujuan tunggal: menentukan scope empat aturan CLEAR dan mencari status request historis yang belum tersedia, tanpa mengaktifkan kandidat atau mengirim kredensial.
+
+Ajukan **satu sesi read-only baru** setelah persetujuan Owner khusus dan automatic approval review:
+
+1. Verifikasi hash edge config masih `4914ff75cda0915257937cef0c790404a8a65dad8148e89d0c05ca21b67f75dc`. Parse struktur nginx dengan parser scope-aware yang dites offline. Keluarkan hanya mapping server_name/listen→location yang cocok untuk tiga rute→proxy destination port18288 dan klasifikasi effective Authorization. Fokus baris540,553,578,621 serta inherited parent/exact prefix/regex precedence. Tidak mengeluarkan nilai Authorization, Cookie, certificate key atau config mentah. Jika syntax/include tidak dapat diurai dengan pasti, hasil `UNRESOLVED`.
+2. Keluarkan hanya metadata **path log regular yang sebenarnya dirujuk oleh scope XR tersebut** dan log-format field names, tidak membaca log yang di luar allowlist sebelumnya. Owner dapat menyetujui path spesifik itu untuk pembacaan berikutnya; jangan memperluas scan menjadi seluruh `/srv` atau journal. Jika path sudah termasuk allowlist, boleh parser format teruji atas window/bytes yang sama; jangan mengulang logread identik tanpa perbaikan parser atau jendela berbasis bukti.
+3. Jika timestamp request masih hilang, bandingkan metadata pins dan safe native attempt timestamp yang tersedia; jangan memperlebar interval secara arbitrer. Maksimum±10menit hanya dari timestamp attempt yang dapat dibuktikan, maksimum4 file/tail16MiB,100 sanitized rows/rute. Keluarkan waktu/method/path tanpaquery/status/upstream saja. Tidak ada log mentah atau nilai credential.
+
+Tidak ada upload, password Learning, login aplikasi, HTTP probe, nginx test/reload, perubahan file, reset auth, rollback ulang, aktivasi atau retry installer dalam usulan ini. Jika perlu authenticated differential probe (edge443 dibanding private18288) atau temporary isolated candidate, **rancang dan minta persetujuan tersendiri setelah gap ini**, jangan menjalankannya atas izin read-only tersebut.
+
+Sesudah penyebab benar-benar diketahui, kandidat perbaikan harus memiliki smoke receipt perrequest: route-ID, expected/actual status, curl exit, header-classification/challenge, bodySHA jika relevan, waktu dan fase; jangan menyimpan authorization/secret/error body. Rollback harus diikuti bukti config hash, worker readiness dan public-byte checks yang diotorisasi. Ini persyaratan rancangan masa depan, bukan implementasi atau izin aktivasi.

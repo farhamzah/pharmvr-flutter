@@ -1,0 +1,14 @@
+<?php
+
+namespace App\Http\Requests\Admin;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class DecideStudentClassRequest extends FormRequest
+{
+    public function authorize(): bool { return $this->user()?->fresh()?->isAdmin() === true && $this->user()->can('manage-users'); }
+    public function rules(): array
+    {
+        return ['decision' => ['required','in:approve,reject,revoke'], 'expected_version' => ['required','integer','min:1'], 'reason' => ['nullable','string','max:500']];
+    }
+}

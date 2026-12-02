@@ -1,0 +1,15 @@
+from pathlib import Path
+import json,io
+from urllib.request import Request,urlopen
+from PIL import Image
+base=Path(__file__).resolve().parents[1]/'ref'
+links=json.loads((base/'photo-locations.json').read_text())
+urls={'Bohle':links['Bohle'][0][0],'Shakti':'https://i.ytimg.com/vi/4WrPT15yink/hqdefault.jpg','Caleva':links['Caleva'][1][0]}
+for k,url in urls.items():
+ with urlopen(Request(url,headers={'User-Agent':'Mozilla/5.0'}),timeout=20) as r:im=Image.open(io.BytesIO(r.read())).convert('RGBA')
+ bg=Image.new('RGB',im.size,'white');bg.paste(im,mask=im.getchannel('A'));bg.thumbnail((1050,800));bg.save(base/(k+'.jpg'),quality=92)
+out=Image.new('RGB',(900,250),'white')
+for i,k in enumerate(urls):
+ im=Image.open(base/(k+'.jpg'));im.thumbnail((295,245));out.paste(im,(i*300,0))
+out.save(base/'OEM.jpg');(base/'photos.json').write_text(json.dumps(urls,indent=2))
+

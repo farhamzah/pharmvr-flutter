@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\{DecideStudentClassRequest, DecideStudentAccountRequest};
+use App\Models\{Cohort, User};
+use App\Models\Onboarding\{ClassRequest, AccountReview};
+use App\Services\Onboarding\{IdentityWriter, ClassRequestService, AccountApprovalService};
+use Illuminate\Http\Request;
+
+class StudentOnboardingController extends Controller
+{
+    public function index(Request $request)
+    {
+        IdentityWriter::requireReady();
+        $actor = $request->user()?->fresh();
+        abort_unless($actor && $actor->isActive() && $actor->isAdmin() && $actor->can('manage-users'), 403);
+        $filter = $request->validate(['student_id' => ['sometimes', 'integer', 'min:1']]);
+        $studentId = $filter['student_id'] ?? null;
+        $accounts = AccountReview::with('student')->when($studentId, fn ($query) => $query->where('user_id', $studentId))
+            ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
+            ->orderByDesc('id')->paginate(20, ['*'], 'accounts_page')->appends($filter);
+        $classes = config('onboarding.class_requests_enabled')
+            ? ClassRequest::with(['student', 'cohort'])->when($studentId, fn ($query) => $query->where('user_id', $studentId))
+                ->orderByRaw("CASE WHEN status = 'pending' THEN 0 ELSE 1 END")
+                ->orderByDesc('id')->paginate(20, ['*'], 'classes_page')->appends($filter) : null;
+        return response()->view('admin.student-onboarding.index', compact('accounts', 'classes', 'studentId'))
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    public function accountDecision(DecideStudentAccountRequest $request, int $review, AccountApprovalService $service)
+    {
+        $service->decision($request->user(), $review, $request->validated(), $request);
+        $studentId = AccountReview::whereKey($review)->value('user_id');
+        return redirect()->route('admin.student-onboarding.index', ['student_id' => $studentId], 303)
+            ->with('success', __('onboarding.saved'))->header('Cache-Control', 'no-store, private');
+    }
+
+    public function classDecision(DecideStudentClassRequest $request, int $requestId, ClassRequestService $service)
+    {
+        $service->decision($request->user(), $requestId, $request->validated(), $request);
+        return redirect()->route('admin.student-onboarding.index', [], 303)->with('success', __('onboarding.saved'))->header('Cache-Control', 'no-store, private');
+    }
+
+    public function placement(Request $request, int $review)
+    {
+        IdentityWriter::requireReady();
+        $admin = $request->user()?->fresh();
+        abort_unless($admin && $admin->isActive() && $admin->isAdmin() && $admin->can('manage-users'), 403);
+        abort_unless(config('onboarding.class_requests_enabled'), 404);
+        $row = AccountReview::with('student')->findOrFail($review);
+        abort_unless($row->status === 'approved' && $row->student?->isActive() && $row->student->isStudent(), 409);
+        $cohorts = Cohort::where('status', Cohort::STATUS_ACTIVE)->orderBy('name')->get(['id','name','code']);
+        $instructors = User::where('role', User::ROLE_INSTRUCTOR)->where('status', User::STATUS_ACTIVE)->orderBy('name')->get(['id','name']);
+        $placements = $row->student->cohorts()->wherePivot('role_in_cohort', Cohort::MEMBER_ROLE_STUDENT)->orderBy('name')->get(['cohorts.name']);
+        return response()->view('admin.student-onboarding.placement', compact('row','cohorts','instructors','placements'))->header('Cache-Control', 'no-store, private');
+    }
+
+    public function place(Request $request, int $review, ClassRequestService $service)
+    {
+        $input = $request->validate(['cohort_id' => ['required','integer','min:1'], 'instructor_id' => ['required','integer','min:1']]);
+        $service->placeByAdmin($request->user(), $review, (int)$input['cohort_id'], (int)$input['instructor_id'], $request);
+        return redirect()->route('admin.student-onboarding.placement', $review, 303)->with('success', __('onboarding.placement_saved'))
+            ->header('Cache-Control', 'no-store, private');
+    }
+}

@@ -1,0 +1,23 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:pharmvrpro/features/learning_results/domain/models/rnd_pilot_result.dart';
+
+void main(List<String> args) {
+  if (args.length != 1) throw ArgumentError('Supply the synthetic HTTP receipt.');
+  final envelope = jsonDecode(File(args.single).readAsStringSync()) as Map<String, dynamic>;
+  final wire = envelope['data'] as Map<String, dynamic>;
+  final id = wire['id'] as String;
+  final result = RndPilotResult.fromWire(envelope, trialId: id);
+  final zero = result.criteria.singleWhere((value) => value.id == 'S06-R05');
+  final waiting = result.criteria.singleWhere((value) => value.id == 'S06-R02');
+  if (zero.points != 0 ||
+      zero.grade != RndPilotGrade.draft ||
+      zero.evidence != RndPilotEvidence.valid ||
+      waiting.points != null ||
+      waiting.grade != RndPilotGrade.notGraded ||
+      wire['official_grade_available'] != false) {
+    throw StateError('The backend draft/pending distinction was not preserved.');
+  }
+  stdout.writeln('PASS: main Laravel Student readback: ${result.criteria.length} criteria, a reviewed zero, pending and no official grade.');
+}

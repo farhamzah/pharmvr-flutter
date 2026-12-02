@@ -1,0 +1,30 @@
+from hashlib import file_digest
+import json
+from pathlib import Path
+
+root=Path(__file__).resolve().parents[1]
+parent=root.parent.parent/"PharmVR-P1-Wave13-20261130"
+
+
+def sha(file):
+    with file.open("rb") as handle:
+        return file_digest(handle,"sha256").hexdigest()
+
+
+changes=[]
+for file in sorted((root/"overlay").rglob("*")):
+    if not file.is_file():
+        continue
+    relative=file.relative_to(root/"overlay")
+    prior=parent/relative
+    changes.append({"path":relative.as_posix(),"wave13_sha256":sha(prior) if prior.is_file() else None,"sha256":sha(file),"size":file.stat().st_size})
+receipts={}
+for name in ["W14-BATCH-LINK-HTTP.json","W14-BATCH-XR-TYPECHECK.json"]:
+    path=root/"qa"/name
+    if not path.is_file():
+        continue
+    receipt=json.loads(path.read_text(encoding="utf-8"))
+    receipts[name]={"sha256":sha(path),"status":receipt["status"],"checks":len(receipt.get("checks",[]))}
+data={"changes":changes,"receipts":receipts,"full_batch":"NOT_PROVEN","outside_local_enabled":False,"official_academic_score":False,"docs":"INTEGRATION.md"}
+(root/"HANDOFF.json").write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+print(json.dumps({"changes":len(changes),"receipts":receipts},ensure_ascii=False))

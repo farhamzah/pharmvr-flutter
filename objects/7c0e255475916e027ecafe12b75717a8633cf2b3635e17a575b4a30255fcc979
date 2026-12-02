@@ -1,0 +1,142 @@
+from hashlib import file_digest, sha256
+import csv
+import json
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from pypdf import PdfReader
+
+
+ROOT = Path(__file__).resolve().parents[1]
+W12 = ROOT.parent / "PharmVR-P1-Wave12-20261130"
+PDF = "PharmVR-Laporan-Wave13-dan-Kesiapan-Wave14-2026-11-30.pdf"
+WORKBOOK = "PharmVR-Master-Akademik-Wave13-2026-11-30.xlsx"
+OUTPUT = ROOT.parent / "PharmVR-Wave13-dan-Kesiapan-Wave14-2026-11-30.zip"
+
+
+def checksum(path):
+    with path.open("rb") as stream:
+        return {"bytes":path.stat().st_size,"sha256":file_digest(stream,"sha256").hexdigest()}
+
+
+def json_file(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def ws_checks(path):
+    namespace = {"s":"http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    with ZipFile(path) as workbook:
+        assert workbook.testzip() is None
+        tree = ET.fromstring(workbook.read("xl/workbook.xml"))
+        names = [leaf.get("name") for leaf in tree.findall("s:sheets/s:sheet", namespace)]
+        assert len(names) == 11 and "Ringkasan" in names and "Register validasi" in names and "Observasi 9" in names
+        sheet = ET.fromstring(workbook.read(f"xl/worksheets/sheet{names.index('Ringkasan')+1}.xml"))
+        for addr, value in {"B5":11,"B7":108,"B9":72,"B11":210}.items():
+            cell = sheet.find(f".//s:c[@r='{addr}']", namespace)
+            assert cell is not None and cell.find("s:f", namespace) is not None
+            assert int(float(cell.findtext("s:v", namespaces=namespace))) == value
+    return len(names)
+
+
+def matrix_csv(matrix):
+    headers = ["ID", "Halaman LS4", "Nomor sumber", "Nama", "Jabatan", "Masukan", "Kebutuhan", "Keputusan desain",
+               "Implementasi", "Rujukan bukti", "Kesenjangan", "Wave 13", "Wave 14", "Keputusan metodologis", "Status"]
+    fields = ["id","halaman","nomor_ls4","nama","jabatan","masukan","kebutuhan","keputusan_desain",
+              "implementasi","bukti","kesenjangan","wave13","wave14","keputusan_akademik","status"]
+    path = ROOT / "PHVR-SUR-TRACEABILITY-R01.csv"
+    with path.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(headers)
+        for row in matrix["masukan"]:
+            writer.writerow([", ".join(row[key]) if key == "bukti" else row[key] for key in fields])
+        note = matrix["baris_kosong"]
+        writer.writerow(["",note["halaman"],note["nomor_ls4"],note["nama"],note["jabatan"],"","","","","","","","","",note["status"]])
+    return path
+
+
+def main():
+    sur = json_file(ROOT / "PHVR-SUR-TRACEABILITY-R01.json")
+    assert len(sur["masukan"]) == 11 and sur["baris_kosong"]["nomor_ls4"] == 3
+    csv_file = matrix_csv(sur)
+    states = json_file(ROOT / "release/RELEASE-MANIFEST.json")
+    report = PdfReader(ROOT / PDF)
+    assert len(report.pages) == 4
+    headings = ("Wave 13 dan kesiapan Wave 14","Tindak lanjut masukan tertulis",
+                "Bukti pemahaman dan kesiapan instrumen","Bukti teknis dan syarat penutupan")
+    for page, phrase in zip(report.pages, headings):
+        assert phrase in " ".join(page.extract_text().split())
+    sheets = ws_checks(ROOT / WORKBOOK)
+    assert (ROOT / "validation/W12-REGISTER-191-ASLI.csv").read_bytes() == (W12 / "validation/W13-REGISTER-VALIDASI.csv").read_bytes()
+    with (ROOT / "validation/W13-REGISTER-VALIDASI.csv").open(encoding="utf-8-sig", newline="") as stream:
+        validation = list(csv.DictReader(stream))
+    assert len(validation) == len({row["ID"] for row in validation}) == 210
+    assert all(row["Keputusan"]=="Menunggu validator" and not row["Reviewer"] for row in validation)
+
+    listed = [
+        PDF, WORKBOOK, "00-MULAI.md", "PHVR-SUR-TRACEABILITY-R01.json", csv_file.name,
+        "MULAI-REVIEW-WAVE13.cmd", "START-WAVE13-REVIEW.ps1", "W13-SOURCE-DELTA.json",
+        "academic/PHVR-ASSESSMENT-ACTIONS-R01.json","academic/UJI-KESESUAIAN-PENILAIAN.md","academic/GAP-PEMBELAJARAN-CPOB.md",
+        "research/PHVR-RESEARCH-BLUEPRINT-R01.json","research/README.md",
+        "validation/W12-REGISTER-191-ASLI.csv","validation/W13-REGISTER-VALIDASI.csv","validation/UJI-BATCH-TABLET.md",
+        "validation/PANDUAN-WAVE13.md","release/WAVE14-RELEASE-GATE.md","release/RELEASE-MANIFEST.json",
+        "qa/W13-ACADEMIC-RECONCILIATION.json","qa/W13-BATCH-TRACE.json",
+        "qa/W13-batch.cjs","qa/W13-ACADEMIC-RECONCILIATION.json","qa/W13-QA-BOUNDARIES.md",
+    ]
+    listed.extend(relative for relative in states["proof"] if relative.startswith("qa/"))
+    for stem in ("W13-PRODUCTION-UNVERIFIED", "W13-GALERI-PUBLIK", "W13-DOSEN-REKAP-KELAS", "W13-STUDENT-OBE"):
+        relative = f"qa/{stem}.png"
+        if (ROOT / relative).is_file():
+            listed.append(relative)
+    listed.extend(path.relative_to(ROOT).as_posix() for path in sorted((ROOT / "release/manifests").glob("*.json")))
+    changes = json_file(ROOT / "W13-SOURCE-DELTA.json")
+    for item in changes:
+        assert checksum(ROOT/item["path"]) == item["after"]
+        listed.append(item["path"])
+    included = {name:ROOT/name for name in sorted(set(listed))}
+    linked_sources = {}
+    for code, relative in sur["bukti"].items():
+        file = (ROOT / relative).resolve()
+        assert file.is_relative_to(ROOT.parent) and file.is_file()
+        label = "baseline/sumber/" + code + "-" + file.name
+        included[label] = file
+        linked_sources[code] = {"file":label,**checksum(file)}
+    for filename in ("PharmVR-Laporan-Wave12-2026-11-30.pdf","PharmVR-Master-Wave12-2026-11-30.xlsx"):
+        included["baseline/"+filename] = W12 / filename
+    for name, path in included.items():
+        assert path.is_file() and path.resolve().is_relative_to(ROOT.parent), name
+    digest_map = {name:checksum(path) for name,path in included.items()}
+    readme = (
+        "# Paket Wave 13 dan kesiapan Wave 14\n\n"
+        "Mulai dari PDF laporan dan Master Akademik. Matriks LS4, blueprint, register dan panduan validasi "
+        "tersedia dalam folder laporan. Gunakan INDEKS-SUMBER-PAKET.json untuk membuka bukti Wave 1–12 dari paket ini.\n\n"
+        "Preview memakai folder kandidat asli pada komputer Owner. ZIP memuat bukti, perubahan sumber dan inventaris, "
+        "dengan runtime penuh dan APK internal tersedia terpisah. Data di receipt adalah data sintetis.\n\n"
+        "Wave 14 Final RC masih terbuka. Private staging dan Production HOLD. Skor akademik resmi OFF.\n"
+    ).encode("utf-8")
+    crosswalk = (json.dumps(linked_sources,ensure_ascii=False,indent=2) + "\n").encode("utf-8")
+    extras = {"BACA-ZIP.md":readme,"INDEKS-SUMBER-PAKET.json":crosswalk}
+    digest_map.update({name:{"bytes":len(data),"sha256":sha256(data).hexdigest()} for name,data in extras.items()})
+    receipt = {"schema":"PHVR_W13_DELIVERY_1","candidate":states["candidate_id"],"pdf_pages":len(report.pages),
+               "excel_sheets":sheets,"register":len(validation),"files":digest_map}
+    index = (json.dumps(receipt,ensure_ascii=False,indent=2) + "\n").encode("utf-8")
+    temporary = OUTPUT.with_suffix(".zip.partial")
+    with ZipFile(temporary,"w",ZIP_DEFLATED,compresslevel=5) as archive:
+        for name,path in included.items():
+            archive.write(path,name)
+        for name,data in extras.items():
+            archive.writestr(name,data)
+        archive.writestr("BUKTI-SHA256.json",index)
+    with ZipFile(temporary) as archive:
+        assert archive.testzip() is None
+        assert set(archive.namelist()) == {*digest_map,"BUKTI-SHA256.json"}
+        assert archive.read("BUKTI-SHA256.json")==index
+        for name,match in digest_map.items():
+            with archive.open(name) as file:
+                assert archive.getinfo(name).file_size==match["bytes"] and file_digest(file,"sha256").hexdigest()==match["sha256"],name
+    temporary.replace(OUTPUT)
+    print(json.dumps({"path":str(OUTPUT),"entries":len(digest_map)+1,**checksum(OUTPUT)},ensure_ascii=False))
+
+
+if __name__=="__main__":
+    main()

@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Http\Controllers\Admin\Cms;
+
+use App\Http\Controllers\Controller;
+use App\Services\Cms\CmsException;
+use App\Services\Cms\HomepageDraftService;
+use Illuminate\Http\Request;
+
+final class HomepageDraftController extends Controller
+{
+    public function __construct(private HomepageDraftService $service) {}
+
+    private function safe(callable $operation)
+    {
+        try {
+            $response = $operation();
+        } catch (CmsException $e) {
+            abort($e->status, 'CMS operation unavailable.');
+        }
+        $response->headers->set('Cache-Control', 'private, no-store');
+        $response->headers->set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+        $response->headers->set('Content-Security-Policy', "default-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+
+        return $response;
+    }
+
+    public function show(Request $request, int $entry)
+    {
+        return $this->safe(fn () => response()->view('admin.cms.hero', $this->service->workspace((int) $request->user()->id, $entry)));
+    }
+
+    public function preview(Request $request, int $entry)
+    {
+        return $this->safe(fn () => response()->view('admin.cms.hero-preview', $this->service->workspace((int) $request->user()->id, $entry)));
+    }
+
+    public function save(Request $request, int $entry)
+    {
+        $data = $request->validate(['version' => 'required|integer|min:0', 'locales' => 'required|array:id,en', 'locales.id' => 'required|array:title,description', 'locales.en' => 'required|array:title,description', 'locales.*.title' => 'required|string|max:200', 'locales.*.description' => 'required|string|max:1000']);
+
+        return $this->safe(function () use ($request, $entry, $data) {
+            $this->service->save((int) $request->user()->id, $entry, $data['locales'], (int) $data['version']);
+
+            return redirect()->route('cms.hero', $entry);
+        });
+    }
+
+    private function transition(Request $request, int $entry, bool $review)
+    {
+        $data = $request->validate(['expected' => 'required|array:id,en', 'expected.id' => 'required|array:revision_id,version,hash', 'expected.en' => 'required|array:revision_id,version,hash', 'expected.*.revision_id' => 'required|integer|min:1', 'expected.*.version' => 'required|integer|min:0', 'expected.*.hash' => 'required|string|size:64']);
+
+        return $this->safe(function () use ($request, $entry, $review, $data) {
+            $this->service->transition((int) $request->user()->id, $entry, $data['expected'], $review);
+
+            return redirect()->route('cms.hero', $entry);
+        });
+    }
+
+    public function submit(Request $request, int $entry)
+    {
+        return $this->transition($request, $entry, false);
+    }
+
+    public function review(Request $request, int $entry)
+    {
+        return $this->transition($request, $entry, true);
+    }
+
+    public function export(Request $request, int $entry)
+    {
+        return $this->safe(fn () => response()->json($this->service->export((int) $request->user()->id, $entry))->header('Content-Disposition', 'attachment; filename="homepage-content.json"'));
+    }
+}

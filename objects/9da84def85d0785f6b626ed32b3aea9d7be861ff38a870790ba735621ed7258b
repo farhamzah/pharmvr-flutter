@@ -1,0 +1,38 @@
+"""Materialize the public model/font files retained by the current XR staging receipt."""
+
+from hashlib import file_digest
+import json
+from pathlib import Path
+from shutil import copyfile
+
+qa = Path(__file__).resolve().parent
+public = (qa.parent / "xr" / "public").resolve(strict=True)
+receipt = qa.parents[2] / ".artifacts" / "PHVR-OBE-INTEGRATION-R01" / "agent-0" / "gallery-packing-principles-stage-r01" / "FINAL-XR-BASELINE.json"
+reference = Path("C:/Users/farha/.codex/visualizations/2026/10/08/01a11df4-3ea6-7863-9f04-7a11643de42b/factory-white-r01/PRIVATE-QA-ASSETS.json")
+
+
+def digest(file):
+    with file.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+public_map = json.loads(receipt.read_text(encoding="utf-8-sig"))["all_files"]
+locations = json.loads(reference.read_text(encoding="utf-8-sig"))
+assert len(locations) == 12
+files = {}
+for name, location in sorted(locations.items()):
+    source = Path(location).resolve(strict=True)
+    target = (public / name).resolve()
+    assert target.is_relative_to(public / "assets") and target.suffix in (".glb", ".woff")
+    assert source.is_file() and target not in (public, source)
+    pin = public_map[name]["sha256"]
+    assert digest(source) == pin
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not target.exists():
+        copyfile(source, target)
+    assert target.is_file() and digest(target) == pin
+    files[name] = {"sha256": pin, "bytes": target.stat().st_size}
+
+(qa / "W12-PROTECTED-ASSET-REUSE.json").write_text(
+    json.dumps({"receipt_sha256": digest(receipt), "files": files}, indent=2) + "\n", encoding="utf-8")
+print(f"Restored {len(files)} previously verified public assets from local files.")

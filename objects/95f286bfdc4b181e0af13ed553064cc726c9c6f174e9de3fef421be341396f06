@@ -1,0 +1,287 @@
+"""Render the Owner report from the local Wave 12 receipts."""
+
+from pathlib import Path
+import json
+from xml.sax.saxutils import escape
+
+from PIL import Image as Raster
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+
+BASE = Path(__file__).resolve().parents[1]
+QA = BASE / 'qa'
+PDF = BASE / 'PharmVR-Laporan-Wave12-2026-11-30.pdf'
+INK = colors.HexColor('#193843')
+TEAL = colors.HexColor('#08685F')
+MUTED = colors.HexColor('#4B646C')
+PALE = colors.HexColor('#EAF4F1')
+LINE = colors.HexColor('#D2DEDA')
+AMBER = colors.HexColor('#FAECD0')
+WHITE = colors.white
+FONTS = Path('C:/Windows/Fonts')
+pdfmetrics.registerFont(TTFont('PharmBody', FONTS / 'arial.ttf'))
+pdfmetrics.registerFont(TTFont('PharmBold', FONTS / 'arialbd.ttf'))
+
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+
+def p(text, kind='body'):
+    font, size, leading, tint, after = {
+        'label': ('PharmBold', 9, 12, TEAL, 8),
+        'hero': ('PharmBold', 34, 37, INK, 14),
+        'heading': ('PharmBold', 22, 26, INK, 12),
+        'body': ('PharmBody', 10, 15, INK, 9),
+        'caption': ('PharmBody', 8.6, 12.1, MUTED, 7),
+        'cell': ('PharmBody', 9, 12.5, INK, 0),
+        'first': ('PharmBold', 9, 12.5, INK, 0),
+        'col': ('PharmBold', 8.8, 12, WHITE, 0),
+        'number': ('PharmBold', 20, 23, TEAL, 1),
+    }[kind]
+    return Paragraph(escape(str(text)), ParagraphStyle(kind, fontName=font, fontSize=size,
+                     leading=leading, textColor=tint, spaceAfter=after))
+
+
+def heading(label, title):
+    return [p(label, 'label'), p(title, 'heading')]
+
+
+def table(columns, rows, widths):
+    values = [[p(item, 'col') for item in columns]]
+    values.extend([[p(item, 'first' if i == 0 else 'cell') for i, item in enumerate(row)] for row in rows])
+    out = Table(values, colWidths=widths, hAlign='LEFT', repeatRows=1)
+    out.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), INK),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [WHITE, PALE]),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 9),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 9),
+        ('TOPPADDING', (0, 0), (-1, -1), 7),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+        ('LINEBELOW', (0, -1), (-1, -1), .5, LINE),
+    ]))
+    return out
+
+
+def banner(title, text):
+    return Table([[p(title, 'first')], [p(text, 'cell')]], colWidths=[503], hAlign='LEFT',
+                 style=[('BACKGROUND', (0, 0), (-1, -1), AMBER),
+                        ('LEFTPADDING', (0, 0), (-1, -1), 12), ('RIGHTPADDING', (0, 0), (-1, -1), 12),
+                        ('TOPPADDING', (0, 0), (-1, 0), 9), ('BOTTOMPADDING', (0, -1), (-1, -1), 10)])
+
+
+def picture(name, width, height):
+    path = QA/name
+    with Raster.open(path) as raster:
+        w, h = raster.size
+    scale = min(width / w, height / h)
+    return Image(str(path), width=w*scale, height=h*scale, hAlign='LEFT')
+
+
+def footer(canvas, doc):
+    canvas.setStrokeColor(LINE)
+    canvas.line(46, 43, A4[0]-46, 43)
+    canvas.setFillColor(MUTED)
+    canvas.setFont('PharmBody', 8)
+    canvas.drawString(46, 29, 'PharmVR · R&D Industri · Wave 12')
+    canvas.drawRightString(A4[0]-46, 29, f'30 November 2026  |  {doc.page}')
+
+
+
+def link(title, url):
+    return Paragraph(
+        '<link href="' + escape(url, {'"': '&quot;'}) + '" color="#08685F"><u>' + escape(title) + '</u></link>',
+        ParagraphStyle('source_link', fontName='PharmBody', fontSize=8.8, leading=12.6, spaceAfter=4),
+    )
+
+
+def gap(points=10):
+    return Spacer(1, points)
+
+
+def pair(left, right):
+    inner = Table([list(left), list(right)], colWidths=[250, 250], hAlign='LEFT')
+    inner.setStyle(TableStyle([
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 0),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+    ]))
+    return inner
+
+
+def main():
+    data = read(QA / 'W12-REPORT-DATA.json')
+    stats = data['summary']
+    release = read(BASE / 'release/RELEASE-MANIFEST.json')
+    staged = read(BASE / 'backend-main/qa/W12-STAGING-OBE-CONTRACT.json')
+    assert release['compiled_browser_input_match'] and release['status'] == 'PASS_SCOPED_INTEGRATED_BROWSER'
+    assert staged['status'].startswith('PASS')
+    machine = stats['machine']
+    doc = SimpleDocTemplate(str(PDF), pagesize=A4, rightMargin=46, leftMargin=46, topMargin=39,
+                            bottomMargin=58, title='PharmVR | Laporan integrasi Wave 12',
+                            author='PharmVR · Pengembangan teknis')
+    story = [
+        p('PHARMVR · LAPORAN TEKNIS UNTUK OWNER', 'label'),
+        p('Kandidat integrasi Wave 12', 'hero'),
+        p('30 November 2026  /  R&D industri, pembelajaran dan OBE draf', 'caption'),
+        p('PharmVR kini memiliki satu kandidat review lokal yang menghubungkan Student Web, Learning dan Assessment XR, Laravel, MariaDB, serta Ruang Dosen. Kandidat mempertahankan alur Galeri dan fasilitas industri yang sudah ada. APK Student internal tersedia untuk tahap perangkat.'),
+        table(['Cakupan', 'Bukti pada Wave 12', 'Tahap berikutnya'], [
+            ('14 Sub-CPMK', '18 skenario, 19 hubungan modul–kasus dan 108 operasi Practice.', 'Penerimaan pengampu'),
+            ('41 peralatan', '41 bukti fungsi menurut lingkup alat. Sembilan alat tercakup pada browser terkompilasi.', 'Review visual, OEM dan fisik'),
+            ('72 kriteria', '100 hubungan kriteria–kasus dan 80 definisi bukti.', 'Kalibrasi rubrik dan penilai'),
+            ('70 hubungan', 'Lima landasan × 14 modul dengan uji penerimaan implementasi.', 'Penerimaan pedagogis Wave 13'),
+        ], [106, 252, 145]),
+        gap(15),
+        picture('W12-S07-PRACTICE.png', 503, 239),
+        p('Practice tablet S07 pada kandidat yang diuji. Simulasi, identitas akun uji dan data pada dokumen ini digunakan untuk review teknis.', 'caption'),
+        gap(5),
+        banner('Keputusan rilis', 'Review lokal siap. STG-01, STG-02, STG-03 dan Production berstatus HOLD. Skor akademik resmi OFF. Uji perangkat fisik dan penerimaan ilmiah, visual dan akademik menunggu Wave 13.'),
+        PageBreak(),
+    ]
+    product_labels = {'normal': 'XR publik', 'learning': 'Learning XR', 'assessment': 'Reviewer Assessment', 'student': 'Student Web'}
+    rows = [(product_labels[key], out['files'], out['aggregate'][:16],
+             f"{out['entry_pin']['bytes']:,}".replace(',', '.') + ' B')
+            for key, out in release['compiled'].items()]
+    story += heading('INTEGRASI', 'Satu kandidat untuk uji lintas aplikasi') + [
+        p('Empat inventaris browser di bawah identik dengan input pada uji integrasi final. Lampiran mengikat sidik lengkap ke source Laravel dan Ruang Dosen, inventaris 81 migrasi MariaDB yang sudah ada, registri ilmiah dan APK. Definisi rubric dan mesin penskoran Wave 11 dipertahankan.'),
+        table(['Build browser', 'Berkas', 'Awal sidik SHA-256', 'JavaScript entry'], rows, [140, 72, 171, 120]),
+        gap(12),
+        table(['Jalur uji', 'Yang benar-benar diperiksa'], [
+            ('XR publik', 'Tamu membuka Lobby Premium, Factory Lobby dan Learning Gallery. Pengguna kembali dari Learning ke Factory normal.'),
+            ('Learning', 'Login Student dan handoff ke Machine Explorer. HSG membuka Training, lalu Practice S07 dengan bantuan Vira dan refleksi.'),
+            ('Assessment', 'Jalur reviewer dipisah. Uji S14 mencatat 14 catatan operator dan 8 objek, lalu memulihkan checkpoint setelah halaman dimuat ulang.'),
+            ('Student dan Dosen', 'Siswa membuka percobaan sendiri, status awal dan nol sah. Dosen membuka rekap kelas yang ditugaskan, membaca bukti dan histori, lalu mengekspor CSV.'),
+        ], [139, 364]),
+        gap(11),
+        pair([picture('W12-STUDENT-OBE.png', 244, 150), picture('W12-DOSEN-REKAP-KELAS.png', 244, 150)],
+             [p('Student · progres belajar dan OBE draf', 'caption'), p('Ruang Dosen · rekap kelas dan ekspor', 'caption')]),
+        p(f"{stats['checks']} pemeriksaan lulus pada kandidat yang sama. {stats['maria_stage_checks']} pemeriksaan izin dan pemisahan staging lulus pada Laravel dan MariaDB lokal. Lihat qa/W12-INTEGRATED-RELEASE.json dan backend-main/qa/W12-STAGING-OBE-CONTRACT.json.", 'caption'),
+        PageBreak(),
+    ]
+    story += heading('FASILITAS DAN MESIN', 'Dari pengembangan formula ke Galeri') + [
+        p('Tujuh ruang R&D industri dan skenario kanonik tetap menjadi lingkungan kerja mahasiswa. R&D menyusun formula dan alasan berbasis bukti. Aktivitas pilot menguji proses pada batch latihan. Production, QC, QA dan Warehouse mempertahankan fungsi operasional dan kendali status masing-masing.'),
+        table(['Cakupan', 'Bukti fungsi saat ini', 'Yang perlu ditutup'], [
+            ('9 alat · browser rilis', 'HSG, FBD, roller compactor, tablet press, fluid-bed coater dan HPLC pada Learning. Blister, Stripping dan Cartoner pada Galeri.',
+             'Cocokkan komponen, akses, hasil dan performa pada perangkat target.'),
+            ('15 celah prioritas Wave 11', 'Kontrol penerimaan, mixer, pengayakan, instrumen, packing, sirup, vakum, LIMS, gudang dan QA diuji dengan input normal dan gagal sesuai lingkup.',
+             'Perluas bukti interaksi visual dan pemulihan untuk tiap mesin yang belum punya siklus browser khusus.'),
+            ('26 alat lain', 'Bukti fungsi melalui adegan/operasi Practice dan kontrol yang relevan. Tracker memberi tautan ke kasus dan tindakan yang diperiksa.',
+             'Terima tiap indikator visual dan ilmiah secara terpisah.'),
+        ], [122, 219, 162]),
+        gap(10),
+        pair([picture('W12-FBD-PART.png', 244, 167), picture('W12-HPLC-OPERASI.png', 244, 167)],
+             [p('FBD · inspeksi bagian di Machine Explorer', 'caption'), p('HPLC · penyetelan operasi dalam Learning', 'caption')]),
+        p('Rangkaian produksi tablet yang dipertahankan mencakup higiene, gowning, penimbangan, granulasi, final mixing, tabletting, coating, primary packing dan secondary packing. Uji kandidat mencakup jalur terpilih. Satu batch lintas semua stasiun sampai review QA dan penerimaan gudang masih perlu diperiksa.'),
+        p('Tracker 41 alat memuat komponen yang perlu dibandingkan, referensi industri, jenis bukti, status perangkat dan keputusan penerimaan. Lihat qa/W12-TRACKER-41-ALAT.json atau lembar Alat 41.', 'caption'),
+        PageBreak(),
+    ]
+    story += heading('PENERIMAAN VISUAL', 'Pembanding komponen dan proses') + [
+        p('Gunakan cuplikan kandidat dan gambar pada acuan pabrikan dari sudut yang setara. Periksa hubungan komponen, arah gerak dan aliran, visibilitas selama proses, batas interlock serta respons HMI. Laporkan ketidaksesuaian per mesin. Parameter produksi yang tervalidasi tetap menunggu validator.'),
+        table(['Model PharmVR', 'Acuan dan titik pembanding', 'Bukti awal kandidat'], [
+            ('High-shear granulator', 'GEA PMA High Shear Processor. Bandingkan ruang pencampur, akses impeller dan chopper, jalur umpan, saluran keluar dan perlindungan operator.',
+             'Training terkompilasi. Foto menunjukkan panel dan ruang proses simulasi.'),
+            ('Fluid-bed processor', 'GEA fluid-bed processors. Bandingkan bowl, chamber, jalur udara serta pengumpulan partikel. Periksa keterbacaan saat beban berubah.',
+             'Inspeksi FBD dan fluid-bed coater pada Learning.'),
+            ('HPLC', 'Agilent 1260 Infinity III, Gambar 12. Bandingkan susunan modul, jalur pelarut, kontrol pompa dan hubungan antara metode dan readback.',
+             'Pengaturan dan respons simulasi teruji pada Learning dan pengendali.'),
+            ('Primary dan secondary packing', 'Romaco. Bandingkan umpan, sealing, pemotongan, proses karton dan pemisahan hasil.',
+             'Tiga siklus spesifik diuji ulang di Galeri rilis.'),
+        ], [137, 225, 141]),
+        gap(),
+        pair([picture('W12-HSG-TRAINING.png', 244, 141), picture('W12-FLUID-BED-COATER.png', 244, 141)],
+             [p('Kandidat PharmVR · HSG Training', 'caption'), p('Kandidat PharmVR · fluid-bed coater', 'caption')]),
+        p('Gambar pembanding tersedia pada halaman pabrikan berikut. Data ukuran mesin dan parameter produk menunggu model acuan yang dipilih validator.', 'caption'),
+        link('GEA · PMA High Shear Processor', 'https://www.gea.com/en/products/granulators/high-shear-granulators/high-shear-mixer-granulators/'),
+        link('GEA · Fluid-bed processors', 'https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-processors/'),
+        link('Agilent · 1260 Infinity III Binary LC System Manual, Gambar 12', 'https://www.agilent.com/cs/library/usermanuals/public/G7112BSystem.pdf#page=25'),
+        link('Romaco · Blister', 'https://www.romaco.com/products/blister'),
+        link('Romaco · Cartoner and end-of-line', 'https://www.romaco.com/products/cartoner-end-of-line'),
+        PageBreak(),
+    ]
+    story += heading('PENILAIAN', '72 kriteria dan asal-usul skor draf') + [
+        p('RPS → Sub-CPMK → indikator → skenario dan operasi → definisi bukti → rubrik → skor draf → dashboard. Pemetaan resmi CPL ke CPMK tetap menunggu pengampu. Catatan sumber, percobaan dan revisi mengikuti bukti yang mendasari tiap hasil.'),
+        table(['Yang diuji', 'Bukti', 'Batas interpretasi'], [
+            ('34 deterministik dan 32 hibrida', 'Empat pemeriksaan objektif per kriteria. ' + str(stats['alternative_signatures']) + ' pola alternatif di seluruh matriks dan variasi performa parsial.',
+             'Uji perhitungan dan rujukan bukti. Kesesuaian semantik deskriptor harus dikalibrasi.'),
+            ('6 review dosen', str(stats['review_pairs']) + ' pasangan kasus dengan komponen review mencakup level 0–4. Alasan, versi dan riwayat tersedia.',
+             'Termasuk komponen review kriteria hibrida. Persetujuan antarpenilai masih menunggu.'),
+            ('Nol sah dan bukti kosong', 'Skor 0 tersimpan dari review yang sah. Baru memulai, bukti belum cukup dan kegagalan teknis mempertahankan hasil kosong.',
+             'Data sintetis dan dijalankan terpisah dari data mahasiswa.'),
+            ('HOLD / penyimpangan', 'Bukti protektif, tindakan operator, kondisi teknis dan versi kedaluwarsa diuji dengan masukan berbeda.',
+             'Ambang kelulusan dan sanksi akademik menunggu pengesahan.'),
+            ('Perhitungan master', 'Agregasi 14 modul hanya setelah 72 kriteria dan 100 hubungan lengkap. Fixture lengkap memberi 90,31.',
+             'Bobot master 100%. S06 master 8% dan S06 RPS asli 7,5%.'),
+        ], [131, 210, 162]),
+        gap(12),
+        picture('W12-DOSEN-OBE-REVISI.png', 503, 198),
+        p('Riwayat revisi pada Ruang Dosen. Student dapat membedakan progres aktivitas, status penilaian dan skor draf. Empat kandidat awal penelitian S05, S06, S07 dan S10 dicatat, dengan pilihan akhir masih kosong.', 'caption'),
+        PageBreak(),
+    ]
+    story += heading('DESAIN PEMBELAJARAN', 'Lima landasan pada seluruh modul') + [
+        p('Acuan desain memakai Bab IV Wave 10 §4.2.4 dan Tabel IV.19–IV.22, RPS asli dan registri pedagogis. Matriks Wave 12 mencatat aktivitas, kondisi penerimaan, hasil yang terlihat dan pemilik validasi.'),
+        table(['Landasan', 'Bukti teknis dan batas'], [
+            ('RPS–OBE', '18 skenario melalui 14 modul terhubung ke percobaan, bukti dan penilaian draf. Pengampu menelaah kesetaraan indikator.'),
+            ('CAMIL', 'Navigasi, interaksi, jeda dan fokus tercatat pada lingkup uji. Efek terhadap konstruk psikologis memerlukan pengukuran penelitian yang sah.'),
+            ('TPACK', 'Materi alat, interaksi dan tugas modul dicatat bersama. Pengampu menilai kecocokan media dengan tujuan.'),
+            ('Cognitive Apprenticeship', 'Bukti runtime untuk modeling, coaching, scaffolding/fading, articulation, reflection dan exploration mencakup 18 kasus. Assessment membatasi bantuan yang membocorkan jawaban.'),
+            ('CPOB', 'Simulasi identifikasi dan status bahan, kendali penyimpangan, HOLD dan bukti keputusan. Validator CPOB memeriksa kesesuaian per kasus.'),
+        ], [143, 360]),
+        gap(),
+        pair([picture('W12-VIRA-REFLEKSI-S07.png', 244, 144), picture('W12-S14-QBD-OBJECT-ASSESSMENT.png', 244, 144)],
+             [p('Practice S07 · refleksi kontekstual Vira', 'caption'), p('Assessment S14 · bukti objek dari kasus QbD', 'caption')]),
+        p('Practice dan Assessment QbD membaca satu berkas definisi model sintetis dengan profil terpisah dan versi tercatat. Parameter kedua profil dipertahankan agar histori lama dapat ditelusuri. Kesetaraan metode dan perluasan definisi bersama ke alat lain menunggu kalibrasi.'),
+        p('Bukti 70 hubungan tersedia pada qa/W12-PEDAGOGICAL-ACCEPTANCE.json. Setiap status validasi ilmiah masih menunggu penelaah.', 'caption'),
+        PageBreak(),
+    ]
+    story += heading('PERANGKAT DAN KINERJA', 'Cakupan uji sebelum perangkat fisik') + [
+        table(['Mode perangkat', 'Bukti yang tersedia', 'Pemeriksaan Wave 13'], [
+            ('Desktop / laptop', 'Chrome lokal. Uji scroll, klik, keyboard, HMI, progres dan perpindahan ruang pada alur yang dipilih.',
+             'Uji GPU/CPU sasaran, waktu buka adegan dan perpindahan mesin.'),
+            ('Android sentuh', 'APK staging build 14 terkemas untuk arm64 dan x86_64, serta input sentuh di browser emulasi.',
+             'Pasang APK internal, uji masuk, handoff, orientasi, jeda dan pemulihan.'),
+            ('Android Cardboard', 'Emulasi adapter tatapan, dwell dan kontrol Practice.',
+             'Viewer dan ponsel fisik, prioritas target, keterbacaan, laju frame dan kenyamanan.'),
+            ('Meta Quest 3', 'Jalur sesi WebXR dan mekanisme ray/grab pada emulator browser.',
+             'Uji ray, tekan, ambil/lepas, HMI, pemulihan sesi dan kenyamanan pada headset.'),
+        ], [119, 195, 189]),
+        gap(14),
+        p('Sampel HSG lokal mencatat 74 frame dengan median 6,9 ms dan P95 7,1 ms. Angka ini berasal dari satu lintasan Chrome headless. Gunakan perangkat sasaran untuk mengukur latensi masuk, waktu frame, hambatan saat memilih aset dan respons saat jeda.'),
+        p('Entry JavaScript XR pada empat inventaris dapat ditelusuri melalui manifest. Entry normal 538.384 byte dan chunk XR terbesar di kandidat 675.828 byte. Font renderer dipaketkan lokal agar jalur tamu dapat dibuka saat sumber font eksternal gagal.'),
+        gap(8),
+        banner('Cara membuka kandidat', 'Jalankan MULAI-REVIEW-WAVE12.cmd di folder kandidat pada komputer ini. Chrome akan membuka Student, Assessment dan Ruang Dosen. Dari halaman Student pilih Simulasi lalu Buka Machine Explorer R&D. Tutup halaman Student yang dibuka launcher untuk mengakhiri sesi.'),
+        gap(10),
+        p('APK internal membawa origin staging yang dipatok. Uji perangkat yang memerlukan akses privat dimulai setelah aktivasi yang sah. Penerimaan unit fisik sampai saat laporan ini disusun masih kosong.', 'caption'),
+        PageBreak(),
+    ]
+    story += heading('STAGING DAN VALIDASI', 'Keputusan yang masih terbuka') + [
+        table(['Area', 'Status', 'Bukti dan langkah berikutnya'], [
+            ('STG-01', 'HOLD', 'Transport diagnosis baru lulus simulasi offline. Waiter lama dapat menggantung saat proses anak sudah berakhir. Akar kegagalan HTTPS historis belum terkonfirmasi. Persetujuan terpisah diperlukan untuk satu sesi diagnosis, lalu untuk aktivasi.'),
+            ('STG-02 dan STG-03', 'HOLD', 'Artefak lokal reviewer dan Student terikat kandidat. Aktivasi masing-masing menunggu izin yang sesuai dan verifikasi akses.'),
+            ('Production', 'HOLD', 'Uji private staging, validasi dan penerimaan versi akhir mendahului keputusan produksi.'),
+            ('Akademik', 'OFF', 'Pagu, bobot dan pilihan awal dipertahankan. Penelaah mengesahkan materi, rubrik, metode, dan rancangan penelitian.'),
+        ], [122, 74, 307]),
+        gap(13),
+        p('Register Wave 13 berisi ' + str(stats['validation_rows']) + ' butir. Setiap baris menyimpan ID, versi, lingkup, bukti awal, reviewer, keputusan, tindakan dan tanggal. Isi lembar Validasi W13 pada Master Excel atau salin W13-REGISTER-VALIDASI.csv.'),
+        table(['Urutan', 'Penanggung jawab', 'Keluaran'], [
+            ('1 · Validasi teknis', 'Penguji perangkat dan reviewer mesin', 'Cocokkan sidik kandidat. Uji fungsi, pembanding OEM, kinerja perangkat dan alur lintas stasiun.'),
+            ('2 · Validasi akademik', 'Pengampu dan validator farmasetika/CPOB', 'Sahkan metode, materi, indikator dan bukti. Dua penilai menilai contoh secara independen lalu mendokumentasikan kalibrasi.'),
+            ('3 · Penerimaan', 'Owner dan tim penelitian', 'Putuskan penerimaan visual/UX dan tindak lanjut keterbatasan. Wave 14 menyiapkan kandidat akhir berdasarkan hasil register dan bukti penerimaan.'),
+        ], [111, 167, 225]),
+        gap(10),
+        p('Acuan instrumen dan peralatan disertakan pada tracker. Acuan prosedural harus ditelaah bersama ketentuan perubahan yang berlaku.', 'caption'),
+        link('BPOM · Peraturan 7/2024, Standar Cara Pembuatan Obat yang Baik', 'https://klikcpob.pom.go.id/wp-content/uploads/2024/06/Peraturan_BPOM_7_2024_BN_271.pdf'),
+        p('Rujukan internal · Master Excel, manifest rilis, tracker alat, register Wave 13, hasil uji lokal dan paket diagnosis offline disertakan dalam ZIP laporan.', 'caption'),
+    ]
+    assert machine['equipment'] == 41
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    print(PDF)
+
+
+if __name__ == '__main__':
+    main()

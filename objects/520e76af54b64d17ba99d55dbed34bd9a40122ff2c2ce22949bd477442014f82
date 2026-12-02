@@ -1,0 +1,86 @@
+from compile_content import ROOT,C,OUT,B,R,S,read,save,sha,emit,steps,methods
+from collections import Counter
+from pathlib import Path
+from hashlib import sha256
+import json,re
+
+reg=read(B/'academic/B07-REKONSILIASI-AKADEMIK.json')
+legacy=read(B/'release/MANIFEST-B07.json');protected=[]
+for r in reg['r02_to_b07_xr_scoped']['files']:
+    rel='xr/src/features/'+r['path']
+    old=B/rel;cur=C/rel
+    protected.append({'path':rel,'r02':r['r02_sha256'],'b07_manifest_source':legacy.get('source',{}).get('features/'+r['path'],{}).get('sha256'),
+                      'b07_actual':sha(old),'c_actual':sha(cur) if cur.is_file() else None})
+assert len(protected)==49
+changed=[r['path'] for r in protected if r['b07_actual']!=r['c_actual']]
+rows=[]
+def add(p,level,status,detail):
+    path=str(p.relative_to(OUT)).replace('\\','/') if p.is_relative_to(OUT) else p.name
+    rows.append({'file':path,'level':level,'status':status,'detail':detail,'hash':sha(p)})
+for n in ['B07-REKONSILIASI-AKADEMIK.json','B07-MASTER-READBACK.json','B07-SCIENCE-12.json','B07-KONTRAK-UJI.json']:
+    add(B/'academic'/n,'Warisan B07','Dibaca kembali','Rekonsiliasi sumber dan integritas Master B07 yang dipertahankan sebagai lembar historis.')
+add(B/'release/MANIFEST-B07.json','Baseline teknis B07','Teridentifikasi',f"Manifest rilis B07 menunjuk {legacy['runtime']['entry']}. Tujuh lembar B07 disalin tanpa mengubah riwayat uji yang dikandungnya.")
+add(R/'qa/W14-INTEGRATED-RELEASE.json','HTTP dan peramban lokal R02',read(R/'qa/W14-INTEGRATED-RELEASE.json')['status'],'Uji integrasi R02 sebelumnya. Tidak menetapkan keadaan API staging sekarang.')
+for fn in ['Wave10Evidence.php','Wave10OperatorForms.php','OperatorRecordEvidence.php']:
+    add(S/fn,'Kode Laravel R02','Terbaca','Penanda kanonis S06/S09/S12. Definisi Laravel dibandingkan terhadap kebutuhan percobaan lokal.')
+add(ROOT/'C-KONTRAK-UJI.json','Contoh kontrak offline',read(ROOT/'C-KONTRAK-UJI.json')['status'],'19 transisi dan penolakan serta 8 contoh aritmetika atau cakupan diuji lokal. Validator pada fixture merupakan peran tiruan.')
+for p in sorted([*(C/'qa').glob('*.json'),*(C/'qa/science').glob('*.json')]):
+    j=read(p)
+    if not isinstance(j,dict):continue
+    # Never copy raw HTTP, account, context or assessment payloads to the publication.
+    status=j.get('status')
+    if status is None and isinstance(j.get('cases'),dict):
+        states=[v.get('status') for v in j['cases'].values() if isinstance(v,dict)]
+        status='PASS per kasus' if states and all(v=='PASS' for v in states) else 'PARTIAL'
+    level='Kandidat C · uji teknis lokal'
+    name=p.name
+    if name=='R03C-DOMAIN-RECEIPT.json':
+        level='Fungsi produk C, lokal'
+        pinned={n:sha(C/'xr/src/features/analytical-c'/n)==v for n,v in j.get('sourceHashes',{}).items()}
+        detail=f"{len(j.get('stations',[]))} stasiun, {len(j.get('passed',[]))} kelompok uji dan {j.get('negativeCount','?')} penolakan. {sum(pinned.values())}/{len(pinned)} berkas sumber cocok. Fungsi B07/C diuji dengan penyimpanan terkendali."
+    elif name=='R03C-PILOT-TRANSFER-EXAMPLE.json':
+        level='Contoh asal sampel'
+        detail='Contoh terkontrol dari transfer hasil Pilot ke penerimaan untuk penelusuran lot. Data latihan lokal.'
+    elif 'QUEUE' in name:
+        detail='Rekonsiliasi pin antrean lama dan kandidat terkini. Otoritas deployment tetap pada prosedur terpisah.'
+    elif 'ROUTES' in name:
+        detail='Perhitungan jalur pada denah dan geometri kandidat oleh pemeriksaan lokal. Penerimaan ergonomi memerlukan pengamatan manusia.'
+    elif re.search('BEFORE|BASELINE|AUDIT',name):
+        detail='Kondisi pembanding ruang 05 sesuai lingkup receipt.'
+    elif re.search('DOMAIN|METHOD|LEDGER|CALC|ARITH',name):
+        detail='Uji fungsi logika pada kandidat. Periksa metode, data masukan dan cakupan yang tercantum pada receipt.'
+    elif name=='C-BROWSER-OPERATIONS.json':
+        level='Peramban Chrome lokal C'
+        results=j.get('cases',[]);detail=f"{len(results)} rekaman uji pada {len({r['station'] for r in results})} jenis stasiun. Entry {j.get('entry','lihat receipt')}. Pemakaian pada perangkat fisik tidak dinilai dalam uji ini."
+    elif re.search('UI|BROWSER|OWNER|DEVICE|STEREO|BAY|ACTUAL|VISUAL|LAB|STAGE|INTEGRAT',name):
+        detail='Uji aktual dalam lingkup yang tercantum pada receipt, dengan perangkat/emulasi dan versi kandidat terkait.'
+    else:
+        detail='Bukti teknis lokal dengan lingkup dan versi di receipt. Hasil fisik, penerimaan ahli serta API live memerlukan bukti tersendiri.'
+    if isinstance(status,(dict,list)):status='Per subkasus, lihat receipt'
+    add(p,level,str(status if status is not None else 'Receipt tersedia'),detail)
+for p in sorted((C/'xr/src/features/analytical-c').glob('*')):
+    if p.is_file() and p.suffix in ['.ts','.tsx'] and p.name not in ['domainChecks.ts']:add(p,'Implementasi lokal','Berkas tersedia','Identitas berkas pada saat pengambilan snapshot. Keberadaan source sendiri belum membuktikan keberhasilan operasi browser.')
+if changed:
+    extra='Rincian perubahan: '+', '.join(changed)
+else:extra='Seluruh berkas pembanding dalam lingkup identik.'
+server_refs=[]
+for r in reg['r02_and_b02_sources']:
+    src=C/'backend-main/app'/r['path']
+    server_refs.append({'path':r['path'],'r02':r['r02'],'b02':r['b02'],'c_file':sha(src) if src.is_file() else None})
+ledger=C/'xr/src/features/analytical-c/ledger.ts'
+logic=ledger.read_text(encoding='utf-8')
+assert 's06ByForm.powder.length===4&&s06ByForm.granule.length===4' in logic
+assert 's09Methods.length>=5' in logic and "s12Forms.includes('tablet')&&s12Forms.includes('capsule')" in logic
+save('C-REKONSILIASI.json',{'scope':'Kandidat lokal C, tanpa koneksi ke server akademik.','curriculum':{k:reg[k] for k in ('modules','rubrics','activity_unique','assessment_tasks','criterion_case_links','methods','product_total_percent','original_rps_total_percent','descriptors_matched_against_master')},
+     'backend_reference_files':server_refs,'backend_note':'Path kosong berarti berkas tidak tersedia pada checkout backend kandidat lokal. Ketersediaan file bukan smoke HTTP atau persetujuan migrasi.',
+     'b07_runtime_entry':legacy['runtime']['entry'],'source_comparison':{'tested':len(protected),'same':len(protected)-len(changed),'different':changed,'files':protected},
+     'conflicts':[{'module':'S12','local':'Tablet+kapsul wajib. Granul atau mikropartikel dapat menjadi pembanding.','laravel_r02':'dissolution_complete diset bila ada tiga bentuk dengan pembacaan valid.','decision':'PARTIAL untuk integrasi. Pertahankan nilai lokal dan proyeksi historis secara terpisah hingga ada keputusan pengampu.'},
+                  {'module':'S06','local':'Bacaan asli bersatuan per metode dan versi.','laravel_r02':'Kriteria R02 mengikat proyeksi pembandingan SIM_INDEX.','decision':'Jangan mengganti unit atau mengubah bukti tanpa adapter akademik yang ditelaah.'}],
+     'local_coverage_source':{'path':str(ledger.relative_to(C)).replace('\\','/'),'sha256':sha(ledger),
+         's06':'4 kategori masing-masing pada serbuk dan granul.','s09':'5 grup lokal, kedua bentuk diwajibkan. Penimbangan tablet dan isi kapsul termasuk satu ID mass. Visual mandiri pada set enam Laravel belum merupakan stasiun lokal tersendiri.',
+         's12':'Indikator pasangan tablet/kapsul terpisah dari indikator lokal tiga bentuk. Tidak terikat ke evidence server.'},
+     'facts':[{'group':'S09','methods':['visual','mass','hardness','thickness','friability','disintegration'],'minimum_distinct_valid':5,'mandatory_forms':['tablet','capsule'],'repeat_increments_method_count':False,'draft_cap_69_applied':False}],
+     'evidence':rows,'official_score':False,'research_outcomes':'Belum diuji','production':'HOLD'})
+rows.insert(0,{'file':'C-REKONSILIASI.json','level':'B07 terhadap C','status':'Pembandingan berkas','detail':f'{len(protected)} sumber XR dalam lingkup, {len(protected)-len(changed)} identik. '+extra,'hash':sha(ROOT/'C-REKONSILIASI.json')})
+emit(rows)
+print(len(protected),'sumber dalam lingkup;',len(changed),'berubah;',len(rows),'baris bukti.')

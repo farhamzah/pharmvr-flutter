@@ -1,0 +1,35 @@
+# Wave5 · gate staging dan rollback
+
+29 November 2026. **Wave5 hanya lokal. Staging dan production HOLD atas instruksi Owner.** Dokumen ini checklist untuk gelombang yang kelak disetujui, bukan izin atau paket deployment. Tidak ada SSH, API staging, build ulang, atau perubahan produk oleh D.
+
+## Baseline yang dipertahankan
+
+Receipt lokal yang diindeks dalam [bukti P0](../../PharmVR-P0-RnD-20261128/P0_EVIDENCE.md) mencatat:
+
+| Komponen | Pointer/release terakhir pada receipt |
+|---|---|
+| Backend | `008-admin-approval-mail-r02-3a0903819892`; 588 file; fingerprint `3a090381989258399cf4e0c3be67f9fba0e0bfadbdb9ec68d776493df32cb8b0` |
+| Student | `008-student-daftar-placement-94f108bbd990`; 43 file; entry `94f108bbd990cb6838be8fff1d7c751de1538a1a53ec7c56c8a38ffb8ce6eefc` |
+| XR | `008-gallery-secondary-practice-77125f4f99b4`; 4.228 file; fingerprint `77125f4f99b487a0e831350fc67faac81d3d4ab3a3678307a41fca99a5be0e05` |
+
+[HTTPS readback Wave3](../../PharmVR-P1-Wave3-20261129/qa/STAGING-HTTPS-READBACK.json) mengonfirmasi rute/byte terpilih. Ini bukan observasi baru atas pointer host, skema, akun, atau pemasangan Wave5. Tidak perlu mengulang HTTPS yang tidak terdampak.
+
+## Bukti Wave5 dan batasnya
+
+- [Visual HSG](HSG-W5-VISUAL-BROWSER.json) PASS lokal: mesh, drive/impeller, pause, discharge/receiver dan Canvas/pose. Geometri edukatif belum merupakan validasi OEM.
+- [Workflow Laravel/MariaDB](../backend-main/qa/HSG-WORKFLOW-MARIA-EVIDENCE.json) PASS lokal: auth/owner/mode, alarm, dosis/endpoint, keputusan sebelum discharge, satu lot pada concurrency, readback sampel dan isolasi rute/nilai lama.
+- [Browser Student](../student-app/STUDENT-WAVE5-BROWSER.json) PASS compiled Chrome dengan login/navigation interception dan payload MariaDB arsip. **Bukan live Student→Laravel atau E2E staging.** Jangan mengganti batas ini dengan klaim login nyata.
+- Manifest backend Wave5 bertumpu pada kandidat Wave4; tidak boleh diperlakukan sebagai patch langsung atas receipt staging588 file tanpa integrasi lapisan perantara.
+
+## Checklist paket yang kelak disetujui
+
+1. **Satu tuple:** parent staging yang tepat + delta berurutan Wave3/4/5 yang benar-benar dipilih; commit/tree dan patch tak ter-commit, dependency lock/toolchain, manifest source dan output, SHA ZIP, entrypoint, origin serta flag per mode. Cocokkan file hasil build dengan file yang akan disajikan. Jangan membawa runtime, token, akun/seed QA, secret, atau materi review privat.
+2. **Slice berizin:** visual HSG saja boleh menjadi slice XR hanya jika bebas dependensi API baru. Workflow HSG memerlukan backend+rute+XR seversi. Readback Student memerlukan build flag, rute Progres dan endpoint pemilik yang cocok. S11/S13 atau modul lain tidak ikut terbuka secara implisit.
+3. **Gate pengguna:** reviewer/cohort/kelas/RPS/kasus disetujui, default-off dan scope akses terjaga; proyeksi Assessment tanpa coaching, nilai resmi OFF. Setelah izin, satu alur browser memakai trial/lot/sampel yang sama dengan respons server serta readback pemilik; foreign user/mode/replay dan flag-off ditolak sesuai kontrak. Gunakan tes lokal yang masih relevan, ulangi hanya bagian berubah.
+4. **Kompatibilitas:** fingerprint backend/rute dan skema/riwayat migrasi target cocok dengan parent paket; MariaDB/timestamp dan dampak cache diperiksa secara terarah. Perubahan skema/data memerlukan backup/restore serta izin spesifik; jangan menjalankan generic seeder atau restore aktif sebagai jalan pintas.
+
+## Rollback yang harus disertakan pada slice tersebut
+
+Sebelum perubahan berizin, simpan pointer, hash konfigurasi/rute, flag dan kondisi kesehatan lama sebagai satu identifier pemulihan. Stage release immutable dan smoke sebelum pointer diganti. Bila akses, integritas atau kontinuitas gagal: tutup entri reviewer/flag, pulihkan tuple pointer+rute yang kompatibel, verifikasi health dan penolakan akses, lalu simpan receipt pemulihan. Pertahankan ledger percobaan untuk diagnosis; jangan menghapus event atau mengembalikan database otomatis. Jika ada perubahan skema, rollback aplikasi harus terbukti kompatibel atau memakai prosedur pemulihan terpisah.
+
+**Belum ditutup:** tuple staging Wave5, live Student–backend–XR yang sama, pemulihan pointer staging, validasi alat/parameter, dan Android/Quest fisik sesuai klaim rilis. Langkah berikut saat ini hanya review lokal Owner; tidak ada operasi staging pada Wave5.

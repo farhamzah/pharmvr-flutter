@@ -1,0 +1,1099 @@
+{
+  "schema_version": 1,
+  "mode": "explorer",
+  "data_origin": "SCIENTIFIC_CONCEPT_AND_SYNTHETIC_DEMONSTRATION",
+  "publication_scope": "LEARNING_MODES_ONLY",
+  "machinesById": {
+    "analytical_sieve": {
+      "id": "analytical_sieve",
+      "name_id": "Pengayak analitik",
+      "name_en": "Analytical sieve shaker",
+      "scale": "lab-qc",
+      "reference_model": "RETSCH AS 200 control, konfigurasi dry sieving dengan stack dan pan penampung",
+      "reference_ids": [
+        "RETSCH_AS200",
+        "USP786",
+        "CPOB24"
+      ],
+      "parts": [
+        {
+          "id": "sieve_stack",
+          "name_id": "Susunan ayakan",
+          "name_en": "Sieve stack",
+          "function": "Memilah partikel menjadi fraksi tertahan dan lolos.",
+          "principle": "Ayakan disusun menurut bukaan metode. Partikel bergerak melintasi bukaan sesuai dimensi, orientasi dan kondisi gerakan."
+        },
+        {
+          "id": "lid_clamp",
+          "name_id": "Penutup dan pengunci",
+          "name_en": "Lid and clamp",
+          "function": "Menjaga susunan ayakan tetap duduk pada dudukan.",
+          "principle": "Pengunci mengikat seluruh susunan terhadap gerak penggerak. Posisi dan kekencangan perlu diperiksa."
+        },
+        {
+          "id": "drive",
+          "name_id": "Penggerak vibrasi",
+          "name_en": "Vibratory drive",
+          "function": "Menggerakkan tumpukan ayakan.",
+          "principle": "Model kelas ini memakai gerakan vibrasi dengan komponen vertikal dan gerakan melingkar. Ikuti acuan OEM untuk pengukuran amplitudo."
+        },
+        {
+          "id": "receiver_pan",
+          "name_id": "Pan penampung",
+          "name_en": "Receiver pan",
+          "function": "Menerima fraksi yang melewati ayakan terbawah.",
+          "principle": "Pan tertutup menahan fraksi paling bawah untuk pelabelan dan penimbangan."
+        },
+        {
+          "id": "hmi",
+          "name_id": "Panel pengayak",
+          "name_en": "Sieve shaker HMI",
+          "function": "Membaca pengaturan dan waktu uji.",
+          "principle": "Amplitudo dan waktu yang diperintahkan perlu dibedakan dari hasil yang tercatat."
+        }
+      ],
+      "mechanism": "Aliran percobaan bergerak dari contoh yang ditimbang ke susunan ayakan. Satu pengamatan per fraksi menghubungkan distribusi dengan neraca massa dan metode yang dipakai.",
+      "parameters": [
+        {
+          "id": "amplitude_mm",
+          "label": "Amplitudo vibrasi",
+          "unit": "mm",
+          "reading_kind": "setpoint_and_actual",
+          "role": "Derajat gerak susunan ayakan.",
+          "relation": "Profil penggerak dan kondisi muatan dapat mengubah gerak yang tercatat.",
+          "quality_risk": "Gerak yang kurang dapat meninggalkan fraksi semu. Gerak berlebihan pada bahan tertentu dapat mengubah keadaan partikel.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "duration_s",
+          "label": "Waktu ayak",
+          "unit": "s",
+          "reading_kind": "target_and_elapsed",
+          "role": "Membatasi lamanya pemisahan.",
+          "relation": "Dipengaruhi desain metode dan respons fraksi selama pengayakan.",
+          "quality_risk": "Perbandingan perlu metode dan durasi sepadan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "aperture_um",
+          "label": "Bukaan ayakan",
+          "unit": "µm",
+          "reading_kind": "selected_configuration",
+          "role": "Memisahkan kelompok ukuran dalam metode.",
+          "relation": "Urutan sertifikat ayakan menetapkan batas fraksi.",
+          "quality_risk": "Susunan keliru membatalkan penelusuran distribusi.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "initial_mass_g",
+          "label": "Massa contoh awal",
+          "unit": "g",
+          "reading_kind": "measured",
+          "role": "Acuan fraksi dan neraca massa.",
+          "relation": "Nilai dan tara harus merujuk pada set sampel yang sama.",
+          "quality_risk": "Muatan yang tidak sesuai dapat menutup permukaan efektif ayakan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "fraction_mass_g",
+          "label": "Massa fraksi",
+          "unit": "g",
+          "reading_kind": "measured",
+          "role": "Pembacaan tiap fraksi tertahan dan pan.",
+          "relation": "Jumlah fraksi dapat diperiksa terhadap massa awal sesuai metode.",
+          "quality_risk": "Fraksi hilang atau tertukar mengubah interpretasi.",
+          "approved_range": null,
+          "approved_alarm": null
+        }
+      ],
+      "operation": [
+        {
+          "id": "identify_sieves",
+          "label": "Identifikasi susunan ayakan"
+        },
+        {
+          "id": "load_sample",
+          "label": "Muat contoh"
+        },
+        {
+          "id": "lock_stack",
+          "label": "Kunci susunan"
+        },
+        {
+          "id": "run",
+          "label": "Jalankan ayakan"
+        },
+        {
+          "id": "stop",
+          "label": "Hentikan"
+        },
+        {
+          "id": "record_fractions",
+          "label": "Catat fraksi"
+        },
+        {
+          "id": "save",
+          "label": "Simpan catatan"
+        }
+      ],
+      "troubleshooting": [
+        {
+          "observation": "Massa pascapengayakan tidak terekonsiliasi",
+          "interpretation": "Perlu memeriksa residu, tumpahan, tara dan identitas wadah",
+          "next_check": "Periksa tiap tingkat dan penampung sambil mempertahankan pembacaan pertama."
+        },
+        {
+          "observation": "Gerak abnormal atau pengunci tidak duduk",
+          "interpretation": "Susunan mungkin tidak terpasang sesuai kondisi alat",
+          "next_check": "Gunakan status berhenti dan periksa pemasangan sesuai prosedur serta dokumentasikan kejadian."
+        }
+      ],
+      "CPOB": "Tautkan lot, massa awal, identitas setiap ayakan dan status kualifikasi. Pertahankan semua fraksi dan data asli sampai peninjauan.",
+      "assessment_scope": {
+        "module_ids": [
+          "S04",
+          "S06"
+        ],
+        "case_ids": [
+          "S04-PSD",
+          "S05-S06-WET-COMPARISON",
+          "S06-FOUR-METHODS"
+        ],
+        "evidence_keys": [
+          "config_readback",
+          "operation_log",
+          "paired_distribution",
+          "paired_raw_result"
+        ]
+      }
+    },
+    "roller_compactor": {
+      "id": "roller_compactor",
+      "name_id": "Pemadat rol",
+      "name_en": "Roller compactor",
+      "scale": "pilot-production",
+      "reference_model": "L.B. Bohle BRC 25, konfigurasi roll gap dan pengumpan sekrup. BRC 100 hanya pembanding produksi.",
+      "reference_ids": [
+        "BOHLE_BRC",
+        "BOHLE_BRC_CONTROL",
+        "ICH_Q8",
+        "CPOB24"
+      ],
+      "parts": [
+        {
+          "id": "hopper",
+          "name_id": "Corong bahan",
+          "name_en": "Feed hopper",
+          "function": "Menerima premiks yang telah diidentifikasi.",
+          "principle": "Aliran menuju sekrup bergantung pada pasokan dan kondisi serbuk."
+        },
+        {
+          "id": "feed_screw",
+          "name_id": "Sekrup pengumpan",
+          "name_en": "Feed screw",
+          "function": "Mengirim dan menstabilkan suplai serbuk ke celah rol.",
+          "principle": "Kecepatan dan geometri sekrup mengatur umpan bersama kondisi material dan proses."
+        },
+        {
+          "id": "roll_pair",
+          "name_id": "Sepasang rol pemadat",
+          "name_en": "Compaction roll pair",
+          "function": "Memadatkan serbuk menjadi pita atau serpihan.",
+          "principle": "Dua rol berputar membawa material ke zona tekan."
+        },
+        {
+          "id": "roll_gap",
+          "name_id": "Celah rol",
+          "name_en": "Roll gap",
+          "function": "Membatasi jarak antar permukaan saat pemadatan.",
+          "principle": "Posisi dan gaya dapat dikendalikan sesuai model. Celah aktual dan tebal keluaran harus dibedakan."
+        },
+        {
+          "id": "ribbon_outlet",
+          "name_id": "Jalur keluar pita",
+          "name_en": "Ribbon outlet",
+          "function": "Mengantar pita atau serpihan ke penampung atau mill hilir.",
+          "principle": "Pita diidentifikasi sebelum perubahan ukuran oleh unit berikutnya."
+        },
+        {
+          "id": "guard",
+          "name_id": "Pelindung rol",
+          "name_en": "Roll safety guard",
+          "function": "Membatasi akses ke sekrup dan titik jepit.",
+          "principle": "Kendali keselamatan membatasi gerak sesuai keadaan sistem pengaman."
+        },
+        {
+          "id": "hmi",
+          "name_id": "Panel pemadat",
+          "name_en": "Roller compactor HMI",
+          "function": "Memperlihatkan kecepatan, celah, gaya, status umpan dan alarm.",
+          "principle": "Bandingkan perintah dengan pembacaan untuk menemukan perubahan proses."
+        }
+      ],
+      "mechanism": "Premiks melewati pengumpan sekrup dan dipadatkan di antara dua rol. Pita atau serpihan keluar menuju pengumpulan atau penyesuaian ukuran. Jalur kering ini tidak memiliki tahap penambahan binder cair seperti HSG.",
+      "parameters": [
+        {
+          "id": "feed_screw_rpm",
+          "label": "Putaran sekrup umpan",
+          "unit": "rpm",
+          "reading_kind": "setpoint_and_actual",
+          "role": "Memengaruhi banyaknya bahan yang masuk zona pemadatan.",
+          "relation": "Bekerja bersama putaran rol, kondisi serbuk dan celah.",
+          "quality_risk": "Umpan berlebih atau kurang dapat mengubah stabilitas pita atau menyebabkan gangguan alir.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "roll_speed_rpm",
+          "label": "Putaran rol",
+          "unit": "rpm",
+          "reading_kind": "setpoint_and_actual",
+          "role": "Menggerakkan massa melalui zona pemadatan.",
+          "relation": "Umpan relatif terhadap rol memengaruhi pemenuhan zona tekan.",
+          "quality_risk": "Bandingkan keluaran pada kondisi bahan yang sama.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "roll_gap_mm",
+          "label": "Celah rol",
+          "unit": "mm",
+          "reading_kind": "setpoint_and_actual_when_configured",
+          "role": "Menggambarkan posisi relatif permukaan rol.",
+          "relation": "Terhubung dengan umpan dan pengendali gaya sesuai rancangan OEM.",
+          "quality_risk": "Celah berubah bersama keadaan pita dan kontinyuitas bahan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "roll_force_kn",
+          "label": "Gaya pemadatan",
+          "unit": "kN",
+          "reading_kind": "setpoint_and_actual_when_configured",
+          "role": "Menyediakan beban mekanik pada zona pemadatan.",
+          "relation": "Gaya total berbeda dari specific compaction force yang dinyatakan per lebar rol.",
+          "quality_risk": "Pita rapuh atau padat berlebihan memerlukan pemeriksaan lain sebelum menyimpulkan sebab.",
+          "approved_range": null,
+          "approved_alarm": null
+        }
+      ],
+      "operation": [
+        {
+          "id": "load_hopper",
+          "label": "Muat hopper"
+        },
+        {
+          "id": "verify_guard",
+          "label": "Periksa status pelindung"
+        },
+        {
+          "id": "set_roll",
+          "label": "Catat setelan rol"
+        },
+        {
+          "id": "run",
+          "label": "Jalankan pemadat"
+        },
+        {
+          "id": "stop",
+          "label": "Hentikan pemadat"
+        },
+        {
+          "id": "collect_ribbon",
+          "label": "Ambil pita"
+        },
+        {
+          "id": "save",
+          "label": "Simpan catatan"
+        }
+      ],
+      "troubleshooting": [
+        {
+          "observation": "Pita terputus",
+          "interpretation": "Umpan, celah, gaya atau keadaan serbuk dapat berubah",
+          "next_check": "Bandingkan tren umpan dan celah dengan gejala, lalu simpan hasil observasi."
+        },
+        {
+          "observation": "Perintah gerak ditolak",
+          "interpretation": "Kondisi pelindung, alarm, kesiapan penampung atau fase harus diperiksa",
+          "next_check": "Periksa indikasi permit dengan alat berhenti dan ikuti dokumen kerja."
+        }
+      ],
+      "CPOB": "Dokumentasikan lot, setelan dan pembacaan, kondisi pelindung serta hubungan pita dengan sampel sesudah mill. Area titik jepit tetap tertutup selama gerak.",
+      "assessment_scope": {
+        "module_ids": [
+          "S05"
+        ],
+        "case_ids": [
+          "S05-DRY-DIRECT"
+        ],
+        "evidence_keys": [
+          "process_design",
+          "ready_evidence",
+          "server_run",
+          "traceable_transfer",
+          "outcome_review"
+        ]
+      }
+    },
+    "powder_flow": {
+      "id": "powder_flow",
+      "name_id": "Penguji alir serbuk",
+      "name_en": "Powder flow tester",
+      "scale": "lab-qc",
+      "reference_model": "SOTAX PF1, varian pembelajaran aliran melalui orifis. Pengukuran sudut tumpukan adalah mode/metode lain.",
+      "reference_ids": [
+        "SOTAX_PF1",
+        "USP1174",
+        "CPOB24"
+      ],
+      "parts": [
+        {
+          "id": "hopper",
+          "name_id": "Corong contoh",
+          "name_en": "Sample hopper",
+          "function": "Memegang contoh sebelum pelepasan.",
+          "principle": "Dinding dan geometri corong membentuk keadaan aliran sehingga harus sama untuk pembanding."
+        },
+        {
+          "id": "outlet_insert",
+          "name_id": "Sisipan lubang alir",
+          "name_en": "Outlet insert",
+          "function": "Menentukan geometri orifis terpasang.",
+          "principle": "Bukaan mengubah hambatan aliran dan kemungkinan pembentukan jembatan serbuk."
+        },
+        {
+          "id": "shutter",
+          "name_id": "Pintu pelepas",
+          "name_en": "Release shutter",
+          "function": "Memulai pelepasan contoh pada waktu yang dapat direkam.",
+          "principle": "Pembukaan memulai rangkaian ukur sesuai metode dan bentuk pengukuran."
+        },
+        {
+          "id": "receiver",
+          "name_id": "Wadah penampung",
+          "name_en": "Receiving vessel",
+          "function": "Menampung serbuk yang keluar dan menjaga identitas contoh.",
+          "principle": "Koleksi bertara bisa dihubungkan dengan waktu untuk laju bila metode berbasis massa."
+        },
+        {
+          "id": "timing_sensor",
+          "name_id": "Pencatat waktu",
+          "name_en": "Timing sensor",
+          "function": "Mencatat kejadian awal atau selesai sesuai konfigurasi.",
+          "principle": "Acuan waktu harus sama sebelum dua hasil yang memakai mode berbeda dibandingkan."
+        },
+        {
+          "id": "hmi",
+          "name_id": "Panel penguji alir",
+          "name_en": "Powder flow HMI",
+          "function": "Memperlihatkan waktu dan hasil yang dipilih metode.",
+          "principle": "Hasil laju memerlukan pembagi waktu yang sah serta data contoh yang lengkap."
+        }
+      ],
+      "mechanism": "Contoh dilepas melalui orifis dengan geometri tertentu. Pengamatan mencakup waktu dan jumlah yang terkumpul hingga kondisi akhir. Aliran yang tidak terjadi perlu dicatat sebagai keadaan uji.",
+      "parameters": [
+        {
+          "id": "outlet_mm",
+          "label": "Diameter orifis",
+          "unit": "mm",
+          "reading_kind": "selected_configuration",
+          "role": "Menentukan bukaan metode.",
+          "relation": "Ukuran partikel, kelembapan dan kohesi juga berkontribusi.",
+          "quality_risk": "Bacaan dari orifis berbeda membutuhkan interpretasi tersendiri.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "sample_mass_g",
+          "label": "Massa contoh",
+          "unit": "g",
+          "reading_kind": "measured",
+          "role": "Mencatat massa awal atau keluaran sesuai metode.",
+          "relation": "Hubungkan ke tara penampung dan kode metode.",
+          "quality_risk": "Muatan atau kehilangan yang tak tercatat merusak perbandingan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "elapsed_s",
+          "label": "Waktu alir",
+          "unit": "s",
+          "reading_kind": "measured",
+          "role": "Interval antara kejadian yang ditentukan metode.",
+          "relation": "Sensor atau pengamat menandai awal dan selesai sesuai kriteria.",
+          "quality_risk": "Keterlambatan bila aliran tersendat perlu dicatat.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "flow_rate_g_s",
+          "label": "Laju aliran massa",
+          "unit": "g/s",
+          "reading_kind": "derived",
+          "role": "Mengaitkan massa terkumpul dengan waktu yang sah.",
+          "relation": "Hitung hanya untuk metode alir yang relevan, dengan massa dan waktu yang sesuai.",
+          "quality_risk": "Data tanpa aliran tidak dianggap laju terukur nol tanpa aturan metode yang sah.",
+          "approved_range": null,
+          "approved_alarm": null
+        }
+      ],
+      "operation": [
+        {
+          "id": "fit_outlet",
+          "label": "Pasang orifis"
+        },
+        {
+          "id": "tare_receiver",
+          "label": "Siapkan penampung"
+        },
+        {
+          "id": "load_sample",
+          "label": "Isi corong"
+        },
+        {
+          "id": "release",
+          "label": "Buka pelepas"
+        },
+        {
+          "id": "observe",
+          "label": "Amati aliran"
+        },
+        {
+          "id": "record",
+          "label": "Catat hasil"
+        },
+        {
+          "id": "save",
+          "label": "Simpan catatan"
+        }
+      ],
+      "troubleshooting": [
+        {
+          "observation": "Tidak ada serbuk yang keluar",
+          "interpretation": "Perlu memeriksa bukaan, sumbatan, posisi shutter dan keadaan contoh",
+          "next_check": "Catat tidak mengalir dan cek konfigurasi saat aman tanpa mengubah hasil awal."
+        }
+      ],
+      "CPOB": "Tautkan contoh, metode, orifis, massa, waktu, ulangan dan keadaan tidak mengalir. Hindari tercampurnya bahan antarsampel.",
+      "assessment_scope": {
+        "module_ids": [
+          "S06"
+        ],
+        "case_ids": [
+          "S05-S06-WET-COMPARISON",
+          "S06-FOUR-METHODS"
+        ],
+        "evidence_keys": [
+          "method_selection",
+          "paired_raw_result",
+          "repeat_trace",
+          "comparison_reason"
+        ]
+      }
+    },
+    "bulk_tap_density": {
+      "id": "bulk_tap_density",
+      "name_id": "Penguji densitas curah dan ketuk",
+      "name_en": "Bulk and tapped density tester",
+      "scale": "lab-qc",
+      "reference_model": "SOTAX TD1 sebagai acuan perangkat ketuk, dengan pembacaan bulk awal menggunakan prosedur yang disahkan.",
+      "reference_ids": [
+        "SOTAX_TD1",
+        "USP616",
+        "CPOB24"
+      ],
+      "parts": [
+        {
+          "id": "graduated_cylinder",
+          "name_id": "Silinder ukur",
+          "name_en": "Graduated cylinder",
+          "function": "Menampung contoh bervolume terbaca.",
+          "principle": "Volume loose bulk dicatat sebelum ketukan dan volume akhir dicatat menurut metode."
+        },
+        {
+          "id": "cylinder_holder",
+          "name_id": "Dudukan silinder",
+          "name_en": "Cylinder holder",
+          "function": "Menahan silinder agar mengikuti gerakan alat.",
+          "principle": "Ukuran, kesejajaran dan penguncian dudukan memengaruhi keterulangan ketukan."
+        },
+        {
+          "id": "tap_drive",
+          "name_id": "Penggerak ketuk",
+          "name_en": "Tap drive",
+          "function": "Mengangkat dan menurunkan silinder secara berulang.",
+          "principle": "Metode mengaitkan tinggi langkah dan frekuensi ke perilaku pemadatan contoh."
+        },
+        {
+          "id": "tap_counter",
+          "name_id": "Penghitung ketukan",
+          "name_en": "Tap counter",
+          "function": "Mencatat jumlah siklus.",
+          "principle": "Pembacaan volume dan jumlah ketukan berkaitan pada satu rangkaian uji."
+        },
+        {
+          "id": "hmi",
+          "name_id": "Panel densitas ketuk",
+          "name_en": "Tapped density HMI",
+          "function": "Menampilkan metode, waktu, jumlah ketuk dan status.",
+          "principle": "Setelan, langkah aktual yang dapat dilacak, dan data volume merupakan rekaman berbeda."
+        }
+      ],
+      "mechanism": "Contoh yang sama ditimbang, dibaca volumenya dalam kondisi curah, lalu mengalami ketuk terkontrol. Perubahan volume dosis contoh tidak mewakili perubahan massanya jika tidak terjadi kehilangan.",
+      "parameters": [
+        {
+          "id": "sample_mass_g",
+          "label": "Massa contoh",
+          "unit": "g",
+          "reading_kind": "measured",
+          "role": "Massa acuan perhitungan.",
+          "relation": "Gunakan massa yang sama untuk pasangan volume satu percobaan.",
+          "quality_risk": "Kehilangan contoh merusak perbandingan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "bulk_volume_ml",
+          "label": "Volume curah awal",
+          "unit": "mL",
+          "reading_kind": "measured",
+          "role": "Volume sebelum ketukan.",
+          "relation": "Cara mengisi dan membaca permukaan memengaruhi keterulangan.",
+          "quality_risk": "Pemadatan awal yang tidak tercatat dapat mengubah volume acuan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "tapped_volume_ml",
+          "label": "Volume sesudah ketuk",
+          "unit": "mL",
+          "reading_kind": "measured",
+          "role": "Volume pada hitungan metode yang berlaku.",
+          "relation": "Simpan data yang terkait jumlah ketuk tertentu.",
+          "quality_risk": "Endpoint dan ketelitian bacaan ditetapkan metode.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "tap_count",
+          "label": "Jumlah ketukan",
+          "unit": "count",
+          "reading_kind": "target_and_actual",
+          "role": "Mengaitkan hasil volume dengan urutan pekerjaan.",
+          "relation": "Bergantung pada metode, kelanjutan dan pemeriksaan perubahan volume.",
+          "quality_risk": "Jumlah yang salah dapat membuat dua hasil tidak sebanding.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "tap_rate_per_min",
+          "label": "Laju ketukan",
+          "unit": "ketuk/min",
+          "reading_kind": "configured_or_actual",
+          "role": "Menentukan frekuensi mekanis.",
+          "relation": "Terkait durasi dan tinggi langkah model OEM.",
+          "quality_risk": "Jangan menyamakan metode dengan konfigurasi berbeda.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "stroke_height_mm",
+          "label": "Tinggi langkah",
+          "unit": "mm",
+          "reading_kind": "selected_configuration",
+          "role": "Menetapkan perpindahan tiap ketuk.",
+          "relation": "Konfigurasi mekanik harus cocok dengan metode.",
+          "quality_risk": "Tinggi berbeda dapat menghasilkan pemadatan berbeda.",
+          "approved_range": null,
+          "approved_alarm": null
+        }
+      ],
+      "operation": [
+        {
+          "id": "weigh",
+          "label": "Timbang contoh"
+        },
+        {
+          "id": "read_bulk",
+          "label": "Catat volume awal"
+        },
+        {
+          "id": "fit_cylinder",
+          "label": "Pasang silinder"
+        },
+        {
+          "id": "tap",
+          "label": "Mulai ketukan"
+        },
+        {
+          "id": "read_tapped",
+          "label": "Catat volume ketuk"
+        },
+        {
+          "id": "record",
+          "label": "Simpan bacaan"
+        }
+      ],
+      "troubleshooting": [
+        {
+          "observation": "Volume akhir naik secara tidak wajar pada data kasus",
+          "interpretation": "Bacaan, identitas silinder, kehilangan contoh atau urutan harus diperiksa",
+          "next_check": "Tinjau bacaan asli beserta hitungan, identitas dan prosedur sebelum mengulang."
+        }
+      ],
+      "CPOB": "Catat massa, volume asli, silinder, metode, ukuran langkah, hitungan dan status ulangan. Pemindahan alat menunggu status gerak berhenti.",
+      "assessment_scope": {
+        "module_ids": [
+          "S06"
+        ],
+        "case_ids": [
+          "S05-S06-WET-COMPARISON",
+          "S06-FOUR-METHODS"
+        ],
+        "evidence_keys": [
+          "method_selection",
+          "paired_raw_result",
+          "repeat_trace",
+          "comparison_reason"
+        ]
+      }
+    },
+    "moisture_loss": {
+      "id": "moisture_loss",
+      "name_id": "Penguji susut pengeringan",
+      "name_en": "Loss-on-drying workstation",
+      "scale": "lab-qc",
+      "reference_model": "METTLER TOLEDO HE53 halogen moisture analyzer sebagai varian termogravimetri pembanding. Metode kompendial oven dapat berbeda.",
+      "reference_ids": [
+        "MT_HE53",
+        "MT_LOD",
+        "CPOB24"
+      ],
+      "parts": [
+        {
+          "id": "sample_pan",
+          "name_id": "Pan contoh",
+          "name_en": "Sample pan",
+          "function": "Menahan contoh dengan sebaran yang tercatat.",
+          "principle": "Luas sebaran dan ketebalan material memengaruhi riwayat kehilangan massa."
+        },
+        {
+          "id": "balance_cell",
+          "name_id": "Elemen timbang",
+          "name_en": "Weighing cell",
+          "function": "Merekam massa awal dan perubahan massa.",
+          "principle": "Pembacaan membutuhkan tara, pemeriksaan sistem timbang dan referensi waktu."
+        },
+        {
+          "id": "heater",
+          "name_id": "Pemanas halogen",
+          "name_en": "Halogen heating element",
+          "function": "Memberi energi untuk tahap pengeringan.",
+          "principle": "Kendali pemanas mempertahankan kondisi metode. Massa yang hilang dapat meliputi komponen volatil selain air."
+        },
+        {
+          "id": "lid_guard",
+          "name_id": "Tutup pemanas",
+          "name_en": "Heater lid and guard",
+          "function": "Membentuk ruang pengukuran dan memberi batas akses.",
+          "principle": "Selama pengukuran, perlakukan permukaan sesuai status suhu atau prosedur alat."
+        },
+        {
+          "id": "hmi",
+          "name_id": "Panel susut pengeringan",
+          "name_en": "LOD workstation HMI",
+          "function": "Mencatat metode, suhu, waktu, massa dan status.",
+          "principle": "Kriteria akhir metode harus didokumentasikan bersama hasil."
+        }
+      ],
+      "mechanism": "Sistem menimbang contoh, kemudian merekam perubahan massa selama pemanasan sampai kondisi akhir metode dicapai. Besaran susut massa merupakan pengukuran gravimetri yang bergantung pada metode.",
+      "parameters": [
+        {
+          "id": "initial_mass_g",
+          "label": "Massa awal tertara",
+          "unit": "g",
+          "reading_kind": "measured",
+          "role": "Basis perhitungan susut relatif.",
+          "relation": "Memerlukan tare pan dan identitas contoh.",
+          "quality_risk": "Kesalahan tare mengubah tiap hasil turunan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "sample_mass_g",
+          "label": "Massa contoh saat pengamatan",
+          "unit": "g",
+          "reading_kind": "measured_trend",
+          "role": "Memperlihatkan tren kehilangan massa.",
+          "relation": "Perubahan dipengaruhi distribusi contoh, metode dan energi pemanasan.",
+          "quality_risk": "Kehilangan karena perubahan lain harus dipertimbangkan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "drying_temp_c",
+          "label": "Suhu pengeringan",
+          "unit": "°C",
+          "reading_kind": "setpoint_and_actual_when_available",
+          "role": "Menetapkan kondisi termal metode.",
+          "relation": "Pisahkan suhu yang dilaporkan alat dari suhu contoh yang tidak selalu diukur.",
+          "quality_risk": "Kondisi terlalu rendah atau terlalu tinggi dapat mengubah endpoint dan kesesuaian data.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "elapsed_s",
+          "label": "Waktu proses",
+          "unit": "s",
+          "reading_kind": "elapsed",
+          "role": "Mengaitkan kurva massa dan kriteria berhenti.",
+          "relation": "Terkait metode durasi atau aturan massa stabil yang disetujui.",
+          "quality_risk": "Kondisi akhir tidak dibuktikan oleh waktu saja.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "lod_pct",
+          "label": "Susut massa relatif",
+          "unit": "%",
+          "reading_kind": "derived",
+          "role": "Meringkas selisih massa relatif terhadap massa awal.",
+          "relation": "Bergantung pada metodenya dan kesahihan massa awal/akhir.",
+          "quality_risk": "Hasil tidak dapat diperlakukan setara kadar air spesifik tanpa metode yang sesuai.",
+          "approved_range": null,
+          "approved_alarm": null
+        }
+      ],
+      "operation": [
+        {
+          "id": "tare",
+          "label": "Tara pan"
+        },
+        {
+          "id": "load_sample",
+          "label": "Tempatkan contoh"
+        },
+        {
+          "id": "close_lid",
+          "label": "Tutup ruang ukur"
+        },
+        {
+          "id": "start",
+          "label": "Mulai pengukuran"
+        },
+        {
+          "id": "observe",
+          "label": "Amati tren massa"
+        },
+        {
+          "id": "record",
+          "label": "Catat hasil"
+        },
+        {
+          "id": "save",
+          "label": "Simpan catatan"
+        }
+      ],
+      "troubleshooting": [
+        {
+          "observation": "Drift atau perubahan massa tidak konsisten",
+          "interpretation": "Pelat panas, penempatan contoh, tara atau status pengukuran perlu ditinjau",
+          "next_check": "Simpan data mentah, periksa kondisi alat yang diizinkan, dan catat keterbatasan sebelum ulangan."
+        }
+      ],
+      "CPOB": "Jaga alat bersih dan status kalibrasi pemanas/timbang. Pertahankan metode, bacaan awal/akhir, data kurva dan ulangan. Perlakukan pan dan pemanas sebagai bagian panas sesuai status.",
+      "assessment_scope": {
+        "module_ids": [
+          "S06"
+        ],
+        "case_ids": [
+          "S05-S06-WET-COMPARISON",
+          "S06-FOUR-METHODS"
+        ],
+        "evidence_keys": [
+          "method_selection",
+          "paired_raw_result",
+          "repeat_trace",
+          "comparison_reason"
+        ]
+      }
+    },
+    "sugar_pan": {
+      "id": "sugar_pan",
+      "name_id": "Pan penyalut gula",
+      "name_en": "Sugar coating pan",
+      "scale": "pilot-production",
+      "reference_model": "IMA GS konfigurasi sugar coating dengan pengeringan udara. Gallo menjadi pembanding geometri pan historis, Freund LDCS pembanding laboratorium.",
+      "reference_ids": [
+        "IMA_GS",
+        "FREUND_LDCS",
+        "MUSEUM_GALLO",
+        "ICH_Q8",
+        "CPOB24"
+      ],
+      "parts": [
+        {
+          "id": "pan",
+          "name_id": "Pan penyalut",
+          "name_en": "Coating pan",
+          "function": "Menahan tablet inti dan membuatnya bergulir melalui area proses.",
+          "principle": "Pergerakan inti mengekspos permukaan secara berulang selama tahap penambahan dan pengeringan."
+        },
+        {
+          "id": "drive",
+          "name_id": "Penggerak pan",
+          "name_en": "Pan drive",
+          "function": "Menggerakkan pan pada kecepatan yang tercatat.",
+          "principle": "Pergerakan memengaruhi pola bergulir bersama muatan dan geometri pan."
+        },
+        {
+          "id": "syrup_delivery",
+          "name_id": "Pemasuk salut gula",
+          "name_en": "Syrup delivery",
+          "function": "Memasok cairan salut secara terkontrol sesuai metode.",
+          "principle": "Tahap aplikasi serta pengeringan harus ditelusuri ke formula dan metode yang telah disahkan."
+        },
+        {
+          "id": "air_hood",
+          "name_id": "Jalur masuk udara",
+          "name_en": "Drying air hood",
+          "function": "Menyalurkan udara pada zona pengeringan.",
+          "principle": "Kondisi serta distribusi udara membantu perubahan lapisan di permukaan tablet."
+        },
+        {
+          "id": "exhaust",
+          "name_id": "Jalur buang udara",
+          "name_en": "Exhaust path",
+          "function": "Mengeluarkan udara proses dan menyalurkan uap sesuai konfigurasi.",
+          "principle": "Aliran keluar dan kondisi udara berpaut dengan pengeluaran kelembapan."
+        },
+        {
+          "id": "guard",
+          "name_id": "Pelindung pan",
+          "name_en": "Pan guard",
+          "function": "Menjaga batas akses pengguna pada bagian bergerak atau panas.",
+          "principle": "Kendali proses mengikuti konfigurasi izin keselamatan yang disetujui."
+        },
+        {
+          "id": "hmi",
+          "name_id": "Panel penyalut gula",
+          "name_en": "Sugar coater HMI",
+          "function": "Memperlihatkan fase, keadaan drive, masukan salut dan pembacaan udara.",
+          "principle": "Perintah dan pembacaan harus tetap sinkron dengan fase aktif."
+        }
+      ],
+      "mechanism": "Inti tablet bergulir dalam pan. Penambahan bahan salut dan pengeringan membentuk lapisan bertahap. Profil tiap tahap dihubungkan dengan kartu proses sehingga inspektur dapat menelusuri perubahan permukaan.",
+      "parameters": [
+        {
+          "id": "pan_speed_rpm",
+          "label": "Putaran pan",
+          "unit": "rpm",
+          "reading_kind": "setpoint_and_actual",
+          "role": "Menentukan gerak inti relatif terhadap zona proses.",
+          "relation": "Muatan, bentuk pan dan tahap aktif mengubah pola bergulir.",
+          "quality_risk": "Variasi dapat memengaruhi paparan antarunit dan kerusakan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "syrup_flow_ml_min",
+          "label": "Laju cairan salut",
+          "unit": "mL/min",
+          "reading_kind": "setpoint_and_actual_when_metered",
+          "role": "Menggambarkan laju aplikasi pada konfigurasi terukur.",
+          "relation": "Terhubung dengan waktu aplikasi dan keadaan pengeringan.",
+          "quality_risk": "Aplikasi dan pengeringan tidak seimbang perlu investigasi ketika terjadi lengket atau variasi lapisan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "inlet_temp_c",
+          "label": "Suhu udara masuk",
+          "unit": "°C",
+          "reading_kind": "setpoint_and_actual",
+          "role": "Mewakili kondisi udara masuk bila diukur.",
+          "relation": "Berinteraksi dengan aliran udara dan penambahan cairan.",
+          "quality_risk": "Pola pengeringan berubah menurut kondisi proses yang sah.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "exhaust_temp_c",
+          "label": "Suhu udara keluar",
+          "unit": "°C",
+          "reading_kind": "measured",
+          "role": "Pembacaan di saluran buang.",
+          "relation": "Perbedaan terhadap inlet membantu menilai konteks pertukaran dalam alat, bukan suhu produk langsung.",
+          "quality_risk": "Catat per fase dan gunakan bersama pengamatan lapisan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "elapsed_s",
+          "label": "Waktu fase",
+          "unit": "s",
+          "reading_kind": "elapsed",
+          "role": "Mengikat tren dan kejadian batch.",
+          "relation": "Harus dibaca bersama fase aplikasi atau pengeringan.",
+          "quality_risk": "Perbandingan tanpa label fase dapat menyesatkan.",
+          "approved_range": null,
+          "approved_alarm": null
+        },
+        {
+          "id": "mass_gain_pct",
+          "label": "Kenaikan massa relatif",
+          "unit": "%",
+          "reading_kind": "derived",
+          "role": "Membandingkan massa inti dan massa hasil sesuai metode.",
+          "relation": "Perlu pasangan massa yang dapat dibandingkan serta aturan tentang kehilangan dan kadar air.",
+          "quality_risk": "Kenaikan massa saja tidak menetapkan keseragaman atau mutu pelapisan.",
+          "approved_range": null,
+          "approved_alarm": null
+        }
+      ],
+      "operation": [
+        {
+          "id": "load_cores",
+          "label": "Muat inti"
+        },
+        {
+          "id": "verify_guard",
+          "label": "Periksa status pelindung"
+        },
+        {
+          "id": "start_pan",
+          "label": "Mulai pan"
+        },
+        {
+          "id": "apply_coat",
+          "label": "Aplikasikan salut"
+        },
+        {
+          "id": "dry",
+          "label": "Jalankan fase udara"
+        },
+        {
+          "id": "inspect",
+          "label": "Tinjau hasil tahap"
+        },
+        {
+          "id": "collect",
+          "label": "Kumpulkan sampel"
+        },
+        {
+          "id": "save",
+          "label": "Simpan catatan"
+        }
+      ],
+      "troubleshooting": [
+        {
+          "observation": "Sebagian unit melekat atau tampak lebih basah",
+          "interpretation": "Paparan, laju cairan, pembawaan material atau kondisi udara mungkin berbeda",
+          "next_check": "Bandingkan catatan fase, pembacaan aktual dan lokasi sampel sebelum mengajukan tindakan."
+        },
+        {
+          "observation": "Kenaikan massa tidak konsisten",
+          "interpretation": "Massa awal, identitas unit atau kondisi pengukuran dapat berbeda",
+          "next_check": "Rekonsiliasi pasangan pembacaan dan riwayat fase sebelum menafsirkan mutu."
+        }
+      ],
+      "CPOB": "Pertahankan identitas inti, salut dan waktu fase. Catat kondisi pan, pengamatan, sampel dan keputusan saat penyimpangan. Pengukuran tidak menggantikan peninjauan mutu.",
+      "assessment_scope": {
+        "module_ids": [
+          "S10"
+        ],
+        "case_ids": [
+          "S10-SUGAR"
+        ],
+        "evidence_keys": [
+          "coat_method",
+          "coat_config",
+          "coat_trace",
+          "coat_defect_review"
+        ]
+      }
+    }
+  },
+  "references": {
+    "RETSCH_AS200": {
+      "title": "RETSCH AS 200 control · product data sheet and mechanism",
+      "url": "https://www.retsch.com/products/sieving/sieve-shakers/as-200-control/",
+      "locator": "Drive, clamping, controlled amplitude, interval operation"
+    },
+    "USP786": {
+      "title": "USP-NF <786> Particle Size Distribution Estimation by Analytical Sieving",
+      "url": "https://doi.usp.org/USPNF/USPNF_M99584_01_01.html",
+      "locator": "Method purpose and contextual applicability"
+    },
+    "BOHLE_BRC": {
+      "title": "L.B. Bohle BRC dry granulator · BRC 25 / BRC 100",
+      "url": "https://www.lbbohle.com/pharma-machines-processes/granulation-systems/dry-granulator-brc",
+      "locator": "Roller compaction, ribbon/flake formation, gap and force control"
+    },
+    "BOHLE_BRC_CONTROL": {
+      "title": "L.B. Bohle Roller Compactor · control behavior",
+      "url": "https://www.lbbohle.com/news-events-messen-workshops/detail-news/roller-compactor-in-dry-cloths-publication-in-the-pa-1-19",
+      "locator": "Example linkage between feed screw and gap"
+    },
+    "SOTAX_PF1": {
+      "title": "SOTAX PF1 powder flow tester",
+      "url": "https://www.sotax.com/physicaltesting/powder_flow_tester/powder_flow_tester_pf1",
+      "locator": "Orifice, standardized flow measurements and method alternatives"
+    },
+    "USP1174": {
+      "title": "USP-NF <1174> Powder Flow",
+      "url": "https://doi.usp.org/USPNF/USPNF_M99885_02_01.html",
+      "locator": "Common methods and parameter dependencies"
+    },
+    "SOTAX_TD1": {
+      "title": "SOTAX TD1 tapped density tester",
+      "url": "https://www.sotax.com/physicaltesting/tapped_density_tester/tapped_density_tester_td1",
+      "locator": "Cylinder holders, stroke heights, conditioning and tap counts"
+    },
+    "USP616": {
+      "title": "USP PDG <616> Bulk and Tapped Density of Powders",
+      "url": "https://test.usp.org/harmonization-standards/pdg/general-chapters/bulk-density-and-tapped-density-of-powers",
+      "locator": "Enacted method revision and terminology"
+    },
+    "MT_HE53": {
+      "title": "METTLER TOLEDO HE53 user manual",
+      "url": "https://www.mt.com/dam/P5/labtec/05_Moisture_Analyzer/00_Family/05_Documents/08_Other/User-Manual/UM-HE53/UM-HE53-en.pdf",
+      "locator": "§4.6 measurement, taring, heating and readout"
+    },
+    "MT_LOD": {
+      "title": "METTLER TOLEDO guide to moisture analysis",
+      "url": "https://www.mt.com/ca/en/home/library/guides/laboratory-weighing/guide-to-moisture-analysis.html",
+      "locator": "Thermogravimetry, instrumentation verification, alternate analytical methods"
+    },
+    "IMA_GS": {
+      "title": "IMA GS coating pan",
+      "url": "https://imagroup.com/machines/gs-coating/",
+      "locator": "Solid-wall pan option, blowing/exhausting paddles and sugar coating option"
+    },
+    "FREUND_LDCS": {
+      "title": "Freund LDCS laboratory coater",
+      "url": "https://www.freund.co.jp/english/product/laboratory/lab_coating/lab_ldcs_s.html",
+      "locator": "Small-scale comparator, optional sugar processing equipment"
+    },
+    "MUSEUM_GALLO": {
+      "title": "Pattichis Museum of Industrial Pharmacy · Gallo sugar coating pan",
+      "url": "https://www.pattichismuseum.cy/en/exhibits/production-machinery/coating-pan/",
+      "locator": "Historical geometry and industry example, not production specification"
+    },
+    "CPOB24": {
+      "title": "BPOM No. 7 Tahun 2024 · Standar CPOB",
+      "url": "https://jdih.pom.go.id/view/slide/1564/7/2024/95136b545456a0908f22dbec9f86fcbb",
+      "locator": "Peralatan, produksi, pengawasan mutu, dokumentasi"
+    },
+    "ICH_Q8": {
+      "title": "ICH Q8(R2) Pharmaceutical Development",
+      "url": "https://www.ema.europa.eu/en/scientific-guidelines/ich-q8-r2-pharmaceutical-development",
+      "locator": "Annex §§2.3–2.5 risk, process understanding and control strategy"
+    }
+  }
+}

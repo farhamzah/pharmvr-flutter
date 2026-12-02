@@ -1,0 +1,122 @@
+const {execFileSync}=require('node:child_process');
+const {randomBytes,createHash,X509Certificate}=require('node:crypto');
+const fs=require('node:fs');
+const http=require('node:http');
+const https=require('node:https');
+const path=require('node:path');
+
+const root=path.resolve(__dirname,'..');
+const edgePort=Number(process.env.PHVR_B01_EDGE || 8906);
+if(![8901,8903,8906,8918,8921,8916,8923].includes(edgePort))throw Error('Invalid local B01 preview port.');
+const previous=process.env.PHVR_B01_BASELINE==='1';
+const xrDist=(slice)=>previous?path.resolve(root,'../PharmVR-P1-Wave14-R03-A-20261201/release/'+slice+'-r03-a-final/dist'):path.join(root,'release/'+slice+'-r03-b01-r02/dist');
+const names={student:'student-staging.pharmvr.cloud',api:'api-staging.pharmvr.cloud',xr:'xr-staging.pharmvr.cloud'};
+const origins=Object.fromEntries(Object.entries(names).map(([name,host])=>[name,'https://'+host]));
+const distributions={
+  learning:xrDist('stg-01-xr'),
+  assessment:xrDist('stg-02-xr'),
+  student:path.resolve(root,'../PharmVR-P1-Wave14-R02-20261130/release/stg-03-student/dist'),
+  normal:xrDist('normal'),
+};
+const entries={
+  '/scene/rnd-machine-explorer':'learning',
+  '/scene/rnd-assessment-review':'assessment',
+};
+const prefixes={
+  '/rnd-learning-assets/':'learning',
+  '/rnd-assessment-assets/':'assessment',
+  '/rnd-learning/':'learning',
+};
+const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8',
+  '.json':'application/json','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg',
+  '.ttf':'font/ttf','.woff':'font/woff','.woff2':'font/woff2','.wasm':'application/wasm','.glb':'model/gltf-binary','.ico':'image/x-icon'};
+
+function fixtureTls(){
+  const runtime=path.dirname(process.env.PHARMVR_RND_FIXTURE_AUTH||'');
+  if(!/^maria-[a-f0-9]{16}$/i.test(path.basename(runtime)))throw Error('Run with the isolated MariaDB launcher.');
+  const tls=fs.mkdtempSync(path.join(runtime,'release-tls-'));
+  const key=path.join(tls,'local-key.pem'),cert=path.join(tls,'local-cert.pem');
+  const config=path.join(tls,'openssl.cnf');
+  fs.writeFileSync(config,'[req]\nprompt=no\ndistinguished_name=local_dn\n[local_dn]\nCN=PHVR-W7-ISOLATED\n');
+  execFileSync(process.env.PHVR_W6_OPENSSL||'C:/xampp/apache/bin/openssl.exe',
+    ['req','-config',config,'-x509','-newkey','rsa:2048','-nodes','-days','1','-sha256','-keyout',key,'-out',cert,
+    '-addext','subjectAltName='+Object.values(names).map(host=>'DNS:'+host).join(',')],
+    {windowsHide:true,stdio:'ignore',timeout:30000});
+  return {key:fs.readFileSync(key),cert:fs.readFileSync(cert)};
+}
+function sendStatic(req,res,directory,leaf){
+  if(!['GET','HEAD'].includes(req.method))return res.writeHead(405).end();
+  const file=path.resolve(directory,'.'+leaf);
+  if(!file.startsWith(directory+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return res.writeHead(404).end();
+  res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream','Content-Length':fs.statSync(file).size,
+    'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'});
+  if(req.method==='HEAD')return res.end();
+  fs.createReadStream(file).pipe(res);
+}
+async function startReleaseHost(){
+  const backend=new URL(process.env.PHARMVR_RND_API||'http://127.0.0.1:8817');
+  if(backend.hostname!=='127.0.0.1'||backend.protocol!=='http:')throw Error('API target must be the local fixture.');
+  const gateNames={learning:'__Host-phvr_w7_qa_learn',assessment:'__Host-phvr_w7_qa_review'};
+  const gateKeys={learning:randomBytes(24).toString('hex'),assessment:randomBytes(24).toString('hex')};
+  const cookie=(name)=>({name:gateNames[name],value:gateKeys[name],url:origins.xr,secure:true,httpOnly:true,sameSite:'Strict'});
+  const routeCalls=[];
+  const calls=[];
+  let served=distributions;
+  const tls=fixtureTls();
+  const certificate=new X509Certificate(tls.cert);
+  const spki=createHash('sha256').update(certificate.publicKey.export({type:'spki',format:'der'})).digest('base64');
+  const server=https.createServer(tls,(req,res)=>{
+    let parsed,leaf;
+    try{parsed=new URL(req.url,'https://fixture.invalid');leaf=decodeURIComponent(parsed.pathname);}catch{return res.writeHead(400).end();}
+    if(leaf.includes('\\')||leaf.includes('\0')||leaf.split('/').includes('..'))return res.writeHead(400).end();
+    const host=req.headers.host;
+    if(host===names.api){
+      if(!(leaf.startsWith('/api/')||leaf==='/teaching'||leaf.startsWith('/teaching/')))return res.writeHead(404).end();
+      const upstream=http.request({hostname:backend.hostname,port:backend.port,path:req.url,method:req.method,
+        headers:{...req.headers,host:names.api,'x-forwarded-proto':'https'}},reply=>{
+        calls.push({method:req.method,path:leaf,status:reply.statusCode});
+        res.writeHead(reply.statusCode,reply.headers);reply.pipe(res);
+      });
+      upstream.on('error',()=>{if(!res.headersSent)res.writeHead(502);res.end();});
+      req.pipe(upstream);return;
+    }
+    if(host===names.student)return sendStatic(req,res,distributions.student,leaf==='/'?'/index.html':leaf);
+    if(host===names.xr){
+      const slice=entries[leaf]??Object.entries(prefixes).find(([prefix])=>leaf.startsWith(prefix))?.[1];
+      if(slice){
+        res.once('finish',()=>routeCalls.push({method:req.method,path:leaf,slice,status:res.statusCode}));
+        if([...parsed.searchParams.keys()].some(key=>['token','access_token','authorization'].includes(key.toLowerCase())))
+          return res.writeHead(400).end();
+        if(req.method!=='GET'&&req.method!=='HEAD')return res.writeHead(403).end();
+        const presented=(req.headers.cookie||'').split(';').map(value=>value.trim());
+        if(!presented.includes(gateNames[slice]+'='+gateKeys[slice]))return res.writeHead(403).end();
+        return sendStatic(req,res,served[slice],entries[leaf]?'/index.html':leaf);
+      }
+      if(leaf==='/lobby'||leaf.startsWith('/lobby/')||leaf.startsWith('/scene/')||leaf==='/learning-gallery'||leaf==='/login'||leaf==='/report/production-path'||leaf==='/batch/tablet')
+        return sendStatic(req,res,served.normal,'/index.html');
+      return sendStatic(req,res,served.normal,leaf);
+    }
+    res.writeHead(421).end();
+  });
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(edgePort,'127.0.0.1',resolve);});
+  function loadVisualBaseline(){
+    if(process.env.PHVR_R03_FACILITY!=='1')throw Error('Comparison is restricted to the isolated facility check.');
+    const baseline=path.resolve(root,'../PharmVR-P1-Wave14-R02-20261130/release');
+    served={...distributions,learning:path.join(baseline,'stg-01-xr-r02/dist'),normal:path.join(baseline,'normal-r02/dist')};
+    for(const key of ['learning','normal'])if(!fs.existsSync(path.join(served[key],'index.html')))throw Error('Missing comparison build '+key);
+  }
+  function useAcceptedR03A(){
+    if(process.env.PHVR_B01_COMPARE!=='1')throw Error('Perbandingan B01/R03-A hanya tersedia dalam uji lokal.');
+    const folder=path.resolve(root,'../PharmVR-P1-Wave14-R03-A-20261201/release/stg-01-xr-r03-a-final/dist');
+    if(!fs.existsSync(path.join(folder,'index.html')))throw Error('Build Learning R03-A tidak ditemukan.');
+    served={...distributions,learning:folder};
+  }
+  function compareIdle(usePrevious){
+    if(process.env.PHVR_B01_SPEED!=='1')throw Error('Hanya untuk pengukuran lokal.');
+    const accepted=path.resolve(root,'../PharmVR-P1-Wave14-R03-B01-20261201/release/stg-01-xr-r03-b01-trial/dist');
+    if(usePrevious&&!fs.existsSync(path.join(accepted,'index.html')))throw Error('Build pembanding B01 belum tersedia.');
+    served=usePrevious?{...distributions,learning:accepted}:distributions;
+  }
+  return {calls,routeCalls,server,cookie,spki,loadVisualBaseline,useAcceptedR03A,compareIdle};
+}
+module.exports={root,names,origins,distributions,edgePort,startReleaseHost};

@@ -1,0 +1,260 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+/**
+ * The engine consumes pinned criterion definitions and validated server events.
+ * New modules provide definitions through the same interface.
+ */
+final class EvidenceAssessment
+{
+    public function __construct(
+        private readonly AnalyticDraftPolicy $analytic,
+        private readonly PilotDraftEvidence $pilotEvidence,
+    ) {}
+
+    public function evaluate(array $state, array $events, array $reviews, array $observations = []): array
+    {
+        $result = [];
+        $contextual = AnalyticDraftPolicy::contextual($state);
+        $hasAnalytic = AnalyticDraftPolicy::captured($state);
+        $completed = $state['mode'] === 'assessment' && $state['stage'] === 'complete';
+        $analytic = $hasAnalytic && $completed ? $this->operation($state, $events, $observations, $contextual) : null;
+        $context = $contextual
+            ? $this->pilotEvidence->evaluate($state, $events, ($analytic['evidence_status'] ?? null) === 'valid')
+            : [];
+
+        foreach ($state['fixture_snapshot']['criteria'] as $criterionId => $criterion) {
+            $operation = $hasAnalytic && $criterionId === AnalyticDraftPolicy::CRITERION;
+            $row = [
+                'label' => $criterion['label'],
+                'max_points' => $criterion['max_points'],
+                'status' => 'pending',
+                'evidence_status' => $operation || isset($context[$criterionId])
+                    ? 'pending' : $this->evidenceStatus($criterionId, $state, $events),
+                'grade_status' => 'not_graded',
+                'points' => null,
+                'evidence_event_ids' => [],
+            ];
+
+            if (isset($context[$criterionId])) {
+                $row = $this->definitionRow($row, $context[$criterionId], $criterionId, $reviews);
+            } elseif ($operation && $analytic !== null) {
+                $row = $this->draftRow($row, $analytic);
+            } elseif ($completed) {
+                $row = $this->assessmentRow($row, $criterionId, $criterion, $state, $events, $reviews);
+            }
+
+            $result[$criterionId] = $row;
+        }
+
+        return $result;
+    }
+
+    public function reviewEvidence(array $events, ?array $state = null): array
+    {
+        if ($state !== null && AnalyticDraftPolicy::contextual($state)) {
+            return $this->pilotEvidence->evaluate($state, $events)[PilotDraftEvidence::INTERPRETATION]['evidence_event_ids'] ?? [];
+        }
+        $evidence = [];
+        foreach ($events as $event) {
+            if ($event['outcome'] === 'accepted'
+                && in_array($event['action'], ['run_test', 'submit_interpretation'], true)) {
+                $evidence[] = $event['event_id'];
+            }
+        }
+
+        return $evidence;
+    }
+
+    public function pointsForLevel(int $maxPoints, int $level): float
+    {
+        return $maxPoints * $level / 4;
+    }
+
+    private function operation(array $state, array $events, array $observations, bool $contextual): array
+    {
+        $criterion = $state['fixture_snapshot']['criteria'][AnalyticDraftPolicy::CRITERION];
+        $matched = $this->validatedEvidence($criterion['analytic_requirements'] ?? [], $state, $events);
+        $decision = $this->analytic->assess($state, $events, $observations, $matched);
+        if ($contextual && isset($decision['level']) && !$this->pilotEvidence->operationsMatch($state, $events, $observations)) {
+            return ['evidence_status' => 'unavailable_technical'];
+        }
+
+        return $decision;
+    }
+
+    private function draftRow(array $row, array $decision, string $kind = 'draft_auto'): array
+    {
+        $row['evidence_status'] = $decision['evidence_status'];
+        $row['evidence_event_ids'] = $decision['evidence_event_ids'] ?? [];
+        if (isset($decision['draft_evaluation_path'])) {
+            $row['draft_evaluation_path'] = $decision['draft_evaluation_path'];
+        }
+        if (isset($decision['level'])) {
+            $row['level'] = $decision['level'];
+            $row['status'] = $kind;
+            $row['grade_status'] = 'draft';
+            $row['points'] = $this->pointsForLevel($row['max_points'], $decision['level']);
+        }
+
+        return $row;
+    }
+
+    private function definitionRow(array $row, array $decision, string $criterion, array $reviews): array
+    {
+        if ($criterion !== PilotDraftEvidence::INTERPRETATION || $decision['evidence_status'] !== 'valid') {
+            return $this->draftRow($row, $decision);
+        }
+
+        foreach (array_reverse($reviews) as $review) {
+            if (($review['criterion_id'] ?? null) !== $criterion) {
+                continue;
+            }
+            $level = $review['level'] ?? null;
+            if (!is_int($level) || $level < 0 || $level > 4
+                || ($review['evidence_event_ids'] ?? null) !== $decision['evidence_event_ids']
+                || !is_numeric($review['points'] ?? null)
+                || (float) $review['points'] !== $this->pointsForLevel($row['max_points'], $level)) {
+                return $this->draftRow($row, ['evidence_status' => 'unavailable_technical']);
+            }
+
+            return $this->draftRow($row, $decision + ['level' => $level], 'draft_reviewed');
+        }
+
+        return $this->draftRow($row, $decision);
+    }
+
+    private function assessmentRow(
+        array $row,
+        string $criterionId,
+        array $definition,
+        array $state,
+        array $events,
+        array $reviews,
+    ): array {
+        if ($definition['reviewable'] ?? false) {
+            foreach (array_reverse($reviews) as $review) {
+                if ($review['criterion_id'] !== $criterionId) {
+                    continue;
+                }
+
+                $row['status'] = 'draft_reviewed';
+                $row['grade_status'] = 'draft';
+                $row['evidence_status'] = 'valid';
+                $row['points'] = $review['points'];
+                $row['evidence_event_ids'] = $review['evidence_event_ids'];
+
+                return $row;
+            }
+        }
+
+        $requirements = $definition['automatic_requirements'] ?? [];
+        if ($requirements === [] || $state['hold']) {
+            return $row;
+        }
+
+        $evidence = $this->validatedEvidence($requirements, $state, $events);
+        if ($evidence !== []) {
+            $row['status'] = 'draft_auto';
+            $row['grade_status'] = 'draft';
+            $row['evidence_status'] = 'valid';
+            $row['points'] = $this->pointsForLevel($row['max_points'], 4);
+            $row['evidence_event_ids'] = $evidence;
+        }
+
+        return $row;
+    }
+
+    private function evidenceStatus(string $criterion, array $state, array $events): string
+    {
+        $required = match ($criterion) {
+            'S05-R04' => 'transfer_sample',
+            'S06-R03' => 'receive_sample',
+            'S06-R04' => 'run_test',
+            'S06-R05' => 'submit_interpretation',
+            default => null,
+        };
+        if ($required === null) {
+            return 'pending';
+        }
+        if (str_starts_with($criterion, 'S06-') && $state['hold']) {
+            return 'invalid';
+        }
+
+        $definition = $state['fixture_snapshot']['criteria'][$criterion];
+        if ($criterion === 'S05-R04') {
+            $valid = $this->validatedEvidence($definition['automatic_requirements'], $state, $events) !== [];
+        } elseif ($criterion === 'S06-R04') {
+            $valid = count($state['measurements']) === 2;
+        } elseif ($criterion === 'S06-R05') {
+            $valid = count($this->reviewEvidence($events)) === 3;
+        } else {
+            $valid = collect($events)->contains(fn ($event) =>
+                $event['outcome'] === 'accepted' && in_array($event['action'], [$required, 'correct_label'], true));
+        }
+
+        return $valid ? 'valid' : ($state['stage'] === 'complete' ? 'unavailable_technical' : 'pending');
+    }
+
+    private function validatedEvidence(array $requirements, array $state, array $events): array
+    {
+        $cursor = 0;
+        $evidence = [];
+        foreach ($requirements as $requirement) {
+            while (isset($events[$cursor])) {
+                $event = $events[$cursor++];
+                if (!is_array($event)) {
+                    return [];
+                }
+                if ($this->matches($event, $requirement, $state)) {
+                    if ($event['action'] === 'operate_wet' && HsgWorkflow::captured($state)) {
+                        array_push($evidence, ...$event['evidence']['hsg_run_refs']);
+                    } else {
+                        $evidence[] = $event['event_id'];
+                    }
+                    continue 2;
+                }
+            }
+
+            return [];
+        }
+
+        return $evidence;
+    }
+
+    private function matches(array $event, array $requirement, array $state): bool
+    {
+        if (($event['outcome'] ?? null) !== 'accepted' || ($event['action'] ?? null) !== $requirement['action']
+            || !is_string($event['event_id'] ?? null) || !is_array($event['evidence'] ?? null)) {
+            return false;
+        }
+
+        foreach ($requirement['evidence'] as $name => $expected) {
+            if (is_string($expected) && str_starts_with($expected, '@')) {
+                $expected = $state[substr($expected, 1)] ?? null;
+            }
+
+            if ($expected === null || ($event['evidence'][$name] ?? null) !== $expected) {
+                return false;
+            }
+        }
+
+        if ($event['action'] === 'operate_wet' && HsgWorkflow::captured($state)) {
+            $refs = $event['evidence']['hsg_run_refs'] ?? [];
+            $process = $state[HsgAssessment::SESSION_KEY]['process'] ?? [];
+
+            return ($event['evidence']['hsg_validation'] ?? null) === HsgWorkflow::VALIDATION
+                && ($process['phase'] ?? null) === 'discharged'
+                && is_array($refs) && array_is_list($refs)
+                && $refs === ($process['completed_run_refs'] ?? null)
+                && count($refs) === 4 && count(array_filter($refs, 'is_string')) === 4
+                && count(array_unique($refs)) === 4
+                && $refs[3] === $event['event_id'];
+        }
+
+        return true;
+    }
+}

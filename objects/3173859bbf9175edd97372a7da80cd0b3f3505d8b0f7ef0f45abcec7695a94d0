@@ -1,0 +1,453 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { SCENE_ROUTES } from '../../data/sceneRoutes';
+import { useSceneStore } from '../../stores/useSceneStore';
+import {
+  ProductionPathReportService,
+  type ProductionPathCertificate,
+  type ProductionPathReportData,
+} from '../../services/ProductionPathReportService';
+import {
+  LATEST_COMPLETION_SUMMARY_STORAGE_KEY,
+  PRODUCTION_PATH_SCENES,
+  PRODUCTION_PATH_TITLE,
+  type ProductionPathSceneSlug,
+} from '../../utils/productionPathSummary';
+
+export type ProductionPathSummary = {
+  production_path_slug?: string;
+  production_path_title?: string;
+  total_scenes?: number;
+  completed_scenes?: number;
+  completed_scene_slugs?: string[];
+  last_completed_scene?: string;
+  production_path_completed?: boolean;
+  total_score?: number;
+  average_score?: number;
+  total_hotspots_visited?: number;
+  total_reflections_completed?: number;
+  generated_at?: string;
+};
+
+export type ProductionSceneReportItem = {
+  slug: ProductionPathSceneSlug;
+  title: string;
+  route: string;
+  completed: boolean;
+};
+
+type LatestCompletionSummary = {
+  production_path_completed?: boolean;
+  final_scene?: string;
+  completed_at?: string;
+  duration_seconds?: number;
+  visited_hotspots?: string[];
+  total_hotspots?: number;
+  reflection_completed?: boolean;
+  production_path_summary?: ProductionPathSummary;
+  [key: string]: unknown;
+};
+
+const reportToSummary = (report: ProductionPathReportData | null): ProductionPathSummary | undefined => {
+  if (!report) return undefined;
+  return {
+    production_path_slug: report.production_path_slug,
+    production_path_title: report.production_path_title,
+    total_scenes: report.total_scenes,
+    completed_scenes: report.completed_scenes,
+    completed_scene_slugs: report.completed_scene_slugs,
+    last_completed_scene: report.last_completed_scene ?? undefined,
+    production_path_completed: report.production_path_completed,
+    total_hotspots_visited: report.total_hotspots_visited,
+    total_reflections_completed: report.total_reflections_completed,
+    average_score: report.average_score ?? undefined,
+    generated_at: report.generated_at,
+  };
+};
+
+const readLatestCompletionSummary = (): LatestCompletionSummary | null => {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const raw = window.localStorage.getItem(LATEST_COMPLETION_SUMMARY_STORAGE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as LatestCompletionSummary;
+  } catch {
+    return null;
+  }
+};
+
+const isSceneCompletedFromProgress = (progress: Record<string, any> | null | undefined): boolean =>
+  Boolean(progress?.completed || progress?.latest_status === 'completed');
+
+const formatDate = (value?: string): string => {
+  if (!value) return 'Not available';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Not available';
+  return date.toLocaleString('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+};
+
+const styles: Record<string, React.CSSProperties> = {
+  page: {
+    minHeight: '100vh',
+    background: '#eef3f7',
+    color: '#172033',
+    fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+    padding: '32px',
+    boxSizing: 'border-box',
+  },
+  shell: {
+    width: 'min(1180px, 100%)',
+    margin: '0 auto',
+    display: 'grid',
+    gap: '18px',
+  },
+  hero: {
+    background: '#0f2438',
+    color: '#f8fafc',
+    borderRadius: '14px',
+    padding: '28px',
+    boxShadow: '0 18px 40px rgba(15, 36, 56, 0.22)',
+  },
+  eyebrow: {
+    margin: 0,
+    color: '#67e8f9',
+    fontSize: '13px',
+    fontWeight: 800,
+    letterSpacing: '0.08em',
+    textTransform: 'uppercase',
+  },
+  title: {
+    margin: '8px 0 8px',
+    fontSize: 'clamp(28px, 4vw, 44px)',
+    lineHeight: 1.08,
+  },
+  subtitle: {
+    margin: 0,
+    color: '#cbd5e1',
+    maxWidth: '760px',
+    lineHeight: 1.6,
+  },
+  grid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+    gap: '14px',
+  },
+  card: {
+    background: '#ffffff',
+    border: '1px solid #d8e0e7',
+    borderRadius: '12px',
+    padding: '18px',
+    boxShadow: '0 8px 20px rgba(15, 36, 56, 0.08)',
+  },
+  metric: {
+    margin: '6px 0 0',
+    fontSize: '30px',
+    fontWeight: 850,
+    color: '#0f2438',
+  },
+  label: {
+    margin: 0,
+    color: '#607086',
+    fontSize: '13px',
+    fontWeight: 750,
+    textTransform: 'uppercase',
+  },
+  sectionTitle: {
+    margin: '0 0 14px',
+    color: '#0f2438',
+    fontSize: '20px',
+  },
+  sceneGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+    gap: '10px',
+  },
+  sceneRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '11px 12px',
+    borderRadius: '9px',
+    border: '1px solid #dbe4ea',
+    background: '#f8fafc',
+  },
+  badge: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: '26px',
+    height: '26px',
+    borderRadius: '50%',
+    fontWeight: 900,
+    fontSize: '13px',
+  },
+  actions: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '10px',
+  },
+  button: {
+    border: 0,
+    borderRadius: '9px',
+    padding: '11px 15px',
+    fontWeight: 800,
+    cursor: 'pointer',
+  },
+};
+
+const ProductionPathFinalReport: React.FC = () => {
+  const navigate = useNavigate();
+  const scenes = useSceneStore(state => state.scenes);
+  const loadBackendScenes = useSceneStore(state => state.loadBackendScenes);
+  const [backendReport, setBackendReport] = useState<ProductionPathReportData | null>(null);
+  const [backendWarning, setBackendWarning] = useState<string | null>(null);
+  const [isReportLoading, setIsReportLoading] = useState(true);
+  const [certificate, setCertificate] = useState<ProductionPathCertificate | null>(null);
+  const [isGeneratingCertificate, setIsGeneratingCertificate] = useState(false);
+  const [isOpeningCertificate, setIsOpeningCertificate] = useState(false);
+  const [certificateMessage, setCertificateMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    void loadBackendScenes();
+  }, [loadBackendScenes]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadReport = async () => {
+      setIsReportLoading(true);
+      try {
+        const report = await ProductionPathReportService.getProductionPathReport();
+        if (!isMounted) return;
+        setBackendReport(report);
+        setCertificate(report.certificate);
+        setBackendWarning(null);
+      } catch (error) {
+        if (!isMounted) return;
+        setBackendReport(null);
+        setBackendWarning('Backend report is not available. Showing local summary.');
+      } finally {
+        if (isMounted) setIsReportLoading(false);
+      }
+    };
+
+    void loadReport();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const latestCompletion = useMemo(() => readLatestCompletionSummary(), []);
+  const summary = reportToSummary(backendReport) ?? latestCompletion?.production_path_summary;
+  const completedFromSummary = new Set(summary?.completed_scene_slugs ?? []);
+
+  const sceneItems: ProductionSceneReportItem[] = useMemo(() => {
+    return PRODUCTION_PATH_SCENES.map(slug => {
+      const route = SCENE_ROUTES[slug];
+      const reportScene = backendReport?.scene_results.find(scene => scene.scene_slug === slug);
+      const sceneProgress = scenes.find(scene => scene.slug === slug);
+      const progress = sceneProgress?.user_progress ?? sceneProgress?.progress;
+      return {
+        slug,
+        title: reportScene?.title ?? route?.title ?? slug,
+        route: route?.route ?? `/scene/${slug}`,
+        completed: Boolean(reportScene?.completed || completedFromSummary.has(slug) || isSceneCompletedFromProgress(progress)),
+      };
+    });
+  }, [backendReport, completedFromSummary, scenes]);
+
+  const totalScenes = summary?.total_scenes ?? PRODUCTION_PATH_SCENES.length;
+  const completedScenes = summary?.completed_scenes ?? sceneItems.filter(item => item.completed).length;
+  const isCompleted = Boolean(summary?.production_path_completed || latestCompletion?.production_path_completed || completedScenes >= totalScenes);
+  const hotspotsVisited = summary?.total_hotspots_visited
+    ?? (Array.isArray(latestCompletion?.visited_hotspots) ? latestCompletion.visited_hotspots.length : undefined);
+  const reflectionsCompleted = summary?.total_reflections_completed ?? (latestCompletion?.reflection_completed ? 1 : undefined);
+  const averageScore = summary?.average_score ?? summary?.total_score;
+  const generatedAt = summary?.generated_at ?? latestCompletion?.completed_at;
+  const lastCompletedScene = summary?.last_completed_scene ?? latestCompletion?.final_scene ?? 'Not available';
+  const activeCertificate = certificate ?? backendReport?.certificate ?? null;
+
+  const handleGenerateCertificate = async () => {
+    if (isGeneratingCertificate) return;
+    setIsGeneratingCertificate(true);
+    setCertificateMessage(null);
+
+    try {
+      const generated = await ProductionPathReportService.generateProductionPathCertificate();
+      setCertificate(generated);
+      setCertificateMessage(`Certificate generated: ${generated.certificate_id}`);
+    } catch (error) {
+      setCertificateMessage(error instanceof Error ? error.message : 'Unable to generate certificate.');
+    } finally {
+      setIsGeneratingCertificate(false);
+    }
+  };
+
+  const handleOpenCertificate = async () => {
+    if (isOpeningCertificate) return;
+    setIsOpeningCertificate(true);
+    setCertificateMessage(null);
+
+    try {
+      await ProductionPathReportService.openProductionPathCertificate();
+    } catch (error) {
+      setCertificateMessage(error instanceof Error ? error.message : 'Unable to open certificate.');
+    } finally {
+      setIsOpeningCertificate(false);
+    }
+  };
+
+  const canGenerateCertificate = Boolean(activeCertificate?.eligible && activeCertificate.status !== 'issued');
+  const downloadAvailable = Boolean(activeCertificate?.download_url);
+
+  return (
+    <main style={styles.page}>
+      <div style={styles.shell}>
+        <section style={styles.hero}>
+          <p style={styles.eyebrow}>PHARMVR</p>
+          <h1 style={styles.title}>Production Path Completed</h1>
+          <p style={styles.subtitle}>
+            {summary?.production_path_title ?? PRODUCTION_PATH_TITLE}
+          </p>
+        </section>
+
+        <section style={styles.grid}>
+          <div style={styles.card}>
+            <p style={styles.label}>Completion Status</p>
+            <p style={styles.metric}>{isCompleted ? 'Completed' : 'In Progress'}</p>
+          </div>
+          <div style={styles.card}>
+            <p style={styles.label}>Progress</p>
+            <p style={styles.metric}>{completedScenes} / {totalScenes}</p>
+          </div>
+          <div style={styles.card}>
+            <p style={styles.label}>Average Score</p>
+            <p style={styles.metric}>{averageScore != null ? Math.round(averageScore) : 'N/A'}</p>
+          </div>
+          <div style={styles.card}>
+            <p style={styles.label}>Last Completed</p>
+            <p style={{ ...styles.metric, fontSize: '22px' }}>{lastCompletedScene}</p>
+          </div>
+        </section>
+
+        {isReportLoading && (
+          <section style={{ ...styles.card, borderColor: '#38bdf8', background: '#eff6ff' }}>
+            <h2 style={styles.sectionTitle}>Loading backend production path report...</h2>
+            <p style={{ margin: 0, color: '#33546d', lineHeight: 1.6 }}>
+              The page will keep local fallback data available if the backend report cannot be reached.
+            </p>
+          </section>
+        )}
+
+        {backendWarning && (
+          <section style={{ ...styles.card, borderColor: '#f59e0b', background: '#fffbeb' }}>
+            <h2 style={styles.sectionTitle}>{backendWarning}</h2>
+            <p style={{ margin: 0, color: '#7c5a12', lineHeight: 1.6 }}>
+              Report memakai fallback dari latest local completion summary dan progress scene yang tersedia.
+            </p>
+          </section>
+        )}
+
+        {!summary && !isReportLoading && (
+          <section style={{ ...styles.card, borderColor: '#f59e0b', background: '#fffbeb' }}>
+            <h2 style={styles.sectionTitle}>Production path summary is not available yet.</h2>
+            <p style={{ margin: 0, color: '#7c5a12', lineHeight: 1.6 }}>
+              Report memakai fallback dari route production path dan progress scene yang tersedia. Selesaikan Secondary Packing dengan backend session aktif untuk menyimpan final summary lengkap.
+            </p>
+          </section>
+        )}
+
+        <section style={styles.card}>
+          <h2 style={styles.sectionTitle}>Completed Scene List</h2>
+          <div style={styles.sceneGrid}>
+            {sceneItems.map((item, index) => (
+              <div key={item.slug} style={styles.sceneRow}>
+                <span
+                  style={{
+                    ...styles.badge,
+                    background: item.completed ? '#dcfce7' : '#e2e8f0',
+                    color: item.completed ? '#166534' : '#475569',
+                  }}
+                >
+                  {item.completed ? '✓' : index + 1}
+                </span>
+                <div>
+                  <div style={{ fontWeight: 850, color: '#172033' }}>{item.title}</div>
+                  <div style={{ color: '#607086', fontSize: '13px' }}>{item.slug}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section style={styles.grid}>
+          <div style={styles.card}>
+            <h2 style={styles.sectionTitle}>Learning Summary</h2>
+            <p>Reflections completed: <strong>{reflectionsCompleted ?? 'N/A'}</strong></p>
+            <p>Hotspots visited: <strong>{hotspotsVisited ?? 'N/A'}</strong></p>
+            <p>Generated at: <strong>{formatDate(generatedAt)}</strong></p>
+          </div>
+
+          <div style={styles.card}>
+            <h2 style={styles.sectionTitle}>Certificate</h2>
+            <p><strong>Certificate:</strong> Production Path Completed</p>
+            <p><strong>Path:</strong> {summary?.production_path_title ?? PRODUCTION_PATH_TITLE}</p>
+            <p><strong>Completed date:</strong> {formatDate(activeCertificate?.issued_at ?? generatedAt)}</p>
+            <p><strong>Certificate ID:</strong> {activeCertificate?.certificate_id ?? 'Pending backend certificate generation'}</p>
+            <p><strong>Status:</strong> {activeCertificate?.status ?? (isCompleted ? 'eligible' : 'not_eligible')}</p>
+            {certificateMessage && (
+              <p style={{ color: activeCertificate?.status === 'issued' ? '#166534' : '#92400e' }}>{certificateMessage}</p>
+            )}
+            <button
+              style={{
+                ...styles.button,
+                background: canGenerateCertificate ? '#16a34a' : '#cbd5e1',
+                color: canGenerateCertificate ? '#ffffff' : '#475569',
+                cursor: canGenerateCertificate ? 'pointer' : 'not-allowed',
+              }}
+              disabled={!canGenerateCertificate || isGeneratingCertificate}
+              onClick={handleGenerateCertificate}
+            >
+              {isGeneratingCertificate ? 'Generating...' : activeCertificate?.status === 'issued' ? 'Certificate Issued' : 'Generate Certificate'}
+            </button>
+          </div>
+        </section>
+
+        <section style={styles.actions}>
+          <button style={{ ...styles.button, background: '#0f2438', color: '#ffffff' }} onClick={() => navigate('/lobby')}>
+            Back to Lobby
+          </button>
+          <button style={{ ...styles.button, background: '#0ea5e9', color: '#ffffff' }} onClick={() => navigate('/scene/hygiene')}>
+            Review Production Path
+          </button>
+          <button
+            style={{
+              ...styles.button,
+              background: downloadAvailable ? '#0ea5e9' : '#e2e8f0',
+              color: downloadAvailable ? '#ffffff' : '#475569',
+              cursor: downloadAvailable ? 'pointer' : 'not-allowed',
+            }}
+            disabled={!downloadAvailable}
+            onClick={handleOpenCertificate}
+          >
+            {downloadAvailable ? (isOpeningCertificate ? 'Opening Certificate...' : 'Download Certificate') : 'Download Certificate - Coming Soon'}
+          </button>
+          {activeCertificate?.certificate_id && (
+            <button
+              style={{ ...styles.button, background: '#f8fafc', color: '#0f2438', border: '1px solid #d8e0e7' }}
+              onClick={() => navigate(`/verify/certificate/${activeCertificate.certificate_id}`)}
+            >
+              Verify Certificate
+            </button>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+};
+
+export default ProductionPathFinalReport;

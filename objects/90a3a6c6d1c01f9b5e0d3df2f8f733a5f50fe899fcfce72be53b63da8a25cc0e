@@ -1,0 +1,181 @@
+/// Persisted own-module display facts; never an eligibility or grade grant.
+enum ModuleProgressAvailability { available, partial, unavailable }
+
+enum ModuleProgressFailureKind { contract, network, authentication, cancelled }
+
+class ModuleProgressFailure implements Exception {
+  const ModuleProgressFailure(this.kind);
+  final ModuleProgressFailureKind kind;
+  @override
+  String toString() => 'Progres modul belum dapat ditampilkan.';
+}
+
+class ModuleLearningProgress {
+  const ModuleLearningProgress._({
+    required this.moduleId,
+    required this.moduleSlug,
+    required this.moduleTitle,
+    required this.availability,
+    required this.status,
+    required this.completionPercentage,
+    required this.preTestStatus,
+    required this.vrStatus,
+    required this.postTestStatus,
+    required this.pretestPassed,
+    required this.vrCompleted,
+    required this.posttestPassed,
+    required this.unavailableFields,
+  });
+
+  final int moduleId;
+  final String moduleSlug;
+  final String? moduleTitle;
+  final ModuleProgressAvailability availability;
+  final String? status;
+  final int? completionPercentage;
+  final String? preTestStatus;
+  final String? vrStatus;
+  final String? postTestStatus;
+  final bool? pretestPassed;
+  final bool? vrCompleted;
+  final bool? posttestPassed;
+  final Set<String> unavailableFields;
+
+  static const _fields = {
+    'status',
+    'completion_percentage',
+    'pre_test_status',
+    'vr_status',
+    'post_test_status',
+    'pretest_passed',
+    'vr_completed',
+    'posttest_passed',
+  };
+
+  static Never _bad() =>
+      throw const ModuleProgressFailure(ModuleProgressFailureKind.contract);
+  static Map<String, dynamic> _map(Object? value) {
+    if (value is! Map || value.keys.any((key) => key is! String)) _bad();
+    return Map<String, dynamic>.from(value);
+  }
+
+  factory ModuleLearningProgress.fromReadiness(
+    Object? envelope, {
+    required String moduleSlug,
+  }) {
+    final root = _map(envelope);
+    if (root['success'] != true) _bad();
+    final data = _map(root['data']);
+    final module = _map(data['module']);
+    final id = module['id'];
+    if (id is! int || id <= 0 || module['slug'] != moduleSlug) _bad();
+    final raw = data['learning_progress'];
+    // Backward-compatible absence means unknown, never zero/false or a grant.
+    if (raw == null) {
+      return ModuleLearningProgress._(
+        moduleId: id,
+        moduleSlug: moduleSlug,
+        moduleTitle: module['title'] is String
+            ? module['title'] as String
+            : null,
+        availability: ModuleProgressAvailability.unavailable,
+        status: null,
+        completionPercentage: null,
+        preTestStatus: null,
+        vrStatus: null,
+        postTestStatus: null,
+        pretestPassed: null,
+        vrCompleted: null,
+        posttestPassed: null,
+        unavailableFields: _fields,
+      );
+    }
+    final p = _map(raw);
+    if (p['module_id'] != id ||
+        p['module_id'] is! int ||
+        !_fields.every(p.containsKey)) {
+      _bad();
+    }
+    final availability = switch (p['availability']) {
+      'available' => ModuleProgressAvailability.available,
+      'partial' => ModuleProgressAvailability.partial,
+      'unavailable' => ModuleProgressAvailability.unavailable,
+      _ => _bad(),
+    };
+    String? stage(String key, Set<String> allowed) {
+      final value = p[key];
+      if (value == null) return null;
+      if (value is! String || !allowed.contains(value)) _bad();
+      return value;
+    }
+
+    bool? fact(String key) {
+      final value = p[key];
+      if (value == null) return null;
+      if (value is! bool || data[key] is! bool || data[key] != value) _bad();
+      return value;
+    }
+
+    final status = stage('status', {
+      'locked',
+      'available',
+      'in_progress',
+      'completed',
+    });
+    final pre = stage('pre_test_status', {
+      'locked',
+      'available',
+      'passed',
+      'failed',
+    });
+    final vr = stage('vr_status', {'locked', 'available', 'completed'});
+    final post = stage('post_test_status', {
+      'locked',
+      'available',
+      'passed',
+      'failed',
+    });
+    final percent = p['completion_percentage'];
+    if (percent != null && (percent is! int || percent < 0 || percent > 100)) {
+      _bad();
+    }
+    final prePassed = fact('pretest_passed');
+    final vrDone = fact('vr_completed');
+    final postPassed = fact('posttest_passed');
+    final missing = p['unavailable_fields'];
+    if (missing is! List ||
+        missing.any((v) => v is! String || !_fields.contains(v))) {
+      _bad();
+    }
+    final missingSet = Set<String>.from(missing);
+    final actualMissing = _fields.where((key) => p[key] == null).toSet();
+    if (missingSet.length != missing.length ||
+        missingSet.length != actualMissing.length ||
+        !missingSet.containsAll(actualMissing)) {
+      _bad();
+    }
+    if (availability == ModuleProgressAvailability.available &&
+            missingSet.isNotEmpty ||
+        availability == ModuleProgressAvailability.partial &&
+            missingSet.isEmpty ||
+        availability == ModuleProgressAvailability.unavailable &&
+            missingSet.length != _fields.length) {
+      _bad();
+    }
+    return ModuleLearningProgress._(
+      moduleId: id,
+      moduleSlug: moduleSlug,
+      moduleTitle: module['title'] is String ? module['title'] as String : null,
+      availability: availability,
+      status: status,
+      completionPercentage: percent as int?,
+      preTestStatus: pre,
+      vrStatus: vr,
+      postTestStatus: post,
+      pretestPassed: prePassed,
+      vrCompleted: vrDone,
+      posttestPassed: postPassed,
+      unavailableFields: Set.unmodifiable(missingSet),
+    );
+  }
+}

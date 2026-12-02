@@ -1,0 +1,146 @@
+"""Build review matrices from the Owner workbook, the protected B07 records and the R02 evidence catalog."""
+from pathlib import Path
+from hashlib import sha256
+import json
+import re
+from collections import Counter
+ROOT=Path(__file__).resolve().parent
+C=ROOT.parent
+OUT=C.parent
+B=OUT/'PharmVR-P1-Wave14-R03-B07-20261202'
+R=OUT/'PharmVR-P1-Wave14-R02-20261130'
+S=R/'backend-main/app/app/Services/RndPilot'
+def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))
+def sha(p):return sha256(p.read_bytes()).hexdigest()
+def save(n,d):(ROOT/n).write_text(json.dumps(d,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+b=[r for r in read(B/'academic/B07-MATRIKS.json')['tabs'] if r['name']=='B07 Modul'][0]['rows']
+rubric=read(R/'backend-main/app/resources/obe/rnd-draft-criteria.v1.json')
+iva=read(B/'academic/B07-REKONSILIASI-AKADEMIK.json')
+assert [iva[k] for k in ('modules','rubrics','activity_unique','assessment_tasks','criterion_case_links')]==[14,72,108,13,100]
+assert iva['methods']=={'HYBRID_CANDIDATE':32,'DETERMINISTIC_CANDIDATE':34,'HUMAN_REVIEW':6}
+assert 'count($validByForm) === 3' in (S/'Wave10Evidence.php').read_text()
+assert '$n >= 5 && count($forms) === 2' in (S/'Wave10Evidence.php').read_text()
+steps=[
+ ['C01','Registrasi dan penerimaan','Semua melalui konteks sampel. Fokus S06/S09/S12','Cocokkan ID alokasi dan lot, wadah, label, kondisi, tujuan, satuan dan revisi metode. Catat penerimaan atau tahan beserta alasan.','Alokasi, waktu penerimaan, alasan HOLD, sisa dan rantai asal.','Identitas yang bertentangan menahan sampel. Terima ulang tidak menggandakan saldo.'],
+ ['C02','Karakterisasi serbuk dan granul','S06-R01–R05; konteks S04, S05, S11','Bandingkan granul dan serbuk. Pilih empat kelompok sifat alir, densitas curah/ketuk, distribusi ayakan dan susut pengeringan.','ID kedua sampel, empat ID kelompok, bacaan mentah, satuan, revisi metode dan interpretasi.','Carr dan Hausner merupakan dua perhitungan dari grup densitas. Neraca pelarut FBD tidak menghasilkan LOD pengujian.'],
+ ['C03','Uji fisik tablet dan kapsul','S09-R01–R05; alokasi S07/S08/S10','Ukur unit yang telah dialokasikan. Bedakan massa tablet, kapsul utuh, tara cangkang dan massa isi per unit. Tentukan dimensi, gaya pecah dan kehilangan friabilitas sesuai bentuk.','ID unit, bacaan awal-akhir, gram/mg, mm, N, kondisi uji dan pengulangan.','S09 membedakan enam ID metode. Perlu ≥5 ID sah dan kedua bentuk secara keseluruhan. Uji ulang satu ID tetap satu metode.'],
+ ['C04','Waktu hancur dan disolusi','S09-R01–R05, S12-R01–R05','Bedakan rak tabung naik-turun dari spindle, basket atau paddle. Catat volume setiap alikuot, penggantian media, waktu, konsentrasi dan dosis acuan.','Riwayat vessel, sumber konsentrasi, dataset, kurva per bentuk, satuan, alasan perkecualian dan pengulangan.','Tablet dan kapsul wajib. Pembanding opsional secara lokal. Laravel R02 memerlukan tiga bentuk untuk proyeksi lengkap.'],
+ ['C05','Instrumentasi analitik','Terutama S02, S09, S11, S12; terkait tujuan/metode','Pilih standar, blanko dan sampel. HPLC mengikuti aliran ke detektor dan limbah. UV-Vis mengikuti jalur cahaya dan memberi absorbansi.','Identitas metode, kalibrasi, versi dataset, respons mentah, unit, faktor pengenceran, perhitungan dan batas interpretasi.','Dataset berlabel sintetis mendemonstrasikan perhitungan. Lot placebo tidak menghasilkan konsentrasi API nyata.'],
+ ['C06','Telaah data, LIMS dan integrasi evidence','Semua modul mengikuti indikasi dan otoritas yang berlaku','Satukan referensi dari penerimaan, pemakaian, hasil dan peninjauan. Dokumentasikan tren atau perbedaan formula dan alasan koreksi.','Riwayat keputusan, versi, pelaku berwenang dan asal observasi.','Nama kerja untuk tahap akhir integrasi. Validator dan pengampu memutuskan penerimaan. Nilai resmi OFF.']
+]
+oem=[
+ ['Preparasi dan tara','METTLER TOLEDO XPR Analytical','C01/C02/C03/C05','Pan dan pelindung angin, akses pintu, kaki leveling, tara dan indikasi stabil.','Tara dan bruto dengan satuan, ID wadah dan metode. Periksa ketelitian terhadap tujuan.','https://www.mt.com/dam/P5/labtec/02_Analytical_Balances/10_Excellence_Line/RM_XPR_Analytical_and_Comparators_EN.pdf','Manual OEM pada atlas Owner.'],
+ ['Perlengkapan sampling padatan','Sampling Systems Powder Thief','C01/C02','Tabung dan ruang pengambil sampel. Permukaan kontak dan pembersihan perlu pemeriksaan.','Simpan lokasi, alat, wadah, kondisi dan massa alikuot. Spesimen satu lokasi tidak membuktikan keterwakilan lot.','https://sampling.com/powder-sampling-tool.html','Foto/halaman OEM sebagai pembanding fungsi.'],
+ ['Sifat alir','Copley Powder Testing Workstation PTW','C02','Corong, orifis, penutup, baki dan pengukur tinggi kerucut sesuai modul.','Massa dan waktu atau tinggi serta radius dengan konfigurasi dan identitas sampel.','https://www.copleyscientific.com/pharmaceutical-testing/powder-testing/powder-testing-workstation-ptw/','Atlas Owner dan halaman produk OEM.'],
+ ['Densitas curah/ketuk','Copley JVi Series, JV 120i','C02','Silinder ukur, pengunci, pemukul dan kontrol jumlah ketukan.','Massa dan volume sebelum/sesudah rangkaian ketukan. Catat konfigurasi dan aturan penghentian.','https://www.copleyscientific.com/pharmaceutical-testing/powder-testing/tapped-density-jvi-series/','Atlas Owner dan halaman produk OEM.'],
+ ['Distribusi ukuran','RETSCH AS 200 control','C02','Susunan saringan, ukuran mesh, penjepit, pan dan penggerak.','Massa awal dan tertahan tiap mesh/pan, durasi, pemulihan massa dan kehilangan.','https://www.retsch.com/products/sieving/sieve-shakers/as-200-control/','Atlas Owner dan halaman produk OEM.'],
+ ['Susut pengeringan','METTLER TOLEDO HE73','C02','Pan, pemanas halogen, tutup dan ujung prosedur.','Massa sebelum/sesudah dengan tare dan metode. Senyawa volatil lain dapat ikut hilang.','https://www.mt.com/dam/P5/labtec/05_Moisture_Analyzer/00_Family/05_Documents/08_Other/User-Manual/UM-HE73/UM-HE73-en.pdf','Manual OEM pada atlas Owner.'],
+ ['Dimensi tablet dan kapsul','Mitutoyo ABSOLUTE Digimatic Caliper','C03','Rahang luar, carriage, display dan zero. Alternatif pembanding untuk ketebalan atau diameter.','Bacaan mm per unit dan orientasi. Spesifikasi toleransi memerlukan metode yang dipilih.','https://www.mitutoyo.com/benchmark/products/digimatic-caliper.html','Halaman OEM.'],
+ ['Gaya pecah tablet','SOTAX MT50','C03','Orientasi tablet, penempatan pada stasiun dan rahang uji yang memberikan beban.','Catat gaya saat tablet pecah dalam N per unit. Bentuk dan orientasi dapat memengaruhi bacaan.','https://www.sotax.com/in/physicaltesting/tablet_hardness_tester/manual_tablet_hardness_tester','Halaman OEM dengan foto.'],
+ ['Friabilitas tablet','ERWEKA TAR II','C03','Drum, baffle, poros, timer dan pintu. Masukkan tablet yang telah ditimbang.','Catat kondisi, massa sampel sebelum/sesudah dan hasil visual. Penggunaan drum perlu protokol.','https://www.erweka.com/products/physical-testers/friability-tester/tar-ii/','Atlas Owner dan halaman OEM.'],
+ ['Pemeriksaan fisik kapsul','XPR Analytical dan pengamatan visual terkontrol','C03','Bedakan cap/body dan isi. Gunakan wadah beridentitas untuk pasangan massa per unit.','Tara cangkang kosong dan bruto unit yang sama. Foto/visual memerlukan rekaman tersendiri.','https://www.mt.com/dam/P5/labtec/02_Analytical_Balances/10_Excellence_Line/RM_XPR_Analytical_and_Comparators_EN.pdf','Penggabungan alat timbang dan prosedur.'],
+ ['Waktu hancur','Copley DTGi Series','C04','Basket-rack, tabung, mesh, bejana dan gerak bolak-balik.','Waktu/henti dan pengamatan sisa per unit pada metode yang dipilih.','https://www.copleyscientific.com/pharmaceutical-testing/tablet-disintegration-testing/dtgi-series/','Acuan konfigurasi C; pembanding lain di atlas Owner adalah ERWEKA ZT 320.'],
+ ['Disolusi','ERWEKA seri DT, DT 950 sebagai pembanding','C04','Bejana, penangas, pengontrol suhu, spindle, paddle/basket, titik alikuot dan timer.','Catat kecepatan, volume media, suhu, waktu, penggantian, konsentrasi dan pelepasan per unit.','https://www.erweka.com/products/dissolution-testers/usp-1-2-5-6-single-devices/dt-950/','Halaman OEM. Referensi visual alternatif dari atlas Owner ialah Copley DIS 800i.'],
+ ['Kromatografi cair','Agilent 1260 Infinity Quaternary LC','C05','Reservoir/degasser, pompa, injektor, kolom, detektor, aliran limbah dan sistem data.','Simpan standar, konsentrasi, waktu retensi, area mentah dan faktor pengenceran. Peak animasi tidak mengukur kadar.','https://www.agilent.com/cs/library/usermanuals/public/G1311-90300_QuaternarySystem_ebook.pdf','Manual sistem OEM. Konfigurasi detektor harus dinyatakan.'],
+ ['Spektrofotometri UV-Vis','Thermo Scientific GENESYS 150 UV-Vis','C05','Jalur optik, pemilih panjang gelombang, blanko, kuvet dan detektor.','Catat panjang gelombang, respons blanko/standar/sampel, satuan kalibrasi dan pengenceran.','https://assets.thermofisher.com/TFS-Assets/MSD/Product-Guides/genesys-family-uv-visible-spectrophotometers-user-guide-269-331300.pdf','Manual keluarga instrumen pada atlas Owner.']
+]
+methods=[
+ ['Alir','S06','flow','Massa sampel m dan waktu t, atau tinggi h dan radius r ketika metode sudut dipilih.','Laju = m/t (g/s). Sudut = atan(h/r) dalam derajat.','Tidak mengalir dicatat sebagai pengamatan tersendiri. Nilai waktu nol/diameter nol tidak menghasilkan angka.'],
+ ['Densitas, Carr, Hausner','S06','density','Massa m, volume awal V0, volume ketuk Vt dan konfigurasi pengukuran.','ρcurah=m/V0 dan ρketuk=m/Vt dalam g/mL. Carr=100×(ρketuk−ρcurah)/ρketuk. Hausner=ρketuk/ρcurah.','Volume/massa harus positif. Periksa kembali bila Vt lebih besar dari V0. Carr dan Hausner tidak dihitung sebagai grup uji tambahan.'],
+ ['Distribusi ukuran','S06','sieve','Massa awal, tara/bersih, massa tiap saringan dan pan, kondisi serta ID mesh.','% tertahan terhadap massa awal = 100×mi/m0. Pemulihan = 100×Σmi/m0. Jika memakai basis pulih, tulis eksplisit.','Periksa kehilangan. Distribusi tanpa catatan massa awal dan basis persentase tidak dapat ditelaah.'],
+ ['Susut pengeringan','S06','lod','Massa awal dan akhir bersih, pan/tara, kondisi metode serta kriteria penghentian.','LOD(%)=100×(mawal−makhir)/mawal pada basis basah terpilih.','Periksa kenaikan massa, endpoint dan volatil lain. Hasil uji HE73 tidak diisi dari neraca pelarut FBD.'],
+ ['Visual identitas/keadaan','S09','visual (kanonis R02)','ID unit dan bentuk, pengamatan tampilan/kondisi dengan satu deskripsi spesifik.','Simpan pengamatan kategoris berupa teks/rekaman.','Tercantum sebagai pilihan ke-6 pada Laravel. C menghitung lima grup lain dan tidak mencatat pemeriksaan visual sebagai stasiun mandiri.'],
+ ['Massa satuan','S09','mass','Tablet per unit atau massa kapsul utuh dan tara cangkang yang berpasangan.','Isi bersih kapsul = bruto per unit − tara cangkang unit sama.','Timbang dengan satuan konsisten. Massa sekumpulan unit perlu dipisahkan dari massa unit tunggal.'],
+ ['Ketebalan dan dimensi','S09','thickness','Bacaan per unit, orientasi dan ID alat.','Catat mm per unit. Ringkas rerata bila tepat dan sertakan data unit asli.','Satu metode meski diulang atau diukur beberapa kali pada unit yang sama.'],
+ ['Gaya pecah','S09','hardness','ID unit, orientasi, kondisi rahang dan gaya N saat pecah.','Laporkan gaya per unit sesuai alat dan metode.','Uji destruktif. Nilai N tidak mengukur kekerasan material intrinsik tanpa definisi berbeda.'],
+ ['Friabilitas','S09','friability','Massa awal dan akhir sampel tablet setelah perlakuan dan de-dusting sesuai kaidah metode.','100×(mawal−makhir)/mawal. Catat pula keadaan pecah/retak.','Tidak menerapkan satu batas mutu universal. Catat provenance perubahan massa.'],
+ ['Waktu hancur','S09','disintegration','Waktu mulai/akhir dan observasi sisa per unit pada medium dan kondisi yang dipilih.','Laporkan waktu per unit serta kondisi metode.','Endpoint teramati tidak memasok konsentrasi atau persen terlarut.'],
+ ['Konsentrasi dan profil disolusi','S12','S12-PROFILE','Tablet dan kapsul per vessel. Catat C_i, V_i sebelum alikuot, volume diambil v_j, waktu, dosis acuan dan penambahan medium.','Untuk media pengganti bebas analit: M_i=C_i×V_i+Σ(j<i)(C_j×v_j). % pelepasan=100×M_i/dosis acuan. Samakan mg/mL×mL dengan mg.','Berlaku pada media tercampur dan catatan sampling lengkap. Volume tetap hanya bila penggantian lengkap. Blanko, data placebo atau coating tidak membuktikan pelepasan terkendali.'],
+ ['Kalibrasi dan analisis','S02/S09/S12','dataset dan metode tertaut','Seri standar, konsentrasi, blanko, sinyal area HPLC atau absorbansi UV per replikasi, intercept dan slope.','Dengan respons y=a+bC, Cterukur=(y−a)/b. Kalikan faktor pengenceran terkendali. Periksa satuan dan rentang.','Tolak slope nol, salah blanko, ketidakcocokan versi, data di luar rentang tanpa kajian. Hasil numerik dataset sintetik diberi label hingga akhir.']
+]
+module_roles=[
+ 'Tujuan formula dan identitas bahan menjadi konteks permintaan uji, sesuai skenario S01.',
+ 'Periksa kesesuaian metode HPLC/UV dan sinyal dari perbandingan kompatibilitas. Data sintetik diberi identitas.',
+ 'Dokumentasikan cara mengambil sampel dan baseline bahan sebelum pencampuran.',
+ 'Gunakan distribusi fraksi dan pemulihan sampel untuk perbandingan reduksi ukuran.',
+ 'Serahkan lot granul, retain dan alikuot. Bedakan perkiraan neraca FBD dari LOD hasil uji.',
+ 'Jalankan empat kelompok uji, simpan raw dan interpretasi pada granul serta serbuk pembanding.',
+ 'Hubungkan lot tablet dan alikuot ke uji fisik tanpa menggandakan hasil IPC atau bahan.',
+ 'Hubungkan kapsul dari proses berisi ke pengukuran bruto-tara per unit dan uji fisik yang sesuai.',
+ 'Bandingkan sekurang-kurangnya lima metode sah melintasi tablet dan kapsul. Rekam unit dan hasil tiap metode.',
+ 'Pertahankan asal inti/salut dan alokasikan contoh jika sesuai revisi metode.',
+ 'Karakterisasi fraksi partikel sebagai pembanding dengan asal lot dan metode yang sah.',
+ 'Jalankan profil tablet dan kapsul dengan data analitik sintetis atau data yang diizinkan. Tunjukkan koreksi alikuot.',
+ 'Gunakan metode sediaan suppositoria/ovula di alur RPS yang sesuai. Metode tablet tidak dipaksakan.',
+ 'Tautkan CQA, faktor dan hasil uji yang memadai untuk rancangan QbD sesuai skenario sendiri.'
+]
+ref=read(B/'academic/B07-SCIENCE-12.json')['items']
+carry=[
+ 'Alikuot, wadah, metode dan unit ditelusuri. Kalibrasi volume kerja mesin Pilot tetap perlu kajian di Pilot Plant.',
+ 'Posisi dan pasangan sampel dapat ditautkan lewat identitas. Bukti homogenitas produk memerlukan uji sesuai metode pada tiap posisi.',
+ 'Data mentah per unit, termasuk massa, dimensi dan gaya pecah, dapat ditelaah pada evaluasi sediaan. Distribusi IPC empiris masih memerlukan pengukuran nyata.',
+ 'Debitan sampel destruktif ditelusuri pada buku lokal. Hold-up mesin dan kehilangan proses tetap bergantung studi Pilot.',
+ 'Uji gaya pecah dan observasi tampilan membantu deskripsi gejala. Nilai simulasi tidak menetapkan akar penyebab capping atau sticking.',
+ 'Pasangan massa kapsul dan tara cangkang dapat ditelusuri per unit. Persetujuan rencana sampling dan representativitas tetap diperlukan.',
+ 'Lot tablet bersalut dapat dialokasikan untuk pengujian. Model pertumbuhan lapisan gula tidak dikalibrasi ulang di ruang 05.',
+ 'Kondisi sampel, penolakan dan interpretasi dicatat. Penetapan akar penyebab penyimpangan proses memerlukan data proses dan formulator ahli.',
+ 'C01 dan C06 memberi status berurutan, debit dan pemisahan hasil dengan catatan review lokal. Kewenangan validator/server menunggu implementasi dan persetujuan.',
+ 'Data uji fisik penerima dapat menilai hasil transfer. Parameter numerik udara, temperatur dan nozzle tetap merupakan kajian konfigurasi Pilot.',
+ 'Pertahankan identitas trial, lot turunan, kondisi tetap dan versi metode. Interpretasi beberapa faktor memerlukan desain dan data yang sesuai.',
+ 'C04/C05 memisahkan konsentrasi sintetis berversi dari rekaman lot placebo. Hasil kadar/pelepasan nyata memerlukan metode valid dan data eksperimen berwenang.'
+]
+assert len(carry)==len(ref)==12
+contract=[
+ ['Alokasi','Lot induk, sample_id, allocation_id, kondisi, kuantitas dengan unit, tujuan, metode+revisi, sisa, retain.','Eksklusif per lot dan pengalokasian. Tolak saldo kurang.','Bukti reservasi, tanpa hasil pengujian.'],
+ ['Diterima / HOLD','Cocokkan label, wadah, lot, tujuan, jumlah atau massa, unit, kondisi, metode dan revisi.','Perbedaan membuat HOLD dengan alasan, waktu dan pelaku. Penerimaan ulang identik bersifat idempoten.','Berstatus penerimaan. Koreksi menggunakan catatan lanjutan.'],
+ ['Digunakan','Aliquot_id + run_id, metode, waktu dan debit pada unit dasar. Catat destruktif atau dapat dipakai kembali.','Debit hanya sekali. Untuk penggunaan non-destruktif, riwayat penggunaan dan kelayakan ulang tetap dicatat.','Pemakaian tidak memberikan sinyal pengukuran.'],
+ ['Selesai diuji','Alamat rekaman mentah, sample/run, unit, revisi metode dan instrumen, waktu, kalibrasi, asal dataset dan kalkulasi.','Cegah hasil tanpa pemakaian sah, dataset tanpa izin, units mismatch dan denominasi nol.','Label SIM_PLACEBO, SYNTHETIC_ANALYTICAL atau EXPERIMENTAL_AUTHORISED mengikuti sumber.'],
+ ['Ditinjau','Tautkan hasil berversi, keputusan, alasan, tanggal dan peninjau terotorisasi.','Tinjau ulang dengan versi baru. Data awal dan hubungan originalRef tetap tersimpan.','Keputusan peninjauan dipisahkan dari validasi akademik.'],
+ ['Tervalidasi','Keputusan validator, kompetensi atau otoritas, waktu, versi metode, data, konteks dan bukti.','Hanya otoritas yang berwenang pada scope dan dataset terkait. Otoritas tidak diambil dari payload klien.','UI lokal dapat menyimpan permintaan telaah. Validasi aktual memerlukan reviewer berwenang.'],
+ ['Server dan prinsip nilai','Kunci scope server + trial + event_id, digest, nomor urut, versi dan idempotensi. Isolasi antaraktor/kelas.','Perubahan sebagian dibatalkan. Simpan source, alasan penolakan, relasi pengganti dan waktu server.','Usulan offline. Progres, evidence akademik, nilai resmi dan data penelitian dipisahkan.'],
+ ['Kesenjangan S06/S12','Proyeksi S06 R02 membawa SIM_INDEX untuk kriteria. C menghasilkan raw per metode dalam satuan. S12 R02 memerlukan tiga bentuk.','Pegang staging akademik untuk kedua pemetaan. Pengampu menetapkan adapter/versi dan meninjau bukti.','Dua profil wajib lokal tidak memenuhi complete tiga bentuk di Laravel R02. Tidak menaikkan skor atau mengubah rubrik.']
+]
+found=[
+ ['RPS–OBE','Pilih alokasi, metode, bacaan dan interpretasi sesuai indikator dan kompetensi.','Rujuk Rubrik 72, Kaitan 100, 13 tugas pelengkap dan ID per baris pada C Modul.','Kelayakan evidence dan skor resmi memerlukan otorisasi akademik.'],
+ ['CAMIL','Formulator melihat jalur sampel, beralih cutaway, memilih satu metode dan menyembunyikan detail lain.','Amati pilihan fokus, pengendalian percobaan serta jumlah informasi pada langkah saat itu.','Kenyamanan, immersion dan beban kognitif aktual memerlukan uji pengguna berizin.'],
+ ['TPACK','Padankan jenis alat dan teknologi dengan pertanyaan formulasi dan interpretasi hasil.','Bandingkan wadah/media waktu hancur dengan basket/paddle, vessel dan profil disolusi.','Alat yang terlihat belum membuktikan penguasaan konsep.'],
+ ['Cognitive Apprenticeship','Explorer untuk exploration; Training untuk modeling dan coaching; scaffolding dari langkah; Practice untuk articulation/reflection; Assessment memudarkan petunjuk.','Periksa adanya panduan Vira dan satuan, penjelasan kesalahan, pustaka data, tugas mandiri dan alasan saintifik yang ditulis sendiri.','Kontrol keselamatan tetap tersedia. Assessment tidak mengisi jawaban, koreksi atau refleksi.'],
+ ['CPOB/GMP','Telusuri lot, status alat, metode berversi, identitas sampel, konsumsi, limbah, deviasi, reviewer dan histori koreksi.','Uji penolakan identitas yang salah, pengulangan transaksi, interlock saat alat terbuka, dan perbedaan antara alokasi dan hasil.','Kelulusan, validasi metode, kualifikasi alat dan klasifikasi fasilitas memerlukan proses yang diotorisasi.']
+]
+def staged(t,ttl,head,rows):return {'name':t,'title':ttl,'headers':head,'rows':rows}
+tabs=[
+ staged('C Tahap','Ruang 05 · peta C01–C06',['Tahap','Fokus','Sub-CPMK / kriteria','Tindakan ilmuwan','Bukti yang dicari','Batas atau keputusan'],steps),
+ staged('C Modul 14','Hubungan RPS dengan aktivitas Ruang 05',['ID','Kompetensi','CPMK RPS','Bobot RPS (%)','Bobot produk (%)','Peran Ruang 05','Indikator','Rubrik terkait','Skenario','Kunci bukti akademik'],[[r[0],r[1],r[2],r[3],r[4],role,r[13],r[8],r[6],r[14]] for r,role in zip(b,module_roles)]),
+ staged('C Instrumen','Acuan primer dan titik pemeriksaan alat',['Instrumen','Konfigurasi pembanding OEM','Tahap','Komponen dan mekanisme','Bukti operasi yang dibutuhkan','Tautan resmi / visual OEM','Asal referensi'],oem),
+ staged('C Metode','Keluarga uji, data mentah dan interpretasi',['Metode','Modul','ID atau lingkup metode','Input dan unit','Perhitungan atau pembacaan','Kondisi penolakan / batas ilmiah'],methods),
+ staged('C Landasan','Lima landasan untuk pembelajaran evaluasi prototipe',['Landasan','Tindakan di ruang 05','Bukti yang diperiksa','Keputusan dan batas'],found),
+ staged('C Temuan B07','Register ilmiah yang diteruskan dari Pilot Plant',['No','Pertanyaan','Status teknis warisan','Hasil sebelumnya','Validasi yang tetap diperlukan','Sumber teknis','Receipt warisan','Tindak lanjut di ruang 05'],[[x['id'],x['item'],x['status'],x['decision'],x['pending'],x['source'],x['evidence'],note] for x,note in zip(ref,carry)]),
+ staged('C Kontrak','Alokasi, pengukuran dan otoritas bukti',['Transisi / topik','Identitas dan data','Aturan penanganan','Status dan kewenangan'],contract),
+]
+def emit(qarows):
+    station_source=(C/'xr/src/features/analytical-c/instruments.ts').read_text(encoding='utf-8')
+    live={m[0]:m[1:] for m in re.findall(r"(\w+):\{label:'([^']+)',ref:'([^']+)',zone:'([^']+)'",station_source)}
+    station_ids=['balance',None,'flow','density','sieve','lod','dimensions','breaking','friability','capsule','disintegration','dissolution','hplc','uv']
+    assert set(live)==set(station_ids)-{None}
+    assert 'DTGi' in live['disintegration'][1] and 'ERWEKA' in live['dissolution'][1]
+    instruments_tab=next(t for t in tabs if t['name']=='C Instrumen')
+    instruments_tab={**instruments_tab,'headers':instruments_tab['headers']+['ID stasiun C','Acuan tertulis di aplikasi','Zona lokal'],
+                     'rows':[[*r,s,live[s][1],live[s][2]] if s else [*r,'Aksesori pembanding','Tidak dimodelkan sebagai stasiun tersendiri','intake/prep'] for r,s in zip(oem,station_ids)]}
+    casepath=C/'qa/C-BROWSER-OPERATIONS.json'
+    browser=read(casepath) if casepath.is_file() else {}
+    done=browser.get('cases',[]) if isinstance(browser.get('cases'),list) else []
+    seen={(v.get('station'),v.get('form')) for v in done if v.get('status') in ('selesai diuji','ditinjau')}
+    phase_checks=[
+     'Penerimaan dan penolakan ketidakcocokan identitas terlihat pada uji peramban.' if browser.get('hold') else 'Penolakan identitas belum ada pada receipt peramban ini.',
+     f"{len(seen & {(s,f) for s in ('flow','density','sieve','lod') for f in ('granule','powder')})}/8 pasangan metode × bentuk sampel diamati di peramban.",
+     f"{len({s for s,f in seen if s in ('balance','dimensions','breaking','friability','capsule')})}/5 stasiun fisik C03 diamati di peramban. Pemenuhan S09 juga melibatkan C04.",
+     'Waktu hancur: '+', '.join(sorted(f for s,f in seen if s=='disintegration'))+'. Profil disolusi: '+', '.join(sorted(f for s,f in seen if s=='dissolution'))+'.',
+     f"{len({s for s,f in seen if s in ('hplc','uv')})}/2 stasiun analitik memberikan hasil pada uji peramban.",
+     'Catatan review lokal terhadap satu hasil diamati pada LIMS. Validasi ahli dan otoritas server tetap terbuka.' if browser.get('review') else 'Telaah LIMS belum ada pada receipt peramban ini.'
+    ]
+    phases_tab={**tabs[0],'headers':tabs[0]['headers']+['Pemeriksaan peramban lokal','Receipt operasi'],
+               'rows':[[*r,s,'qa/C-BROWSER-OPERATIONS.json' if casepath.is_file() else 'Menunggu hasil kandidat'] for r,s in zip(steps,phase_checks)]}
+    rows=[[r['file'],r['level'],r['status'],r['detail'],r.get('hash','')] for r in qarows]
+    all_tabs=[instruments_tab if t['name']=='C Instrumen' else phases_tab if t['name']=='C Tahap' else t for t in tabs]+[staged('C Regresi','Bukti sumber, uji dan batas penerimaan',['Sumber atau receipt','Lapisan bukti','Hasil teramati','Lingkup dan batas','SHA-256'],rows)]
+    save('C-MATRIKS.json',{'tabs':all_tabs})
+if __name__=='__main__':emit([])

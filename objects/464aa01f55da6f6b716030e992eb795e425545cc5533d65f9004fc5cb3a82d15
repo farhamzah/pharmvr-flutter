@@ -1,0 +1,37 @@
+@extends('layouts.admin')
+@section('header', __('Scenario / Versions'))
+@section('content')
+<div class="space-y-6">
+    <section class="bg-surface rounded-2xl border border-divider p-6">
+        <h2 class="text-xl font-bold">{{ __('Scenario requirements and version registry') }}</h2>
+        <p class="mt-2 text-sm text-text-secondary">{{ __('Current scene definitions are separate from immutable session snapshots. This screen does not publish, bind or replace runtime versions.') }}</p>
+        <form method="GET" class="flex flex-wrap gap-3 mt-4"><label>{{ __('Search scene') }}<input class="block border border-divider rounded-xl px-3 py-2" name="search" maxlength="120" value="{{ request('search') }}"></label><button class="border border-divider rounded-xl px-4 py-2 text-primary font-bold" type="submit">{{ __('Search') }}</button></form>
+    </section>
+    @forelse($scenes as $scene)
+    <section class="bg-surface rounded-2xl border border-divider p-6">
+        <h3 class="text-lg font-bold">{{ $scene->title }} <span class="studio-badge">{{ $scene->is_active ? __('Active') : __('Inactive') }}</span></h3>
+        <p class="text-sm mt-2">{{ $scene->slug }} · {{ $scene->trainingModule?->title ?? __('Unavailable') }} · {{ __('Module status') }}: {{ $scene->trainingModule?->is_active ? __('Active') : __('Inactive') }}</p>
+        <dl class="mt-3 text-sm space-y-2">
+            <div><dt>{{ __('Configured production predecessor') }}</dt><dd>{{ $path->scene($scene->canonicalSlug())['previous_slug'] ?? __('None reported') }}</dd></div>
+            <div><dt>{{ __('Explicit scene prerequisite') }}</dt><dd>{{ $scene->requiredPreviousScene?->title ?? ($scene->required_previous_scene_id ? __('Unavailable') : __('None reported')) }}</dd></div>
+        </dl>
+        <div class="overflow-x-auto"><table class="w-full text-left text-sm mt-4">
+            <thead><tr><th class="p-3">{{ __('Step') }}</th><th class="p-3">{{ __('Required') }}</th><th class="p-3">{{ __('Interaction') }}</th></tr></thead>
+            <tbody>@forelse($scene->steps as $step)<tr class="border-t border-divider"><td class="p-3">{{ $step->order_index }}. {{ $step->title }}<br><span class="text-text-secondary">{{ $step->slug }}</span></td><td class="p-3">{{ $step->is_required ? __('Yes') : __('No') }}</td><td class="p-3">{{ $step->interaction_type }}</td></tr>@empty<tr><td class="p-3" colspan="3">{{ __('No steps recorded.') }}</td></tr>@endforelse</tbody>
+        </table></div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 text-sm">
+            <div><h4 class="font-bold">{{ __('Content versions') }}</h4><ul class="space-y-2 mt-2">@forelse($contents->get($scene->canonicalSlug(), collect()) as $content)<li>{{ $content->content_key }} · {{ $content->locale }} · v{{ $content->version }} · {{ __($content->status) }} · {{ $content->is_active ? __('Active') : __('Inactive') }}</li>@empty<li>{{ __('Not recorded') }}</li>@endforelse</ul></div>
+            <div><h4 class="font-bold">{{ __('Layout versions') }}</h4><ul class="space-y-2 mt-2">@forelse($layouts->get($scene->canonicalSlug(), collect()) as $layout)<li><a class="text-primary underline" href="{{ route('admin.vr-scene-layouts.show', $layout) }}">{{ $layout->title }}</a> · v{{ $layout->version }} · {{ __($layout->status) }}</li>@empty<li>{{ __('Not recorded') }}</li>@endforelse</ul></div>
+        </div>
+    </section>
+    @empty<p>{{ __('No scenes found.') }}</p>@endforelse
+    {{ $scenes->links() }}
+    <section class="bg-surface rounded-2xl border border-divider p-6">
+        <h2 class="text-xl font-bold">{{ __('Immutable runtime registry') }}</h2>
+        <p class="text-sm text-text-secondary mt-2">{{ __('Registry entries are not proof of the current deployed build. Missing session bindings remain unknown.') }}</p>
+        <div class="overflow-x-auto"><table class="w-full text-sm text-left mt-4"><thead><tr><th class="p-3">{{ __('Scene') }}</th><th class="p-3">{{ __('Package / version') }}</th><th class="p-3">{{ __('Content / evidence reference') }}</th><th class="p-3">{{ __('Bound sessions') }}</th></tr></thead><tbody>
+        @forelse($versions as $version)<tr class="border-t border-divider"><td class="p-3">{{ $version->scene_slug }}<br>{{ $version->scene_version }}</td><td class="p-3">{{ $version->package_key }}<br>{{ $version->package_version }}</td><td class="p-3">{{ $version->content_version_ref ?? __('Not captured') }}<br>{{ $version->evidence_version_ref ?? __('Not captured') }}</td><td class="p-3">{{ $version->sessions_count }}</td></tr>@empty<tr><td colspan="4" class="p-3">{{ __('No runtime identities recorded. Deployed version is unknown.') }}</td></tr>@endforelse
+        </tbody></table></div>{{ $versions->links() }}
+    </section>
+</div>
+@endsection

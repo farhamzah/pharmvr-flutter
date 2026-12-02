@@ -1,0 +1,79 @@
+# PharmVR · P1 Master Implementation Plan
+
+**29 November 2026 · Untuk persetujuan Owner · Target 14 dari 14 Sub-CPMK**
+
+Seluruh S01–S14 adalah **Product Scope** dan melewati standar selesai yang sama. **Dissertation Research Scope** terbatas pada S05, S06, S07 dan S10 sesuai keputusan Owner. Granulasi basah → pengujian serbuk/granul adalah pembuktian integrasi pertama. Pekerjaan desain dan pengadaan spesifikasi untuk modul lain berjalan sejak awal, termasuk S11 dan S13 yang masih belum memiliki skenario di baseline P0. Dokumen ini mengajukan paket implementasi awal dan tidak mengaktifkan fitur.
+
+[Paket implementasi awal 5→6](P1_PAKET_AWAL_5_6.md) · [Matriks akademik](P1_MATRIKS_AKADEMIK.md) · [Skenario dan uji 14 modul](P1_RENCANA_14_MODUL.md) · [Desain awal S11/S13](P1_S11_S13_STARTER.md) · [Status per modul](P1_STATUS.json)
+
+## 1. Keputusan yang dibawa ke P1
+
+- **Akademik.** S06 **8%** pada master produk dan **7,5%** pada RPS asli. Bobot seluruh modul produk tepat **100%**. Subtotal RPS tetap **99,5%**. Setiap modul maksimum 100 poin, dengan **72 kriteria** master dipertahankan. Ketidaksesuaian dengan UAS tercatat untuk pengampu dan tidak menghambat uji teknis sintetis. Nilai akademik resmi, kontribusi VR dan pemetaan akademik CPL menunggu persetujuan. Protokol disertasi dipertahankan. [Rekonsiliasi P0](../PharmVR-P0-RnD-20261128/bukti/05-rekonsiliasi-akademik.json) · [Matriks akademik P1](P1_MATRIKS_AKADEMIK.md)
+- **Fasilitas.** Pertahankan **01** Formulation Design & QbD, **02** Preformulation & Characterization, **03** Formulation Laboratory, **04** Pilot Plant & Scale-Up, **05** Prototype Testing & Dissolution, **06** Stability & R&D Sample Archive, dan **07** Development Review & Tech Transfer. Aktivitas ditambahkan sesuai fungsi ruang industri. Reuse aset Galeri, Produksi, QC, QA dan Warehouse melalui komponen, data atau titik serah terima yang cocok. Setiap kasus menyatakan konteks `lab`, `pilot` atau `commercial`. Nilai parameter dan model respons tidak berpindah otomatis antarskala. [Inventaris P0](../PharmVR-P0-RnD-20261128/P0_REPORT.md)
+- **Rancangan terkunci.** S05 memuat rute basah/kering dan pembanding kempa langsung. S08 mengutamakan semiotomatis. S09 memerlukan lima uji sah unik meliputi dua bentuk dengan aturan cap yang divalidasi. S10 membagi aktivitas film/gula 70/30. S12 mencakup tablet/kapsul wajib dan granul sesuai bukti yang disahkan. S13 memakai mold 10 unit dan mini chiller. S14 memuat empat titik faktorial, tiga titik pusat dan satu konfirmasi. [Rencana 14 modul](P1_RENCANA_14_MODUL.md)
+
+## 2. Pembagian kerja dan antarmuka
+
+| Penanggung jawab | Hasil kerja yang dimiliki | Antarmuka dan batas kerja |
+|---|---|---|
+| **Agent-0 / Root** | Paket dan keputusan, matriks resmi setelah persetujuan, kompatibilitas versi, jadwal, penerimaan integrasi dan koordinasi staging | Memegang register cabang, basis SHA, pemilik perubahan dan dependensi. Review satu paket lintas lapisan. Menyatukan perubahan melalui proses repo; perbaikan lapisan kembali ke pemilik. |
+| **Agent E · WebXR/R&D** | Host Factory/R&D, stasiun, scene, alat, interaksi, Vira surface, device input dan pengujian XR | Satu pemilik perubahan bersama pada Host, input dan catalog. Tambah logic per stasiun lewat antarmuka yang sama. Reuse model/HMI riil yang sesuai. Konsumsi konten J dan kontrak F. Asset artist dapat bekerja pada geometry yang tidak tumpang tindih jika E membagi tanggung jawab. |
+| **Agent F · Laravel/backend** | Kontrak lifecycle sesi, versi, bukti/assessment engine, auth, model data minimal, view/report API dan audit | Satu pemilik schema/route/score. Mulai dari layanan OBE, hasil aktivitas dan event yang ada. Dosen/Admin memakai kebijakan kelas dan role existing. F menetapkan cara readback tanpa membuka endpoint publik baru secara otomatis. |
+| **Agent J · Konten/Vira/OBE** | Desain materi, paket kasus, dialog Vira, indikator operasional, bukti/toleransi yang diusulkan dan kalibrasi rubrik | Menulis paket konten yang terpisah dari scene dan engine. Menyiapkan S11/S13 sejak awal. Pengampu/validator tetap pemilik persetujuan ilmiah dan akademik. Konten versi tidak mengubah bobot/poin. |
+| **Agent C dan B · Student Web/Android** | C bertanggung jawab untuk Web dan B untuk Android. Keduanya memakai kontrak baca yang sama. | Setelah seam F ditinjau, siapkan konsumsi, UX pending/zero, filter cakupan dan perangkat. Tetapkan satu pemilik untuk Dart shared code. Belum perlu dua parser atau dua build jika kontrak belum disepakati. |
+| **Agent D · Admin/QA staging** | Uji penerimaan Admin/Teaching, verifikasi artefak/receipt dan pelaksanaan staging bila diotorisasi | F memegang semantik backend, D memegang operasi dan QA lintas produk. Satu operator staging dan satu release manifest. Root menutup temuan dan menetapkan bukti yang diterima. |
+
+Sebelum menulis aplikasi, setiap pemilik mengikat kerja ke snapshot sumber yang sesuai dengan receipt, mencatat jalur yang akan diubah dan mengerjakan delta kecil pada workspace terpisah. Basis staging terbaru divalidasi lagi saat paket siap. Bila ada overlap, satu pemilik menggabungkannya dan melakukan uji delta. Catat keputusan reuse model, collision, unit, skala, state dan hak pakai di katalog alat untuk menghindari duplikasi. Selama P1 desain, kerja per agen terbatas pada hasil desain yang diotorisasi.
+
+Masukan desain awal Agent E, Agent F, dan Agent J sudah tersedia dan dipakai untuk menentukan transisi 04→05, kebutuhan aset S11/S13, gap bukti server, dan batas perubahan per lapisan. [WebXR](INPUT-E.md) · [Laravel](INPUT-F.md) · [S11/S13](P1_S11_S13_STARTER.md)
+
+## 3. Roadmap paralel
+
+**M0** adalah tanggal Owner menyetujui paket awal untuk implementasi lokal. Rentang di bawah adalah target perencanaan dalam minggu kerja sejak M0, dengan kapasitas usulan satu pemilik aktif per lapisan. Target bergeser bila validator, aset, atau perangkat uji belum tersedia. Progres dilaporkan dari artefak penerimaan, tanpa persentase perkiraan.
+
+| Jalur paralel | Target kerja sejak M0 | Dependensi dan tanda selesai |
+|---|---|---|
+| **A · Fondasi bersama** | Minggu 1–2. Root/E/F/J cocokkan versi kasus dan data, demo role, daftar reuse, rubrik dan kontrak readback. C/B/D menyiapkan kasus penerimaan. | Versi disepakati; dataset teknis memakai namespace sintetis; endpoint/schema berdasarkan bukti reuse; kontrak dan QA target direview. |
+| **B · 5→6 pembuktian** | Minggu 2–4. E/F menghubungkan satu rute basah dan satu uji yang disepakati, J siapkan konten mode dan oracle. C/B/D verifikasi tampilan hasil draf sesuai cakupan tahap ini. | Jalur A, validasi fixture teknis, lot→sampel→bukti→penilaian draf/readback di satu sesi in-scope. Penyelesaian teknis slice tidak menyatakan S05 atau S06 lengkap. |
+| **C · Formulasi awal S01–S04** | Minggu 1–2 materi/metode dan daftar aset. Minggu 3–6 integrasi bertahap menggunakan 01–04. | Bisa mulai selama B. Reuse bench/timbangan/mixer; S04 membutuhkan identitas alat dan metode yang disahkan. Keempat modul punya kasus, tes, sumber dan bukti terpisah. |
+| **D · Perluasan proses S05–S08 dan S10** | Minggu 1–3 konten operasi/deviasi untuk 7, 8, 10 dan pembanding 5/6. Minggu 4–8 perluasan mesin dan bukti. | Komponen bersama A/B dan validasi metode; drill-down bukti terpenuhi. S05 tiga opsi, S06 empat kelompok uji, S07 IPC, S08 semiotomatis, S10 dua salut. |
+| **E · QC dan desain S09/S12/S14** | Minggu 1–3 desain set metode, alat, data QbD dan rubrik. Minggu 4–9 integrasi bertahap. | Reuse alat QC, mapping versi dan review dosen. Daftar uji sah, tiga bentuk disolusi sesuai persetujuan dan desain QbD dengan konfirmasi. |
+| **F · Aset khusus S11/S13** | Dimulai pada P1 desain. Minggu 1–3 pilih model alat, tutup gap aset/metode, rancangan interaksi dan data. Minggu 3–9 model/interaksi/asesmen sesuai kapasitas E atau pembagian aset modular. | Tak bergantung pada selesainya modul disertasi. Perlu model OEM atau spesifikasi yang disetujui dan paket data tervalidasi. Dua teknologi S11 serta dua bentuk S13 wajib. |
+| **G · Integrasi dan rilis 14/14** | Penerimaan perangkat dan staging dilakukan per paket ketika siap. Target konsolidasi awal minggu 9–12 untuk sizing, dibakukan setelah A dan validasi sumber/perangkat. | Artefak tiap modul lengkap, proof lintas lapisan, uji regresi, akses dan rollback terverifikasi. Riset memiliki persetujuan protokol tersendiri. Production **HOLD**. |
+
+Jika jadwal padat, pecah kenaikan gelombang berdasarkan irisan komponen dan dependency. Penyiapan konten, validasi, aset dan fixture untuk seluruh modul tetap aktif. Tiap modul baru dinyatakan lengkap setelah penerimaan per modul serta pengujian terintegrasi.
+
+## 4. Pencatatan bukti, scoring, dan penyajian hasil
+
+| Bagian | Rancangan P1 |
+|---|---|
+| **Versi dan cakupan** | Reuse versi course/RPS dan assignment. Simpan `product_scope` dan keanggotaan `dissertation_scope` pada versi kurikulum/definisi modul dengan identitas stabil S01–S14. Rekam apakah sesi digunakan untuk belajar, asesmen atau studi lewat konteks terotorisasi. Cakupan katalog, keikutsertaan riset, dan hak publikasi adalah tiga keputusan terpisah. |
+| **Sesi dan bukti** | Reuse session/event/attempt dan activity result jika kontraknya cocok. Kunci revisi mapping, skenario, rubrik, data, skala dan scope saat start. Event punya ID idempoten, sesi/attempt, modul/langkah, aksi, urutan, target alat, input/readback bersatuan, lot/sampel, aktor/peran dan referensi bukti/koreksi. Server menurunkan identitas dari sesi, waktu penerimaan dan hasil validasi, serta menolak event replay lintas sesi. Data mentah dan koreksi dipertahankan. |
+| **Mesin penilaian tunggal** | Kriteria, poin maksimum dan versi dari master. Aturan deterministik dievaluasi di server dari evidence valid. Justifikasi pilihan metode, diagnosis dan refleksi masuk review dosen dengan deskriptor. Setiap hasil kriteria punya versi aturan, referensi bukti, status, aktor, catatan dan alasan. Nilai tertunda adalah null. Nol dengan bukti sah tampil sebagai 0. Override sah dicatat tanpa menimpa histori. |
+| **Ketuntasan** | Model level 0–4, ambang 70 serta kesalahan kritis yang belum diperbaiki berasal dari rancangan master. Sebelum dipakai resmi, validator menyetujui deskriptor, faktor, pembulatan, definisi koreksi/HOLD, daftar kesalahan kritis, dan cap S09. Uji teknis boleh memakai konfigurasi sintetis terpisah. Skor hasil akhir hanya berasal dari bukti yang cukup dan revisi yang dibekukan. |
+| **Master dan API** | Setelah 14 skor modul sah dan lengkap, hitung agregat produk dari bobot master termasuk S06=8%. Jika belum lengkap, tampilkan status tanpa menjadikan null sebagai nol. Nilai resmi mata kuliah memakai konfigurasi publikasi terpisah dan masih dinonaktifkan. Ekspor disertasi terpisah memuat scope 5,6,7,10, status validasi dan data minim yang diizinkan protokol. Pre/post, observasi dan skor VR tetap keluaran berbeda. |
+| **Dashboard** | Dosen melihat kelasnya, filter product/research sesuai peran, daftar tinjauan dan drill-down skor ke kriteria hingga datum. Mahasiswa melihat hasil sendiri dan pembelajaran yang ditugaskan, status belum dinilai dan catatan review sesuai kebijakan. Admin mengelola versi dan keteraksesan. Label data sintetis, draf dan resmi terlihat dan dapat difilter. Agregat CPL program belum ditampilkan dari satu mata kuliah. |
+
+Data tambahan baru diajukan jika bentuk existing gagal memenuhi version pin, readback, referential integrity atau audit review. Pilihan minimum berupa metadata terstruktur pada event/hasil atau relasi referensi, lalu migrasi additive hanya bila dibutuhkan. Gunakan rute dan kebijakan Laravel existing selama semantiknya cocok. Akses mahasiswa, dosen dan penelitian diverifikasi sebelum membuka fitur. [Dasar backend dan batas bukti](../PharmVR-P0-RnD-20261128/P0_EVIDENCE.md#e07--obe-penilaian-basis-data-dan-web) · [Kontrak paket awal](P1_PAKET_AWAL_5_6.md)
+
+## 5. Standar selesai tiap modul
+
+1. Materi dan sumber ilmiah dapat ditelusuri. Pengampu meninjau mapping, indikator operasional dan rubrik analitik. Validator mengesahkan parameter/dataset untuk tahapan yang menuntut klaim ilmiah.
+2. Peserta menyelesaikan aktivitas interaktif relevan dalam **Training**, **Practice**, dan **Assessment**. Training memberi modeling Vira, Practice memakai bantuan opsional tercatat, Assessment memberi instruksi netral tanpa membocorkan kunci. Seluruh mode punya pemulihan yang sesuai dan mode latihan tidak menulis nilai resmi.
+3. Uji normal, kesalahan, deviasi dan troubleshooting memberi keputusan yang dapat dibaca ulang. Log membuktikan identitas, sebab/koreksi dan kerja peserta. Data mentah tetap tertelusur sampai skor serta dashboard. Uji per modul mengikuti tabel tersendiri.
+4. Verifikasi izin, konflik tab, offline/reconnect, retry/dedupe, versi lama, null/nol dan readback. Uji input desktop, HP nyata dan Meta Quest sesuai target dengan catatan versi browser, perangkat, controller atau touch/gaze. Ukur waktu masuk, frame time, memori, ergonomi dan comfort pada build yang diterima. Batas kinerja ditetapkan pada baseline perangkat bersama Owner.
+5. Tes dengan build dan scenario revision yang diketahui. Simpan hasil PASS, FAIL, NOT RUN atau BLOCKED, waktu, ruang lingkup, langkah dan artefak. Sampel sintetis tidak menjadi hasil mahasiswa. Staging yang cocok mengonfirmasi jalur terintegrasi dan scope akses tanpa mengubah hasil lama. Pemantauan rilis selalu memiliki pemilik.
+
+## 6. Staging, rollback dan bukti rilis
+
+| Langkah | Tindakan rencana |
+|---|---|
+| **Bind staging** | Root/D mencatat receipt aktual XR/Student/backend, hash sumber dan build, status protected paths, flags, kontrak ingress/DB dan siapa yang menjalankan. P0 menjadi referensi historis. Periksa preimage untuk release baru. Jika basis bergeser, gabungkan delta dan uji ulang bagian yang terpengaruh. |
+| **Uji lokal** | F backend fixture terisolasi dan auth; E perangkat/scene dan asset; C/B konsumsi; D flow Admin/Dosen dan regressi akses. Pasang hanya artefak yang dapat ditelusuri ke build yang lulus. |
+| **Pemasangan bersyarat** | Satu operator dan satu window bila disetujui. Patch backward-compatible dan flag default off untuk R&D asesmen resmi. Jika diperlukan dan disetujui, backup/migrasi additive backend terlebih dahulu, lalu schema/runtime checks, akses terbatas, XR, tampilan Student/Dosen dan smoke. Gunakan satu cohort sintetis atau fixture berwenang sesuai kontrak. |
+| **Penerimaan staging** | Periksa tamu tetap bisa masuk lobi/Galeri, R&D tetap sesuai role, kontrol mode dan readback konsisten, hasil lama tetap bisa dibaca. Cek bukti versi, denominator produk serta ketidaktersediaan nilai publik tanpa persetujuan. Capture receipt, daftar tes, manifest, dan batas perangkat. |
+| **Rollback** | Jika integrity, gate, bukti atau kenyamanan gagal, hentikan sesi baru, nonaktifkan flag kasus, kembalikan artefak/route cache ke receipt sebelumnya dan cek baca ulang. Skema additive kompatibel boleh dipertahankan selama bukti sudah tercatat; pemulihan destruktif atau perbaikan data memerlukan keputusan khusus. Tandai skenario bermasalah agar riwayat dapat diaudit. |
+
+## 7. Paket keputusan Owner
+
+Ajukan **implementasi lokal paket 5→6** dengan fixture teknis, satu lot dan satu alikuot, satu suara status formal dari server dan satu jalur readback. Pelaksanaan 14 modul mengikuti roadmap yang sama, dengan S11/S13 sudah berbentuk rancangan awal dan modul lain dapat disiapkan paralel. Persetujuan lokal tidak sekaligus mengaktifkan nilai resmi, menambah peserta riset, memodifikasi staging, atau melepas Production. [Rincian paket awal](P1_PAKET_AWAL_5_6.md)

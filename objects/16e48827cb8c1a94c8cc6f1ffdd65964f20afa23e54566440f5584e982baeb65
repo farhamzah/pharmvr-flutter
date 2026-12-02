@@ -1,0 +1,136 @@
+"""Create the small Wave 14 overlay, pinned against untouched Wave 13 inputs."""
+from hashlib import sha256
+import json
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[1]
+BASE=ROOT.parent.parent/'PharmVR-P1-Wave13-20261130'
+OUT=ROOT/'overlay'
+APP='backend-main/app/app/Services/RndPilot/'
+FILES={}
+
+def change(leaf, replacements):
+    source=BASE/leaf
+    text=source.read_bytes().decode('utf-8')
+    newline='\r\n' if '\r\n' in text else '\n'
+    text=text.replace('\r\n','\n')
+    for before,after in replacements:
+        assert text.count(before)==1, leaf
+        text=text.replace(before,after)
+    new=OUT/leaf
+    new.parent.mkdir(parents=True,exist_ok=True)
+    new.write_bytes(text.replace('\n',newline).encode('utf-8'))
+    FILES[leaf]={'before':sha256(source.read_bytes()).hexdigest(),'after':sha256(new.read_bytes()).hexdigest()}
+
+change(APP+'OperatorRecordCatalog.php', [
+("    public const METHODS = [", """    private const COMPARISON_FORMS = [
+        'S02-COMPAT' => [
+            'evidence' => 'mechanism_notes', 'field' => 'pairId',
+            'options' => ['api_api' => 'API A dan API B', 'api_excipient' => 'API A dan eksipien F', 'packaging' => 'API A dan kemasan P'],
+        ],
+        'S04-PSD' => [
+            'evidence' => 'mechanism_map', 'field' => 'machineId',
+            'options' => ['mill' => 'Mill', 'sieve' => 'Sieve'],
+        ],
+    ];
+    public const METHODS = ["""),
+("    public function forms(string $case, array $view): array", """    public static function supportsComparison(string $case): bool
+    {
+        return isset(self::COMPARISON_FORMS[$case]);
+    }
+
+    /** Participant answers cannot replace the identity already fixed by the form. */
+    public static function comparisonBinding(string $case, string $record): ?array
+    {
+        $spec = self::COMPARISON_FORMS[$case] ?? null;
+        if ($spec === null || !str_starts_with($record, $spec['evidence'] . '_')) {
+            return null;
+        }
+        $id = substr($record, strlen($spec['evidence']) + 1);
+
+        return isset($spec['options'][$id])
+            ? ['evidence' => $spec['evidence'], 'field' => $spec['field'], 'id' => $id] : null;
+    }
+
+    public function forms(string $case, array $view): array"""),
+("""        return array_column($forms, null, 'id');
+    }
+
+    private function options""","""        $comparison = ($view['comparison_forms'] ?? false) ? (self::COMPARISON_FORMS[$case] ?? null) : null;
+        $forms = array_column($forms, null, 'id');
+        if ($comparison === null) {
+            return $forms;
+        }
+        $template = $forms[$comparison['evidence']];
+        unset($forms[$comparison['evidence']]);
+        $fields = array_values(array_filter($template['fields'], fn (array $field): bool => $field['id'] !== $comparison['field']));
+        foreach ($comparison['options'] as $id => $label) {
+            $record = $comparison['evidence'] . '_' . $id;
+            $forms[$record] = $this->form($record, $template['criterion_id'], $template['title'] . ' · ' . $label, $fields);
+        }
+
+        return $forms;
+    }
+
+    private function options"""),
+])
+change(APP+'OperatorCapture.php', [
+("    public const REVISION_KEY = 'operator_record_revision';","""    public const REVISION_KEY = 'operator_record_revision';
+    public const COMPARISON_SNAPSHOT_KEY = 'operator_comparison_profile';
+    public const COMPARISON_VERSION = 'PHVR_RND_OPERATOR_COMPARISON_1';"""),
+("""        } else {
+            foreach ($latest as $record) {
+                $facts += $this->actorFacts($view, $record);
+            }
+        }
+        $receipts""","""        } else {
+            foreach ($latest as $record) {
+                $binding = ($view['comparison_forms'] ?? false)
+                    ? OperatorRecordCatalog::comparisonBinding($case, $record['record_id']) : null;
+                $response = $this->actorFacts($view, $record, $binding);
+                if ($binding !== null && isset($facts[$binding['evidence']])) {
+                    $facts[$binding['evidence']]['additional'][] = $response[$binding['evidence']];
+                } else {
+                    $facts += $response;
+                }
+            }
+        }
+        $receipts"""),
+("    private function actorFacts(array $view, array $record): array","    private function actorFacts(array $view, array $record, ?array $binding): array"),
+("""        $id = $record['record_id'];
+
+        return match ($id) {""","""        $id = $binding['evidence'] ?? $record['record_id'];
+        if ($binding !== null) {
+            $fields[$binding['field']] = $binding['id'];
+        }
+
+        return match ($id) {"""),
+])
+change(APP+'OperatorRecordEvidence.php',[
+("""            'case' => $case, 'lot' => $state['lot_id'], 'trial' => $state['id'], 'revision' => $state['fixture_snapshot']['scenario_version'],""",
+"""            'case' => $case, 'lot' => $state['lot_id'], 'trial' => $state['id'], 'revision' => $state['fixture_snapshot']['scenario_version'],
+            'comparison_forms' => ($state['fixture_snapshot'][OperatorCapture::COMPARISON_SNAPSHOT_KEY] ?? null)
+                === OperatorCapture::COMPARISON_VERSION,"""),
+])
+change(APP+'RndPilotLearning.php',[
+("""                $state['fixture_snapshot'][OperatorCapture::VERSION_KEY] = OperatorCapture::CONTRACT;
+                if (Wave10OperatorForms::supports($scenario)) {""",
+"""                $state['fixture_snapshot'][OperatorCapture::VERSION_KEY] = OperatorCapture::CONTRACT;
+                if (OperatorRecordCatalog::supportsComparison($scenario)) {
+                    $state['fixture_snapshot'][OperatorCapture::COMPARISON_SNAPSHOT_KEY] = OperatorCapture::COMPARISON_VERSION;
+                }
+                if (Wave10OperatorForms::supports($scenario)) {"""),
+])
+# Visible titles distinguish the tasks with equal criterion IDs, especially on gaze/controller.
+change('xr/src/features/rd-wave8-assessment/OperatorRecordsPanel.tsx', [
+("""    packet.records.forEach(item => add('record-' + item.id,
+      item.criterion_id + (item.correction_required ? ' · Periksa ulang' : item.submitted ? ' · Tersimpan' : ''), () => openRecord(item.id)));""",
+"""    packet.records.forEach(item => add('record-' + item.id,
+      item.title + (item.correction_required ? ' · Periksa ulang' : item.submitted ? ' · Tersimpan' : ''), () => openRecord(item.id)));""")
+])
+(ROOT/'W14-ASSESSMENT-OVERLAY.json').write_text(json.dumps({
+    'schema':'PHVR_W14_ASSESSMENT_OVERLAY_R01','files':FILES,
+    'runtime_rubric_and_policy_untouched':True,
+    'legacy_attempt_compatibility':'Wave13 snapshot without comparison mode retains the exact legacy forms and latest-record behavior.',
+},indent=2)+'\n',encoding='utf-8')
+print(json.dumps(FILES,indent=2))

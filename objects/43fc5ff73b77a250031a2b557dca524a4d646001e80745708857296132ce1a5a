@@ -1,0 +1,321 @@
+@php
+    $catalog = isset($cohorts);
+    $isClass = $catalog && isset($selectedClass);
+    $statusName = fn ($status) => match ($status) {
+        'working' => 'Versi kerja · belum disahkan',
+        'active' => 'Aktif',
+        'approved' => 'Disahkan',
+        'archived' => 'Diarsipkan',
+        default => 'Status belum diketahui',
+    };
+    $statusTone = fn ($status) => match ($status) {
+        'working' => 'pending',
+        'active', 'approved' => 'success',
+        default => '',
+    };
+
+    if ($catalog) {
+        $activePage = $isClass ? 'roster' : ($course ? 'classes' : 'courses');
+        $courseUrl = $course ? route('teaching.index', ['mk' => $course->id]) : null;
+        $rosterUrl = $isClass ? route('teaching.index', ['mk' => $courseFilter, 'kelas' => $filter]) : null;
+        $pageTitle = $selectedClass->name ?? $course->title ?? 'Mata kuliah saya';
+        $topLabel = $isClass ? 'Kelas dan mahasiswa' : 'Mata kuliah';
+        $pageSections = $isClass ? ['tw-roster' => 'Daftar mahasiswa'] : [];
+        if ($isClass && $classRps) {
+            $pageSections['tw-class-rps'] = 'RPS kelas';
+        }
+    } else {
+        $activePage = 'report';
+        $pageTitle = $student->name . ' · Penilaian';
+        $topLabel = 'Penilaian mahasiswa';
+        $rosterUrl = route('teaching.index', ['mk' => $classRps ? $courseFilter : null, 'kelas' => $cohort->id]);
+        $pageSections = ['tw-evidence' => 'Bukti dan hasil kegiatan', 'tw-saved-rps' => 'Pemetaan RPS/OBE'];
+        if (config('obe_builder.activity_assessment_enabled', false)) {
+            $pageSections += ['tw-activity' => 'Penilaian kegiatan'];
+        }
+    }
+@endphp
+@extends('teaching.layout')
+
+@section('content')
+@if($catalog)
+    @if($course || $isClass)
+        <nav class="tw-breadcrumb" aria-label="Jejak navigasi">
+            <ol>
+                <li><a href="{{ route('teaching.index') }}">Mata kuliah saya</a></li>
+                @if($course)
+                    <li>@if($isClass)<a href="{{ $courseUrl }}">{{ $course->title }}</a>@else<span aria-current="page">{{ $course->title }}</span>@endif</li>
+                @endif
+                @if($isClass)<li><span aria-current="page">{{ $selectedClass->name }}</span></li>@endif
+            </ol>
+        </nav>
+    @endif
+
+    @if(!$course && !$isClass)
+        <section class="tw-hero" aria-labelledby="tw-courses-title">
+            <div class="tw-hero-copy">
+                <h1 id="tw-courses-title">Mata kuliah saya</h1>
+                <p>Pilih mata kuliah untuk membuka kelas, melihat RPS, dan meninjau hasil mahasiswa.</p>
+            </div>
+            <dl class="tw-hero-metrics">
+                <div><dt>Mata kuliah</dt><dd>{{ $courses->count() }}</dd></div>
+                <div><dt>Kelas aktif</dt><dd>{{ $cohorts->count() }}</dd></div>
+            </dl>
+        </section>
+        @if($courses->isEmpty())
+            <section class="tw-panel tw-empty">
+                <h2>Belum ada mata kuliah terhubung</h2>
+                <p>Mata kuliah tampil setelah Admin menghubungkan RPS ke kelas yang Anda ampu.</p>
+            </section>
+        @else
+            <section class="tw-section" aria-labelledby="tw-course-list">
+                <div class="tw-section-heading"><h2 id="tw-course-list">Daftar mata kuliah</h2></div>
+                <div class="tw-grid">
+                    @foreach($courses as $item)
+                        <article class="tw-card">
+                            <div class="tw-card-top">
+                                <span class="tw-symbol tw-icon tw-icon-course" aria-hidden="true"></span>
+                                <span class="tw-badge">{{ $item->class_count }} kelas</span>
+                            </div>
+                            <div>
+                                <p class="tw-eyebrow">{{ $item->code }}</p>
+                                <h3>{{ $item->title }}</h3>
+                            </div>
+                            <a class="tw-card-link" href="{{ route('teaching.index', ['mk' => $item->id]) }}" aria-label="Lihat kelas · {{ $item->title }}">Lihat kelas <span aria-hidden="true">→</span></a>
+                        </article>
+                    @endforeach
+                </div>
+            </section>
+        @endif
+        @if($unassignedClasses->isNotEmpty())
+            <details class="tw-panel tw-unassigned">
+                <summary>Kelas tanpa RPS ({{ $unassignedClasses->count() }})</summary>
+                <p class="tw-muted">Daftar mahasiswa tetap dapat dibuka. Admin dapat menghubungkan RPS ke kelas.</p>
+                <div class="tw-actions">
+                    @foreach($unassignedClasses as $item)
+                        <a class="tw-btn secondary" href="{{ route('teaching.index', ['kelas' => $item->id]) }}">{{ $item->name }} <span aria-hidden="true">→</span></a>
+                    @endforeach
+                </div>
+            </details>
+        @endif
+    @elseif(!$isClass)
+        <section class="tw-hero" aria-labelledby="tw-course-title">
+            <div class="tw-hero-copy">
+                <p class="tw-eyebrow">{{ $course->code }}</p>
+                <h1 id="tw-course-title">{{ $course->title }}</h1>
+                <p>Buka salah satu kelas untuk melihat daftar mahasiswa dan RPS yang digunakan.</p>
+            </div>
+            <dl class="tw-hero-metrics"><div><dt>Kelas dalam penugasan</dt><dd>{{ $classRows->pluck('cohort_id')->unique()->count() }}</dd></div></dl>
+        </section>
+        <section class="tw-section" aria-labelledby="tw-class-list">
+            <div class="tw-section-heading"><h2 id="tw-class-list">Kelas mata kuliah ini</h2></div>
+            <div class="tw-grid">
+                @foreach($classRows as $item)
+                    @php
+                        $class = $cohorts->firstWhere('id', $item->cohort_id);
+                    @endphp
+                    <article class="tw-card">
+                        <div class="tw-card-top">
+                            <span class="tw-symbol tw-icon tw-icon-class" aria-hidden="true"></span>
+                            <span class="tw-badge">{{ $studentCounts[$item->cohort_id] ?? 0 }} mahasiswa aktif</span>
+                        </div>
+                        <div>
+                            <h3>{{ $class->name }}</h3>
+                            <p class="tw-muted">RPS versi {{ $item->version_number }}</p>
+                            <span class="tw-badge {{ $statusTone($item->version_status) }}">{{ $statusName($item->version_status) }}</span>
+                        </div>
+                        <a class="tw-card-link" href="{{ route('teaching.index', ['mk' => $course->id, 'kelas' => $item->cohort_id]) }}" aria-label="Buka kelas · {{ $class->name }}">Buka kelas <span aria-hidden="true">→</span></a>
+                    </article>
+                @endforeach
+            </div>
+        </section>
+    @else
+        <section class="tw-paper-heading" aria-labelledby="tw-class-title">
+            <div class="tw-title-group">
+                <span class="tw-symbol tw-icon tw-icon-group" aria-hidden="true"></span>
+                <div>
+                    @if($course)<p class="tw-eyebrow">{{ $course->code }}</p>@endif
+                    <h1 id="tw-class-title">{{ $selectedClass->name }}</h1>
+                    <p class="tw-muted">{{ $studentCounts[$selectedClass->id] ?? 0 }} mahasiswa aktif @if($classRps) · RPS versi {{ $classRps['number'] }}@endif</p>
+                </div>
+            </div>
+            @if($classRps)<a class="tw-btn secondary" href="#tw-class-rps">Lihat RPS kelas <span aria-hidden="true">↓</span></a>@endif
+        </section>
+        <section class="tw-panel" aria-labelledby="tw-roster">
+            <div class="tw-section-heading">
+                <div>
+                    <h2 id="tw-roster">Daftar mahasiswa</h2>
+                    <p class="tw-muted">{{ $roster->total() }} {{ $search === '' ? 'mahasiswa aktif' : 'hasil pencarian' }}</p>
+                </div>
+                @if($course && $classRows->count() > 1)
+                    <form class="tw-inline-form" method="get" action="{{ route('teaching.index') }}">
+                        <input type="hidden" name="mk" value="{{ $courseFilter }}">
+                        <label for="tw-class-switch" class="tw-visually-hidden">Pilih kelas lain</label>
+                        <select id="tw-class-switch" name="kelas">
+                            @foreach($classRows as $item)
+                                <option value="{{ $item->cohort_id }}" @selected($filter === (int) $item->cohort_id)>{{ $cohorts->firstWhere('id', $item->cohort_id)->name }}</option>
+                            @endforeach
+                        </select>
+                        <button class="tw-btn secondary" type="submit">Ganti kelas</button>
+                    </form>
+                @endif
+            </div>
+            <form class="tw-filter" method="get" action="{{ route('teaching.index') }}">
+                @if($courseFilter)<input type="hidden" name="mk" value="{{ $courseFilter }}">@endif
+                <input type="hidden" name="kelas" value="{{ $filter }}">
+                <div class="tw-field">
+                    <label for="tw-search">Cari mahasiswa</label>
+                    <input id="tw-search" type="search" name="cari" maxlength="100" value="{{ $search }}" placeholder="Ketik nama mahasiswa">
+                </div>
+                <button class="tw-btn" type="submit">Cari</button>
+                @if($search !== '')<a class="tw-btn secondary" href="{{ $rosterUrl }}">Atur ulang</a>@endif
+            </form>
+            @if($roster->isEmpty())
+                <div class="tw-empty">
+                    <h3>{{ $search === '' ? 'Belum ada mahasiswa dalam daftar' : 'Mahasiswa tidak ditemukan' }}</h3>
+                    <p>{{ $search === '' ? 'Daftar menampilkan anggota aktif kelas ini.' : 'Coba nama lain atau atur ulang pencarian.' }}</p>
+                </div>
+            @else
+                <div class="tw-roster-labels" aria-hidden="true"><span>Mahasiswa</span><span>Penilaian</span></div>
+                <ul class="tw-roster">
+                    @foreach($roster as $member)
+                        @php
+                            $photoUser = $rosterUsers->get($member->user_id);
+                            $nim = trim((string) $photoUser?->profile?->nim);
+                        @endphp
+                        <li class="tw-member">
+                            <div class="tw-person">
+                                @if($photoUser)
+                                    @include('admin.users.avatar', ['photoUser' => $photoUser, 'large' => false])
+                                @endif
+                                <div><strong>{{ $member->name }}</strong>@if($nim !== '')<p class="tw-muted">NIM {{ $nim }}</p>@endif</div>
+                            </div>
+                            <a class="tw-btn secondary" href="{{ route('teaching.report', [$filter, $member->user_id, 'mk' => $courseFilter]) }}" aria-label="Lihat penilaian · {{ $member->name }}">Lihat penilaian <span aria-hidden="true">→</span></a>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+            @if($roster->hasPages())
+                <nav class="tw-pagination" aria-label="Halaman mahasiswa">
+                    @if($roster->previousPageUrl())<a class="tw-btn secondary" href="{{ $roster->previousPageUrl() }}">Sebelumnya</a>@endif
+                    <span>Halaman {{ $roster->currentPage() }} / {{ $roster->lastPage() }}</span>
+                    @if($roster->nextPageUrl())<a class="tw-btn secondary" href="{{ $roster->nextPageUrl() }}">Berikutnya</a>@endif
+                </nav>
+            @endif
+        </section>
+        @if($classRps)
+            <section id="tw-class-rps" class="tw-panel">
+                <div class="tw-section-heading"><div><h2>RPS kelas saat ini</h2><p class="tw-muted">Rencana penilaian yang berlaku untuk kelas ini.</p></div></div>
+                @include('teaching.rps-map', ['rpsDocument' => $classRps, 'rpsMode' => 'plan', 'rpsActivityResults' => []])
+            </section>
+        @else
+            <aside class="tw-notice">RPS kelas belum tersedia atau belum dapat diverifikasi. Riwayat mahasiswa tetap dapat dibuka dari daftar di atas.</aside>
+        @endif
+    @endif
+@else
+    <nav class="tw-breadcrumb" aria-label="Jejak navigasi">
+        <ol>
+            <li><a href="{{ route('teaching.index') }}">Mata kuliah saya</a></li>
+            <li><a href="{{ $rosterUrl }}">{{ $cohort->name }}</a></li>
+            <li><span aria-current="page">{{ $student->name }}</span></li>
+        </ol>
+    </nav>
+    <section class="tw-paper-heading" aria-labelledby="tw-student-name">
+        <div class="tw-title-group tw-student-identity">
+            @include('admin.users.avatar', ['photoUser' => $student, 'large' => true])
+            <div>
+                <h1 id="tw-student-name">{{ $student->name }}</h1>
+                <p class="tw-muted">{{ $cohort->name }}@if(trim((string) $student->profile?->nim) !== '') · NIM {{ $student->profile->nim }}@endif</p>
+            </div>
+        </div>
+        <a class="tw-btn secondary" href="{{ $rosterUrl }}">Kembali ke daftar mahasiswa</a>
+    </section>
+    @if($technical)
+        <aside class="tw-notice tw-notice-warm"><strong>Uji teknis.</strong> Hasil ini dikecualikan dari laporan capaian resmi.</aside>
+    @endif
+    @if(count($contexts) > 1)
+        <form class="tw-filter" method="get" action="{{ route('teaching.report', [$cohort->id, $student->id]) }}">
+            @if($courseFilter)<input type="hidden" name="mk" value="{{ $courseFilter }}">@endif
+            <div class="tw-field">
+                <label for="tw-context">Catatan kegiatan dan versi RPS</label>
+                <select id="tw-context" name="konteks">
+                    @foreach($contexts as $key => $context)
+                        <option value="{{ $key }}" @selected($grant === $context)>{{ $context->course_title ?? 'Mata kuliah' }} · RPS versi {{ $context->rps_number ?? 'belum tersedia' }} · Modul {{ $context->module_id }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <button class="tw-btn" type="submit">Tampilkan catatan</button>
+        </form>
+    @endif
+    @if($rps)
+        <div class="tw-rps-identity">
+            <div>
+                <p class="tw-eyebrow">{{ $rpsOrigin === 'captured' ? 'RPS pada catatan kegiatan' : 'RPS rencana uji' }}</p>
+                <h2>{{ $rps['course']['name'] }}</h2>
+                <p class="tw-muted">Versi {{ $rps['number'] }} <span class="tw-badge {{ $statusTone($rps['status']) }}">{{ $statusName($rps['status']) }}</span></p>
+            </div>
+            <a class="tw-btn secondary" href="#tw-saved-rps">Lihat pemetaan RPS/OBE <span aria-hidden="true">↓</span></a>
+        </div>
+    @else
+        <aside class="tw-notice">RPS tersimpan belum tersedia untuk catatan yang dipilih.</aside>
+    @endif
+    @if(!empty($rndPilot))
+        @include('teaching.rnd-pilot-evidence', ['pilot' => $rndPilot])
+    @endif
+    @if(!empty($rndObjectPilot))
+        @include('teaching.rnd-pilot-evidence', ['pilot' => $rndObjectPilot])
+    @endif
+    <section class="tw-panel" aria-labelledby="tw-evidence">
+        <div class="tw-section-heading"><div><h2 id="tw-evidence">Bukti dan hasil kegiatan</h2><p class="tw-muted">Lihat skor kuis, penyelesaian simulasi, dan hasil penilaian kegiatan.</p></div></div>
+        <div class="tw-stages">
+            @foreach(['pretest' => 'Tes awal', 'vr' => 'Simulasi VR', 'posttest' => 'Tes akhir'] as $kind => $label)
+                <article class="tw-stage {{ $kind === 'vr' ? 'tw-stage-vr' : '' }}">
+                    <h3>{{ $label }}</h3>
+                    @if($kind === 'vr')
+                        @forelse($sessions as $session)
+                            <div class="tw-result">
+                                <span class="tw-badge {{ $session['verified'] ? 'success' : '' }}">{{ $session['verified'] ? 'Penyelesaian terverifikasi' : 'Penyelesaian belum terverifikasi' }}</span>
+                                @if($session['verified'] && isset($session['facts']['completed_required_count'], $session['facts']['required_count']))
+                                    <p><strong>{{ $session['facts']['completed_required_count'] }} / {{ $session['facts']['required_count'] }}</strong> langkah wajib tercatat</p>
+                                @endif
+                                <small>Sesi #{{ $session['id'] }}</small>
+                            </div>
+                        @empty
+                            <p class="tw-muted">Belum ada catatan sesi.</p>
+                        @endforelse
+                    @else
+                        @forelse($attempts->where('type', $kind) as $attempt)
+                            <div class="tw-result">
+                                @if($attempt['score'] !== null)<strong class="tw-score">{{ $attempt['score'] }}</strong>@endif
+                                <span class="tw-badge {{ $attempt['passed'] === true ? 'success' : '' }}">{{ $attempt['passed'] === null ? 'Hasil belum tersedia' : ($attempt['passed'] ? 'Lulus' : 'Belum lulus') }}</span>
+                                <small>Catatan #{{ $attempt['id'] }}</small>
+                            </div>
+                        @empty
+                            <p class="tw-muted">Belum ada hasil tes.</p>
+                        @endforelse
+                    @endif
+                </article>
+            @endforeach
+        </div>
+        <p class="tw-muted">Capaian CPL dan CPMK belum dinilai.</p>
+    </section>
+    @if(config('obe_builder.activity_assessment_enabled', false))
+        @include('teaching.activity-assessment')
+    @endif
+    <section class="tw-panel" id="tw-saved-rps">
+        <div class="tw-section-heading"><h2>Pemetaan RPS dan hasil penilaian</h2></div>
+        @if($rps)
+            @include('teaching.rps-map', ['rpsDocument' => $rps, 'rpsMode' => $rpsOrigin === 'captured' ? 'captured' : 'trial', 'rpsActivityResults' => $activityResults])
+        @else
+            <p class="tw-muted">Pemetaan belum tersedia pada catatan yang dipilih.</p>
+        @endif
+    </section>
+    @if($classRps && (!$rps || $classRps['hash'] !== $rps['hash']))
+        <details class="tw-panel tw-current-rps">
+            <summary>Lihat RPS kelas saat ini</summary>
+            <p class="tw-muted">Rencana kelas menggunakan versi {{ $classRps['number'] }}.</p>
+            @include('teaching.rps-map', ['rpsDocument' => $classRps, 'rpsMode' => 'plan', 'rpsActivityResults' => []])
+        </details>
+    @endif
+@endif
+@endsection

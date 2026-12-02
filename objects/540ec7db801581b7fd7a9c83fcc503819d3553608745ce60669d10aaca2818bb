@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Models\Cms;
+
+use App\Services\Cms\CmsException;
+use Illuminate\Database\Eloquent\Model;
+
+abstract class AppendOnlyModel extends Model
+{
+    public const UPDATED_AT = null;
+
+    protected static function booted(): void
+    {
+        static::updating(fn () => throw new CmsException('IMMUTABLE', 409));
+        static::deleting(fn () => throw new CmsException('IMMUTABLE', 409));
+    }
+
+    public function newEloquentBuilder($query): AppendOnlyBuilder
+    {
+        return new AppendOnlyBuilder($query);
+    }
+}

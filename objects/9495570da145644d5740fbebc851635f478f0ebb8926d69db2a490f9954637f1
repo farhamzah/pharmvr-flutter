@@ -1,0 +1,45 @@
+"""Build a portable, local-only review package from verified R03-C artifacts."""
+import hashlib,json,re,zipfile,html,os,sys
+from pathlib import Path
+P=Path(__file__).resolve().parents[1]
+A=P/'academic'; Q=P/'qa'; T=P/'release'; D=T/'c-reviewed'
+B=P.parent/'PharmVR-P1-Wave14-R03-B07-20261202'
+def j(f):return json.loads(f.read_text(encoding='utf-8-sig'))
+def dump(p,d):p.write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding='utf-8')
+def h(p):
+    a=hashlib.sha256()
+    with p.open('rb') as f:
+        for data in iter(lambda:f.read(1024*1024),b''):a.update(data)
+    return a.hexdigest()
+def mapping(d):return {p.relative_to(d).as_posix():{'sha256':h(p),'bytes':p.stat().st_size} for p in sorted(d.rglob('*')) if p.is_file()}
+def tag(u,t):return '<a href="'+html.escape(u,quote=True)+'">'+html.escape(t)+'</a>'
+Z=[('C01','Penerimaan dan preparasi','intake','Cocokkan identitas, lot, kondisi, jumlah, tujuan dan versi metode.'),('C02','Serbuk dan granul','powder','Bandingkan aliran, densitas, distribusi ukuran dan susut pengeringan kedua bentuk.'),('C03','Evaluasi fisik','physical','Ukur tiap unit. Pasangkan massa kapsul utuh dengan tara cangkangnya.'),('C04','Waktu hancur dan disolusi','dissolution','Pilih sistem yang sesuai. Tinjau kurva dan koreksi volume sampling.'),('C05','Instrumentasi analitik','analytical','Tinjau standar, blanko, pengenceran, rentang kalibrasi dan hasil.'),('C06','Telaah dan LIMS','review','Telusuri data, bandingkan trial semetode dan dokumentasikan interpretasi.')]
+def portal():
+    table=''.join('<tr><td>'+n+'</td><td>'+tag('http://127.0.0.1:9008/?lab='+z,s)+'</td><td>'+t+'</td></tr>' for n,s,z,t in Z)
+    links=''.join('<li>'+tag(url,name)+'</li>' for url,name in [('LAPORAN-R03-C.pdf','Laporan evaluasi dan bukti'),('review/zona/DENAH-RUANG-05.html','Denah berdimensi'),('review/zona/PERBANDINGAN-RUANG-05.html','Delapan sudut sebelum dan sesudah'),('academic/ACUAN-INSTRUMEN-R03-C.html','Galeri referensi pabrikan dan tangkapan layar simulator'),('academic/BUKA-AKADEMIK-R03-C.html','Pemetaan pembelajaran dan keputusan terbuka'),(next(A.glob('PharmVR-Master-*.xlsx')).relative_to(P).as_posix(),'Master Excel'),('release/R03C-MANIFEST.json','Manifest kandidat lokal')])
+    (P/'BUKA-REVIEW-R03-C.html').write_text('<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>PharmVR · Ruang 05</title><style>body{font:17px/1.55 system-ui;color:#233844;background:#f5f4ef;margin:0}main{max-width:960px;margin:auto;padding:4vw 5vw 7vw}h1{font:600 clamp(2.4rem,5vw,4.3rem)/1.03 Georgia;color:#233e49;max-width:900px}h2{font:500 1.6rem Georgia;margin-top:34px}header p{max-width:720px}a{color:#135f70;text-underline-offset:3px}img{width:100%;margin-top:12px}table{border-collapse:collapse;background:white;width:100%}td{padding:12px;border-bottom:1px solid #d1d9d8;vertical-align:top}li{padding:.22em}code{white-space:nowrap}</style><main><header><p>PHARMVR &nbsp; / &nbsp; WAVE 14 R03-C</p><h1>Prototype Testing &amp; Analytical Development</h1><p>Mulai dari meja penerimaan untuk mengikuti satu alikuot dari label wadah sampai hasil yang ditelaah. Untuk melihat satu instrumen, pilih zona di bawah dan buka <b>Ruang 05 · Buku kerja</b> atau pilih komponen alat di meja.</p></header><img alt="Tampak ruang 05 pada kandidat lokal" src="review/zona/after-overview.jpg"><h2>Masuk ke laboratorium</h2><table>'+table+'</table><h2>Bukti dan dokumen</h2><ul>'+links+'</ul><h2>Menjalankan salinan dari ZIP</h2><p>Ekstrak seluruh ZIP. Pada komputer yang memiliki Node.js, buka terminal di folder ekstraksi dan jalankan <code>node preview.cjs</code>, lalu pilih zona di atas. Alamat hanya dapat diakses di komputer tersebut. Jika preview sudah aktif di port 9008, gunakan tautannya langsung.</p></main></html>',encoding='utf8')
+def package():
+    running=j(Q/'C-BROWSER-OPERATIONS.json')
+    current=mapping(P/'xr/src'); parent=j(B/'release/MANIFEST-B07.json')['source']['files']; changes=[p for p in current if current[p]!=parent.get(p)]
+    drop=sorted(set(parent)-current.keys()); runtime=mapping(D); entry=re.search(r'<script type="module" crossorigin src="([^"]+)"', (D/'index.html').read_text()).group(1)
+    assert entry.lstrip('/') in runtime and running.get('entry')==entry
+    assert not drop,drop
+    manifest={'candidate':'PharmVR Wave 14 R03-C · Prototype Testing & Analytical Development','status':'Kandidat teknis lokal untuk review Owner','preview':'http://127.0.0.1:9008/?lab=intake','entry':entry,'parent_manifest':h(B/'release/MANIFEST-B07.json'),'runtime_files':len(runtime),'runtime_bytes':sum(v['bytes'] for v in runtime.values()),'runtime':runtime,'source_files':len(current),'source_digest':hashlib.sha256(json.dumps(current,sort_keys=True,ensure_ascii=False).encode()).hexdigest(),'changed_or_added_vs_B07':{p:current[p] for p in changes},'removed_vs_B07':drop,'config':{n:h(P/'xr'/n) for n in ('index.html','vite.config.ts','tsconfig.b03.json','package.json','package-lock.json')},'evidence':{},'staging':'B07 antrean terpisah; B02 menunggu persetujuan Owner di chat D pada rekonsiliasi terakhir. R03-C lokal.','production':'HOLD','official_score':'OFF'}
+    docs=[p for folder in (Q,P/'review',A) for p in folder.rglob('*') if p.is_file() and (folder!=A or p.parent==A) and p.suffix.lower() in ('.pdf','.html','.json','.md','.svg','.jpg','.xlsx','.png') and not any(seg.startswith('__') for seg in p.parts)]
+    for f in docs:manifest['evidence'][f.relative_to(P).as_posix()]=h(f)
+    dump(T/'R03C-MANIFEST.json',manifest)
+    files=set(docs+[P/'preview.cjs',P/'BUKA-REVIEW-R03-C.html',P/'LAPORAN-R03-C.pdf',T/'R03C-MANIFEST.json',T/'ANTREAN-B07.json']+[D/k for k in runtime]+[P/'xr/src'/k for k in changes]+[P/'xr'/k for k in manifest['config']])
+    for folder in (Q,):
+        files.update(p for p in folder.rglob('*') if p.is_file() and p.suffix in ('.cjs','.ts','.py') and '__pycache__' not in p.parts)
+    z=T/'PharmVR-Wave14-R03-C-Paket-Owner.zip'
+    with zipfile.ZipFile(z,'w',compression=zipfile.ZIP_DEFLATED,compresslevel=4,allowZip64=True) as f:
+        for p in sorted(files):f.write(p,p.relative_to(P).as_posix())
+    with zipfile.ZipFile(z) as f:
+        assert f.testzip() is None
+        for k,v in runtime.items():assert hashlib.sha256(f.read('release/c-reviewed/'+k)).hexdigest()==v['sha256']
+    dump(T/'OWNER-DELIVERY.json',{'zip':z.name,'zip_sha256':h(z),'bytes':z.stat().st_size,'members':len(files),'verified_runtime':len(runtime),'runtime_entry':entry,'pdf':h(P/'LAPORAN-R03-C.pdf'),'xlsx':h(next(A.glob('PharmVR-Master-*.xlsx'))),'manifest_sha256':h(T/'R03C-MANIFEST.json'),'crc':'PASS'})
+    print(z, len(runtime),z.stat().st_size)
+if __name__=='__main__':
+    portal()
+    if '--portal' not in sys.argv:package()
+

@@ -1,0 +1,272 @@
+"""Reconcile Wave 12 evidence and keep validator decisions open."""
+
+import csv
+from hashlib import file_digest
+import json
+from pathlib import Path
+
+qa = Path(__file__).resolve().parent
+root = qa.parent
+prior = root.parent / "PharmVR-P1-Wave11-20261130"
+validation = root / "validation"
+validation.mkdir(exist_ok=True)
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def write(path, value):
+    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def sha(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+accepted = read(qa / "W12-INTEGRATED-RELEASE.json")
+assert accepted["status"] == "PASS"
+scoring_path = root / "backend-main/qa/W12-SCORING-QUALITY.json"
+quality = read(scoring_path)
+aggregate = read(root / "backend-main/qa/W11-native-result.json")["aggregate"]
+assert quality["status"] == "PASS_SYNTHETIC_VARIATIONS_ON_LARAVEL_DB_CAPTURE"
+assert quality["official_grade_available"] is False and aggregate["scored_pairs"] == 100
+assert len(quality["criteria"]) == aggregate["earned_criteria"] == aggregate["required_criteria"] == 72
+wire = read(root / "backend-main/qa/W12-STAGING-OBE-CONTRACT.json")
+assert wire["status"] == "PASS_LOCAL_STAGING_CONTRACT" and wire["vps_tested"] is False
+controller = read(qa / "W12-EQUIPMENT-CONTROLS.json")
+assert controller["status"] == "PASS_W12_OPERATOR_STATE_TRANSITIONS"
+adapters = read(qa / "W11-XR-DEVICE-MECHANISMS.json")
+assert adapters["status"] == "PASS_LOCAL_DEVICE_ADAPTERS"
+
+practice_receipts = ["W12-PRACTICE-PEDAGOGY.json", "W12-PRACTICE-PEDAGOGY-AFFECTED.json", "W12-PRACTICE-S14-QBD.json"]
+practice = {}
+attempts = []
+practice_pin = None
+for file in practice_receipts:
+    source = read(qa / file)
+    if practice_pin is None:
+        practice_pin = source["fixture_js_sha256"]
+    assert source["fixture_js_sha256"] == practice_pin
+    assert source["unexpected_requests"] == 0 and not source["browser_errors"]
+    for record in source["cases"]:
+        attempt = record | {"receipt": "qa/" + file}
+        attempts.append(attempt)
+        if "vira_modeling" in record["enhancements"] and not record["deviation"]:
+            practice[record["case"]] = attempt
+
+authoritative_trace = root / "content/PHVR-PEDAGOGICAL-TRACEABILITY-R01.json"
+trace = read(authoritative_trace)
+assert len(trace["modules"]) == 14
+expected_cases = {case for module in trace["modules"] for case in module["caseIds"]}
+assert set(practice) == expected_cases and len(expected_cases) == 18
+grades = {row["criterion"]: row for row in quality["criteria"]}
+expected_vira = {
+    "vira_modeling", "vira_articulation", "vira_coaching", "vira_scaffolding_fading",
+    "vira_reflection_export", "vira_exploration_variant",
+}
+assert all(expected_vira <= set(row["enhancements"]) for row in practice.values())
+
+snapshot = read(prior / "qa/W11-report-data.json")
+assert len(snapshot["operations"]) == 108 and len(snapshot["definitions"]) == 80
+assert sum(len(item["caseIds"]) for item in trace["modules"]) == 19 and len(snapshot["pairs"]) == 100
+assert sum(item["scope"]["weightProductPercent"] for item in trace["modules"]) == 100
+module_s06 = next(item for item in trace["modules"] if item["moduleId"] == "S06")
+assert module_s06["scope"]["weightProductPercent"] == 8 and module_s06["scope"]["weightRpsPercent"] == 7.5
+assert trace["researchScope"]["finalEffectivenessSelection"] is None
+
+historical = read(root / "content/W11-TRACKER-41-ALAT.json")
+card_paths = ["content/W10-MACHINE-EDUCATION.json", "content/W8-MACHINE-EDUCATION.json"]
+cards, references = {}, {}
+for relative in card_paths:
+    content = read(root / relative)
+    references.update(content["references"])
+    cards.update(content["machines"])
+assert set(cards) == set(historical["machineRecords"]) and len(cards) == 41
+
+# Only operations visible in the linked cases count. Dedicated instrument cycles are listed independently.
+workbench = {
+    "receiving": [("S01-FORM", ["scan", "function"])],
+    "balance_precision": [("S03-POWDER", ["measure"])],
+    "balance_analytical": [("S01-FORM", ["tare", "weigh"])],
+    "stability_chamber": [("S02-COMPAT", ["storage", "hold"])],
+    "mixer_ibc": [("S03-POWDER", ["load", "mix", "pair"])],
+    "mixer_drum": [("S03-POWDER", ["load", "mix", "pair"])],
+    "mixer_v": [("S03-POWDER", ["load", "mix", "pair"])],
+    "mill": [("S04-PSD", ["grind", "classify"])],
+    "wet_screen": [("S05-S06-WET-COMPARISON", ["operate_wet", "wet_screen"])],
+    "analytical_sieve": [("S04-PSD", ["classify"]), ("S06-FOUR-METHODS", ["sieve"])],
+    "hsg": [("S05-S06-WET-COMPARISON", ["operate_wet"])],
+    "fluid_bed_dryer": [("S05-S06-WET-COMPARISON", ["dry"])],
+    "roller_compactor": [("S05-DRY-DIRECT", ["lock", "compact"])],
+    "powder_flow": [("S06-FOUR-METHODS", ["flow"])],
+    "bulk_tap_density": [("S06-FOUR-METHODS", ["tap"])],
+    "moisture_loss": [("S06-FOUR-METHODS", ["dry"])],
+    "tablet_press": [("S07-PRESS", ["guard", "compress", "ipc"])],
+    "capsule_filler": [("S08-CAPSULE", ["shell", "split", "fill", "lock", "inspect"])],
+    "coating_pan": [("S10-FILM", ["load", "air", "spray", "dry", "inspect"])],
+    "sugar_pan": [("S10-SUGAR", ["prepare", "seal", "build", "smooth", "colour", "polish"])],
+    "fluid_bed_coater": [("S11-FBC", ["load", "fluidize", "spray", "dry", "collect"])],
+    "spray_dryer": [("S11-SD", ["setup", "air", "atomize", "stop", "weigh"])],
+    "hardness": [("S09-QC-PAIR", ["hardness"])],
+    "friability": [("S09-QC-PAIR", ["friability"])],
+    "disintegration": [("S09-QC-PAIR", ["disintegration"])],
+    "dissolution": [("S12-PROFILE", ["method", "load", "first", "second", "compare"])],
+    "s13_basis_mixer": [("S13-SUP", ["condition", "mix", "fill"]), ("S13-OVU", ["condition", "mix", "fill"])],
+    "s13_mold_supp": [("S13-SUP", ["mold", "fill", "cool", "inspect"])],
+    "s13_mold_ovu": [("S13-OVU", ["mold", "fill", "cool", "inspect"])],
+    "mini_chiller": [("S13-SUP", ["cool", "inspect"]), ("S13-OVU", ["cool", "inspect"])],
+}
+integrated_tools = {
+    "hsg": ("W12-HSG-TRAINING.png","Peragaan proses serta parameter, start dan jeda dari rute Learning."),
+    "fluid_bed_dryer": ("W12-FBD-PART.png","Fokus filter, kontrol jumlah isi, start, jeda, lanjut dan stop."),
+    "roller_compactor": ("W12-ROLLER.png","Pemilihan pasangan rol dari panel mesin."),
+    "fluid_bed_coater": ("W12-FLUID-BED-COATER.png","Inspeksi bagian mesin pada rute Learning."),
+    "tablet_press": ("W12-S07-PRACTICE.png","Gestur objek dan penyelesaian Practice dengan Vira."),
+    "hplc": ("W12-HPLC-OPERASI.png","Fokus kromatogram, kesiapan aliran, vial, interlock dan stop."),
+}
+packing = {"strip_machine":"strip", "blister_machine":"blister", "cartoner":"cartoner"}
+gaps = {key for key, row in historical["machineRecords"].items() if row["wave11Coverage"]["operations"] == "NOT_RUN"}
+assert len(gaps) == 15 and gaps <= set(controller["machines"])
+
+machine_rows = []
+for key, source in historical["machineRecords"].items():
+    card = cards[key]
+    operations, images = [], []
+    control = controller["machines"].get(key)
+    if control:
+        operations.append({"scope": "CONTROLLER", "receipt": "qa/W12-EQUIPMENT-CONTROLS.json",
+                           "actions": control["checks"], "actual": control["observed"]})
+    for case, actions in workbench.get(key, []):
+        record = practice[case]
+        if key in ("mixer_drum", "mixer_v"):
+            variant = "W9.Mixer.Drum" if key == "mixer_drum" else "W9.Mixer.V"
+            record = next(item for item in attempts if item["case"] == case and variant in item["enhancements"])
+        exercised = [action for action in actions if action in record["order"]]
+        if exercised:
+            operations.append({"scope": "PRACTICE_BROWSER_FIXTURE", "case": case, "actions": exercised, "receipt": record["receipt"]})
+    if key in integrated_tools:
+        image, details = integrated_tools[key]
+        assert (qa / image).is_file()
+        operations.append({"scope": "COMPILED_LEARNING_BROWSER", "actions": [details], "receipt": "qa/W12-INTEGRATED-RELEASE.json"})
+        images.append("qa/" + image)
+    kind = packing.get(key)
+    if kind:
+        path = qa / ("W12-final-equipment-" + kind) / "RESULT.json"
+        if path.is_file():
+            record = read(path)
+            if record["status"] == "PASS" and record["build"] == accepted["inputs"]["normal"]:
+                operations.append({"scope": "COMPILED_GALLERY_BROWSER", "actions": record["checks"], "receipt": path.relative_to(root).as_posix()})
+                images.extend("qa/" + name for name in record["captures"][:2])
+    refs = [references[ref] for ref in card["references"] if ref in references and references[ref]["url"].startswith("https://")]
+    assert operations, key
+    machine_rows.append({
+        "id": key, "name": source["title"], "contexts": source["contexts"], "modules": source["moduleIds"],
+        "card": source["educationCard"], "operation_evidence": operations, "images": images,
+        "wave11_gap": key in gaps, "component_review": list(card["explorer"]["componentPurpose"]),
+        "references": refs, "review_criteria": ["Bandingkan siluet, proporsi dan posisi komponen pada sudut pandang yang setara.",
+            "Telusuri gerak antarkomponen, aliran dan interlock pada model dan acuan yang relevan."],
+        "status": "TECHNICAL_SCOPED", "visual_OEM": "PENDING", "physical": "NOT_RUN", "owner_acceptance": "PENDING",
+    })
+assert len(machine_rows) == 41
+machine_summary = {
+    "equipment": 41, "with_current_function_evidence":len(machine_rows), "priority_gaps_with_controller_proof":len(gaps),
+    "compiled_machine_scope":sum(any(item["scope"].startswith("COMPILED_") for item in row["operation_evidence"]) for row in machine_rows),
+    "pending_visual_oem_acceptance":41, "physical_scope": "NOT_RUN",
+}
+write(qa / "W12-TRACKER-41-ALAT.json", {
+    "status": "TECHNICAL_SCOPED", "same_compiled_scope": accepted["inputs"], "summary":machine_summary, "machines":machine_rows,
+})
+
+definitions = {
+    "RPS_OBE": ("RPS–OBE","Pastikan skenario, bukti, kriteria dan agregat dapat ditelusuri untuk modul.",
+        "Tautan skenario dan kriteria terbaca. Kandidat indikator dan CPL menunggu pengesahan."),
+    "CAMIL": ("CAMIL","Amati respons objek dan kendali pada tugas. Siapkan pengukuran dengan instrumen penelitian yang disetujui.",
+        "Affordance tugas teramati di browser latihan. Konstruk psikologis belum diukur."),
+    "TPACK": ("TPACK","Uji bahwa kendali 3D dan umpan balik mendukung tindakan proses yang menjadi tujuan materi.",
+        "Kontrol objek, pencatatan hasil dan pembacaan konteks teruji pada skenario."),
+    "COGNITIVE_APPRENTICESHIP": ("Cognitive Apprenticeship","Periksa peragaan, arahan kontekstual, fading, alasan, refleksi dan eksplorasi ulang.",
+        "Enam perilaku teruji pada Practice. Suara Vira dan kesetaraan perangkat fisik menunggu pengujian."),
+    "CPOB": ("CPOB","Cocokkan identitas, batas kewenangan, catatan, interlock dan tanggapan penyimpangan dengan tindakan yang relevan.",
+        "Jejak operasi dan pemeriksaan teknis latihan tersedia. Validator harus menilai kesesuaian CPOB kasus."),
+}
+foundation_rows = []
+for module in trace["modules"]:
+    cases = module["caseIds"]
+    for key, binding in module["foundations"].items():
+        name, acceptance, findings = definitions[key]
+        refs = sorted({practice[case]["receipt"] for case in cases})
+        if key in ("RPS_OBE", "CPOB"):
+            refs.append(scoring_path.relative_to(root).as_posix())
+        foundation_rows.append({
+            "id": module["moduleId"]+"-"+key, "module":module["moduleId"], "title":module["title"], "foundation":name,
+            "source":module["dissertationAlignment"], "source_reference_ids":binding["referenceIds"],
+            "acceptance":acceptance,"technical_observation":findings,"cases":cases,"evidence":refs,
+            "browser_scope":"practice_fixture", "validation":"PENDING", "official_score":False,
+        })
+assert len(foundation_rows) == 70
+write(qa / "W12-PEDAGOGICAL-ACCEPTANCE.json", {
+    "source": authoritative_trace.relative_to(root).as_posix(), "source_sha256": sha(authoritative_trace),
+    "dissertation": trace["dissertation"]["requested"]["sha256"], "modules":14, "cases":18,
+    "technical_receipts": [{"path": "qa/"+path, "sha256": sha(qa / path)} for path in practice_receipts],
+    "fixture_js_sha256": practice_pin, "current_practice":list(practice.values()), "rows":foundation_rows,
+    "research_outcome_measured":False, "official_academic_score":False,
+})
+
+validation_rows = []
+
+
+def review(identifier, version, scope, condition, evidence):
+    validation_rows.append([identifier, version, scope, condition, evidence, "", "Menunggu validator", "", ""])
+
+
+for row in machine_rows:
+    view = ", ".join(row["component_review"][:5])
+    review("W13-M-"+row["id"], "W12 normal/Learning R02", "Mesin dan OEM · "+row["name"],
+           "Bandingkan proporsi dan posisi "+view+". Periksa gerak, aliran, interlock serta kemudahan pengenalan.",
+           "qa/W12-TRACKER-41-ALAT.json")
+for row in quality["criteria"]:
+    key = row["criterion"]
+    review("W13-R-"+key, "Rubrik draf v1", "Rubrik dan kalibrasi antarpenilai · "+key,
+           "Nilai satu bukti secara independen pada level 0–4. Bandingkan alasan, keluaran pemeriksaan objektif dan deskriptor.",
+           scoring_path.relative_to(root).as_posix())
+for row in foundation_rows:
+    review("W13-P-"+row["id"], "Bab IV Wave 10 · Traceability R01", row["module"]+" · "+row["foundation"],
+           row["acceptance"], "qa/W12-PEDAGOGICAL-ACCEPTANCE.json")
+for name, modes, acceptance in [
+    ("D01", "Desktop/Laptop", "Jalankan fokus bagian, HMI, tahan, jeda dan pemulihan dengan mouse atau keyboard."),
+    ("D02", "Android sentuh", "Jalankan APK build 14, handoff XR, kontrol sentuh potret/lanskap dan baca hasil sendiri."),
+    ("D03", "Android Cardboard", "Jalankan tatapan, dwell, tombol HMI dan kembali dari jeda menggunakan viewer fisik."),
+    ("D04", "Meta Quest 3", "Jalankan ray, grab/release, tindakan HMI, jeda, pindah ruang dan simpan progres di perangkat fisik."),
+]:
+    review("W13-"+name, "W12 R02 / APK 14", modes, acceptance, "qa/W11-XR-DEVICE-MECHANISMS.json")
+for suffix, scope, condition, evidence in [
+    ("FM","Materi farmasetika","Cocokkan isi kasus dan pendekatan skala dengan referensi ahli serta RPS.", "content/PHVR-PEDAGOGICAL-TRACEABILITY-R01.json"),
+    ("QC","Metode QC","Audit persiapan, satuan, data mentah dan batas interpretasi per metode.", "qa/W12-EQUIPMENT-CONTROLS.json"),
+    ("QBD","Profil QbD","Audit rancangan, delapan run, model sintetis, perbedaan Practice/Assessment, dan histori.", "backend-main/app/resources/obe/PHVR-SYNTHETIC-SCIENTIFIC-MODELS.json"),
+    ("UX","Penerimaan Owner","Tinjau keterbacaan, proporsi mesin, pengalaman interaktif dan kelancaran di perangkat sasaran.", "qa/W12-INTEGRATED-RELEASE.json"),
+]:
+    review("W13-"+suffix, "Kandidat Wave 12", scope, condition, evidence)
+with (validation / "W13-REGISTER-VALIDASI.csv").open("w", newline="", encoding="utf-8-sig") as stream:
+    writer = csv.writer(stream)
+    writer.writerow(["ID", "Versi", "Lingkup", "Kriteria penerimaan", "Bukti awal", "Reviewer", "Keputusan", "Tindakan koreksi", "Tanggal"])
+    writer.writerows(validation_rows)
+
+objective = [row for row in quality["criteria"] if row["objective_checks"]]
+summary = {
+    "checks":len(accepted["phases"]), "modules":14,"cases":18,"module_case_links":19,"practice_actions":108,
+    "criteria":72,"criteria_objective_or_hybrid":len(objective),
+    "criterion_case_links":sum(len(row["cases"]) for row in quality["criteria"]),
+    "alternative_signatures":sum(len(case["alternate_patterns"]) for row in quality["criteria"] for case in row["cases"]),
+    "review_pairs":sum(bool(case["faculty_level_points"]) for row in quality["criteria"] for case in row["cases"]),
+    "assessment_aggregate_fixture":aggregate["draft_points"],"maria_stage_checks":len(wire["checks"]),
+    "validation_rows":len(validation_rows), "foundations":70, "machine":machine_summary,
+}
+assert summary["criterion_case_links"] == 100 and summary["criteria_objective_or_hybrid"] == 66
+write(qa / "W12-REPORT-DATA.json", {
+    "summary":summary,"products":accepted["inputs"],"baseline":snapshot,"equipment":machine_rows,
+    "foundations":foundation_rows,"scoring":quality["criteria"],"device_evidence":adapters["evidence"],
+    "validator_rows":validation_rows,"official_score":False,
+})
+print(json.dumps(summary, ensure_ascii=False))

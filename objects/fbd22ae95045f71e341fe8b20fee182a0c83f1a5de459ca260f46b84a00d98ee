@@ -1,0 +1,25 @@
+# Wave 10 Assessment backend
+
+The local candidate uses the frozen Wave 9 object plan and criterion catalog byte for byte. New S08–S14 trials capture the versioned evidence profile. The existing PHVR_RND_OPERATOR_RECORD_1 worksheet remains the client contract. Learner responses, action ledgers and server-generated readings retain separate provenance. Authorized Wave 10 trials expose technical_readbacks with sample and result references, method versions, input values, units, formulas and validity. The typed criteria retain their pinned sources and shapes.
+
+- S08 uses the semi-automatic cycle and requires separate learner entries for the semi-automatic machine and automatic comparator. The IPC fixture identifies six capsule units from the accepted lot.
+- S09 records each instrument task individually. Five distinct valid method families and both forms are required. Repeated runs link to the original and use the same method identity. Invalid measurements stay in the readback. The report includes the repeat trace. The proposed cap of 69 requires academic approval and never enters a score.
+- S10 uses distinct film and sugar pan models and retains phase and defect references. The 70% film and 30% sugar allocation applies to learning.
+- S11 uses separate fluid-bed and spray-dryer fixtures with material, process and diagnostic evidence. The technical record retains actual HOLD and corrective event references when present.
+- S12 captures a tablet, capsule and granule comparison separately, with two scheduled samples per form, actual action timestamps, signal units, normalization and retry linkage.
+- S13 retains ten distinct cavities per process, separate suppository and ovule lots, synthetic mold calibration and individual unit inspection results.
+- S14 requires the learner to configure two factors and explicitly run four factorial points, three center replicates and an independent confirmation. The model derives factorial effects, the center sample standard deviation, the confirmation prediction and its residual.
+
+Instrument performance, model assumptions, thresholds and academic rubric scoring remain subject to validation. Official grade and attainment remain disabled.
+
+## Local verification
+
+Set the existing QA switches PHARMVR_RND_QA_OBJECT_ASSESSMENT, PHARMVR_RND_QA_OPERATOR_RECORDS, PHARMVR_RND_QA_XR_REVIEWER, PHARMVR_RND_QA_HSG_ASSESSMENT, PHARMVR_RND_QA_HSG_WORKFLOW, PHARMVR_RND_QA_ANALYTIC_DRAFT, PHARMVR_RND_QA_CONTEXTUAL_DRAFT and PHARMVR_RND_QA_METHOD_AWARE_REPEAT to 1. From the backend directory, run `python qa/run_mariadb.py --port 8876 -- python qa/W10-native.py`. The launcher seeds a private loopback database and verifies its identity before application writes. The native receipt, case matrix and individual own-result envelopes are written to qa. Exclude isolated runtime files from exported evidence.
+
+The separate HOLD, correction and incomplete-cavity checks use PHARMVR_RND_QA_OBJECT_DEVIATION=1 with the object, worksheet and XR reviewer QA switches. Run `python qa/run_mariadb.py --port 8893 -- python qa/W10-native.py --faults`.
+
+## Private staging configuration
+
+PHARMVR_RND_PRIVATE_STAGING_OBJECT_ENABLED defaults to false. A separately authorized staging review would use APP_ENV=staging and APP_DEBUG=false with PHARMVR_RND_PILOT_ENABLED, PHARMVR_RND_AUTHORIZED_STAGING_REVIEWER, PHARMVR_RND_OBJECT_ASSESSMENT_ENABLED, PHARMVR_RND_XR_REVIEWER_ENABLED and the private staging switch explicitly enabled. PHARMVR_RND_OPERATOR_RECORDS_ENABLED controls worksheet availability. A reviewer must be the active technical subject with a current technical_learning_grants row and matching technical fixture learning_data_purposes, scene, module, cohort, captured RPS hash and assignment revision. The reviewer needs a current Sanctum parent credential bearing exactly rnd:assessment-review and an explicit expiry within eight hours of issuance. WebXR handoff retains that parent lineage. A general wildcard login token, its derived XR credential and a credential without expiry fail the private object gate. Faculty read authority remains bound to the assigned cohort.
+
+For the local staging configuration test, set PHARMVR_RND_QA_APP_ENV=staging, PHARMVR_RND_QA_STAGING_REVIEWER=1, PHARMVR_RND_QA_PRIVATE_STAGING_OBJECT=1 and the three object, worksheet and XR reviewer QA switches. From the backend directory, run `python qa/run_mariadb.py --port 8881 -- python qa/W10-staging-admission.py`. The verified configuration stays local pending separate staging authorization.

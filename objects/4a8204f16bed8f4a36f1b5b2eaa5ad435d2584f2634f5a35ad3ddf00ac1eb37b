@@ -1,0 +1,24 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\Schema\Blueprint;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        // DDL is a separate operation, not a transactionally reversible backfill.
+        if (DB::getDriverName() !== 'mysql') throw new RuntimeException('MySQL-only identity DDL; use explicit fixture schema for other engines.');
+        if (Schema::hasColumn('users', 'email_identity_key')) throw new RuntimeException('Unexpected partial identity schema; inspect before continuing.');
+        DB::statement('ALTER TABLE users ADD email_identity_key VARBINARY(191) NULL, ADD UNIQUE INDEX users_email_identity_key_unique (email_identity_key)');
+    }
+    public function down(): void
+    {
+        if (config('onboarding.enabled')) throw new RuntimeException('Disable feature and review preservation/rollback before identity DDL rollback.');
+        Schema::table('users', function (Blueprint $table) {
+            $table->dropUnique('users_email_identity_key_unique');
+            $table->dropColumn('email_identity_key');
+        });
+    }
+};

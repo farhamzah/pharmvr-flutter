@@ -1,0 +1,434 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {createHash} = require('node:crypto');
+const http = require('node:http');
+const path = require('node:path');
+const esbuild = require('../xr/node_modules/esbuild');
+const {chromium,devices} = require(process.env.PHVR_W7_PLAYWRIGHT ??
+  'C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+
+const qa = __dirname;
+const wave10Equipment = process.argv.includes('--wave10-equipment');
+const lane=wave10Equipment?'W10-EQUIPMENT':process.argv.includes('--ray')?'RAY':process.argv.includes('--activity')?'ACTIVITY':process.argv.includes('--stations')?'STATIONS':
+  process.argv.includes('--hplc')?'HPLC':process.argv.includes('--workshops')?'WORKSHOPS':
+  process.argv.includes('--press')?'PRESS':process.argv.includes('--density')?'DENSITY':null;
+const assets = path.resolve(qa,'../xr/public');
+const result = esbuild.buildSync({
+  entryPoints:[path.join(qa,'W9-XR-device-fixture.tsx')],
+  nodePaths:[path.resolve(qa,'../xr/node_modules')],
+  bundle:true,write:false,minify:true,format:'iife',jsx:'automatic',
+  loader:{'.glb':'file','.woff':'file','.woff2':'file','.png':'file','.svg':'file'},
+  outfile:path.join(qa,'fixture.js'),
+  define:{'process.env.NODE_ENV':'"production"','import.meta.env':JSON.stringify({
+    DEV:false,BASE_URL:'/',MODE:'production',VITE_DEPLOYMENT_PROFILE:'AUTHENTICATED_STAGING',VITE_RND_EXPLORER_RELEASE:'true',
+    VITE_API_BASE_URL:'https://api.fixture.invalid/api/v1',VITE_MAIN_APP_BASE_URL:'https://student.fixture.invalid',
+  })},
+});
+const byName = new Map(result.outputFiles.map(file=>['/'+path.basename(file.path),file.contents]));
+const html='<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Uji input PharmVR</title><style>body{margin:0}#root{width:100vw;height:100dvh;touch-action:none}#fixture-device{position:fixed;bottom:0;left:0;z-index:20000;display:flex;max-width:100%;background:#e6efea;font:12px sans-serif}#fixture-device button{min-height:32px}</style><link rel="stylesheet" href="/fixture.css"><div id="root"></div><script src="/fixture.js"></script>';
+const mime={'.css':'text/css','.js':'text/javascript','.glb':'model/gltf-binary','.woff':'font/woff','.png':'image/png','.svg':'image/svg+xml'};
+const requests=[],errors=[],evidence=[];
+const teachingSource=JSON.parse(fs.readFileSync(path.join(qa,'../content/W8-MACHINE-EDUCATION.json'),'utf8'));
+const teachingPacket=JSON.stringify(Object.fromEntries(Object.entries(teachingSource.machines).map(([id,item])=>[id,{
+  componentPurpose:item.explorer.componentPurpose,cutawayFocus:item.explorer.cutawayFocus,
+  hmi:item.training.hmi,vira:item.training.vira,observe:item.training.observe,practice:item.practice,
+}])));
+const server=http.createServer((req,res)=>{
+  const pathname=new URL(req.url,'http://localhost').pathname;
+  requests.push([req.method,pathname]);
+  if(pathname==='/'){res.setHeader('content-type','text/html');return res.end(html);}
+  if(pathname==='/rnd-learning/machines/education.json'){res.setHeader('content-type','application/json');return res.end(teachingPacket);}
+  const lesson=pathname.match(/^\/rnd-learning\/(hsg|candidates)\/(explorer|training|practice)\.json$/);
+  if(lesson){
+    const source=path.join(qa,'../baseline-content',(lesson[1]==='hsg'?'hsg':'candidate')+'-machine-'+lesson[2]+'.v1.json');
+    res.setHeader('content-type','application/json');return res.end(fs.readFileSync(source,'utf8').replace(/^\uFEFF/,''));
+  }
+  const raw=byName.get(pathname);
+  if(raw){res.setHeader('content-type',mime[path.extname(pathname)]??'application/octet-stream');return res.end(raw);}
+  const file=path.resolve(assets,'.'+pathname);
+  if(file.startsWith(assets+path.sep)&&fs.existsSync(file)&&fs.statSync(file).isFile()){
+    res.setHeader('content-type',mime[path.extname(file)]??'application/octet-stream');return fs.createReadStream(file).pipe(res);
+  }
+  return res.writeHead(404).end();
+});
+const waits=(ms)=>new Promise(resolve=>setTimeout(resolve,ms));
+const screenshot=(page,name)=>page.screenshot({path:path.join(qa,(wave10Equipment?'W10-XR-':'W9-XR-')+name+'.png'),timeout:15000});
+const method=(page,label,...args)=>page.evaluate(({label,args})=>window.deviceQA[label](...args),{label,args});
+const controls=(page,name)=>page.getByRole('button',{name,exact:true});
+const sample=page=>method(page,'sample');
+const progress=(page,n,total)=>page.getByTestId('wave6-activity-progress').filter({hasText:n+' dari '+total+' operasi terekam'}).waitFor();
+const nativeWait=(page,key,prefix='')=>page.waitForFunction(({key,prefix})=>window.deviceQA?.sample()?.panels.includes(prefix+key),{key,prefix},{timeout:7500});
+const metrics=page=>page.evaluate(async()=>{
+  const deltas=[];
+  for(let i=0,old=null;i<=36;i++){
+    const now=await new Promise(requestAnimationFrame);
+    if(old!==null)deltas.push(now-old);
+    old=now;
+  }
+  deltas.sort((a,b)=>a-b);
+  return {fixtureReadyMs:performance.getEntriesByName('phvr-fixture-ready')[0]?.startTime??null,
+    sampleFrames:deltas.length,medianFrameTimeMs:deltas[Math.floor(deltas.length*.5)],
+    p95FrameTimeMs:deltas[Math.floor(deltas.length*.95)],usedJsHeapMiB:performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):null};
+});
+async function downloadEvidence(page) {
+  await page.locator('#fixture-device').evaluate(node=>{node.style.display='none';});
+  const [download]=await Promise.all([
+    page.waitForEvent('download',{timeout:10000}),
+    controls(page,'Unduh catatan latihan').click({timeout:10000}),
+  ]);
+  return JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+}
+let origin='';
+
+async function launchPage(context,query){
+  const page=await context.newPage();
+  page.on('pageerror',e=>errors.push(e.stack??e.message));
+  await page.route('**/*',route=>{
+    const address=route.request().url();
+    return address.startsWith(origin)||address.startsWith('blob:'+origin)?route.continue():route.abort();
+  });
+  await page.goto(origin+'/?'+query);
+  await page.waitForFunction(()=>window.deviceQA);
+  assert.equal(await page.locator('canvas').count(),1);
+  await page.evaluate(()=>performance.mark('phvr-fixture-ready'));
+  return page;
+}
+async function sensor(page,policy='granted'){
+  await page.evaluate(policy=>{
+    Object.defineProperty(window,'orientation',{value:0,configurable:true});
+    Object.defineProperty(DeviceOrientationEvent,'requestPermission',{value:async()=>policy,configurable:true});
+  },policy);
+  await controls(page,'Nyalakan stereo').click();
+  await page.evaluate(()=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha:0,beta:90,gamma:0})));
+  if(policy==='granted'){
+    await page.locator('output[data-stereo="true"]').waitFor();
+    await page.waitForFunction(()=>window.deviceQA.sample().eyes.length===2);
+  }else{
+    await page.locator('output').filter({hasText:'Izin sensor ditolak'}).waitFor();
+    assert.equal(await page.locator('output').getAttribute('data-stereo'),'false');
+  }
+}
+async function gaze(page,name){
+  await method(page,'sensor',name);
+  if(wave10Equipment){
+    const interactable=name.replace('w7-object-hit-','w7-object-');
+    await page.waitForFunction(id=>{
+      const sample=window.deviceQA.sample();
+      return sample.gaze===id&&sample.gazeFill>0;
+    },interactable,{timeout:7000});
+    await page.waitForFunction(id=>{
+      const sample=window.deviceQA.sample();
+      return sample.gaze===id&&sample.gazeFill===0;
+    },interactable,{timeout:8000});
+    return;
+  }
+  await waits(1560);
+}
+async function ray(page,name,event='select'){
+  await method(page,'aimRay',name);
+  const hitId=name.replace('w7-object-hit-','w7-object-');
+  const binding={select:'onSelect',squeezestart:'onSqueezeStart',squeezeend:'onSqueezeEnd'}[event];
+  await page.waitForFunction(({hitId,binding})=>{
+    const state=window.deviceQA.sample();
+    return state.ray.includes(hitId)&&state.rayBindings.includes(binding);
+  },{hitId,binding},{timeout:8000});
+  await method(page,'rayEvent',event);
+}
+function distance(a,b){return Math.hypot(...a.map((n,i)=>n-b[i]));}
+
+async function cardboardActivity(browser){
+  const context=await browser.newContext({...devices['Pixel 7'],viewport:{width:844,height:390},deviceScaleFactor:1,acceptDownloads:true});
+  const page=await launchPage(context,'case=S13-OVU');
+  try{
+    await sensor(page,'denied');
+    await page.getByTestId('wave6-activity-panel').waitFor();
+    await sensor(page);
+    const [left,right]=(await sample(page)).eyes;
+    assert.equal(left.viewport[0],0);
+    assert.equal(right.viewport[0],left.viewport[2]);
+    assert.ok(distance(left.pose,right.pose)>.04&&distance(left.pose,right.pose)<.09);
+    const before=await sample(page);
+    await gaze(page,'rd-w8-practice-S13-OVU:begin');
+    await nativeWait(page,'value-ovu','rd-w8-practice-S13-OVU:');
+    await gaze(page,'rd-w8-practice-S13-OVU:value-ovu');
+    await gaze(page,'w7-object-hit-S13-OVU-form');
+    await gaze(page,'w7-object-hit-S13-OVU-mold');
+    await nativeWait(page,'value-minimum','rd-w8-practice-S13-OVU:');
+    const after=await sample(page);
+    assert.ok(distance(before.facing,after.facing)>.05);
+    assert.deepEqual(before.workbench,after.workbench);
+    await screenshot(page,'cardboard-workbench');
+    const observations=await metrics(page);
+    await page.setViewportSize({width:390,height:844});
+    await page.locator('output[data-stereo="false"]').waitFor();
+    await progress(page,1,8);
+    const document=await downloadEvidence(page);
+    assert.equal(document.observations[0].supplied,'ovu');
+    assert.deepEqual(document.observations[0].object_gesture.interaction,{
+      device_mode:'android_cardboard',input_method:'orientation_gaze',assistance:'practice_guided',scenario_revision:document.canonical_revision,
+    });
+    evidence.push({mode:'android_cardboard',scenario:'S13-OVU',checks:[
+      'permission_denial_keeps_touch','render_tracks_two_distinct_eye_poses_and_viewports','sensor_turn_changes_camera',
+      'workbench_stays_world_anchored','dwell_starts_practice_sets_instrument_and_commits_object_pair','portrait_fallback_preserves_operation',
+    ],eyeSeparation:distance(left.pose,right.pose),firstOperation:'mold',observations});
+  }catch(error){console.error(JSON.stringify(await sample(page).catch(()=>null)));await screenshot(page,'STOP-cardboard').catch(()=>{});throw error;}
+  finally{await context.close();}
+}
+
+async function landscapeTouch(browser){
+  const context=await browser.newContext({...devices['Pixel 7'],viewport:{width:844,height:390},deviceScaleFactor:1,acceptDownloads:true});
+  const page=await launchPage(context,'case=S01-FORM');
+  try{
+    const panel=page.getByTestId('wave6-activity-panel');
+    await controls(page,'Mulai praktik').click();
+    await panel.getByRole('combobox',{name:'Bentuk sediaan model'}).selectOption('tablet');
+    const start=await method(page,'pointer','w7-object-hit-S01-FORM-api');
+    const end=await method(page,'pointer','w7-object-hit-S01-FORM-formula');
+    assert.equal(await page.evaluate(p=>document.elementFromPoint(p.x,p.y)?.tagName,start),'CANVAS');
+    assert.equal(await page.evaluate(p=>document.elementFromPoint(p.x,p.y)?.tagName,end),'CANVAS');
+    const protocol=await context.newCDPSession(page);
+    await protocol.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:1}]});
+    for(let i=1;i<=6;i++)await protocol.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{
+      id:1,x:start.x+(end.x-start.x)*i/6,y:start.y+(end.y-start.y)*i/6,
+    }]});
+    await protocol.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await progress(page,1,6);
+    const data=await downloadEvidence(page);
+    assert.equal(data.observations[0].object_gesture.interaction.input_method,'touch');
+    assert.equal(data.observations[0].object_gesture.interaction.device_mode,'android_touch');
+    await screenshot(page,'android-landscape-drag');
+    evidence.push({mode:'android_touch',scenario:'S01-FORM',checks:['landscape_split_keeps_canvas_targets_visible','drag_dispatches_source_and_destination'],observations:await metrics(page)});
+  }finally{await context.close();}
+}
+
+async function cardboardFbd(browser){
+  const context=await browser.newContext({...devices['Pixel 7'],viewport:{width:844,height:390},deviceScaleFactor:1});
+  const page=await launchPage(context,'machine=fbd');
+  const head='rd-w8-station-fbd:';
+  try{
+    await page.locator('[data-w7-model="ready"]').waitFor();
+    await sensor(page);
+    await gaze(page,'rd-w7-part-fbd-0');
+    await page.waitForFunction(()=>window.deviceQA.sample().machine.focus===0,undefined,{timeout:6500});
+    await gaze(page,head+'mode-Practice');
+    await nativeWait(page,'power',head);
+    await gaze(page,head+'power');
+    await gaze(page,head+'load');
+    await page.waitForFunction(()=>window.deviceQA.sample().machine.phase==='loaded');
+    await gaze(page,head+'start');
+    await page.waitForFunction(()=>window.deviceQA.sample().machine.running);
+    await screenshot(page,'cardboard-fbd');
+    const observations=await metrics(page);
+    await gaze(page,head+'stop');
+    await page.waitForFunction(()=>!window.deviceQA.sample().machine.running);
+    evidence.push({mode:'android_cardboard',machine:'fbd',checks:['part_focus','HMI_mode','power','load','start','stop'],observations});
+  }catch(error){console.error(JSON.stringify(await sample(page).catch(()=>null)));await screenshot(page,'STOP-station').catch(()=>{});throw error;}
+  finally{await context.close();}
+}
+
+async function xrController(browser){
+  const context=await browser.newContext({viewport:{width:1170,height:760},acceptDownloads:true});
+  const scenario=wave10Equipment?'S08-CAPSULE':'S01-FORM';
+  const configuration=wave10Equipment?'capA':'tablet';
+  const firstObject=wave10Equipment?'shell':'api';
+  const secondObject=wave10Equipment?'work':'formula';
+  const object='w7-object-hit-'+scenario+'-';
+  const page=await launchPage(context,'case='+scenario);
+  const head='rd-w8-practice-'+scenario+':';
+  try{
+    await method(page,'connectRay');
+    await nativeWait(page,'begin',head);
+    await ray(page,head+'begin');
+    if(wave10Equipment)await ray(page,object+'filler-auto');
+    await nativeWait(page,'value-'+configuration,head);
+    await ray(page,head+'value-'+configuration);
+    await ray(page,object+firstObject,'squeezestart');
+    const haveGrip=await page.waitForFunction(()=>window.deviceQA.sample().controllerGrip,undefined,{timeout:1600})
+      .then(()=>true,error=>{if(error.name==='TimeoutError')return false;throw error;});
+    if(haveGrip){
+      await ray(page,object+secondObject,'squeezeend');
+    }else{
+      await ray(page,object+firstObject);
+      await ray(page,object+secondObject);
+    }
+    await page.waitForFunction(()=>!window.deviceQA.sample().grip);
+    await page.locator('#fixture-device').evaluate(node=>{node.style.display='none';});
+    await screenshot(page,'xr-ray-workbench');
+    const observations=await metrics(page);
+    await method(page,'disconnectRay');
+    await progress(page,1,wave10Equipment?5:6);
+    const document=await downloadEvidence(page);
+    assert.equal(document.observations[0].supplied,configuration);
+    if(wave10Equipment)assert.deepEqual(document.observations.map(item=>item.operation),['shell']);
+    assert.equal(document.observations[0].object_gesture.interaction.input_method,'xr_ray');
+    assert.equal(document.observations[0].object_gesture.interaction.device_mode,'webxr_immersive');
+    evidence.push({mode:'webxr_immersive',scenario,checks:[
+      'XR5_real_intersection_path_with_emulated_controller','ray_panel',
+      ...(haveGrip?['grip_proxy_appears','grip_release_commits_object_pair']:['ray_select_then_target_commits_object_pair']),
+      'same_workbench_progress_returns_to_screen',
+      ...(wave10Equipment?['automatic_comparison_selected_without_canonical_progress','shell_size_selected_and_recorded']:[]),
+    ],grip:haveGrip?'OBSERVED':'NOT_REPEATABLE',
+    hardware:'NOT_RUN',emulation:'XR5 controller target ray events. No native XR compositor or physical tracking.',observations});
+  }catch(error){console.error(JSON.stringify(await sample(page).catch(()=>null)));await screenshot(page,'STOP-ray').catch(()=>{});throw error;}
+  finally{await context.close();}
+}
+
+async function desktopHplc(browser){
+  const context=await browser.newContext({viewport:{width:1440,height:850}});
+  const page=await launchPage(context,'machine=hplc');
+  const panel=page.locator('[data-rd-w7-panel="hplc"]');
+  const command=id=>panel.locator('[data-w7-command="'+id+'"]');
+  try{
+    await page.locator('#fixture-device').evaluate(node=>{node.style.display='none';});
+    await panel.locator('[data-w8-education=hplc]').waitFor();
+    await panel.getByText('Peta bagian dan jalur model',{exact:true}).click();
+    assert.ok((await panel.locator('[data-w8-education=hplc] dt').count())>1);
+    await controls(page,'Training').click();
+    await panel.getByText('Bedakan setelan dan hasil',{exact:true}).waitFor();
+    assert.ok((await panel.locator('[data-w8-education=hplc] li').count())>1);
+    await panel.getByText('Bagian mesin',{exact:true}).click();
+    await controls(page,'Kolom').click();
+    assert.equal(await panel.locator('[data-w7-part]').getAttribute('data-w7-part'),'2');
+    await controls(page,'Tampilkan jalur pada model').click();
+    assert.equal(await controls(page,'Sembunyikan jalur pada model').getAttribute('aria-pressed'),'true');
+
+    const traceVideo=page.evaluate(async()=>{
+      const stream=document.querySelector('canvas').captureStream(24);
+      const recorder=new MediaRecorder(stream,{mimeType:'video/webm'});
+      const chunks=[];
+      recorder.ondataavailable=event=>chunks.push(event.data);
+      const payload=new Promise(resolve=>{
+        recorder.onstop=()=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result.split(',')[1]);
+          reader.readAsDataURL(new Blob(chunks,{type:'video/webm'}));
+        };
+      });
+      recorder.start();
+      setTimeout(()=>recorder.stop(),7500);
+      const recording=await payload;
+      stream.getTracks().forEach(track=>track.stop());
+      return recording;
+    });
+    assert.equal(await command('start').isEnabled(),false);
+    for(const id of ['power','prepare','guard','load']){
+      await command(id).click();
+      assert.equal(await command('start').isEnabled(),false);
+    }
+    await command('guard').click();
+    await command('start').click();
+    await page.waitForFunction(()=>document.querySelector('[data-rd-w7-panel="hplc"]').dataset.running==='true');
+    await panel.getByText('Ikuti jalur sampel. Amati puncak yang muncul bertahap pada kromatogram.',{exact:true}).waitFor();
+    await screenshot(page,'desktop-hplc');
+    const observations=await metrics(page);
+    const video=Buffer.from(await traceVideo,'base64');
+    assert.ok(video.length>10000);
+    fs.writeFileSync(path.join(qa,'W9-XR-desktop-hplc.webm'),video);
+    await command('stop').click();
+    await page.waitForFunction(()=>document.querySelector('[data-rd-w7-panel="hplc"]').dataset.running==='false');
+    evidence.push({mode:'desktop',machine:'hplc',checks:[
+      'learning_projection_explorer_and_training','column_focus','process_path_overlay_toggle','start_interlock',
+      'prime_load_close_start_chromatogram_stop','local_canvas_recording',
+    ],video:{file:'W9-XR-desktop-hplc.webm',bytes:video.length,sha256:createHash('sha256').update(video).digest('hex')},observations});
+  }finally{await context.close();}
+}
+
+async function desktopPress(browser){
+  const context=await browser.newContext({viewport:{width:1440,height:850}});
+  const page=await launchPage(context,'machine=press');
+  const panel=page.locator('[data-rd-w7-panel="press"]');
+  const workshop=panel.locator('[data-w9-press-workshop]');
+  const command=id=>panel.locator('[data-w7-command="'+id+'"]');
+  try{
+    await page.locator('#fixture-device').evaluate(node=>{node.style.display='none';});
+    await page.locator('[data-w7-model="ready"]').waitFor();
+    await controls(page,'Training').click();
+    assert.equal(await controls(page,'Training').getAttribute('aria-pressed'),'true');
+    const pressure=workshop.getByLabel('Tekanan relatif (indeks)');
+    await pressure.click();
+    await pressure.fill('7');
+    await pressure.press('Tab');
+    const changed=await pressure.inputValue()==='7';
+    await workshop.getByLabel('Contoh keluaran').selectOption('capping');
+    await page.waitForFunction(()=>window.deviceQA.sample().pressTooling==='capping');
+    await command('power').click();
+    const guardLabel=await command('guard').textContent();
+    if(guardLabel.toLowerCase().includes('buka'))await command('guard').click();
+    assert.equal(await command('start').isEnabled(),false);
+    await command('guard').click();
+    await command('start').click();
+    await page.waitForFunction(()=>window.deviceQA.sample().machine.running);
+    await screenshot(page,'press-capping');
+    await command('stop').click();
+    await workshop.getByLabel('Contoh keluaran').selectOption('sticking');
+    await page.waitForFunction(()=>window.deviceQA.sample().pressTooling==='sticking');
+    await controls(page,'Lihat mesin utuh').click();
+    await page.waitForFunction(()=>window.deviceQA.sample().pressTooling===null);
+    evidence.push({mode:'desktop',machine:'press',checks:['cutaway',...(changed?['training_pressure']:[]),'capping','sticking',
+      'guard_interlock','start_and_stop','return_to_whole_model'],pressure_input:changed?'OBSERVED':'FOLLOW_UP'});
+  }finally{await context.close();}
+}
+
+async function cardboardTapDensity(browser){
+  const context=await browser.newContext({...devices['Pixel 7'],viewport:{width:844,height:390},deviceScaleFactor:1});
+  const page=await launchPage(context,'candidate=bulk_tap_density');
+  const head='w9-candidate-panel-bulk_tap_density:';
+  try{
+    await page.getByRole('combobox',{name:'Bagian mesin'}).waitFor();
+    await sensor(page);
+    await gaze(page,head+'practice');
+    await nativeWait(page,'load',head);
+    await gaze(page,head+'load');
+    await gaze(page,head+'secure');
+    await gaze(page,head+'start');
+    await gaze(page,head+'pause');
+    await screenshot(page,'cardboard-density-paused');
+    await controls(page,'Berhenti stereo').click();
+    await page.locator('#fixture-device').evaluate(node=>{node.style.display='none';});
+    await page.getByTestId('w5-candidate-state').waitFor();
+    assert.equal(await page.getByTestId('w5-candidate-state').getAttribute('data-phase'),'paused');
+    await controls(page,'Lanjut').tap({timeout:6500});
+    await page.locator('[data-testid="w5-candidate-state"][data-phase="complete"]').waitFor({timeout:16000});
+    assert.ok(await page.locator('[data-machine="bulk_tap_density"] dd').count()>2);
+    evidence.push({mode:'android_cardboard',machine:'bulk_tap_density',checks:['select_practice_by_gaze','load','secure','start',
+      'pause_by_gaze','same_cycle_resumes_on_touch_screen','actual_density_reads'],physical:'NOT_RUN'});
+  }catch(error){console.error(JSON.stringify(await sample(page).catch(()=>null)));throw error;}
+  finally{await context.close();}
+}
+
+(async()=>{
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  origin='http://127.0.0.1:'+server.address().port;
+  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',
+    headless:true,args:['--use-angle=d3d11','--enable-gpu']});
+  let error;
+  const equipmentErrors=[];
+  try{
+    if(wave10Equipment){
+      for(const [mode,check] of [['android_cardboard',cardboardActivity],['webxr_ray',xrController]]){
+        try{await check(browser);}catch(failure){equipmentErrors.push({mode,problem:failure.message});}
+      }
+    }
+    if(!lane||lane==='ACTIVITY')await cardboardActivity(browser);
+    if(!lane)await landscapeTouch(browser);
+    if(!lane||lane==='STATIONS')await cardboardFbd(browser);
+    if(!lane||lane==='RAY')await xrController(browser);
+    if(lane==='HPLC')await desktopHplc(browser);
+    if(lane==='WORKSHOPS'||lane==='PRESS')await desktopPress(browser);
+    if(lane==='WORKSHOPS'||lane==='DENSITY')await cardboardTapDensity(browser);
+    assert.deepEqual(errors,[]);
+    assert.equal(requests.filter(([method])=>method!=='GET').length,0);
+    if(equipmentErrors.length)throw Error(equipmentErrors.map(({mode,problem})=>mode+': '+problem).join(' | '));
+  }catch(e){error=e;}
+  finally{
+    await browser.close();server.close();
+    const record={status:error?'STOP':'PASS_LOCAL_DEVICE_ADAPTERS',evidence,errors,problem:error?.message??null,
+      ...(wave10Equipment?{equipmentErrors}:{}),
+      physical:{android_touch:'NOT_RUN',android_cardboard:'NOT_RUN',meta_quest_3:'NOT_RUN'},
+      fixtureSha256:createHash('sha256').update(byName.get('/fixture.js')).digest('hex')};
+    const receipt=wave10Equipment?'W10-XR-DEVICE-EQUIPMENT.json':'W9-XR-DEVICE-RESULT'+(lane?'-'+lane:'')+'.json';
+    fs.writeFileSync(path.join(qa,receipt),JSON.stringify(record,null,2)+'\n');
+    console.log(JSON.stringify(record,null,2));
+    if(error){console.error(error.stack);process.exitCode=1;}
+  }
+})().catch(error=>{console.error(error);process.exit(1);});

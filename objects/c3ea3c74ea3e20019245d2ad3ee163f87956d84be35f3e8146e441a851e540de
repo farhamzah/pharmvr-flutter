@@ -1,0 +1,251 @@
+from hashlib import sha256
+import json
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WAVE5 = ROOT.parent / "PharmVR-P1-Wave5-20261129"
+QA = ROOT / "qa"
+RELEASE = ROOT / "release"
+BACKEND = ROOT / "backend-main"
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def write(path, document):
+    path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
+def file_hash(path):
+    digest = sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def describe(path):
+    return {"sha256": file_hash(path), "bytes": path.stat().st_size}
+
+
+def file_map(base):
+    return {path.relative_to(base).as_posix(): path for path in base.rglob("*") if path.is_file()}
+
+
+def fingerprint(files):
+    text = "".join(files[name]["sha256"] + "  " + name + "\n" for name in sorted(files))
+    return sha256(text.encode()).hexdigest()
+
+
+def verified_archive(target, members):
+    assert all(path.is_file() and not name.startswith("/") and ".." not in name.split("/") for name, path in members.items())
+    rows = {name: describe(path) for name, path in sorted(members.items())}
+    building = target.with_suffix(".zip.building")
+    with ZipFile(building, "w", ZIP_DEFLATED, compresslevel=5) as archive:
+        for name, path in sorted(members.items()):
+            archive.write(path, name)
+        archive.writestr("ZIP-INDEX.json", json.dumps(rows, ensure_ascii=False, indent=2) + "\n")
+    with ZipFile(building) as archive:
+        assert len(archive.namelist()) == len(rows) + 1
+        assert load_archive_index(archive) == rows
+        assert archive.testzip() is None
+        for name, row in rows.items():
+            digest = sha256()
+            with archive.open(name) as data:
+                for block in iter(lambda: data.read(1024 * 1024), b""):
+                    digest.update(block)
+            assert digest.hexdigest() == row["sha256"], name
+    building.replace(target)
+    return {"path": target.name, "entries": len(rows) + 1, **describe(target)}
+
+
+def load_archive_index(archive):
+    return json.loads(archive.read("ZIP-INDEX.json"))
+
+
+browser_path = QA / "W6-RELEASE-BROWSER.json"
+browser = load(browser_path) if browser_path.is_file() else {"status": "NOT_RUN", "phases": []}
+stage_parent = load(QA / "W6-STAGE-PARENT-BINDING.json")
+backend = load(BACKEND / "WAVE6-BACKEND-MANIFEST.json")
+student_path = ROOT / "student-app/STUDENT-WAVE6-BUILD.json"
+student_build = load(student_path)
+backend_paths = {}
+for item in backend["application_delta"]:
+    path = BACKEND / item["path"]
+    assert file_hash(path) == item["after_sha256"], path
+    backend_paths[item["path"]] = path
+assert len(backend_paths) == 9 and not backend["official_grade_available"]
+
+slices = [
+    ("01", "stg-01-xr", "learning", "Explorer, Training, Practice and existing Factory R&D path"),
+    ("02", "stg-02-xr", "assessment", "Reviewer-only HSG, draft and sample readback"),
+    ("03", "stg-03-student", "student", "Compiled Student Web, live handoff and own result slots"),
+]
+made = {}
+for number, directory, scope, title in slices:
+    dist = RELEASE / directory / "dist"
+    paths = file_map(dist)
+    files = {name: describe(path) for name, path in sorted(paths.items())}
+    assert "index.html" in files
+    material = sorted(name for name in files if name.startswith("rnd-learning/"))
+    if number == "01":
+        assert len(material) == 6
+        assert not any("ReviewEvidenceDesk" in name for name in files)
+    else:
+        assert not material
+    if number in ("01", "02"):
+        assert not any("review-wave5.html" in name or "fixture-auth" in name for name in files)
+        for name in files:
+            if not name.endswith((".js", ".html", ".json")):
+                continue
+            data = paths[name].read_bytes()
+            assert b"/__phvr/wave5" not in data and b"fixture-login.json" not in data, name
+            if number == "02":
+                assert not any(marker in data for marker in (
+                    b"Peran mesin dan batas proses", b"PHVR_W6_PRACTICE_COVERAGE_1",
+                    b"candidate-machine-practice", b"station-training.v1.json",
+                )), name
+    else:
+        assert files["main.dart.js"]["bytes"] == 3362170
+        assert files["main.dart.js"]["sha256"] == "83d9ee9e1122cab41fdd0ddd51ff2332e1ddf2b1bd5f4530da0b82f5095d61a9"
+    ident = fingerprint(files)
+    bound = browser.get("inputs", {}).get(scope) == ident
+    manifest = write(RELEASE / directory / "MANIFEST.json", {
+        "slice": "STG-" + number,
+        "title": title,
+        "status": "LOCAL_RELEASE_CANDIDATE_DEPLOYMENT_HOLD",
+        "runtime_fingerprint": ident,
+        "build_bytes_observed_by_browser_harness": bound,
+        "joint_local_journey": browser["status"] if bound else "NOT_VERIFIED_ON_THESE_BYTES",
+        "stage_parent_xr": stage_parent["parent_xr_pointer"],
+        "stage_parent_xr_receipt": stage_parent["parent_receipt_sha256"],
+        "learning_assets": material,
+        "dependencies": {
+            "01": ["Existing PharmVR account access and XR router"],
+            "02": ["Sealed Laravel chain through Wave6", "Authorized reviewer grant", "Isolated delivery and exact ingress"],
+            "03": ["STG-01 and STG-02 routed to approved audiences", "Laravel handoff, own results and Teaching"],
+        }[number],
+        "files": files,
+    })
+    members = {"dist/" + name: path for name, path in paths.items()}
+    members["MANIFEST.json"] = manifest
+    members["STG-OPERATING-GATES.md"] = RELEASE / "STG-OPERATING-GATES.md"
+    if number == "02":
+        members["backend/WAVE6-BACKEND-MANIFEST.json"] = BACKEND / "WAVE6-BACKEND-MANIFEST.json"
+        for version in (3, 4, 5):
+            manifest_name = "WAVE" + str(version) + "-BACKEND-MANIFEST.json"
+            members["backend/lineage/" + manifest_name] = BACKEND / manifest_name
+        for name, path in backend_paths.items():
+            members["backend/wave6-delta/" + name] = path
+    if number == "03":
+        members["STUDENT-WAVE6-BUILD.json"] = student_path
+        members["ANDROID-WAVE5-APK.json"] = WAVE5 / "student-app/ANDROID-WAVE5-APK.json"
+    made["STG-" + number] = verified_archive(RELEASE / ("PHARMVR-WAVE6-STG-" + number + "-KANDIDAT.zip"), members)
+
+release_meta = write(RELEASE / "W6-RELEASE-PACKAGES.json", {
+    "status": "HOLD", "browser_result": browser["status"], "files": made,
+    "official_score": False, "remote_deployment_performed": False,
+})
+
+inventory = load(ROOT / "baseline-content/machine-quality-tracker.v1.json")
+coverage = load(ROOT / "content/W6-ACTIVITY-COVERAGE.json")
+assert len(inventory["machinesById"]) == 41 and inventory["gate_count_per_machine"] == 15
+assert coverage["counts"] == {"equipment_baseline": 41, "modules": 14, "canonical_cases": 18,
+    "module_case_links": 19, "rubric_criteria": 72, "evidence_definitions": 80}
+six = {
+    "roller_compactor": ("roller-running", "Screw, pemadatan dua rol, ribbon dan rekonsiliasi hasil."),
+    "analytical_sieve": ("sieve-fractions", "Mesh bertingkat, tiga fraksi dan neraca massa."),
+    "powder_flow": ("powder-repose", "Laju, kondisi tersendat dan bentuk timbunan dengan sudut berbeda."),
+    "bulk_tap_density": ("tap-density", "Pembacaan volume, ketukan, Carr dan Hausner."),
+    "moisture_loss": ("moisture-trend", "Tara, pemanasan, massa serial dan endpoint."),
+    "sugar_pan": ("sugar-pan-application", "Lima tahap latihan dengan penguncian dan pemeriksaan."),
+}
+assert load(QA / "W6-SIX-browser-result.json")["status"] == "PASS"
+inventory["evidence_index"]["W6_SIX_BROWSER"] = "qa/W6-SIX-browser-result.json"
+inventory["evidence_index"]["W6_ACTIVITIES"] = "qa/W6-ACTIVITIES-DOMAIN.json"
+cards = {}
+for key, row in inventory["machinesById"].items():
+    screenshot = None
+    if key in six:
+        snapshot, summary = six[key]
+        screenshot = "qa/W6-SIX-" + snapshot + ".png"
+        assert (ROOT / screenshot).is_file()
+        for gate in ("visual_realism", "component_completion", "part_interactivity", "internal_mechanism",
+                     "parameter_control", "full_operation", "process_response", "troubleshooting", "device_test"):
+            state = "PARTIAL" if gate in {"visual_realism", "component_completion", "device_test"} else "TECH"
+            row["quality_gates"][gate] = {
+                "status": state, "evidence_ids": ["W6_SIX_BROWSER"], "scope_or_pending": summary + " Uji Chrome lokal dan data sintetis.",
+            }
+    cards[key] = {
+        "name": row["title"], "scale": row.get("scale_ref"), "area": row["areas"],
+        "part_inventory": row.get("baseline_part_inventory", []), "sub_cpmk": row["module_ids"],
+        "reference": row.get("target_comparator") or row.get("prior_reference_url"),
+        "reference_link": row.get("prior_reference_url"), "wave6_visual": screenshot,
+        "scope": row["quality_gates"]["visual_realism"]["status"],
+        "oem_comparison": "PENDING", "scientific_validation": "PENDING", "owner_acceptance": "PENDING",
+        "validator_required": ["Konfirmasi acuan dan konfigurasi", "Periksa interlock dan metode", "Uji input–hasil pada data pembanding sah"],
+    }
+machine_path = write(ROOT / "content/W6-TRACKER-41-ALAT.json", inventory)
+validator_path = write(ROOT / "content/W6-VALIDASI-41-ALAT.json", cards)
+
+xr_live, xr_parent = ROOT / "xr", WAVE5 / "xr"
+source = {}
+for key, path in file_map(xr_live / "src").items():
+    name = "src/" + key
+    before = xr_parent / name
+    digest = file_hash(path)
+    if not before.is_file() or file_hash(before) != digest:
+        source[name] = path
+for name in ("vite.config.ts", "review-gateway.ts"):
+    path = xr_live / name
+    if file_hash(path) != file_hash(xr_parent / name):
+        source[name] = path
+for name, row in stage_parent["packing_source_leaves"].items():
+    assert file_hash(xr_live / name) == row["after"]["sha256"], name
+source_meta = write(ROOT / "XR-WAVE6-SOURCE-MANIFEST.json", {
+    "base": "Wave 5 working source plus exact 18 leaves of the latest XR staging release",
+    "stage_ancestry_evidence": "qa/W6-STAGE-PARENT-BINDING.json",
+    "changes": {name: {**describe(path), "wave5_sha256": file_hash(xr_parent / name) if (xr_parent / name).is_file() else None}
+                for name, path in sorted(source.items())},
+})
+
+report = {
+    "00-MULAI-DI-SINI.md": ROOT / "00-MULAI-DI-SINI.md",
+    "START-WAVE6-REVIEW.ps1": ROOT / "START-WAVE6-REVIEW.ps1",
+    "release/W6-RELEASE-PACKAGES.json": release_meta,
+    "release/STG-OPERATING-GATES.md": RELEASE / "STG-OPERATING-GATES.md",
+    "XR-WAVE6-SOURCE-MANIFEST.json": source_meta,
+    "student-app/STUDENT-WAVE6-BUILD.json": student_path,
+    "student-app/ANDROID-WAVE5-APK.json": WAVE5 / "student-app/ANDROID-WAVE5-APK.json",
+    "backend-main/WAVE6-BACKEND-MANIFEST.json": BACKEND / "WAVE6-BACKEND-MANIFEST.json",
+}
+for _, directory, _, _ in slices:
+    name = "release/" + directory + "/MANIFEST.json"
+    report[name] = ROOT / name
+for name, path in source.items():
+    report["xr/" + name] = path
+for name, path in backend_paths.items():
+    report["backend-main/" + name] = path
+for name in ("student_machine_explorer.dart", "student_simulation_catalog.dart"):
+    rel = "student-app/web-source/lib/web_student/" + name
+    report[rel] = ROOT / rel
+for path in (ROOT / "content").iterdir():
+    if path.suffix in {".json", ".md"}:
+        report[path.relative_to(ROOT).as_posix()] = path
+for path in (BACKEND / "qa").glob("W6-backend-*"):
+    report[path.relative_to(ROOT).as_posix()] = path
+for path in QA.iterdir():
+    if path.is_file() and path.suffix in {".cjs", ".ps1", ".py", ".md", ".json", ".webm", ".png"} and not any(
+        clue in path.name.lower() for clue in ("intermediate", "stop.png", "attempt", "row-witness")
+    ):
+        report[path.relative_to(ROOT).as_posix()] = path
+for name in ("HSG-W5-COMPARISON.md", "HSG-W4-COMPARISON.png", "W5-HSG-CUTAWAY.png", "W5-HSG-EXPLODED-CHOPPER.png",
+             "W5-HSG-EXPLODED-IMPELLER.png", "HSG-W5-GEOMETRY-PROOF.json"):
+    report["wave5-reference/" + name] = WAVE5 / "qa" / name
+
+output = ROOT.parent / "PharmVR-Laporan-P1-Wave6-2026-11-29.zip"
+print(json.dumps({"report": verified_archive(output, report), "candidates": made, "browser": browser["status"]}, ensure_ascii=False))

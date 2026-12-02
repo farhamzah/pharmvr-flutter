@@ -1,0 +1,20 @@
+import {create} from 'zustand';
+import {newStudy,reduceStudy,viraAnswer,type Command,type Mode,type Study} from './model';
+import {isPresentationPaused} from '../player-resume-r01/presentationPause';
+import {rooms} from './layout';
+export type Panel=null|'welcome'|'map'|'station'|'vira'|'journal'|'wave3'|'machine-explorer';
+let admission:()=>boolean=()=>false;
+export const rdAdmitted=()=>admission();
+export const rdCanInput=()=>rdAdmitted()&&!isPresentationPaused()&&!document.hidden&&!useRd.getState().paused;
+export const rdWorldActive=()=>{const q=useRd.getState();return rdCanInput()&&q.started&&!q.hudOpen&&!q.panel;};
+/** A local preview or the existing guarded host owns admission; the leaf grants none. */
+export function bindRdAdmission(check:()=>boolean){admission=check;return()=>{if(admission===check){admission=()=>false;useRd.getState().reset();}};}
+type State={study:Study;freePreview?:boolean;freePilotRunning?:boolean;localPilotMotion?:{machine:number;running:boolean;visualSpeed:number};localPilotEvidence?:{label:string;received:boolean;hold:boolean};started:boolean;paused:boolean;hudOpen:boolean;panel:Panel;area:string;cue:string;ready:boolean;muted:boolean;pose:{x:number;z:number;yaw:number};dispatch:(c:Command)=>void;start:(mode:Mode)=>void;open:(p:Panel)=>void;reset:()=>void};
+export const useRd=create<State>((set,get)=>({study:newStudy('Training'),started:false,paused:false,hudOpen:false,panel:'welcome',area:'reception',cue:'Dekati workstation',ready:false,muted:false,pose:{x:0,z:8,yaw:0},
+ dispatch:c=>{const q=get();if(!rdCanInput()||q.hudOpen||!q.started||q.freePreview)return;
+  if(c.type!=='help'){const room=rooms.find(r=>r.id===q.area),z=room?.id==='review'?-31:(room?.z??0)-2.7;if(!room||!room.step.includes(q.study.step)||Math.hypot(q.pose.x-room.x,q.pose.z-z)>3.8)return;}
+  const s=reduceStudy(q.study,c);s.feedback=viraAnswer(s);set({study:s});window.dispatchEvent(new CustomEvent('rd-audio',{detail:s.notice?'error':'action'}));},
+ start:mode=>{if(!rdCanInput()||get().paused||get().freePreview)return;set({study:newStudy(mode),started:true,paused:false,panel:null});},
+ open:panel=>{if(get().freePreview&&panel!==null&&panel!=='map'&&panel!=='vira')return;if(panel!==null&&(!rdCanInput()||get().paused))return;clearInput();set({panel});},
+ reset:()=>set({freePreview:false,freePilotRunning:false,localPilotMotion:undefined,localPilotEvidence:undefined,study:newStudy('Training'),started:false,paused:false,hudOpen:false,panel:'welcome',area:'reception',cue:'Dekati workstation',ready:false,muted:false,pose:{x:0,z:8,yaw:0}})}));
+export function clearInput(){window.dispatchEvent(new Event('blur'));}

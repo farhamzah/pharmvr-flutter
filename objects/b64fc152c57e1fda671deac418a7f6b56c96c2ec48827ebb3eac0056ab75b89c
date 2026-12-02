@@ -1,0 +1,59 @@
+export type PilotMode = 'training' | 'practice' | 'assessment';
+export type PilotStage = 'route' | 'readiness' | 'granulation' | 'sample' | 'transfer' | 'receive' | 'testing' | 'interpretation' | 'complete';
+export type PilotAction = 'choose_route' | 'verify_readiness' | 'operate_wet' | 'collect_sample' | 'transfer_sample' | 'receive_sample' | 'correct_label' | 'run_test' | 'submit_interpretation';
+export type PilotInput = Record<string, string | boolean>;
+export type PilotEvent = {event_id: string; sequence: number; action: PilotAction; input: PilotInput};
+type EvidenceEvent = PilotEvent & {outcome: string; correction_ref?: string | null};
+type Measurement = {sample_id: string; material_role: string; method_version: string; value: string | number; unit: string; valid: boolean; source: string};
+type Criterion = {status: string; points: number | null; max_points: number; label: string};
+export type PilotState = {
+  id: string; mode: PilotMode; sequence: number; stage: PilotStage; hold: boolean;
+  lot_id: string | null; sample_id: string | null; comparison_sample_id: string | null; label: string | null;
+  events: EvidenceEvent[]; measurements: Partial<Record<'granule' | 'comparison', Measurement>>;
+  criteria: Record<string, Criterion>; review_revision: number;
+  dataset_kind: 'SYNTHETIC'; official_grade_available: false; viewer_role?: string;
+};
+
+const endpoint = '/api/v1/rnd-pilot/trials';
+const trialId = /^[a-z0-9-]{1,80}$/i;
+const stages = new Set<PilotStage>(['route','readiness','granulation','sample','transfer','receive','testing','interpretation','complete']);
+const modes = new Set(['training','practice','assessment']);
+
+export function isLocalPilotEnabled() {
+  return import.meta.env.DEV && import.meta.env.VITE_RND_P1_LOCAL === 'true'
+    && import.meta.env.VITE_DEPLOYMENT_PROFILE === 'LOCAL_DEVELOPMENT'
+    && ['127.0.0.1','localhost'].includes(location.hostname);
+}
+
+export class PilotResponseError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+export async function pilotRequest(token: string, path = '', body?: object): Promise<PilotState> {
+  if (!isLocalPilotEnabled() || !token || !/^(|\/[a-z0-9-]{1,80}(\/events)?)$/i.test(path))
+    throw new Error('Endpoint uji lokal belum tersedia.');
+  const review = token===REVIEW_SESSION;
+  const response = await fetch((review?reviewBase+'/trials':endpoint) + path, {
+    method: body ? 'POST' : 'GET',
+    headers: {...(!review&&{Authorization:'Bearer '+token}),Accept:'application/json',...(body&&{'Content-Type':'application/json'})},
+    credentials: review?'same-origin':'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(30000),
+  });
+  const wire = await response.json().catch(() => null);
+  if (!response.ok) {
+    const fallback = response.status === 401 || response.status === 403 ? 'Akses fixture ditolak.' : 'Tindakan tidak diterima server.';
+    throw new PilotResponseError(typeof wire?.message === 'string' ? wire.message : fallback, response.status);
+  }
+  const data = wire?.data as PilotState | undefined;
+  if (wire?.success !== true || !data || data.dataset_kind !== 'SYNTHETIC' || data.official_grade_available !== false
+    || typeof data.id !== 'string' || !trialId.test(data.id) || !modes.has(data.mode)
+    || !Number.isSafeInteger(data.sequence) || !stages.has(data.stage)
+    || !Array.isArray(data.events) || !data.measurements || !data.criteria)
+    throw new Error('Bentuk arsip latihan dari server belum cocok.');
+  return data;
+}
+import { REVIEW_SESSION, reviewBase } from './review';
+

@@ -1,0 +1,143 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+/** W11's additive scoring calibration. No rule or answer key is sent to a consumer. */
+final class DraftRubricPolicy
+{
+    public const VERSION = 'PHVR_RND_DRAFT_SCORING_1';
+    public const STATUS = 'SYNTHETIC_CANDIDATE_ACADEMIC_APPROVAL_PENDING';
+
+    private ?array $policy = null;
+
+    public function __construct(private readonly CriterionDraftCatalog $catalog) {}
+
+    public function definition(string $criterion): ?array
+    {
+        return $this->catalog->definition($criterion);
+    }
+
+    public function modules(): array
+    {
+        $weights = $this->catalog->productWeights();
+        $result = [];
+        foreach ($this->policy()['modules'] as $id => [$title, $original, $cpmk]) {
+            $result[$id] = [
+                'id' => $id, 'title' => $title, 'product_weight_percent' => $weights[$id],
+                'original_rps_weight_percent' => $original,
+                'cpmk_ids' => array_map(static fn (int $number): string => 'CPMK' . $number, $cpmk),
+                'obe_mapping_status' => 'draft',
+                'criteria' => array_filter($this->catalog->definitions(), static fn (array $definition): bool =>
+                    $definition['module_id'] === $id),
+            ];
+        }
+
+        return $result;
+    }
+
+    public function cases(): array
+    {
+        $cases = [];
+        foreach ($this->catalog->definitions() as $definition) {
+            foreach ($definition['linked_case_revisions'] as $id => $revision) {
+                if (isset($cases[$id]) && $cases[$id] !== $revision) {
+                    throw new \LogicException('A case cannot use multiple active revisions in one policy.');
+                }
+                $cases[$id] = $revision;
+            }
+        }
+
+        return $cases;
+    }
+
+    public function rubricVersion(): string
+    {
+        return $this->catalog->rubricVersion();
+    }
+
+    public function rule(string $criterion): array
+    {
+        return $this->policy()['rules'][$criterion];
+    }
+
+    /** Offline validator and master export only. */
+    public function manifest(): array
+    {
+        $rules = [];
+        foreach ($this->catalog->definitions() as $id => $definition) {
+            $rule = $this->rule($id);
+            $max = $definition['maximum_points_locked'];
+            $auto = $max * $rule['objective_percent'] / 100;
+            $rules[$id] = [
+                'criterion_id' => $id, 'module_id' => $definition['module_id'], 'indicator_id' => $definition['indicator_id'],
+                'label' => $definition['label'], 'method' => $definition['method'], 'maximum_points' => $max,
+                'descriptor_levels' => $definition['descriptor_levels_draft'],
+                'linked_case_revisions' => $definition['linked_case_revisions'],
+                'evidence_projection' => $definition['evidence_projection'],
+                'proposed_objective_points_ceiling' => $auto, 'proposed_reviewer_points_ceiling' => $max - $auto,
+                'proposed_reviewer_percent' => 100 - $rule['objective_percent'],
+                'rounding_policy' => 'Display to two decimals; aggregate unrounded source scores.',
+                'missing_component_policy' => 'Pending or unavailable. A valid zero remains numeric.',
+                'tolerance_policy' => 'Exact fixture identity and ordered actions; numeric tolerances declared within the affected checks.',
+                'critical_error_policy' => $definition['critical_error_policy'],
+                'performance_examples' => [
+                    '0' => 'Closed valid response with zero checks met or a documented reviewer level of 0.',
+                    '1' => 'One objective check met or the recorded descriptor level 1.',
+                    '2' => 'Two objective checks met or the recorded descriptor level 2.',
+                    '3' => 'Three objective checks met or the recorded descriptor level 3.',
+                    '4' => 'All four objective checks met or the recorded descriptor level 4.',
+                ],
+            ] + $rule;
+        }
+
+        return [
+            'contract_version' => self::VERSION, 'rubric_version' => $this->rubricVersion(),
+            'policy_source_sha256' => hash_file('sha256', resource_path('obe/rnd-draft-scoring.v1.php')),
+            'catalog_source_sha256' => hash_file('sha256', resource_path('obe/rnd-draft-criteria.v1.json')),
+            'calibration_status' => self::STATUS, 'official_grade_available' => false, 'rules' => $rules,
+        ];
+    }
+
+    private function policy(): array
+    {
+        if ($this->policy !== null) {
+            return $this->policy;
+        }
+        $data = require resource_path('obe/rnd-draft-scoring.v1.php');
+        $defs = $this->catalog->definitions();
+        $weights = $this->catalog->productWeights();
+        if ($data['version'] !== self::VERSION || $data['calibration_status'] !== self::STATUS
+            || array_keys($data['rules']) !== array_keys($defs) || array_keys($data['modules']) !== array_keys($weights)
+            || array_sum($weights) !== 100 || $weights['S06'] !== 8 || $data['modules']['S06'][1] !== 7.5) {
+            throw new \LogicException('Draft scoring and the frozen rubric do not agree.');
+        }
+        $counts = $totals = [];
+        foreach ($defs as $id => $definition) {
+            $method = $definition['method'];
+            $module = $definition['module_id'];
+            $rule = $data['rules'][$id];
+            $objective = $rule['objective_percent'];
+            $count = count($rule['checks']);
+            $validDivision = match ($method) {
+                'DETERMINISTIC_CANDIDATE' => $objective === 100 && $count === 4,
+                'HYBRID_CANDIDATE' => $objective > 0 && $objective < 100 && $count === 4,
+                'HUMAN_REVIEW' => $objective === 0 && $count === 0,
+            };
+            if (!$validDivision || array_keys($definition['descriptor_levels_draft']) !== [0, 1, 2, 3, 4]
+                || array_diff($rule['critical_check_indexes'], array_keys($rule['checks'])) !== []
+                || array_diff(array_column($rule['checks'], 'key'), [...$definition['evidence_keys'], '@events']) !== []) {
+                throw new \LogicException('The draft policy has invalid evidence or division for ' . $id);
+            }
+            $totals[$module] = ($totals[$module] ?? 0) + $definition['maximum_points_locked'];
+            $counts[$method] = ($counts[$method] ?? 0) + 1;
+        }
+        if ($counts !== ['HYBRID_CANDIDATE' => 32, 'DETERMINISTIC_CANDIDATE' => 34, 'HUMAN_REVIEW' => 6]
+            || array_values(array_unique($totals)) !== [100] || array_keys($totals) !== array_keys($weights)) {
+            throw new \LogicException('Draft assessment totals do not match the frozen rubric.');
+        }
+
+        return $this->policy = $data;
+    }
+}

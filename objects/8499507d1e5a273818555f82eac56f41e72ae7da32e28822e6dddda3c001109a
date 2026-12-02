@@ -1,0 +1,17 @@
+{
+  "parent_api_sha256": "028d1b41a96baef84dddc25be3adc6db3e144f6e883d5b04cd6a5cd84b943d2f",
+  "shared_pins": {
+    "lib/features/rnd_obe_draft/domain/models/rnd_obe_draft.dart": "2a4c3789623c25b691d27b22cc1c90b6868b6627a47564f4184f5088ee04a950",
+    "lib/features/rnd_obe_draft/data/repositories/rnd_obe_draft_repository.dart": "8c233401dc73716e367b0ae584a36e6204cbb3be619a10188b48e81bdb860c82",
+    "lib/features/rnd_obe_draft/presentation/providers/rnd_obe_draft_provider.dart": "8f01dd82058413f1a099c7c3342d408caf3aa6cf48f429cbd97b7fd02b54155c"
+  },
+  "changes": {
+    "observation": "RndObeObservation.kind enum labelled|worksheet; worksheet:RndObeWorksheetObservation?; legacy label/unit/methodVersion nullable only when worksheet; value preserved labelled only.",
+    "worksheet": "resultRef/sampleId/methodRevision/source/datasetKind/formula String; raw/results Map<String,Object?>; eventRefs List<String>; valid bool; invalidReason/formId/methodId/originalRef String?; all nested JSON immutable.",
+    "worksheetObservations": "Separate List<RndObeWorksheetRecord>: id/kind/label/value, no conflation with instrument readings.",
+    "ledger": "RndObeSourceEvent.ledger String?; actual values workbench/operator_record/hsg; positive strictly increasing sequence per ledger; visibleIDs contain all anchor IDs/event correction/reading eventRefs. Only S05-S06-WET-COMPARISON ordered workbench:operate_wet + hsg:discharge same UUID alias retained. No global uniqueness assertion across independent ledgers.",
+    "originalRef": "Optional historical pointer validated nonempty when present; retained as reference text if not projected. UI may link only if visible in current same-case reading list. No invented ancestor.",
+    "empty": "Dashboard.scope nullable only for availability empty. Nullable case.evidenceStatus only not_assessed with null trial/source/hash/points and no review. Empty retains14/72/100 with all unknown facts, zero scored counts, null aggregate. Existing scope always matches expected Student ID."
+  },
+  "unchanged": "Provider/repository flags/auth/endpoint/fences/cancellation/retry/scoring/weights/official authority unchanged."
+}

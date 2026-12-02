@@ -1,0 +1,12 @@
+const fs=require('node:fs');
+const path=require('node:path');
+const root=path.resolve(__dirname,'..');
+const ts=require(path.join(root,'xr/node_modules/typescript'));
+
+require.extensions['.ts']=(module,filename)=>{
+  const source=fs.readFileSync(filename,'utf8');
+  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}});
+  module._compile(js.outputText,filename);
+};
+const {equipment}=require(path.join(root,'xr/src/features/rd-wave7-machines/catalogue.ts'));
+console.log(JSON.stringify(equipment));

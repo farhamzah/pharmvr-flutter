@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Services\Onboarding;
+
+use App\Models\User;
+use App\Services\AuthEntitlement;
+use Illuminate\Support\Facades\DB;
+
+final class OnboardingProjection
+{
+    public function for(User $principal): array
+    {
+        IdentityWriter::requireReady();
+        try {
+            return DB::transaction(function () use ($principal) {
+                $user = User::whereKey($principal->id)->lockForUpdate()->first();
+                if (!$user || !$user->isActive()) IdentityWriter::fail('ACCOUNT_UNAVAILABLE', 403);
+                $pivots = DB::table('cohort_user')->where('user_id', $user->id)->get()->keyBy('cohort_id');
+                $requests = DB::table('cohort_enrollment_requests')->where('user_id', $user->id)->get()->keyBy('cohort_id');
+                $ids = $pivots->keys()->merge($requests->keys())->unique()->sort()->values();
+                $cohorts = DB::table('cohorts')->whereIn('id', $ids)->get()->keyBy('id');
+                $classes = $ids->map(function ($id) use ($pivots, $requests, $cohorts, $user) {
+                    $p = $pivots->get($id); $r = $requests->get($id); $c = $cohorts->get($id);
+                    return ['cohort_id' => (int)$id, 'cohort_name' => $c?->name, 'cohort_code' => $c?->code,
+                        'cohort_status' => $c?->status, 'request_id' => $r ? (int)$r->id : null,
+                        'membership_recorded' => (bool)$p, 'request_status' => $r?->status,
+                        'request_version' => $r ? (int)$r->version : null,
+                        'membership_origin' => $p ? ($r && $r->status === 'approved' ? 'onboarding_admin_decision' : 'legacy_unattributed') : null,
+                        'eligible_membership' => (bool)($p && $p->role_in_cohort === 'student'
+                            && $c?->status === 'active' && $user->email_verified_at && $user->isStudent())];
+                })->all();
+                $official = app(AuthEntitlement::class)->official($user);
+                $pending = collect($classes)->contains('request_status', 'pending');
+                $hasRejected = collect($classes)->contains(fn ($c) => in_array($c['request_status'], ['rejected', 'revoked'], true));
+                return ['account' => ['id' => (int)$user->id, 'role' => $user->role, 'status' => $user->status,
+                        'email_verification' => $user->email_verified_at ? 'verified' : 'unverified'],
+                    'official_learning_allowed' => $official, 'classes' => $classes,
+                    'next_action' => $official ? 'CONTINUE_LEARNING' : ($pending ? 'WAIT_CLASS_REVIEW' : ($hasRejected ? 'CONTACT_CLASS_ADMIN' : 'REQUEST_CLASS'))];
+            });
+        } catch (\Illuminate\Http\Exceptions\HttpResponseException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            IdentityWriter::fail('ONBOARDING_STATE_UNAVAILABLE', 503);
+        }
+    }
+}

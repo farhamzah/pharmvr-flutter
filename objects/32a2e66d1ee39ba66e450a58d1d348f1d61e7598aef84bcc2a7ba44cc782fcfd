@@ -1,0 +1,159 @@
+const assert=require('node:assert/strict');
+
+module.exports=async function verifyWetBay({
+  page,browser,host,principal,enterXr,roomAction,button,shot,checkpoint,write,
+  verifyHsg,testSample,browserContext,readPose,
+}){
+  const trace={dataset:'synthetic',scope:'local browser and Laravel/MariaDB fixture',officialScore:false};
+  const study=page.locator('[data-b01-study]');
+  const question='Pengamatan apa yang ingin saya bandingkan sebelum merencanakan trial pengikat berikutnya?';
+  const note='Saya telah mencocokkan ID lot pada dua alikuot dan memisahkan alikuot kerja dari retain untuk studi lanjutan.';
+  await roomAction(page,'wet-study');
+  await study.getByLabel('Pertanyaan pengembangan').fill(question);
+  await button(study,'Simpan rencana studi').click();
+  await study.locator('[data-b01-planned]').filter({hasText:question}).waitFor();
+  await button(study,'Kembali').click();
+  await roomAction(page,'wet-study');
+  assert.equal(await study.getByLabel('Pertanyaan pengembangan').inputValue(),question);
+  await button(study,'Kembali').click();
+  checkpoint('formulator_plans_research_question_before_hsg_and_recalls_draft');
+  await roomAction(page,'machine-explorer');
+  const hsg=page.getByTestId('hsg-explorer');
+  await button(hsg,'Practice').click();
+  await hsg.getByLabel('Setpoint Muatan').waitFor();
+  assert.equal(await hsg.getByLabel('Setpoint Muatan').inputValue(),'4');
+  await button(hsg,'Buka pelindung').click();
+  await button(hsg,'Isi bahan dan beri identitas lot').click();
+  const learningLot=await hsg.locator('[data-b01-charge]').getAttribute('data-b01-charge');
+  assert.match(learningLot,/^SIM-HSG-/);
+  await button(hsg,'START').click();
+  await hsg.getByText('Pelindung terbuka',{exact:true}).waitFor();
+  await button(hsg,'Akui alarm').click();
+  await button(hsg,'Tutup pelindung').click();
+  await button(hsg,'START').click();
+  await button(hsg,'Dosis pengikat').click();
+  await hsg.getByText('Siap transfer',{exact:true}).waitFor({timeout:38000});
+  await button(hsg,'Keluarkan massa').click();
+  await hsg.getByText('Transfer selesai',{exact:true}).waitFor();
+  checkpoint('practice_hsg_guard_alarm_resolved_and_four_kg_lot_discharged');
+  await button(hsg,'Tutup Machine Explorer').click();
+  await roomAction(page,'wet-transfer');
+  const desk=page.locator('[data-b01-dryer]');
+  await desk.waitFor({state:'visible'});
+  assert.equal(await desk.locator('[data-b01-source]').innerText(),learningLot);
+  assert.match(await desk.getByRole('status').innerText(),/HOLD.*4 kg/);
+  assert.equal(await desk.locator('[data-b01-command="receive"]').isDisabled(),true);
+  trace.practice={nominalKg:4,lot:learningLot,outcome:'FBD_LOAD_PROFILE_HOLD',inletMassAutomaticallyAdjusted:false};
+  await shot(page,'TRANSFER-HOLD-4KG');
+  checkpoint('learning_hsg_charge_open_guard_alarm_and_transfer_profile_hold_4kg');
+  await button(desk,'Buka meja studi formulasi').click();
+  assert.equal(await study.locator('[data-b01-study-parent]').innerText(),learningLot);
+  assert.equal(await study.getByLabel('Pertanyaan pengembangan').inputValue(),question);
+  await button(study,'Mulai studi lot').click();
+  const vial=role=>study.locator('[data-b01-vial="'+role+'"]');
+  const studyAction=id=>study.locator('[data-b01-study-action="'+id+'"]');
+  const ids={};
+  for(const role of ['work','retain']){
+    assert.equal(await vial(role).innerText(),'Belum diambil');
+    assert.equal(await studyAction('place-'+role).isDisabled(),true);
+    await studyAction('take-'+role).click();
+    await vial(role).filter({hasText:new RegExp('^SIM-'+role.toUpperCase()+'-')}).waitFor();
+    ids[role]=await vial(role).innerText();
+    assert.match(ids[role],new RegExp('^SIM-'+role.toUpperCase()+'-[A-F0-9]+$'));
+    assert.equal(await vial(role).getAttribute('data-tray'),'');
+  }
+  assert.notEqual(ids.work,ids.retain);
+  for(const role of ['retain','work']){
+    await studyAction('place-'+role).click();
+    await study.locator('[data-b01-vial="'+role+'"][data-tray="'+role+'"]').waitFor();
+    assert.equal(await vial(role).getAttribute('data-tray'),role);
+    assert.equal(await studyAction('take-'+role).isDisabled(),true);
+    assert.equal(await studyAction('place-'+role).isDisabled(),true);
+  }
+  await study.getByLabel('Catatan observasi').fill(note);
+  await button(study,'Simpan catatan studi').click();
+  await study.locator('[data-b01-study-note]').filter({hasText:note}).waitFor();
+  await shot(page,'STUDI-ALIKUOT');
+  await button(study,'Kembali').click();
+  await roomAction(page,'wet-study');
+  for(const role of ['work','retain'])assert.equal(await vial(role).innerText(),ids[role]+' · di tray');
+  assert.equal(await study.locator('[data-b01-study-parent]').innerText(),learningLot);
+  assert.match(await study.locator('[data-b01-study-note]').innerText(),/mencocokkan ID lot/);
+  trace.practice.formulationStudy={parent:learningLot,question,work:ids.work,retain:ids.retain,
+    destinations:{work:'tray kerja',retain:'tray retain'},observation:note,authority:'learning session only'};
+  checkpoint('four_kg_lot_two_unique_aliquots_separate_trays_and_formulator_observation');
+  write('B01-WET-TRACE',trace);
+  await page.goto('about:blank');
+
+  const context=await browserContext(browser);
+  const reviewer=await context.newPage();
+  try{
+    await context.addCookies([host.cookie('assessment')]);
+    await reviewer.bringToFront();
+    await enterXr(reviewer,'assessment',principal);
+    const record=await verifyHsg(reviewer,10);
+    await button(reviewer.getByTestId('hsg-explorer'),'Tutup Machine Explorer').click();
+    await roomAction(reviewer,'wet-transfer');
+    const station=reviewer.locator('[data-b01-dryer]');
+    await station.getByText(record.lot,{exact:true}).first().waitFor();
+    assert.equal(await station.locator('[data-b01-wet-sample]').innerText(),record.sample);
+    const action=id=>station.locator('[data-b01-command="'+id+'"]');
+    await action('receive').click();
+    await station.locator('[data-b01-parent]').filter({hasText:record.lot}).waitFor();
+    assert.equal(await station.locator('[data-b01-parent]').innerText(),record.lot);
+    assert.equal(await action('receive').isDisabled(),true);
+    await action('power').click();
+    await action('guard').click();
+    await action('load').click();
+    await reviewer.locator('[data-b01-dryer][data-stage="loaded"]').waitFor();
+    assert.equal(await action('start').isDisabled(),true);
+    await station.getByText('Interlock troli terbuka · blower terkunci.').waitFor();
+    await shot(reviewer,'FBD-TROLI-INTERLOCK');
+    await action('guard').click();
+    await action('gran-more-0').click();
+    const initial=await station.locator('[data-b01-moisture]').innerText();
+    await action('start').click();
+    await station.getByRole('status').filter({hasText:'Pengeringan'}).waitFor();
+    await reviewer.waitForFunction(start=>document.querySelector('[data-b01-moisture]')?.textContent!==start,initial);
+    await shot(reviewer,'FBD-FLUIDISASI');
+    await action('stop').click();
+    await station.locator('[data-b01-command="start"]:enabled').waitFor();
+    const stopped=await station.locator('[data-b01-moisture]').innerText();
+    await reviewer.waitForTimeout(360);
+    assert.equal(await station.locator('[data-b01-moisture]').innerText(),stopped);
+    await action('start').click();
+    await reviewer.locator('[data-b01-dryer][data-stage="finished"]').waitFor({timeout:40000});
+    assert.equal(await action('gran-collect').isDisabled(),true);
+    await action('guard').click();
+    await action('gran-collect').click();
+    await reviewer.locator('[data-b01-dryer][data-stage="collected"]').waitFor();
+    const dry=await station.locator('[data-b01-dry-sample]').innerText();
+    assert.match(dry,/^SIM-DRY-/);assert.notEqual(dry,record.sample);
+    assert.equal(await station.locator('[data-b01-parent]').innerText(),record.lot);
+    assert.equal(await action('gran-collect').isDisabled(),true);
+    await shot(reviewer,'FBD-SAMPEL-KERING');
+    await button(station,'Kembali').click();
+    await roomAction(reviewer,'wet-transfer');
+    assert.equal(await station.locator('[data-b01-dry-sample]').innerText(),dry);
+    await button(station,'Kembali').click();
+    checkpoint('fbd_received_server_lot_10kg_interlock_stop_resume_unload_local_dry_sample');
+    trace.assessment={serverTrial:record.id,serverLot:record.lot,serverWetAliquot:record.sample,
+      nominalKg:10,localDrySample:dry,localDryParent:record.lot,initialMoisture:initial,stoppedMoisture:stopped,
+      dryingAndDrySampleAuthority:'local session only'};
+    write('B01-WET-TRACE',trace);
+    await roomAction(reviewer,'machine-explorer');
+    const final=await testSample(reviewer,record);
+    assert.equal(final.measurements.granule.sample_id,record.sample);
+    assert.equal(final.lot_id,record.lot);
+    trace.s06={stage:final.stage,serverLot:final.lot_id,serverWetAliquot:final.measurements.granule.sample_id,
+      resultOrigin:final.measurements.granule.source,officialGradeAvailable:final.official_grade_available};
+    checkpoint('s06_server_testing_same_wet_aliquot_and_lot_after_drying_exercise');
+    write('B01-WET-TRACE',trace);
+  }catch(error){
+    const pose=await readPose(reviewer).catch(()=>null);
+    const ui=await reviewer.locator('[data-rd-host]').getAttribute('data-rd-area',{timeout:1800}).catch(()=>null);
+    write('B01-OPERATIONS-REVIEWER-STOP',{message:error.message,pose,area:ui});
+    await shot(reviewer,'OPERATIONS-REVIEWER-STOP').catch(()=>{});
+    throw error;
+  }finally{await context.close();}
+};

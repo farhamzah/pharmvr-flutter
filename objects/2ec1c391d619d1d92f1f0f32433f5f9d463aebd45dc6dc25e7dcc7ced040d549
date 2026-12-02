@@ -1,0 +1,12 @@
+<?php
+namespace App\Services\AgentJ;
+
+final class PackageCatalog
+{
+    public static function profiles(): array
+    {
+        return json_decode(<<<'JSON'
+{"2af167c2238ecb83b5d0493dbc7bdfaf557ad79bd51111989d851c488856f62a":{"kind":"DRAFT_PILOT","members":[{"name":"QUESTION-BANK-PILOT.json","kind":"question","count":60,"sha256":"254f39ff4ef9dd4971bb1ccac48c4984a26f6d54f776c68e77f9191aa9bee19d"},{"name":"VIRA-KNOWLEDGE-PILOT.jsonl","kind":"card","count":30,"sha256":"132c1d37ccbe26240057b21610e22f67388868775d96fd6d9383308184e190e3"}]},"f89a8e1511bbe125363f622d1caae9e177846d710238f1798106c2a7452f6f72":{"kind":"DRAFT_WEIGHING","members":[{"name":"QUESTION-BANK-WEIGHING-R02.json","kind":"question","count":25,"sha256":"bb3d1c68a98b461c370008f65718c0eec52cd0c8ab55bdc53fb2371ebd27c4d7"},{"name":"VIRA-WEIGHING-R02.jsonl","kind":"card","count":15,"sha256":"2b5eceb2423bb875b03c452b28edb55db2cbdf8b31fe173c7418a73212769b65"}]},"06b9c01374f4c23921d4ac64dff0a0a3e780b6e2de5681a9877912f143ad9395":{"kind":"RAW_FOUNDATION","members":[{"name":"RAW-QUESTION-AND-KNOWLEDGE-LEADS.jsonl","kind":"raw","count":340,"sha256":"221c14e5e4df20b265484f75c21282f292b7b993ec378786034c90fbe0423636"},{"name":"SOURCE-LEADS-R03.json","kind":"reference","count":36,"sha256":"6accf7e4b00cc9726593938e38bafe138694718f8ecfcd011fbcea7777acd93f"}]}}
+JSON, true, 32, JSON_THROW_ON_ERROR);
+    }
+}

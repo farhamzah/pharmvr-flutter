@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Laravel\Sanctum\SanctumServiceProvider;
+
+$root = dirname(__DIR__);
+$sharedVendor = dirname($root, 3) . '/backend/vendor/autoload.php';
+$loader = require_once $sharedVendor;
+$loader->addPsr4('App\\', $root . '/app', true);
+$loader->addClassMap([
+    App\Models\User::class => $root . '/app/Models/User.php',
+    App\Traits\HasRolesAndPermissions::class => $root . '/app/Traits/HasRolesAndPermissions.php',
+]);
+
+return Application::configure(basePath: $root)
+    ->withRouting(api: $root . '/routes/api.php')
+    ->withMiddleware(function (Middleware $middleware): void {})
+    ->withProviders([SanctumServiceProvider::class], withBootstrapProviders: false)
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->shouldRenderJsonWhen(
+            fn (Request $request): bool => $request->is('api/*') || $request->expectsJson()
+        );
+    })
+    ->create();

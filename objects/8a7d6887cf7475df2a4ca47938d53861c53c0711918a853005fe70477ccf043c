@@ -1,0 +1,86 @@
+@php
+ $studentContext=request()->query('role')==='student';
+ $rpsMenuUser=auth()->user();
+ $showRpsBuilder=config('obe_builder.enabled',false) && config('obe_builder.schema_ready',false)
+     && \Illuminate\Support\Facades\Route::has('admin.obe.index')
+     && $rpsMenuUser?->isActive() && $rpsMenuUser?->isAdmin();
+@endphp
+@unless($compact ?? false)<div class="phvr-nav-brand"><a class="phvr-brand" href="{{ route('admin.dashboard') }}">PharmVR <span>Studio</span></a><p>{{ __('studio_ux.nav_description') }}</p></div>@endunless
+<nav class="phvr-nav-links" aria-label="{{ __('studio_ux.navigation') }}"><div class="phvr-nav-top">
+<a class="phvr-nav-link" href="{{ route('admin.dashboard') }}" @if(request()->routeIs('admin.dashboard')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9"/></svg><span class="phvr-nav-label">{{ __('studio_ux.home') }}</span></a>
+@can('manage-content')
+<a class="phvr-nav-link" href="{{ route('admin.agent-j.index') }}" @if(request()->routeIs('admin.agent-j.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16v14H4zM8 3h8l4 4H4zM9 12h6"/></svg><span class="phvr-nav-label">{{ __('studio_ux.collection') }}</span><small class="phvr-nav-help">{{ __('studio_ux.collection_help') }}</small></a>
+@endcan
+</div>
+@if($showRpsBuilder || auth()->user()?->can('manage-content'))
+<details class="phvr-nav-group" @if(($showRpsBuilder && request()->routeIs('admin.obe.*')) || (request()->routeIs('admin.curriculum')) || (request()->routeIs('admin.education.*')) || (request()->routeIs('admin.videos.*')) || (request()->routeIs('admin.assessments.*')) || (request()->routeIs('admin.documents.*'))) open @endif><summary><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 5c3-1 6-1 9 1 3-2 6-2 9-1v15c-3-1-6-1-9 1-3-2-6-2-9-1zM12 6v15"/></svg><span class="phvr-nav-label">{{ __('studio_ux.learning') }}</span></summary>
+@if($showRpsBuilder)
+<a class="phvr-nav-link" href="{{ route('admin.obe.index') }}" @if(request()->routeIs('admin.obe.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 3h16v18H4zM8 7h8M8 12h8M8 17h4"/></svg><span class="phvr-nav-label">{{ app()->getLocale()==='en'?'Curriculum & RPS':'Kurikulum & RPS' }}</span></a>
+@else
+@can('manage-content')
+<a class="phvr-nav-link" href="{{ route('admin.curriculum') }}" @if(request()->routeIs('admin.curriculum')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 3h16v18H4zM8 7h8M8 12h8M8 17h4"/></svg><span class="phvr-nav-label">{{ __('studio_ux.curriculum') }}</span></a>
+@endcan
+@endif
+@can('manage-content')
+<a class="phvr-nav-link" href="{{ route('admin.education.index') }}" @if(request()->routeIs('admin.education.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 5c3-1 6-1 9 1 3-2 6-2 9-1v15c-3-1-6-1-9 1-3-2-6-2-9-1zM12 6v15"/></svg><span class="phvr-nav-label">{{ __('studio_ux.modules') }}</span></a>
+@endcan
+@can('manage-content')
+<a class="phvr-nav-link" href="{{ route('admin.videos.index') }}" @if(request()->routeIs('admin.videos.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 5h18v14H3zM10 9l5 3-5 3z"/></svg><span class="phvr-nav-label">{{ __('studio_ux.materials') }}</span></a>
+@endcan
+@can('manage-content')
+<a class="phvr-nav-link" href="{{ route('admin.assessments.index') }}" @if(request()->routeIs('admin.assessments.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 4H5v17h14V4h-4M9 2h6v5H9zM8 12l2 2 5-5M8 18h7"/></svg><span class="phvr-nav-label">{{ __('studio_ux.assessments') }}</span></a>
+@endcan
+@can('manage-content')
+<a class="phvr-nav-link" href="{{ route('admin.documents.index') }}" @if(request()->routeIs('admin.documents.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8M8 17h6"/></svg><span class="phvr-nav-label">{{ __('studio_ux.documents') }}</span></a>
+@endcan
+</details>
+@endif
+<details class="phvr-nav-group" @if(request()->routeIs('admin.student-onboarding.*') || (request()->routeIs('admin.users.*') && $studentContext) || (request()->routeIs('admin.learning-journey')) || (request()->routeIs('admin.monitoring.vr*')) || (request()->routeIs('admin.monitoring.progress')) || (request()->routeIs('admin.advanced-reports.*')) || (request()->routeIs('admin.reporting.assessments*'))) open @endif><summary><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17 4a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-4"/></svg><span class="phvr-nav-label">{{ __('studio_ux.students_reports') }}</span></summary>
+@can('manage-users')
+@if(config('onboarding.enabled'))<a class="phvr-nav-link" href="{{ route('admin.student-onboarding.index') }}" @if(request()->routeIs('admin.student-onboarding.*')) aria-current="page" @endif>{{ __('onboarding.queue_title') }}</a>@endif
+<a class="phvr-nav-link" href="{{ route('admin.users.index', ['role'=>'student']) }}" @if(request()->routeIs('admin.users.*') && $studentContext) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 21v-2a7 7 0 0 0-14 0v2M13 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"/></svg><span class="phvr-nav-label">{{ __('studio_ux.students') }}</span></a>
+@endcan
+@can('view-monitoring')
+<a class="phvr-nav-link" href="{{ route('admin.learning-journey') }}" @if(request()->routeIs('admin.learning-journey')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 4v11a5 5 0 0 0 10 0V9M2 7l3-3 3 3M12 12l3-3 3 3M20 3v3"/></svg><span class="phvr-nav-label">{{ __('studio_ux.journey') }}</span></a>
+@endcan
+@can('view-monitoring')
+<a class="phvr-nav-link" href="{{ route('admin.monitoring.vr') }}" @if(request()->routeIs('admin.monitoring.vr*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 5h18v12H3zM8 21h8M12 17v4M8 10l3 3 5-5"/></svg><span class="phvr-nav-label">{{ __('studio_ux.sessions') }}</span></a>
+@endcan
+@can('view-monitoring')
+<a class="phvr-nav-link" href="{{ route('admin.monitoring.progress') }}" @if(request()->routeIs('admin.monitoring.progress')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 20V4M4 20h17M8 16l4-5 4 2 5-8"/></svg><span class="phvr-nav-label">{{ __('studio_ux.student_progress') }}</span></a>
+@endcan
+<a class="phvr-nav-link" href="{{ route('admin.advanced-reports.hub') }}" @if(request()->routeIs('admin.advanced-reports.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 3h16v18H4zM8 16v-3M12 16V8M16 16v-5"/></svg><span class="phvr-nav-label">{{ __('studio_ux.reports') }}</span></a>
+<a class="phvr-nav-link" href="{{ route('admin.reporting.assessments') }}" @if(request()->routeIs('admin.reporting.assessments*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 3h16v18H4zM8 8h8M8 13l2 2 5-5M8 18h8"/></svg><span class="phvr-nav-label">{{ __('studio_ux.assessment_reports') }}</span></a>
+</details>
+<details class="phvr-nav-group" @if((request()->routeIs('admin.vr-scene-contents.*')) || (request()->routeIs('admin.vr-scene-layouts.*')) || (request()->routeIs('admin.vr-devices.*')) || (request()->routeIs('admin.scenarios')) || (request()->routeIs('admin.ai.sources.*')) || (request()->routeIs('admin.ai.dashboard')) || (request()->routeIs('admin.room-preview.*'))) open @endif><summary><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8"/></svg><span class="phvr-nav-label">{{ __('studio_ux.vr_vira') }}</span></summary>
+@can('manage-content')<a class="phvr-nav-link" href="{{ route('admin.room-preview.index') }}" @if(request()->routeIs('admin.room-preview.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span class="phvr-nav-label">{{ __('room_preview.title') }}</span></a>@endcan
+@if(auth()->user()?->isAdmin())
+<a class="phvr-nav-link" href="{{ route('admin.vr-scene-contents.index') }}" @if(request()->routeIs('admin.vr-scene-contents.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8"/></svg><span class="phvr-nav-label">{{ __('studio_ux.scene_contents') }}</span></a>
+@endif
+@if(auth()->user()?->isAdmin())
+<a class="phvr-nav-link" href="{{ route('admin.vr-scene-layouts.index') }}" @if(request()->routeIs('admin.vr-scene-layouts.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg><span class="phvr-nav-label">{{ __('studio_ux.scene_layouts') }}</span></a>
+@endif
+@can('view-monitoring')
+<a class="phvr-nav-link" href="{{ route('admin.vr-devices.index') }}" @if(request()->routeIs('admin.vr-devices.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 7h16l2 10-6 2-4-4-4 4-6-2zM6 11v4M4 13h4M16 12h.01M19 14h.01"/></svg><span class="phvr-nav-label">{{ __('studio_ux.devices') }}</span></a>
+@endcan
+@can('manage-content')
+<a class="phvr-nav-link" href="{{ route('admin.scenarios') }}" @if(request()->routeIs('admin.scenarios')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 3h14v18H5zM9 8l6 4-6 4z"/></svg><span class="phvr-nav-label">{{ __('studio_ux.scenarios') }}</span></a>
+@endcan
+<a class="phvr-nav-link" href="{{ route('admin.ai.sources.index') }}" @if(request()->routeIs('admin.ai.sources.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h4"/></svg><span class="phvr-nav-label">{{ __('studio_ux.knowledge') }}</span></a>
+<a class="phvr-nav-link" href="{{ route('admin.ai.dashboard') }}" @if(request()->routeIs('admin.ai.dashboard')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 5h16v13H8l-4 3zM8 10h.01M12 10h.01M16 10h.01"/></svg><span class="phvr-nav-label">{{ __('studio_ux.vira') }}</span></a>
+</details>
+@if(auth()->user()?->can('manage-users') || auth()->user()?->can('manage-system'))
+<details class="phvr-nav-group" @if((request()->routeIs('admin.users.*') && !$studentContext) || (request()->routeIs('admin.settings.*')) || (request()->routeIs('admin.audit-logs.*'))) open @endif><summary><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 4H4v5M15 4h5v5M4 15v5h5M20 15v5h-5M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8"/></svg><span class="phvr-nav-label">{{ __('studio_ux.accounts_settings') }}</span></summary>
+@can('manage-users')
+<a class="phvr-nav-link" href="{{ route('admin.users.index') }}" @if(request()->routeIs('admin.users.*') && !$studentContext) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M17 4a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-4"/></svg><span class="phvr-nav-label">{{ __('studio_ux.users') }}</span></a>
+@endcan
+@can('manage-system')
+<a class="phvr-nav-link" href="{{ route('admin.settings.index') }}" @if(request()->routeIs('admin.settings.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg><span class="phvr-nav-label">{{ __('studio_ux.settings') }}</span></a>
+@endcan
+@can('manage-system')
+<a class="phvr-nav-link" href="{{ route('admin.audit-logs.index') }}" @if(request()->routeIs('admin.audit-logs.*')) aria-current="page" @endif><svg class="phvr-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 3-7M3 3v5h5M12 7v5l3 2"/></svg><span class="phvr-nav-label">{{ __('studio_ux.audit') }}</span></a>
+@endcan
+</details>
+@endif
+</nav>
+@unless($compact ?? false)<div class="phvr-nav-footer">{{ __('studio_ux.nav_footer') }}</div>@endunless

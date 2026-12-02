@@ -1,0 +1,12 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Services\RndPilot\DraftRubricPolicy;
+
+$application = require __DIR__ . '/bootstrap.php';
+$policy = $application->make(DraftRubricPolicy::class);
+$manifest = $policy->manifest();
+$bytes = json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . PHP_EOL;
+file_put_contents(__DIR__ . '/W11-draft-scoring-catalog.json', $bytes, LOCK_EX);
+echo hash('sha256', $bytes), PHP_EOL;

@@ -1,0 +1,89 @@
+// Optional production-build QA. The room is observed from committed React trees;
+// no camera, store subscription, input event, animation callback or product source is installed.
+async function install(page){
+  await page.addInitScript(()=>{
+    let serial=0,sceneRoot=null,record=null;
+    const hook=window.__REACT_DEVTOOLS_GLOBAL_HOOK__||{
+      supportsFiber:true,renderers:new Map(),inject(v){this.renderers.set(++serial,v);return serial;},
+      onCommitFiberUnmount(){},checkDCE(){},
+    };
+    const previous=hook.onCommitFiberRoot;
+    function isRoom(n){return n?.type==='group'&&n.memoizedProps?.name==='RD-room-pilot';}
+    function locate(root){
+      const pending=[root];let node;
+      while(pending.length){
+        const current=pending.pop();
+        if(isRoom(current)){node=current;break;}
+        if(current.sibling)pending.push(current.sibling);
+        if(current.child)pending.push(current.child);
+      }
+      if(!node)return null;
+      const path=[];
+      for(let n=node;n!==root;n=n.return){
+        const parent=n.return;if(!parent)return null;
+        let i=0;for(let k=parent.child;k&&k!==n;k=k.sibling)i++;
+        path.push(i);
+      }
+      return {node,path:path.reverse()};
+    }
+    function readPose(leaf){
+      // RoomDetail selects the full Zustand snapshot. Require its real shape
+      // before counting reference changes. A different binding yields null.
+      const component=leaf.return;
+      for(let h=component?.memoizedState;h;h=h.next){
+        const state=h.memoizedState;
+        if(state?.pose&&state.study&&typeof state.open==='function'&&typeof state.cue==='string')return state.pose;
+      }
+      return null;
+    }
+    function inspect(root){
+      let node=root.current;
+      for(const i of record.path){node=node?.child;for(let step=0;step<i&&node;step++)node=node.sibling;}
+      if(!isRoom(node)){
+        const found=locate(root.current);if(!found){record.missed++;return;}
+        record.path=found.path;node=found.node;
+      }
+      if(record.props!==node.memoizedProps){record.outputs++;record.props=node.memoizedProps;}
+      const pose=readPose(node);
+      if(!pose){record.poseAvailable=false;return;}
+      if(pose===record.pose)return;
+      record.poseChanges++;
+      const p=record.pose;
+      if(p&&p.x===pose.x&&p.z===pose.z&&p.yaw===pose.yaw)record.sameValues++;
+      record.pose=pose;
+    }
+    hook.onCommitFiberRoot=function(id,root,...args){
+      previous?.call(this,id,root,...args);
+      if(hook.renderers.get(id)?.rendererPackageName!=='@react-three/fiber')return;
+      sceneRoot=root;
+      if(record){record.commits++;inspect(root);}
+    };
+    window.__REACT_DEVTOOLS_GLOBAL_HOOK__=hook;
+    window.b01RoomObserver={
+      start(){
+        const found=sceneRoot&&locate(sceneRoot.current);
+        if(!found)throw Error('Room 04 missing from the current R3F commit.');
+        const pose=readPose(found.node);
+        record={path:found.path,props:found.node.memoizedProps,pose,poseAvailable:Boolean(pose),start:performance.now(),commits:0,outputs:0,poseChanges:0,sameValues:0,missed:0,
+          entry_pose:document.querySelector('[data-rd-host]')?.dataset.rdPose};
+      },
+      stop(){
+        if(!record)throw Error('Measurement not started.');
+        const r=record;record=null;
+        return {elapsed_ms:performance.now()-r.start,r3f_commits:r.commits,room04_output_changes:r.outputs,
+          pose_reference_changes:r.poseAvailable?r.poseChanges:null,repeated_identical_pose:r.poseAvailable?r.sameValues:null,
+          entry_pose:r.entry_pose,exit_pose:document.querySelector('[data-rd-host]')?.dataset.rdPose,
+          room_observed_at_end:Boolean(sceneRoot&&locate(sceneRoot.current)),room_absent_on_commits:r.missed};
+      },
+    };
+  });
+}
+async function start(page){return page.evaluate(()=>window.b01RoomObserver.start());}
+async function stop(page){return page.evaluate(()=>window.b01RoomObserver.stop());}
+async function measure(page,capture){
+  await start(page);
+  let cadence,observed;
+  try{cadence=await capture();}finally{observed=await stop(page);}
+  return {cadence,...observed};
+}
+module.exports={install,measure};

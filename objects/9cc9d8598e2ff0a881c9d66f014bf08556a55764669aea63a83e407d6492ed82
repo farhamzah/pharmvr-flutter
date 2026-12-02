@@ -1,0 +1,80 @@
+import '../../domain/models/profile_update_outcome.dart';
+import '../../../../core/network/session_task.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../domain/models/edit_profile_request.dart';
+import 'profile_provider.dart';
+import 'package:pharmvrpro/features/dashboard/presentation/providers/dashboard_provider.dart';
+
+class EditProfileState {
+  final bool isLoading;
+  final bool isSuccess;
+  final String? error;
+
+  const EditProfileState({
+    this.isLoading = false,
+    this.isSuccess = false,
+    this.error,
+  });
+
+  EditProfileState copyWith({
+    bool? isLoading,
+    bool? isSuccess,
+    String? error,
+    bool clearError = false,
+  }) {
+    return EditProfileState(
+      isLoading: isLoading ?? this.isLoading,
+      isSuccess: isSuccess ?? this.isSuccess,
+      error: clearError ? null : (error ?? this.error),
+    );
+  }
+}
+
+class EditProfileNotifier extends Notifier<EditProfileState> {
+  @override
+  EditProfileState build() {
+    return const EditProfileState();
+  }
+
+  Future<void> submitProfileChange(EditProfileRequest request) async {
+    if (state.isLoading) return;
+    final task = SessionTask(ref);
+    state = state.copyWith(isLoading: true, clearError: true, isSuccess: false);
+
+    try {
+      request.toJson();
+      final outcome = await ref
+          .read(profileProvider.notifier)
+          .updateProfile(request);
+      if (!task.isCurrent) return;
+
+      if (outcome.status != ProfileUpdateStatus.success) {
+        state = state.copyWith(
+          isLoading: false,
+          isSuccess: false,
+          error: outcome.message,
+          clearError: outcome.status == ProfileUpdateStatus.cancelled,
+        );
+        return;
+      }
+
+      // Sync Dashboard greeting only after an acknowledged current-session save.
+      ref.invalidate(dashboardProvider);
+
+      state = state.copyWith(isLoading: false, isSuccess: true);
+    } catch (e) {
+      if (!task.isCurrent) return;
+      state = state.copyWith(
+        isLoading: false,
+        error: e is ProfileInputFailure
+            ? e.message
+            : 'Perubahan belum berhasil. Silakan coba lagi.',
+      );
+    }
+  }
+}
+
+final editProfileProvider =
+    NotifierProvider<EditProfileNotifier, EditProfileState>(() {
+      return EditProfileNotifier();
+    });

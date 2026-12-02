@@ -1,0 +1,138 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Foundation\Bootstrap\LoadConfiguration;
+
+$work = dirname(__DIR__);
+$root = $work . '/app';
+$runtime = $work . '/runtime';
+$vendor = dirname(__DIR__, 6) . '/backend/vendor';
+$mariaRun = getenv('PHARMVR_RND_QA_MARIA_RUN');
+$isMaria = is_string($mariaRun) && preg_match('/\Amaria-[a-f0-9]{16}\z/D', $mariaRun) === 1;
+$database = $runtime . '/main.sqlite';
+$cache = '../runtime/cache';
+$port = null;
+if ($isMaria) {
+    $runtime .= '/' . $mariaRun;
+    $cache = '../runtime/' . $mariaRun . '/cache';
+    $database = 'pharmvr_wave3_synthetic';
+    $port = filter_var(getenv('PHARMVR_RND_QA_MARIA_PORT'), FILTER_VALIDATE_INT, [
+        'options' => ['min_range' => 49152, 'max_range' => 65000],
+    ]);
+    $password = getenv('PHARMVR_RND_QA_MARIA_PASSWORD');
+    if ($port === false || !is_string($password) || !preg_match('/\A[a-f0-9]{48}\z/D', $password)
+        || !is_dir($runtime . '/data') || !is_file($runtime . '/isolated-maria.marker')) {
+        throw new RuntimeException('Isolated MariaDB fixture identity could not be verified.');
+    }
+}
+
+// The test launcher always isolates the authentic application's environment.
+foreach ([$runtime, $runtime . '/cache', $runtime . '/views', $runtime . '/sessions', $root . '/storage/logs'] as $dir) {
+    if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) {
+        throw new RuntimeException('Could not create isolated Laravel runtime directory.');
+    }
+}
+if (is_file($root . '/.env') || is_file($root . '/.env.local')) {
+    throw new RuntimeException('An unexpected environment file exists in the candidate.');
+}
+$releaseOrigins = getenv('PHARMVR_RND_QA_RELEASE_ORIGINS') === '1';
+$fixtureEnvironment = getenv('PHARMVR_RND_QA_APP_ENV');
+$env = [
+    'APP_ENV' => in_array($fixtureEnvironment, ['local', 'production', 'staging'], true) ? $fixtureEnvironment : 'local',
+    'APP_DEBUG' => 'false',
+    'APP_KEY' => 'base64:' . base64_encode(hash('sha256', 'SYNTHETIC-PHARMVR-RND-MAIN-FIXTURE-KEY', true)),
+    'APP_URL' => $releaseOrigins ? 'https://api-staging.pharmvr.cloud' : 'http://127.0.0.1:8776',
+    'APP_PACKAGES_CACHE' => $cache . '/packages.php',
+    'APP_SERVICES_CACHE' => $cache . '/services.php',
+    'APP_CONFIG_CACHE' => $cache . '/no-config-override.php',
+    'APP_ROUTES_CACHE' => $cache . '/no-route-override.php',
+    'APP_EVENTS_CACHE' => $cache . '/no-events-override.php',
+    'DB_CONNECTION' => $isMaria ? 'mysql' : 'sqlite',
+    'DB_DATABASE' => $database,
+    'DB_URL' => '',
+    'DB_HOST' => '127.0.0.1',
+    'DB_PORT' => $isMaria ? (string) $port : '',
+    'DB_USERNAME' => $isMaria ? 'rnd_fixture' : '',
+    'DB_PASSWORD' => $isMaria ? $password : '',
+    'DB_SOCKET' => '',
+    'MYSQL_ATTR_SSL_CA' => '',
+    'SESSION_DRIVER' => 'file',
+    'CACHE_STORE' => 'array',
+    'QUEUE_CONNECTION' => 'sync',
+    'MAIL_MAILER' => 'array',
+    'VIEW_COMPILED_PATH' => $runtime . '/views',
+    'PHARMVR_RND_PILOT_ENABLED' => getenv('PHARMVR_RND_QA_DISABLE') === '1' ? 'false' : 'true',
+    'PHARMVR_RND_HSG_ASSESSMENT_ENABLED' => getenv('PHARMVR_RND_QA_HSG_ASSESSMENT') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_HSG_WORKFLOW_ENABLED' => getenv('PHARMVR_RND_QA_HSG_WORKFLOW') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_ANALYTIC_DRAFT_ENABLED' => getenv('PHARMVR_RND_QA_ANALYTIC_DRAFT') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_CONTEXTUAL_DRAFT_ENABLED' => getenv('PHARMVR_RND_QA_CONTEXTUAL_DRAFT') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_METHOD_AWARE_REPEAT_ENABLED' => getenv('PHARMVR_RND_QA_METHOD_AWARE_REPEAT') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_OBJECT_ASSESSMENT_ENABLED' => getenv('PHARMVR_RND_QA_OBJECT_ASSESSMENT') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_OPERATOR_RECORDS_ENABLED' => getenv('PHARMVR_RND_QA_OPERATOR_RECORDS') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_PRIVATE_STAGING_OBJECT_ENABLED' => getenv('PHARMVR_RND_QA_PRIVATE_STAGING_OBJECT') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_FULL_DRAFT_OBE_ENABLED' => getenv('PHARMVR_RND_QA_FULL_DRAFT_OBE') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_PRIVATE_DRAFT_OBE_ENABLED' => getenv('PHARMVR_RND_QA_PRIVATE_DRAFT_OBE') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_PRIVATE_DRAFT_OBE_COHORT_ID' => getenv('PHARMVR_RND_QA_PRIVATE_DRAFT_OBE_COHORT') ?: '',
+    'PHARMVR_RND_PRIVATE_DRAFT_OBE_EXPIRES_AT' => getenv('PHARMVR_RND_QA_PRIVATE_DRAFT_OBE_EXPIRY') ?: '',
+    'PHARMVR_RND_RESEARCH_SELECTED_MODULES' => getenv('PHARMVR_RND_QA_RESEARCH_SELECTED_MODULES') ?: '',
+    'PHARMVR_RND_OBJECT_ASSESSMENT_DEVIATION_ENABLED' => getenv('PHARMVR_RND_QA_OBJECT_DEVIATION') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_SIMULATED_FLOW_DEVIATION_ENABLED' => getenv('PHARMVR_RND_QA_HSG_FLOW_DEVIATION') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_XR_REVIEWER_ENABLED' => getenv('PHARMVR_RND_QA_XR_REVIEWER') === '1' ? 'true' : 'false',
+    'PHARMVR_RND_AUTHORIZED_STAGING_REVIEWER' => getenv('PHARMVR_RND_QA_STAGING_REVIEWER') === '1' ? 'true' : 'false',
+];
+if ($releaseOrigins) {
+    $env['WEBXR_BASE_URL'] = 'https://xr-staging.pharmvr.cloud';
+    $env['CORS_ALLOWED_ORIGINS'] = 'https://student-staging.pharmvr.cloud,https://xr-staging.pharmvr.cloud';
+}
+foreach ($env as $name => $value) {
+    putenv($name . '=' . $value);
+    $_SERVER[$name] = $_ENV[$name] = $value;
+}
+
+$laravel = require_once $vendor . '/autoload.php';
+$laravel->setPsr4('App\\', [$root . '/app']);
+$overrides = [];
+foreach ($laravel->getClassMap() as $name => $path) {
+    if (str_starts_with($name, 'App\\')) {
+        $file = $root . '/app/' . str_replace('\\', '/', substr($name, 4)) . '.php';
+        if (is_file($file)) {
+            $overrides[$name] = $file;
+        } else {
+            // A missing source may never fall through to the mutable working tree.
+            $overrides[$name] = $root . '/__unavailable_in_baseline__';
+        }
+    }
+}
+$laravel->addClassMap($overrides);
+$app = require $root . '/bootstrap/app.php';
+$app->afterBootstrapping(LoadConfiguration::class, function ($app) use ($runtime, $isMaria, $database, $port): void {
+    $config = $app['config'];
+    $driver = $isMaria ? 'mysql' : 'sqlite';
+    $connection = $config->get('database.connections.' . $driver);
+    if ($config->get('database.default') !== $driver || ($connection['database'] ?? null) !== $database
+        || !empty($connection['url'])
+        || ($isMaria && (($connection['host'] ?? null) !== '127.0.0.1'
+            || (int) ($connection['port'] ?? 0) !== $port
+            || ($connection['username'] ?? null) !== 'rnd_fixture'
+            || !empty($connection['unix_socket'])))) {
+        throw new RuntimeException('Not an isolated fixture database.');
+    }
+    if ($app->environment('local', 'staging')) {
+        // These are existing protected staging controls, instantiated only for this fixture.
+        $config->set([
+            'technical_learning.enabled' => true,
+            'technical_learning.subject_user_id' => 2,
+            'technical_learning.module_id' => 10,
+            'technical_learning.scene_id' => 20,
+            'obe_builder.runtime_context_enabled' => true,
+            'obe_builder.vr_context_enabled' => true,
+            'obe_builder.working_publication_enabled' => true,
+            'obe_builder.runtime_context_required' => false,
+            'obe_builder.activity_assessment_enabled' => false,
+        ]);
+    }
+    $config->set('session.files', $runtime . '/sessions');
+});
+
+return $app;

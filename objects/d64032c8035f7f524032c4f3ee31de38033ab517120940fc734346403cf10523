@@ -1,0 +1,37 @@
+@extends('layouts.admin')
+@section('title', __('videos_ux.title').' · PharmVR Studio')
+@section('header', __('videos_ux.title'))
+@section('content')
+@include('admin.videos.ux-style')
+<div class="vdu">
+<div class="vdu-heading"><div><h2>{{ __('videos_ux.title') }}</h2><p>{{ __('videos_ux.intro') }}</p></div><a class="vdu-button primary" href="{{ route('admin.videos.create') }}"><span aria-hidden="true">＋</span>{{ __('videos_ux.create') }}</a></div>
+@if($errors->any())<div class="vdu-errors" role="alert"><h3>{{ __('videos_ux.error_title') }}</h3><ul>@foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach</ul></div>@endif
+<form method="GET" action="{{ route('admin.videos.index') }}" class="vdu-filters" aria-label="{{ __('videos_ux.filter_heading') }}">
+<div class="vdu-field"><label for="q">{{ __('videos_ux.search') }}</label><input type="search" id="q" name="q" maxlength="255" value="{{ $search }}" placeholder="{{ __('videos_ux.search_hint') }}"></div>
+<div class="vdu-field"><label for="module">{{ __('videos_ux.module') }}</label><select id="module" name="module"><option value="">{{ __('videos_ux.all_modules') }}</option>@foreach($modules as $module)<option value="{{ $module->id }}" @selected((string)$moduleId===(string)$module->id)>{{ $module->title }}</option>@endforeach</select></div>
+<div class="vdu-field"><label for="status">{{ __('videos_ux.status') }}</label><select id="status" name="status"><option value="">{{ __('videos_ux.all_statuses') }}</option><option value="active" @selected($status==='active')>{{ __('videos_ux.active') }}</option><option value="inactive" @selected($status==='inactive')>{{ __('videos_ux.inactive') }}</option></select></div>
+<div class="vdu-filter-actions"><button class="vdu-button" type="submit">{{ __('videos_ux.filter') }}</button>@if($search!=='' || $status!=='' || $moduleId)<a class="vdu-link" href="{{ route('admin.videos.index') }}">{{ __('videos_ux.reset') }}</a>@endif</div>
+</form>
+<div class="vdu-list-meta"><p>{{ __('videos_ux.result',['first'=>$videos->firstItem() ?? 0,'last'=>$videos->lastItem() ?? 0,'total'=>$videos->total()]) }}</p><p>{{ __('videos_ux.list_help') }}</p></div>
+<div class="vdu-list">
+@if($videos->count())
+<table><thead><tr><th scope="col">{{ __('videos_ux.video') }}</th><th scope="col">{{ __('videos_ux.module') }}</th><th scope="col">{{ __('videos_ux.duration') }}</th><th scope="col">{{ __('videos_ux.status') }}</th><th scope="col">{{ __('videos_ux.actions') }}</th></tr></thead><tbody>
+@foreach($videos as $video)
+@php
+    $youtubeIdValid = preg_match('/\A[A-Za-z0-9_-]{11}\z/',(string)$video->video_id) === 1;
+    $levelName = ucfirst(strtolower((string)$video->level));
+@endphp
+<tr><th scope="row" class="vdu-module-name"><a href="{{ route('admin.videos.edit',$video) }}">{{ $video->title }}</a><p class="vdu-video-meta">{{ $video->category }} · {{ in_array($levelName,['Beginner','Intermediate','Advanced'],true)?__('videos_ux.'.$levelName):$video->level }}</p>@if(filled($video->related_topic))<p class="vdu-video-meta">{{ $video->related_topic }}</p>@endif</th>
+<td data-label="{{ __('videos_ux.module') }}">@if($video->trainingModule)<a class="vdu-module-link" href="{{ route('admin.education.show',$video->trainingModule) }}">{{ $video->trainingModule->title }}</a>@else{{ __('videos_ux.no_module') }}@endif</td>
+<td data-label="{{ __('videos_ux.duration') }}">{{ $video->duration_minutes===null?__('videos_ux.not_set'):__('videos_ux.minutes',['count'=>$video->duration_minutes]) }}</td>
+<td data-label="{{ __('videos_ux.status') }}"><span class="vdu-badge {{ $video->is_active?'active':'' }}">{{ $video->is_active?__('videos_ux.active'):__('videos_ux.inactive') }}</span></td>
+<td><div class="vdu-row-actions">@if($youtubeIdValid)<a class="vdu-button small" href="https://www.youtube.com/watch?v={{ $video->video_id }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="{{ __('videos_ux.watch_new') }}">{{ __('videos_ux.watch') }} <span aria-hidden="true">↗</span></a>@else<p class="vdu-invalid-id">{{ __('videos_ux.invalid_id') }}</p>@endif<a class="vdu-button small" href="{{ route('admin.videos.edit',$video) }}">{{ __('videos_ux.edit') }}</a><form action="{{ route('admin.videos.toggle',$video) }}" method="POST">@csrf @method('PATCH')<input type="hidden" name="content_stamp" value="{{ $videoStamps[$video->id] }}"><button type="submit" class="vdu-button small">{{ $video->is_active?__('videos_ux.deactivate'):__('videos_ux.activate') }}</button></form></div></td></tr>
+@endforeach
+</tbody></table>
+@else
+<div class="vdu-empty"><div class="vdu-empty-icon" aria-hidden="true">▶</div><h3>{{ __($search!=='' || $status!=='' || $moduleId ? 'videos_ux.no_match' : 'videos_ux.empty_title') }}</h3><p>{{ __($search!=='' || $status!=='' || $moduleId ? 'videos_ux.no_match_help' : 'videos_ux.empty_help') }}</p></div>
+@endif
+</div>
+@if($videos->hasPages())<nav class="vdu-pagination" aria-label="{{ __('videos_ux.pagination') }}">@if($videos->onFirstPage())<span>{{ __('videos_ux.previous') }}</span>@else<a href="{{ $videos->previousPageUrl() }}">← {{ __('videos_ux.previous') }}</a>@endif<p>{{ __('videos_ux.page',['current'=>$videos->currentPage(),'last'=>$videos->lastPage()]) }}</p>@if($videos->hasMorePages())<a href="{{ $videos->nextPageUrl() }}">{{ __('videos_ux.next') }} →</a>@else<span>{{ __('videos_ux.next') }}</span>@endif</nav>@endif
+</div>
+@endsection

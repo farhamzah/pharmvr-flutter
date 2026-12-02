@@ -1,0 +1,114 @@
+const fs=require('node:fs');
+const path=require('node:path');
+const assert=require('node:assert/strict');
+const {createHash}=require('node:crypto');
+const xr=path.resolve(__dirname,'../xr');
+const ts=require(require.resolve('typescript',{paths:[xr]}));
+require.extensions['.ts']=(m,file)=>{
+  const source=fs.readFileSync(file,'utf8');
+  m._compile(ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS}}).outputText,file);
+};
+const base=path.join(xr,'src/features/rd-complex-r01');
+const {pilotWing:w,pilotEntry:e,pilotPartitions,wetBayViews,pilotEquipment,bayFixtures,bowlApproach,bowlPosition}=require(path.join(base,'wetBayPlan.ts'));
+const {areaAt,blocked,clearPath,constrain,doors,frames}=require(path.join(base,'layout.ts'));
+const point=([x,z])=>({x,z});
+const walk=[[-6.4,-15.05],[-6.4,-17.65],[-12,-17.65],[-12,-16],[-14.2,-16]];
+for(let i=0;i<walk.length;i++){
+  assert.equal(areaAt(point(walk[i])),'pilot');
+  assert.equal(blocked(point(walk[i])),false);
+  if(i)assert.equal(clearPath(point(walk[i-1]),point(walk[i])),true);
+}
+for(const [k,pose] of Object.entries(wetBayViews)){
+  const p=point([pose.position[0],pose.position[2]]);
+  assert.equal(blocked(p),false,k);assert.equal(areaAt(p),'pilot',k);
+}
+for(const shape of [...Object.values(pilotEquipment),...Object.values(bayFixtures),...pilotPartitions])assert.equal(blocked(shape),true);
+for(const xy of [[-31,-19],[-23,-29],[-23,-14],[-11,-27],[-23,-30],[-31.5,-17]])assert.equal(blocked(point(xy)),true);
+for(const xy of [[-20.5,-19.15],[-14.6,-22.7]])assert.equal(blocked(point(xy)),false);
+const door=doors.find(d=>d.id==='pilot'), doorway=point([door.x,door.z]);
+assert.equal(blocked(doorway),true);frames.pilot.progress=1;assert.equal(blocked(doorway),false);frames.pilot.progress=0;
+const sidePassage=clearPath({x:-3,z:-24.5},{x:-1,z:-24.5});
+assert.equal(sidePassage,false);
+const arrest=constrain(point(walk.at(-1)),point([-14.2,-19.5]));assert.ok(arrest.z>-17.45&&arrest.z<-17.23);
+const benchWalk=[[-12,-17.65],[-12.85,-19.75],[-17.48,-20.48]];
+for(let i=1;i<benchWalk.length;i++)assert.equal(clearPath(point(benchWalk[i-1]),point(benchWalk[i])),true);
+const caster=point([bowlApproach.x,-17.17]);
+assert.equal(blocked(caster),false);bowlPosition.withdrawn=true;assert.equal(blocked(caster),true);bowlPosition.withdrawn=false;
+const sha=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const size=q=>({width:q.maxX-q.minX,depth:q.maxZ-q.minZ,area:(q.maxX-q.minX)*(q.maxZ-q.minZ)});
+const meta={
+  scope:'Denah simulasi dan fungsi geometri navigasi lokal. Pintu, tabrakan dan jalur diuji juga secara terpisah melalui browser.',
+  source_sha256:{layout:sha(path.join(base,'layout.ts')),bay:sha(path.join(base,'wetBayPlan.ts'))},
+  metres:{wing:size(w),entry:size(e),total_footprint:size(w).area+size(e).area,ceiling_underside:3.89,
+    corridor_door:door.width,west_screen_aperture:2.7,conditioning_screen_aperture:2.86,
+    clear_of_fbd_front_to_wall_face:+(w.maxZ-.08-(pilotEquipment.fbd.z+pilotEquipment.fbd.d/2)).toFixed(2)},
+  geometry:{wing:w,entry:e,fixtures:bayFixtures,equipment_envelope:pilotEquipment,partitions:pilotPartitions,bowl_withdrawn_envelope:bowlApproach},
+  review_views:wetBayViews,geometry_checks:{review_poses:Object.keys(wetBayViews).length,simulated_person_radius:.25,open_western_route:walk,study_bench_route:benchWalk,
+    core_door_closed_and_open:true,former_side_passage_closed:!sidePassage,partition_gaps:2,equipment_blocking:Object.keys(pilotEquipment).length,
+    service_fixtures_blocking:Object.keys(bayFixtures).length,fbd_body_stop:arrest,bowl_docked_and_withdrawn_test:caster},
+  qualifications:['Luas dihitung sampai sumbu partisi pada model.',
+    'Lebar bukaan dan amplop geometri tidak membuktikan clearance perawatan OEM, HVAC, atau kualifikasi fasilitas.',
+    'Troli dan utilitas merupakan alat bantu visual. Lintasan diukur untuk kapsul pemain, belum menjadi uji dinamika troli.'],
+};
+fs.writeFileSync(path.join(__dirname,'B01-DENAH-GEOMETRI.json'),JSON.stringify(meta,null,2)+'\n');
+const s=27,X=x=>104+(x+31)*s,Y=z=>145+(z+29)*s;
+const elements=[];
+function rect(x,y,w,h,fill,stroke='none',sw=1){elements.push('<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"/>');}
+function line(x1,y1,x2,y2,stroke,width=1,dash=''){elements.push('<line x1="'+x1+'" y1="'+y1+'" x2="'+x2+'" y2="'+y2+'" stroke="'+stroke+'" stroke-width="'+width+'" '+(dash?'stroke-dasharray="'+dash+'"':'')+'/>');}
+function txt(x,y,value,n=14,color='#233e42',anchor='start',weight=450){elements.push('<text x="'+x+'" y="'+y+'" font-family="Arial,sans-serif" font-size="'+n+'" font-weight="'+weight+'" fill="'+color+'" text-anchor="'+anchor+'">'+value.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</text>');}
+function planRect(q,fill,stroke){rect(X(q.x-q.w/2),Y(q.z-q.d/2),q.w*s,q.d*s,fill,stroke);}
+function dim(x1,z1,x2,z2,label,vertical=false){
+  const ax=X(x1),ay=Y(z1),bx=X(x2),by=Y(z2);line(ax,ay,bx,by,'#59807e');
+  for(const [x,y] of [[ax,ay],[bx,by]])line(x-3,y+4,x+3,y-4,'#59807e');
+  txt((ax+bx)/2+(vertical?-9:0),(ay+by)/2+(vertical?4:-6),label,14,'#315e60',vertical?'end':'middle',650);
+}
+rect(0,0,1200,835,'#f7f8f4');
+txt(45,46,'Pilot Plant 04 · Denah bay pengembangan granulasi basah',29,'#183d41','start',650);
+txt(46,73,'PharmVR  /  Wave 14 R03-B01     ·     Denah model, satuan meter',15);
+dim(-31,-30.1,-11,-30.1,'20,0 m');dim(-11,-30.1,-2,-30.1,'9,0 m');dim(-31.7,-29,-31.7,-14,'15,0 m',true);
+rect(X(-31),Y(-29),20*s,15*s,'#edf1e7');rect(X(-11),Y(-25),9*s,11*s,'#eef1e6');
+rect(X(-31),Y(-29),10.5*s,15*s,'#dfe9e9');rect(X(-20.5),Y(-29),9.5*s,6.3*s,'#e9e6dc');
+for(let x=-30;x<-2;x++)line(X(x),Y(x<-11?-29:-25),X(x),Y(-14),'#d1dcda',.55);
+for(let z=-28;z<-14;z++)line(X(-31),Y(z),X(z<-25?-11:-2),Y(z),'#d1dcda',.55);
+const boundary=[[-31,-29],[-11,-29],[-11,-25],[-2,-25],[-2,-18.30]];
+const lower=[[-2,-16.10],[-2,-14],[-31,-14],[-31,-29]];
+for(const walls of [boundary,lower])for(let i=1;i<walls.length;i++)line(X(walls[i-1][0]),Y(walls[i-1][1]),X(walls[i][0]),Y(walls[i][1]),'#355257',3);
+for(const q of pilotPartitions)planRect(q,'#879d9c','#708d8d');
+const tools=[
+  ['hsg','HSG'],['fbd','FBD'],['wet','AY-B'],['dry','AY-K'],['ibc','IBC'],['press','KMP'],
+  ['compactor','ROL'],['sugar','PAN'],['fluidcoater','FBC'],['spray','SD'],
+];
+for(const [key,label] of tools){
+  const q=pilotEquipment[key],wet=key==='hsg'||key==='fbd';
+  planRect(q,wet?'#2a6864':'#698087','#2a514f');txt(X(q.x),Y(q.z)+4,label,11,'#fff','middle',650);
+}
+const openBowl={x:X(bowlApproach.x-bowlApproach.w/2),y:Y(bowlApproach.z-bowlApproach.d/2)};
+elements.push('<rect x="'+openBowl.x+'" y="'+openBowl.y+'" width="'+bowlApproach.w*s+'" height="'+bowlApproach.d*s+'" fill="none" stroke="#796744" stroke-dasharray="3 2"/>');
+const others={wash:'Cuci',sample:'Meja studi',trolley:'T',service:'U'};
+for(const [key,label] of Object.entries(others)){
+  const q=bayFixtures[key];planRect(q,'#e9cc93','#997639');txt(X(q.x),Y(q.z)+4,label,10,'#4e422c','middle',650);
+}
+planRect({x:-6.5,z:-20,w:2.2,d:1.2},'#ece2ca','#958763');txt(X(-6.5),Y(-20)+4,'Dokumen',10,'#50462e','middle',650);
+for(let i=1;i<walk.length;i++)line(X(walk[i-1][0]),Y(walk[i-1][1]),X(walk[i][0]),Y(walk[i][1]),'#ba7435',2.6,'6 4');
+for(const [key,pose] of Object.entries(wetBayViews)){
+ const x=X(pose.position[0]),y=Y(pose.position[2]);elements.push('<circle cx="'+x+'" cy="'+y+'" r="3.6" fill="#a0522e"/>');
+}
+txt(X(-25.5),Y(-21.6),'PROSES KERING',14,'#456266','middle',700);txt(X(-15.8),Y(-28.2),'PENGONDISIAN / PELAPISAN',11,'#6c664e','middle',700);
+txt(X(-13.7),Y(-20.3),'GRANULASI BASAH',13,'#47685e','middle',700);
+txt(X(-1.78),Y(-17.2)-4,'↔',20,'#2d6760');txt(X(-1.78),Y(-17.2)+13,'2,2 m',11,'#2d6760');
+txt(X(-5.5),Y(-24.3),'PENCATATAN',11,'#516c60','middle',650);
+dim(-31,-12.9,-2,-12.9,'29,0 m  ·  bentang gabungan');
+txt(953,143,'Jejak ruang',18,'#254e51','start',650);
+for(const [i,v] of ['Sayap 20 × 15 m','Tambahan 300 m²','Akses lama 9 × 11 m','Gabungan 399 m²','Plafon bersih 3,89 m'].entries())txt(953,170+23*i,v,14);
+txt(953,320,'Bukaan partisi',17,'#254e51','start',650);
+for(const [i,v] of ['Ke zona barat 2,70 m','Ke pengondisian 2,86 m','Pintu koridor 2,20 m'].entries())txt(953,347+23*i,v,14);
+txt(953,453,'Skala gambar',16,'#254e51','start',650);rect(953,468,2*s,6,'#385e5e');rect(953+2*s,468,2*s,6,'#b6c9c5');txt(953,495,'0',13);txt(953+4*s,495,'4 m',13,'#233e42','end');
+txt(47,633,'Peralatan dan alur operator',19,'#21484b','start',650);
+for(const [i,v] of ['HSG  Granulator geser tinggi     ·     FBD  Pengering unggun terfluidisasi     ·     AY-B / AY-K  Pengayak basah / kering',
+  'IBC  Bin blender     ·     KMP  Kempa tablet     ·     ROL  Pemadat rol     ·     PAN  Pan salut     ·     FBC  Fluid-bed coater     ·     SD  Spray dryer',
+  'T  Troli transfer     ·     U  Panel utilitas     ·     Garis putus-putus menunjukkan segmen uji jalan dari HSG menuju area depan FBD.',
+  'Denah bersumber dari koordinat navigasi dan tata letak kandidat. Bidang berwarna menunjukkan amplop tumbukan simulasi.',
+  'Akses servis, manuver troli berbeban, pengendalian debu dan batas utilitas memerlukan konfirmasi konfigurasi serta penilaian ahli.'].entries())txt(47,661+24*i,v,14);
+const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 835" role="img"><title>Denah aktual ruang 04 R03-B01</title>'+elements.join('\n')+'</svg>';
+fs.writeFileSync(path.join(__dirname,'B01-DENAH-AKTUAL.svg'),svg);
+console.log('Geometry checks completed. Room footprint',meta.metres.total_footprint,'m2; forward stop',arrest.z);

@@ -1,0 +1,238 @@
+<?php
+namespace App\Services\Obe;
+
+use App\Models\Assessment;
+use App\Models\AssessmentAttempt;
+use App\Models\User;
+use App\Services\LearningDataPurpose;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+final class LearningContextService
+{
+    public const CONTRACT = 'PHVR_OBE_RUNTIME_CONTEXT_2';
+    public const INSTRUMENT_CANONICAL = 'PHVR_ATTEMPT_INSTRUMENT_SHA256_1';
+
+    public function enabled(): bool { return (bool) config('obe_builder.runtime_context_enabled', false); }
+
+    private function fail(string $code, int $status): never
+    {
+        throw new HttpResponseException(response()->json(['success'=>false,'code'=>$code,
+            'meta'=>['contract_version'=>self::CONTRACT]], $status));
+    }
+
+    public function selector(mixed $input, bool $present): ?array
+    {
+        if (!$present) return null;
+        $keys=['cohort_id','course_id','expected_assignment_revision','expected_version_hash'];
+        if (!is_array($input) || count($input)!==4 || array_diff(array_keys($input),$keys)) $this->fail('CONTEXT_INPUT_INVALID',422);
+        foreach (['cohort_id','course_id','expected_assignment_revision'] as $key) {
+            if (!is_int($input[$key]??null) || $input[$key]<($key==='expected_assignment_revision'?0:1)
+                || $input[$key]>999999999) $this->fail('CONTEXT_INPUT_INVALID',422);
+        }
+        if (!is_string($input['expected_version_hash']) || !preg_match('/\A[a-f0-9]{64}\z/D',$input['expected_version_hash'])) $this->fail('CONTEXT_INPUT_INVALID',422);
+        return $input;
+    }
+
+    // Enabled START locks the actor BEFORE Assessment, matching existing VR writer's user->assessment order.
+    public function lockActor(int $id): User
+    {
+        $user=User::query()->whereKey($id)->lockForUpdate()->first();
+        if (!$user || !$user->isActive() || !$user->isStudent()) $this->fail('CONTEXT_NOT_OWNED',403);
+        return $user;
+    }
+
+    private function ready(): void
+    {
+        try {
+            $tables=['obe_courses'=>['id','code','title','archived_at'],
+                'obe_course_versions'=>['id','course_id','number','status','revision','document','approved_hash','approved_at','approved_by','provenance'],
+                'obe_course_assignments'=>['id','course_id','cohort_id','version_id','revision','status'],
+                'cohorts'=>['id','name','status'],'cohort_user'=>['user_id','cohort_id','role_in_cohort']];
+            foreach ($tables as $table=>$columns) if (!Schema::hasTable($table)||!Schema::hasColumns($table,$columns)) $this->fail('CONTEXT_UNAVAILABLE',503);
+        } catch (HttpResponseException $e) { throw $e; }
+        catch (\Throwable $e) { $this->fail('CONTEXT_UNAVAILABLE',503); }
+    }
+
+    private function technical(int $userId): bool
+    {
+        try { return app(LearningDataPurpose::class)->isTechnical($userId); }
+        catch (\Throwable $e) { $this->fail('CONTEXT_UNAVAILABLE',503); }
+    }
+
+    private function candidates(int $userId): \Illuminate\Support\Collection
+    {
+        return DB::table('obe_course_assignments as a')
+            ->join('cohorts as c','c.id','=','a.cohort_id')
+            ->join('cohort_user as m','m.cohort_id','=','c.id')
+            ->join('obe_courses as course','course.id','=','a.course_id')
+            ->join('obe_course_versions as v','v.id','=','a.version_id')
+            ->where('m.user_id',$userId)->where('m.role_in_cohort','student')
+            ->where('c.status','active')->where('a.status','active')
+            ->whereNull('course.archived_at')->whereIn('v.status',config('obe_builder.working_publication_enabled',false)?['active','working']:['active'])->whereColumn('v.course_id','course.id')
+            ->orderBy('a.course_id')->orderBy('a.cohort_id')
+            ->get(['a.id','a.course_id','a.cohort_id','a.version_id','a.revision','c.name as cohort_name',
+                'course.code','course.title','v.number','v.document','v.approved_hash','v.approved_by','v.approved_at','v.provenance','v.status as version_status','v.revision as version_revision']);
+    }
+
+    private function versionIdentity(object $v): ?array
+    {
+        try {
+            // Candidate rows carry assignment id/revision; validate the actual version fields.
+            $version=isset($v->version_id)?(object)[
+                'id'=>$v->version_id,'course_id'=>$v->course_id,'number'=>$v->number,
+                'status'=>$v->version_status,'revision'=>$v->version_revision,'document'=>$v->document,
+                'provenance'=>$v->provenance,'approved_by'=>$v->approved_by,
+                'approved_at'=>$v->approved_at,'approved_hash'=>$v->approved_hash,
+            ]:$v;
+            $hash=null;
+            if($version->status==='working'){
+                if(!config('obe_builder.working_publication_enabled',false))return null;
+                $hash=app(ObeBuilder::class)->workingHash($version);
+            }elseif($version->status==='active'){
+                $doc=json_decode($version->document,true,64,JSON_THROW_ON_ERROR);
+                if($version->approved_by&&$version->approved_at&&is_string($version->approved_hash)
+                    &&hash_equals($version->approved_hash,app(ObeDocument::class)->hash($doc)))$hash=$version->approved_hash;
+            }
+            return $hash===null?null:['id'=>(int)$version->id,'number'=>(int)$version->number,
+                'state'=>$version->status,'document_hash'=>$hash,'approved_hash'=>$version->approved_hash];
+        }catch(\Throwable $e){return null;}
+    }
+
+    private function versionValid(object $v): bool { return $this->versionIdentity($v)!==null; }
+
+    public function contexts(int $userId): array
+    {
+        if (!$this->enabled()) abort(404);
+        $user=User::query()->find($userId);
+        if (!$user || !$user->isActive() || !$user->isStudent()) $this->fail('CONTEXT_NOT_OWNED',403);
+        $this->ready();
+        $purpose=$this->technical($userId)?'technical_fixture':'ordinary_learning';
+        $rows=$this->candidates($userId);
+        if ($rows->contains(fn($row)=>!$this->versionValid($row))) $this->fail('CONTEXT_UNAVAILABLE',503);
+        return ['data_purpose'=>$purpose,'contexts'=>$rows->map(fn($row)=>[
+            'cohort'=>['id'=>(int)$row->cohort_id,'name'=>$row->cohort_name],
+            'course'=>['id'=>(int)$row->course_id,'code'=>$row->code,'title'=>$row->title],
+            'assignment_revision'=>(int)$row->revision,
+            'version'=>$this->versionIdentity($row),'working_mode'=>$row->version_status==='working','official_grade_available'=>false,
+            'binding_state'=>'class_assigned_instrument_unbound',
+            'selectable_for_assessment'=>!(bool)config('obe_builder.runtime_context_required',false),
+        ])->all(), 'selection'=>$rows->count()>1?'required':($rows->count()===1?'single':($purpose==='technical_fixture'?'technical_fixture':'unbound'))];
+    }
+
+    public function assertResume(AssessmentAttempt $attempt, ?array $selector): void
+    {
+        if ($selector===null) return;
+        $saved=$attempt->scoring_config_json['obe_context']??null;
+        if (!is_array($saved) || ($saved['cohort']['id']??null)!==$selector['cohort_id']
+            || ($saved['course']['id']??null)!==$selector['course_id']
+            || ($saved['assignment_revision']??null)!==$selector['expected_assignment_revision']
+            || ($saved['rps_version']['document_hash']??$saved['rps_version']['approved_hash']??null)!==$selector['expected_version_hash']) $this->fail('CONTEXT_CHANGED',409);
+    }
+
+    public function capture(User $actor, ?array $selector): array
+    {
+        if (DB::connection()->transactionLevel()<1) throw new \LogicException('Context capture requires the attempt transaction.');
+        $this->ready();
+        $technical=$this->technical((int)$actor->id);
+        $context=['schema_version'=>2,'state'=>$technical?'technical_fixture':'unbound',
+            'cohort'=>null,'course'=>null,'assignment_id'=>null,'assignment_revision'=>null,'rps_version'=>null,
+            'provenance'=>null,'purpose'=>$technical?'technical_fixture':'ordinary_learning',
+            'instrument'=>['runtime_capture'=>'immutable_attempt_snapshot','academic_release'=>null,'binding_state'=>'unbound'],
+            'rubric_refs'=>[],'working_mode'=>false,'official_grade_block_reasons'=>['ACADEMIC_BINDING_UNAVAILABLE','RUBRIC_UNBOUND'],'captured_at'=>now()->toIso8601String()];
+        // Purpose affects reporting/classification, never ownership or class eligibility.
+        {
+            $rows=$this->candidates((int)$actor->id);
+            if ($selector!==null) $rows=$rows->filter(fn($r)=>(int)$r->cohort_id===$selector['cohort_id']&&(int)$r->course_id===$selector['course_id'])->values();
+            if ($selector!==null&&$rows->isEmpty()) $this->fail('CONTEXT_NOT_OWNED',403);
+            if ($rows->count()>1) $this->fail('CONTEXT_SELECTION_REQUIRED',400);
+            if ($rows->isNotEmpty()) {
+                $hint=$rows->first();
+                // Assessment is already locked. Builder's shared order stays course->cohort->version->assignment.
+                // The course lock serializes all builder transitions. Hints never supply historical values.
+                $course=DB::table('obe_courses')->where('id',$hint->course_id)->lockForUpdate()->first();
+                $cohort=DB::table('cohorts')->where('id',$hint->cohort_id)->lockForUpdate()->first();
+                $version=DB::table('obe_course_versions')->where('id',$hint->version_id)->lockForUpdate()->first();
+                $assignment=DB::table('obe_course_assignments')->where('id',$hint->id)->lockForUpdate()->first();
+                $member=DB::table('cohort_user')->where('user_id',$actor->id)->where('cohort_id',$hint->cohort_id)->lockForUpdate()->first();
+                if (!$course||$course->archived_at||!$cohort||$cohort->status!=='active'||!$member||$member->role_in_cohort!=='student') $this->fail('CONTEXT_NOT_OWNED',403);
+                if (!$assignment||$assignment->status!=='active'||(int)$assignment->course_id!==(int)$course->id
+                    ||(int)$assignment->cohort_id!==(int)$cohort->id||(int)$assignment->version_id!==(int)$hint->version_id
+                    ||(int)$assignment->revision!==(int)$hint->revision||!$version||!in_array($version->status,config('obe_builder.working_publication_enabled',false)?['active','working']:['active'],true)
+                    ||(int)$version->course_id!==(int)$course->id||!$this->versionValid($version)) $this->fail('CONTEXT_CHANGED',409);
+                $identity=$this->versionIdentity($version);
+                if ($selector!==null&&((int)$assignment->revision!==$selector['expected_assignment_revision']
+                    ||$identity['document_hash']!==$selector['expected_version_hash'])) $this->fail('CONTEXT_CHANGED',409);
+                $provenance=$version->provenance?json_decode($version->provenance,true):null;
+                $context['state']='class_assigned_instrument_unbound';
+                $context['cohort']=['id'=>(int)$cohort->id,'name'=>$cohort->name];
+                $context['course']=['id'=>(int)$course->id,'code'=>$course->code,'title'=>$course->title];
+                $context['assignment_id']=(int)$assignment->id;$context['assignment_revision']=(int)$assignment->revision;
+                $context['rps_version']=$identity;
+                $context['working_mode']=$version->status==='working';
+                $document=json_decode($version->document,true,64,JSON_THROW_ON_ERROR);
+                foreach($document['nodes']['rubric']??[] as $rubric){
+                    if(($rubric['archived']??false)||empty($rubric['refs']))continue;
+                    $context['rubric_refs'][]=['id'=>$rubric['id'],
+                        'version_hash'=>app(ObeDocument::class)->hash(['rubric'=>$rubric]),
+                        'review_status'=>$context['working_mode']?'working_unreviewed':'version_approved'];
+                }
+                $context['official_grade_block_reasons']=['ACADEMIC_BINDING_UNAVAILABLE'];
+                if($context['rubric_refs']===[])$context['official_grade_block_reasons'][]='RUBRIC_UNBOUND';
+                if($context['working_mode']){
+                    $weight=app(ObeDocument::class)->weightReview($document,null,is_array($provenance)?$provenance:null);
+                    $context['official_grade_block_reasons'][]=$weight['requires_review']?'WEIGHT_REVIEW_REQUIRED':'WORKING_NOT_ACADEMICALLY_APPROVED';
+                }
+                $context['provenance']=['kind'=>$provenance['kind']??null,'envelope_sha256'=>$provenance['envelope_sha256']??null];
+            }
+        }
+        // No accepted academic instrument release authority exists yet. A class RPS is not that authority.
+        if (config('obe_builder.runtime_context_required',false)) $this->fail('ACADEMIC_BINDING_UNAVAILABLE',409);
+        return $context;
+    }
+
+    public function seal(AssessmentAttempt $attempt, array $context): void
+    {
+        $config=$attempt->scoring_config_json;unset($config['obe_context']);
+        $questions=$attempt->questionSnapshots()->orderBy('position')->get()->map(fn($q)=>[
+            'id'=>(int)$q->original_question_id,'position'=>(int)$q->position,'question_text'=>$q->question_text,
+            'image_url'=>$q->image_url,'difficulty'=>$q->difficulty,'explanation'=>$q->explanation,'options'=>$q->options_json,
+        ])->all();
+        $canonical=function(array $value)use(&$canonical):array{if(!array_is_list($value))ksort($value);foreach($value as &$v)if(is_array($v))$v=$canonical($v);return$value;};
+        $bytes=json_encode($canonical(['canonical_version'=>self::INSTRUMENT_CANONICAL,'assessment_id'=>(int)$attempt->assessment_id,
+            'config'=>$config,'questions'=>$questions]),JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE|JSON_PRESERVE_ZERO_FRACTION|JSON_THROW_ON_ERROR);
+        $context['instrument_internal']=['canonical_version'=>self::INSTRUMENT_CANONICAL,'sha256'=>hash('sha256',$bytes)];
+        $attempt->scoring_config_json=$config+['obe_context'=>$context];$attempt->save();
+    }
+
+    public function projection(AssessmentAttempt $attempt): array
+    {
+        if (!$this->enabled()) return [];
+        $saved=$attempt->scoring_config_json['obe_context']??null;
+        $valid=is_array($saved)&&in_array($saved['schema_version']??null,[1,2],true)
+            &&in_array($saved['state']??null,['class_assigned_instrument_unbound','unbound','technical_fixture'],true);
+        $context=['schema_version'=>$valid?$saved['schema_version']:2,'state'=>$valid?$saved['state']:($saved===null?'legacy_unbound':'context_unavailable'),
+            'cohort'=>null,'course'=>null,'assignment_revision'=>null,'rps_version'=>null,
+            'data_purpose'=>$valid&&in_array($saved['purpose']??null,['technical_fixture','ordinary_learning'],true)?$saved['purpose']:'unknown',
+            'instrument'=>['runtime_capture'=>$attempt->hasIntegritySnapshot()?'immutable_attempt_snapshot':'unavailable',
+                'academic_release'=>null,'binding_state'=>'unbound'],'rubric_refs'=>[],'working_mode'=>$valid&&($saved['working_mode']??false)===true,'captured_at'=>$valid?($saved['captured_at']??null):null];
+        if ($valid) {
+            // Whitelist only. Never return instrument_internal, scoring config, answer keys, or raw provenance.
+            foreach (['cohort'=>['id','name'],'course'=>['id','code','title'],'rps_version'=>['id','number','state','document_hash','approved_hash']] as $key=>$fields) {
+                if (is_array($saved[$key]??null)) $context[$key]=array_intersect_key($saved[$key],array_flip($fields));
+            }
+            $context['assignment_revision']=$saved['assignment_revision']??null;
+            foreach(is_array($saved['rubric_refs']??null)?$saved['rubric_refs']:[] as $ref){
+                if(!is_array($ref)||!is_string($ref['id']??null)||!preg_match('/\A[0-9a-f-]{36}\z/D',$ref['id'])
+                    ||!is_string($ref['version_hash']??null)||!preg_match('/\A[a-f0-9]{64}\z/D',$ref['version_hash'])
+                    ||!in_array($ref['review_status']??null,['working_unreviewed','version_approved'],true))continue;
+                $context['rubric_refs'][]=array_intersect_key($ref,array_flip(['id','version_hash','review_status']));
+            }
+        }
+        $allowed=['ACADEMIC_BINDING_UNAVAILABLE','RUBRIC_UNBOUND','WEIGHT_REVIEW_REQUIRED','WORKING_NOT_ACADEMICALLY_APPROVED'];
+        $reasons=$valid&&is_array($saved['official_grade_block_reasons']??null)?array_values(array_intersect($allowed,$saved['official_grade_block_reasons'])):['ACADEMIC_BINDING_UNAVAILABLE'];
+        return ['learning_context'=>$context,'official_grade_available'=>false,'official_grade_block_reasons'=>$reasons,
+            'attainment'=>['state'=>'not_assessed','value'=>null,'label_id'=>'Belum dinilai']];
+    }
+}

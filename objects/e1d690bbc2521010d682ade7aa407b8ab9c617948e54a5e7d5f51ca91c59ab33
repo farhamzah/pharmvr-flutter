@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\User;
+use App\Services\AdminMfa;
+use Illuminate\Console\Command;
+use PragmaRX\Google2FA\Google2FA;
+
+final class EnrollAdminMfa extends Command
+{
+    protected $signature = 'admin:mfa-enroll {user_id} {--rotate : Replace an existing enrollment and revoke its sessions}';
+    protected $description = 'Private operator enrollment for one staging administrator; never run in a recorded/shared console';
+
+    public function handle(AdminMfa $mfa): int
+    {
+        if (!$mfa->enabled() || !app()->environment(['staging', 'testing']) || !$this->input->isInteractive()) {
+            $this->error('Private staging enrollment is not enabled.');
+            return self::FAILURE;
+        }
+        $id = filter_var($this->argument('user_id'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $user = $id ? User::query()->find($id) : null;
+        if (!$user || !$user->isAdmin() || !$user->isActive()) {
+            $this->error('Enrollment unavailable for this account.');
+            return self::FAILURE;
+        }
+        if (\Illuminate\Support\Facades\DB::table('admin_mfa_credentials')->where('user_id', $id)->exists() && !$this->option('rotate')) {
+            $this->error('Existing enrollment preserved. Explicit --rotate and Owner identity verification are required.');
+            return self::FAILURE;
+        }
+        if (!$this->confirm('Owner verified this individual and this console is private, unrecorded, and not agent-controlled?', false)) {
+            return self::FAILURE;
+        }
+        $secret = (new Google2FA)->generateSecretKey(32);
+        $this->warn('Enter this key manually into the individual authenticator. Do not send it to an agent, QR service, chat, log, or screenshot.');
+        $this->line($secret);
+        $code = $this->secret('Authenticator code (input hidden)');
+        try {
+            $codes = $mfa->enroll($id, $secret, (string) $code, (bool) $this->option('rotate'));
+        } catch (\InvalidArgumentException) {
+            $this->error('Enrollment rejected. No factor was saved.');
+            return self::FAILURE;
+        }
+        $this->warn('Save these one-use recovery codes in the individual private offline vault. They cannot be displayed again.');
+        foreach ($codes as $recovery) {
+            $this->line($recovery);
+        }
+        $this->info('Enrollment confirmed. Wait for the next authenticator code before signing in.');
+        return self::SUCCESS;
+    }
+}

@@ -1,0 +1,20 @@
+@extends('layouts.admin')
+@section('header',app()->getLocale()==='en'?'Curriculum & RPS':'Kurikulum & RPS')
+@section('content')
+@php
+ $uiEnglish=app()->getLocale()==='en';
+ $ui=fn($id,$en)=>$uiEnglish?$en:$id;
+@endphp
+@include('admin.obe.style')
+<div class="rps">
+<header class="rps-head"><div><p class="rps-eyebrow">PharmVR Studio · RPS</p><h2>{{ $ui('Rancang pembelajaran, langkah demi langkah','Build learning, one step at a time') }}</h2><p class="rps-muted">{{ $ui('Mulai dari mata kuliah, pilih template, lalu lengkapi struktur dan bobot dalam DRAFT. Riwayat versi tetap tersimpan.','Start with a course, choose a template, then complete the structure and weights in a DRAFT. Version history is preserved.') }}</p></div><a href="#rps-create" class="rps-btn">+ {{ $ui('Mata kuliah baru','New course') }}</a></header>
+@if($errors->any())<div class="rps-note rps-error" role="alert" tabindex="-1"><strong>{{ $ui('Perubahan belum dapat disimpan','Changes could not be saved') }}</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+<section class="rps-card" aria-labelledby="rps-courses-title"><div class="rps-card-title"><h3 id="rps-courses-title">{{ $ui('Mata kuliah Anda','Your courses') }}</h3><span class="rps-badge">{{ $courses->total() }}</span></div>
+<ul class="rps-list">@forelse($courses as $c)<li class="rps-row"><div><small>{{ $c->code }}</small><strong>{{ $c->title }}</strong><div><span class="rps-badge">{{ $c->archived_at?$ui('Arsip','Archived'):$ui('Aktif','Active') }}</span></div></div><a class="rps-btn rps-btn-secondary" href="{{ route('admin.obe.show',$c->id) }}">{{ $ui('Kelola RPS','Manage RPS') }} →</a></li>@empty<li class="rps-empty">{{ $ui('Belum ada mata kuliah. Buat identitas mata kuliah di bawah untuk memulai.','No courses yet. Create a course below to get started.') }}</li>@endforelse</ul>{{ $courses->links() }}</section>
+<section class="rps-card" id="rps-create" aria-labelledby="rps-create-title"><div class="rps-card-title"><span class="rps-step">1</span><h3 id="rps-create-title">{{ $ui('Buat identitas mata kuliah','Create a course') }}</h3></div><p class="rps-muted">{{ $ui('Kode dan nama wajib diisi. Template dipilih pada langkah berikutnya.','Course code and name are required. Choose a template in the next step.') }}</p>
+<form method="post" action="{{ route('admin.obe.course') }}">@csrf<input type="hidden" name="revision" value="0"><div class="rps-grid"><label class="rps-field">{{ $ui('Kode mata kuliah','Course code') }} *<input name="code" required maxlength="100" value="{{ old('code') }}" placeholder="{{ $ui('Contoh: kode sesuai kurikulum','Use your curriculum course code') }}" autocomplete="off"></label><label class="rps-field">{{ $ui('Nama mata kuliah','Course name') }} *<input name="title" required maxlength="191" value="{{ old('title') }}" placeholder="{{ $ui('Nama lengkap mata kuliah','Full course name') }}"></label></div><div class="rps-actions"><button class="rps-btn" type="submit">{{ $ui('Buat & lanjut pilih template','Create & choose template') }} →</button></div></form></section>
+<p class="rps-note">{{ $ui('DRAFT tidak mengubah nilai atau akses pembelajaran. RPS kerja PDF dan template Owner 2025 tetap menjadi versi terpisah.','DRAFTS do not change grades or learning access. The working PDF RPS and Owner 2025 template remain separate versions.') }}</p>
+@can('manage-content')@if(\Illuminate\Support\Facades\Route::has('admin.curriculum'))<p><a href="{{ route('admin.curriculum') }}">{{ $ui('Lihat katalog modul dan asesmen sebelumnya','View the previous module and assessment catalog') }} →</a></p>@endif
+@endcan
+</div>
+@endsection

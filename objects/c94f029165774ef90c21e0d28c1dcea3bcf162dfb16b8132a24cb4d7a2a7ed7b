@@ -1,0 +1,189 @@
+"""Measure the local builds, bind tested evidence and create the Owner archive."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import posixpath
+import re
+from xml.etree import ElementTree as ET
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+BASE = Path(__file__).resolve().parents[1]
+W9 = BASE.with_name('PharmVR-P1-Wave9-20261130')
+W8 = BASE.with_name('PharmVR-P1-Wave8-20261130')
+P0 = BASE.with_name('PharmVR-P0-RnD-20261128')
+P1 = BASE.with_name('PharmVR-P1-Next-20261129')
+PDF = 'PharmVR-Laporan-Wave10-2026-11-30.pdf'
+XLSX = 'PharmVR-Master-Wave10-2026-11-30.xlsx'
+ZIP = BASE.parent / 'PharmVR-Laporan-Wave10-2026-11-30.zip'
+DIST = {'learning':'release/stg-01-xr/dist','assessment':'release/stg-02-xr/dist','student':'release/stg-03-student/dist'}
+PRODUCT = ('xr/src','xr/vite.config.ts','backend-main/app','student-app/web-source/lib')
+
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+
+def sha(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream,'sha256').hexdigest()
+
+
+def save(name,data):
+    (BASE/name).write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+
+
+def files(at,scope):
+    root=at/scope
+    items=[root] if root.is_file() else root.rglob('*')
+    return {item.relative_to(at).as_posix():item for item in items if item.is_file() and not item.is_symlink()
+            and not item.name.startswith('.env') and not any(part in {'storage','.dart_tool','__pycache__','runtime'}
+               for part in item.relative_to(at).parts)}
+
+
+def names(at):
+    return {item.relative_to(at).as_posix():item for item in at.rglob('*') if item.is_file() and not item.is_symlink()}
+
+
+def fingerprint(at):
+    rows={key:{'bytes':item.stat().st_size,'sha256':sha(item)} for key,item in sorted(names(at).items())}
+    digest=hashlib.sha256(''.join(row['sha256']+'  '+key+'\n' for key,row in rows.items()).encode()).hexdigest()
+    return {'count':len(rows),'sha256':digest,'files':rows}
+
+
+def startup(dist):
+    html=(dist/'index.html').read_text(encoding='utf-8')
+    scripts=re.findall(r'<script\b[^>]*src="(/[^"]+\.js)"',html)
+    preload=re.findall(r'<link\b[^>]*rel="modulepreload"[^>]*href="(/[^"]+\.js)"',html)
+    initial={name.lstrip('/') for name in scripts+preload if (dist/name.lstrip('/')).is_file()}
+    sizes={key:path.stat().st_size for key,path in names(dist).items() if path.suffix=='.js'}
+    assert scripts and sizes and initial
+    return {'largest':max(sizes.values()),'large':list(key for key,size in sizes.items() if size>700_000),
+            'entry':sum((dist/path.lstrip('/')).stat().st_size for path in scripts),'startup':sum(sizes[name] for name in initial)}
+
+
+def build_proof():
+    after={key:fingerprint(BASE/scope) for key,scope in DIST.items()}
+    assert after['student']['sha256']==fingerprint(W9/DIST['student'])['sha256']
+    sizes={}
+    for key in ('learning','assessment'):
+        relative=DIST[key]
+        old,new=startup(W9/relative),startup(BASE/relative)
+        sizes[key]={'largest_chunk_before_bytes':old['largest'],'largest_chunk_after_bytes':new['largest'],
+                    'initial_html_js_before_bytes':old['startup'],'initial_html_js_after_bytes':new['startup'],
+                    'entry_before_bytes':old['entry'],'entry_after_bytes':new['entry'],
+                    'chunks_over_700_kb':new['large']}
+    save('qa/W10-XR-BUNDLE-COMPARISON.json',{'profiles':sizes,'basis':'uncompressed emitted JavaScript'})
+    learn,review=BASE/DIST['learning'],BASE/DIST['assessment']
+    cards=read(learn/'rnd-learning/machines/education.json')
+    assert len(cards)==41 and not (review/'rnd-learning').exists()
+    review_blob=b'\n'.join(path.read_bytes() for path in review.rglob('*.js'))
+    learn_blob=b'\n'.join(path.read_bytes() for path in learn.rglob('*.js'))
+    assert b'PHVR_RND_OPERATOR_RECORD_1' in review_blob and b'PHVR_RND_OPERATOR_RECORD_1' not in learn_blob
+    assert b'PHVR_RND_DIRECT_PRACTICE_1' in learn_blob and b'PHVR_RND_DIRECT_PRACTICE_1' not in review_blob
+    assert b'Kartu alat terkait' in learn_blob and b'Kartu alat terkait' not in review_blob
+    assert b'Label pada hopper tidak cocok' not in review_blob
+    save('qa/W10-AUDIENCE-SEPARATION.json',{'status':'PASS_W10_AUDIENCE_SEPARATION','education_cards':len(cards),
+                                           'direct_practice':'LEARNING_ONLY','operator_records':'ASSESSMENT_ONLY',
+                                           'reviewer_contains_learning_teaching':'ABSENT'})
+    outcome={'status':'LOCAL_REVIEW','STG-01':'ROLLED_BACK_DIAGNOSED','STG-02':'HOLD','STG-03':'HOLD',
+             'production':'HOLD','official_grade_available':False,'builds':after}
+    save('release/W10-LOCAL-BUILDS.json',outcome)
+    return outcome
+
+
+def check_office():
+    namespace={'s':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+    with ZipFile(BASE/XLSX) as workbook:
+        assert workbook.testzip() is None
+        members=workbook.namelist()
+        overview=ET.fromstring(workbook.read('xl/workbook.xml'))
+        assert len(overview.findall('s:sheets/s:sheet',namespace))==16
+        assert len([name for name in members if re.fullmatch(r'xl/media/image[0-9]*\.(png|jpeg)',name)])==4
+        for name in members:
+            if re.fullmatch(r'xl/worksheets/sheet[0-9]+\.xml',name):
+                sheet=ET.fromstring(workbook.read(name))
+                assert not sheet.findall('.//s:c[@t="e"]',namespace)
+    assert (BASE/PDF).read_bytes().startswith(b'%PDF-')
+
+
+def package():
+    manifest=read(BASE/'release/W10-LOCAL-BUILDS.json')
+    native=read(BASE/'backend-main/qa/W10-native-result.json')
+    matrix=read(BASE/'backend-main/qa/W10-criterion-case-matrix.json')
+    browser=read(BASE/'qa/W10-COMPILED-WORKBENCH.json')
+    direct=read(BASE/'qa/W10-DIRECT-COMPRESSION-RESULT.json')
+    devices=read(BASE/'qa/W10-XR-DEVICE-EQUIPMENT.json')
+    separation=read(BASE/'qa/W10-AUDIENCE-SEPARATION.json')
+    assert native['status']=='PASS_W10_LARAVEL_MARIADB' and native['combined_criteria']==72
+    assert matrix['verified_pairs']==100 and matrix['retained_pairs']==51
+    assert browser['status']=='PASS' and browser['officialScore'] is None
+    assert browser['rows'][0]['toolsConfirmed']==8 and browser['rows'][0]['recordCount']==14
+    assert direct['status']=='PASS_STANDALONE_DIRECT_COMPRESSION_LOCAL'
+    assert devices['status']=='PASS_LOCAL_DEVICE_ADAPTERS' and len(devices['evidence'])==2
+    assert separation['education_cards']==41
+    assert all(browser['inputs'][key]==manifest['builds'][key]['sha256'] for key in DIST)
+    check_office()
+    assets={}
+    delta={}
+    for scope in PRODUCT:
+        parent=files(W9,scope)
+        current=files(BASE,scope)
+        for key in sorted(parent.keys()|current.keys()):
+            before=sha(parent[key]) if key in parent else None
+            after=sha(current[key]) if key in current else None
+            if before!=after:
+                delta[key]={'before_sha256':before,'after_sha256':after}
+                if after is not None:
+                    assets['source-wave10/'+key]=current[key]
+    save('W10-SOURCE-DELTA.json',{'baseline':W9.name,'count':len(delta),'changes':delta})
+    for name in [PDF,XLSX,'00-MULAI-DI-SINI.md','START-WAVE10-REVIEW.ps1','W10-SOURCE-DELTA.json',
+                 'release/W10-LOCAL-BUILDS.json','release/d/STG01-DIAGNOSTIC-RESULT.md',
+                 'release/d/STG01-FOLLOWUP-PENDING.md','release/d/SAFE-DIAGNOSTIC-RESULT.json',
+                 'release/d/DIAGNOSTIC-STATUS.json','release/d/DIAGNOSTIC-STATUS.local-pin-stop.json',
+                 'student-app/STUDENT-WAVE9-PHYSICAL-TEST.md',
+                 'student-app/STUDENT-WAVE9-ANDROID-APK.json','student-app/STUDENT-WAVE9-WEB-BUILD.json',
+                 'content/W8-MACHINE-EDUCATION.json','content/W8-TRACKER-41-ALAT.json',
+                 'content/W8-TRACKER-72-KRITERIA.json','content/W8-CASE-ACTION-BINDINGS.json']:
+        assets[name]=BASE/name
+    for relative in ('qa','backend-main/qa','content','backend-main'):
+        scope=BASE/relative
+        for leaf in scope.glob('W10-*'):
+            if (leaf.is_file() and leaf.suffix in {'.json','.md','.png','.webm'}
+                    and not any(exclusion in leaf.name for exclusion in ('Laporan-','STOP','report-data','fixture-auth','fixture-login'))):
+                assets[leaf.relative_to(BASE).as_posix()]=leaf
+    assets['sumber/RPS_Unpad_Sediaan_Solid_asli.pdf']=P0/'input/references/RPS_Unpad_Sediaan_Solid_asli.pdf'
+    assets['sumber/rps-source.v1.json']=BASE.with_name('PharmVR-P1-Local-20261129')/'academic/rps-source.v1.json'
+    assets['sumber/curriculum_master.json']=P0/'input/curriculum_master.json'
+    assets['sumber/registry.v1.json']=P1/'content/registry.v1.json'
+    assets['sumber/evidence-definitions.v1.json']=P1/'content/evidence-definitions.v1.json'
+    assets['qa/W8-DEVICE-COMPATIBILITY.json']=W8/'qa/W8-DEVICE-COMPATIBILITY.json'
+    for name in ('00-MULAI-DI-SINI.md','content/W10-VALIDASI-ILMIAH-DAN-RUBRIK.md','content/W10-S08-S14-MESIN-DAN-METODE.md'):
+        markdown=assets[name].read_text(encoding='utf-8-sig')
+        for destination in re.findall(r'\]\(((?!https?://)[^()]+)\)',markdown):
+            resolved=posixpath.normpath(posixpath.join(posixpath.dirname(name),destination))
+            assert resolved in assets,(name,resolved)
+    receipts={name:{'bytes':path.stat().st_size,'sha256':sha(path)} for name,path in sorted(assets.items())}
+    temporary=ZIP.with_suffix('.zip.tmp')
+    with ZipFile(temporary,'w',compression=ZIP_DEFLATED,compresslevel=6) as output:
+        for name,path in sorted(assets.items()):
+            output.write(path,name)
+        output.writestr('SHA256-INDEX.json',json.dumps(receipts,ensure_ascii=False,indent=2)+'\n')
+    with ZipFile(temporary) as proof:
+        assert proof.testzip() is None and len(proof.namelist())==len(receipts)+1
+        assert all(hashlib.sha256(proof.read(name)).hexdigest()==row['sha256'] for name,row in receipts.items())
+    temporary.replace(ZIP)
+    print(json.dumps({'zip':str(ZIP),'files':len(receipts)+1,'bytes':ZIP.stat().st_size,
+                      'sha256':sha(ZIP),'source_changes':len(delta)}))
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--builds-only',action='store_true')
+    args=parser.parse_args()
+    if args.builds_only:
+        print(json.dumps({key:row['sha256'] for key,row in build_proof()['builds'].items()}))
+    else:
+        package()

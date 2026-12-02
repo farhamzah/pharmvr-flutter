@@ -1,0 +1,40 @@
+@extends('layouts.admin')
+@section('title', __('documents_ux.title').' · PharmVR Studio')
+@section('header', __('documents_ux.title'))
+@section('content')
+@include('admin.documents.ux-style')
+<div class="dcu">
+<div class="dcu-heading"><div><h2>{{ __('documents_ux.title') }}</h2><p>{{ __('documents_ux.intro') }}</p></div><a class="dcu-button primary" href="{{ route('admin.documents.create') }}"><span aria-hidden="true">＋</span>{{ __('documents_ux.add') }}</a></div>
+<details class="dcu-context"><summary>{{ __('documents_ux.purpose') }}</summary><div><p>{{ __('documents_ux.purpose_text') }}</p><p>{{ __('documents_ux.approval_note') }}</p></div></details>
+<div class="dcu-stats"><span><strong>{{ $contents->count() }}</strong>{{ __('documents_ux.total') }}</span><span><strong>{{ $contents->where('is_active',true)->count() }}</strong>{{ __('documents_ux.active') }}</span><span><strong>{{ $contents->where('is_active',false)->count() }}</strong>{{ __('documents_ux.inactive') }}</span></div>
+@if($contents->isEmpty())
+<div class="dcu-list dcu-empty"><div class="dcu-empty-icon" aria-hidden="true">▤</div><h3>{{ __('documents_ux.empty') }}</h3><p>{{ __('documents_ux.empty_text') }}</p><ol><li><span>1</span>{{ __('documents_ux.step1') }}</li><li><span>2</span>{{ __('documents_ux.step2') }}</li><li><span>3</span>{{ __('documents_ux.step3') }}</li></ol></div>
+@else
+<div class="dcu-filters" id="document-filters" hidden><div class="dcu-field"><label for="document-search">{{ __('documents_ux.search') }}</label><input type="search" id="document-search" placeholder="{{ __('documents_ux.search_placeholder') }}"></div><div class="dcu-field"><label for="document-status">{{ __('documents_ux.status') }}</label><select id="document-status"><option value="">{{ __('documents_ux.all_status') }}</option><option value="1">{{ __('documents_ux.active') }}</option><option value="0">{{ __('documents_ux.inactive') }}</option></select></div><button class="dcu-button" type="button" id="document-reset">{{ __('documents_ux.reset') }}</button></div>
+<p class="dcu-list-meta" aria-live="polite"><span id="document-count">{{ $contents->count() }}</span> {{ __('documents_ux.shown') }}</p>
+<div class="dcu-list"><table><thead><tr>@foreach(['document','module','source','status','actions'] as $key)<th scope="col">{{ __('documents_ux.'.$key) }}</th>@endforeach</tr></thead><tbody>
+@foreach($contents as $doc)
+@php
+    $docUrl = $doc->source_type === 'external' ? $doc->file_url : $doc->file_full_url;
+    $urlParts = is_string($docUrl) ? parse_url($docUrl) : false;
+    $safeDocUrl = $urlParts && in_array(strtolower($urlParts['scheme'] ?? ''), ['http', 'https'], true)
+        && !empty($urlParts['host']) && !isset($urlParts['user']) && !isset($urlParts['pass'])
+        && !preg_match('/[\x00-\x20\x7f]/', $docUrl) && filter_var($docUrl, FILTER_VALIDATE_URL) ? $docUrl : null;
+    $sourceLabel = $doc->source_type === 'external' ? __('documents_ux.external') : __('documents_ux.upload');
+@endphp
+<tr data-document-row data-active="{{ $doc->is_active ? '1' : '0' }}">
+<td><div class="dcu-module-name">{{ $doc->title }}</div><p class="dcu-video-meta">{{ $doc->category ?: __('documents_ux.missing') }} · {{ in_array($doc->level,['Beginner','Intermediate','Advanced'],true) ? __('documents_ux.'.strtolower($doc->level)) : ($doc->level ?: __('documents_ux.missing')) }}</p><p class="dcu-video-meta">{{ $doc->pages_count === null ? __('documents_ux.missing') : $doc->pages_count.' '.__('documents_ux.pages') }}</p></td>
+<td data-label="{{ __('documents_ux.module') }}">@if($doc->trainingModule)<a class="dcu-module-link" href="{{ route('admin.education.show',$doc->trainingModule) }}">{{ $doc->trainingModule->title }}</a>@else{{ __('documents_ux.missing_module') }}@endif</td>
+<td data-label="{{ __('documents_ux.source') }}">{{ $sourceLabel }}@if($safeDocUrl)<p class="dcu-video-meta">{{ $doc->source_type === 'external' ? $urlParts['host'] : basename($urlParts['path'] ?? '') }}</p>@endif</td>
+<td data-label="{{ __('documents_ux.status') }}"><span class="dcu-badge {{ $doc->is_active ? 'active' : '' }}">{{ $doc->is_active ? __('documents_ux.active') : __('documents_ux.inactive') }}</span></td>
+<td class="dcu-row-actions">@if($safeDocUrl)<a class="dcu-link" href="{{ $safeDocUrl }}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">{{ __('documents_ux.open') }}</a>@else<span class="dcu-invalid-id">{{ __('documents_ux.unavailable') }}</span>@endif<a class="dcu-button small" href="{{ route('admin.documents.edit',$doc) }}" aria-label="{{ __('documents_ux.edit').' '.$doc->title }}">{{ __('documents_ux.edit') }}</a>
+<details class="dcu-more"><summary>{{ __('documents_ux.more') }}<span class="sr-only"> — {{ $doc->title }}</span></summary><div><form action="{{ route('admin.documents.toggle',$doc) }}" method="POST">@csrf @method('PATCH')<button class="dcu-button small" type="submit">{{ $doc->is_active ? __('documents_ux.deactivate') : __('documents_ux.activate') }}</button></form><p>{{ __('documents_ux.delete_note') }}</p><form action="{{ route('admin.documents.destroy',$doc) }}" method="POST" onsubmit='return confirm(@json(__("documents_ux.delete_confirm")))'>@csrf @method('DELETE')<button class="dcu-delete" type="submit">{{ __('documents_ux.delete') }}</button></form></div></details></td></tr>
+@endforeach
+</tbody></table><p class="dcu-result-empty" id="document-no-results" hidden>{{ __('documents_ux.no_results') }}</p></div>
+<script>
+(()=>{const root=document.querySelector('.dcu');const search=root.querySelector('#document-search'),status=root.querySelector('#document-status'),rows=[...root.querySelectorAll('[data-document-row]')];if(!search||!status)return;root.querySelector('#document-filters').hidden=false;const filter=()=>{const q=search.value.trim().toLocaleLowerCase();let count=0;rows.forEach(row=>{const match=(!q||row.textContent.toLocaleLowerCase().includes(q))&&(!status.value||row.dataset.active===status.value);row.hidden=!match;if(match)count++;});root.querySelector('#document-count').textContent=String(count);root.querySelector('#document-no-results').hidden=count!==0;};search.addEventListener('input',filter);status.addEventListener('change',filter);root.querySelector('#document-reset').addEventListener('click',()=>{search.value='';status.value='';filter();search.focus();});})();
+</script>
+@endif
+<p class="dcu-note">{{ __('documents_ux.approval_note') }}</p>
+</div>
+@endsection

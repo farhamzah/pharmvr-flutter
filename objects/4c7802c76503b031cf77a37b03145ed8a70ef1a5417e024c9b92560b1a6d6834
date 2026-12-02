@@ -1,0 +1,43 @@
+$ErrorActionPreference='Stop'
+$PSModuleAutoLoadingPreference='None'
+$dir=[IO.Path]::GetDirectoryName($PSCommandPath)
+$local=[IO.Path]::Combine($dir,'resume_stg01.py')
+$phase='LOCAL_SETUP';$scp=-999;$code=-999;$receiptExit=-999;$localError=''
+function Save-State {
+ $text='{"phase":"'+$phase+'","scp_exit":'+$scp+',"ssh_exit":'+$code+',"receipt_transfer_exit":'+$receiptExit+',"local_error_type":"'+$localError+'","password_captured":false}'
+ [IO.File]::WriteAllText([IO.Path]::Combine($dir,'NATIVE-RESUME-STATUS.json'),$text,([Text.UTF8Encoding]::new($false)))
+}
+try {
+ [Console]::Title='PharmVR STG-01 - lanjutkan Learning privat'
+ Save-State
+$stream=$null;$algorithm=$null
+try {
+ $stream=[IO.File]::OpenRead($local)
+ $algorithm=[Security.Cryptography.SHA256]::Create()
+ $actual=[BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-','').ToLowerInvariant()
+ if($actual -ne '522564a5f6a77de70a145fb41f59896f9ed3af9f958c4e4b46ec65881d067486'){throw 'BUNDLE_HASH_MISMATCH'}
+} finally {if($stream){$stream.Dispose()};if($algorithm){$algorithm.Dispose()}}
+
+ $phase='LOCAL_HASH_PASS';Save-State
+ $options=@('-F','none','-oStrictHostKeyChecking=yes','-oPreferredAuthentications=password','-oPubkeyAuthentication=no','-oNumberOfPasswordPrompts=1','-oConnectTimeout=20','-oServerAliveInterval=15','-oServerAliveCountMax=3')
+ [Console]::WriteLine('STG-01 Learning saja. Masukkan sandi VPS pada prompt native. Masukkan sandi privat Learning yang sama satu kali setelah perbaikan path nginx PASS; tidak membuat sandi baru. Username: owner-learning. Jangan kirim sandi ke chat.')
+ $phase='TRANSFER_INVOKED';Save-State
+ & "$env:WINDIR\System32\OpenSSH\scp.exe" @options $local 'root@202.10.42.65:/root/phvr-w7-resume-522564a5f6a77de7.py'
+ $scp=$LASTEXITCODE;$phase='TRANSFER_RETURNED';Save-State
+ if($scp -ne 0){throw 'SCP_FAILED_NO_INSTALL'}
+$remote='python3 -IB -c ''exec(compile(bytes([105, 109, 112, 111, 114, 116, 32, 112, 97, 116, 104, 108, 105, 98, 44, 104, 97, 115, 104, 108, 105, 98, 44, 114, 117, 110, 112, 121, 44, 115, 121, 115, 59, 112, 61, 112, 97, 116, 104, 108, 105, 98, 46, 80, 97, 116, 104, 40, 39, 47, 114, 111, 111, 116, 47, 112, 104, 118, 114, 45, 119, 55, 45, 114, 101, 115, 117, 109, 101, 45, 53, 50, 50, 53, 54, 52, 97, 53, 102, 54, 97, 55, 55, 100, 101, 55, 46, 112, 121, 39, 41, 59, 97, 115, 115, 101, 114, 116, 32, 110, 111, 116, 32, 112, 46, 105, 115, 95, 115, 121, 109, 108, 105, 110, 107, 40, 41, 32, 97, 110, 100, 32, 112, 46, 115, 116, 97, 116, 40, 41, 46, 115, 116, 95, 117, 105, 100, 61, 61, 48, 59, 97, 115, 115, 101, 114, 116, 32, 104, 97, 115, 104, 108, 105, 98, 46, 115, 104, 97, 50, 53, 54, 40, 112, 46, 114, 101, 97, 100, 95, 98, 121, 116, 101, 115, 40, 41, 41, 46, 104, 101, 120, 100, 105, 103, 101, 115, 116, 40, 41, 61, 61, 39, 53, 50, 50, 53, 54, 52, 97, 53, 102, 54, 97, 55, 55, 100, 101, 55, 48, 97, 49, 52, 53, 102, 98, 52, 49, 102, 53, 57, 56, 57, 54, 102, 57, 101, 100, 51, 97, 102, 57, 102, 57, 53, 56, 99, 52, 101, 52, 98, 52, 54, 101, 99, 54, 53, 56, 56, 49, 100, 48, 54, 55, 52, 56, 54, 39, 59, 115, 121, 115, 46, 97, 114, 103, 118, 61, 91, 115, 116, 114, 40, 112, 41, 93, 59, 114, 117, 110, 112, 121, 46, 114, 117, 110, 95, 112, 97, 116, 104, 40, 115, 116, 114, 40, 112, 41, 44, 114, 117, 110, 95, 110, 97, 109, 101, 61, 39, 95, 95, 109, 97, 105, 110, 95, 95, 39, 41]),bytes([119,55]).decode(),bytes([101,120,101,99]).decode()))'''
+ $phase='SSH_INVOKED';Save-State
+ & "$env:WINDIR\System32\OpenSSH\ssh.exe" @options -tt root@202.10.42.65 $remote
+ $code=$LASTEXITCODE;$phase='SSH_RETURNED';Save-State
+ if($code -eq 0){
+  [Console]::WriteLine('Mengambil receipt aman. Masukkan sandi VPS jika diminta.')
+  $phase='RECEIPT_TRANSFER_INVOKED';Save-State
+  & "$env:WINDIR\System32\OpenSSH\scp.exe" @options 'root@202.10.42.65:/srv/pharmvr-staging-008/operations/w7-learning-cb3c633091ac/RESULT.json' ([IO.Path]::Combine($dir,'NATIVE-INSTALL-RESULT.json'))
+  $receiptExit=$LASTEXITCODE
+ }
+ $phase='COMPLETED'
+ [Console]::WriteLine('Selesai. SSH exit '+$code+'. Jangan ulang otomatis. Biarkan jendela terbuka.')
+} catch {
+ $localError=$_.Exception.GetType().FullName
+ [Console]::WriteLine('STOP lokal pada '+$phase+'; tipe '+$localError+'. Tidak ada retry otomatis.')
+} finally {Save-State}

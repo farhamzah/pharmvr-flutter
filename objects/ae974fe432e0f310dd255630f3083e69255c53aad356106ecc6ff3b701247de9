@@ -1,0 +1,74 @@
+from pathlib import Path
+from runpy import run_path
+import json
+
+root = Path(__file__).resolve().parents[1]
+parent = root.with_name('PharmVR-P1-Wave13-20261130')
+style = run_path(str(parent / 'qa/W13-pdf.py'))
+p, heading, table, banner = (style[name] for name in ('p', 'heading', 'table', 'banner'))
+Image, PageBreak, SimpleDocTemplate, A4 = (style[name] for name in ('Image', 'PageBreak', 'SimpleDocTemplate', 'A4'))
+manifest = json.loads((root / 'release/RELEASE-MANIFEST.json').read_text(encoding='utf-8'))
+
+def footer(canvas, doc):
+    canvas.setStrokeColor(style['LINE'])
+    canvas.line(46, 43, A4[0] - 46, 43)
+    canvas.setFillColor(style['MUTED'])
+    canvas.setFont('PharmBody', 8)
+    canvas.drawString(46, 29, 'PharmVR · R&D industri · Wave 14')
+    canvas.drawRightString(A4[0] - 46, 29, f'30 November 2026  |  {doc.page}')
+
+story = [p('LAPORAN PENGEMBANGAN PHARMVR', 'label'), p('Wave 1–14\nKandidat pembelajaran industri', 'hero'),
+    p(manifest['candidate'], 'label'),
+    p('Wave 14 memperbaiki pengoperasian mesin granulasi, menghubungkan hasil kemas sekunder ke Warehouse, dan menutup kesenjangan pemetaan 13 kriteria Assessment. R&D tetap diperlakukan sebagai fasilitas industri farmasi.'),
+    table(['Bagian', 'Hasil lokal', 'Batas penerimaan'], [
+        ('Galeri', manifest['gallery_summary'], 'FBD dan HSG pada jalur pengunjung bebas.'),
+        ('Machine Explorer', manifest['machine_summary'], 'Penerimaan visual Owner dan perangkat fisik menunggu.'),
+        ('Batch tablet', '31 pemeriksaan HTTP pada Laravel dan MariaDB lokal.', 'Satu identitas dari Secondary Packing sampai dispatch. Hubungan dari Order dan PPIC belum dibuktikan.'),
+        ('Assessment', '72 kriteria dapat ditelusuri. Bukti perbandingan untuk S02 dan S04 diuji lokal.', 'Rubrik, bobot, dan otoritas dosen dipertahankan.'),
+        ('Lintas aplikasi', manifest['browser_summary'], 'Cakupan dan sidik SHA-256 tercatat di manifest.'),
+    ], [102, 197, 204]),
+    banner('Status rilis', 'Kandidat teknis lokal dengan batas penelaahan. Validasi ahli, kesiapan penelitian dan persetujuan Production menunggu. Private staging dan Production HOLD. Skor resmi OFF.'),
+    PageBreak(), *heading('PERKEMBANGAN PRODUK', 'Jejak Wave 1–14'),
+    table(['Tahap', 'Fokus produk', 'Rujukan'], [
+        ('P0 dan Wave 1–2', 'Audit, mandat desain industri, kurikulum dan rilis lokal awal.', 'Audit dan arsip awal P1.'),
+        ('Wave 3–5', 'Peningkatan kualitas ruang dan mesin, latihan proses, dan paket pembelajaran.', 'Arsip kandidat dan laporan tiap Wave.'),
+        ('Wave 6–7', 'Ekspansi pengoperasian mesin dan pemisahan jalur Learning serta Assessment.', 'Arsip teknis dan penerimaan tiap Wave.'),
+        ('Wave 8–9', 'Pendalaman modul dan jalur multi-perangkat. Private staging dipisahkan dari rilis lokal.', 'Arsip lokal dan catatan pemisahan rilis.'),
+        ('Wave 10–11', 'Catatan operator, bukti aktivitas, rubrik dan hasil OBE draf.', 'Arsip kontrak Laravel dan dashboard Student.'),
+        ('Wave 12', 'Integrasi produk, master 14 modul, register awal 191 butir dan Android build 14.', 'Master dan laporan Wave 12.'),
+        ('Wave 13', 'Jejak 108 aktivitas, 11 masukan LS4, register 210 dan pemisahan penelitian.', 'Laporan dan Master Wave 13. Hasil lokal terdahulu tetap terpisah.'),
+        ('Wave 14', 'FBD/HSG, serah terima batch dari Secondary, pemetaan 13 Assessment dan Master gabungan.', 'Paket dan manifest kandidat ini.'),
+    ], [103, 222, 178]),
+    p('Arsip dalam ZIP dan tab Riwayat Wave menerangkan lokasi asal bukti. Keterangan Wave awal dirangkum pada kelompok yang sesuai dengan arsip pengembangan.'),
+    PageBreak(), *heading('MESIN DAN PENGOPERASIAN', 'Granulasi lebih mudah dipraktikkan'),
+    p('Di FBD, troli dan wadah bergerak bersama saat pengunci dibuka. Jumlah isi bisa diatur. Blower memerlukan wadah terkunci, dan pengambilan granul memerlukan troli ditarik setelah siklus. Aliran udara dan partikel berubah sesuai keadaan mesin.'),
+    p('Di Machine Explorer, memilih Kantong filter memperlihatkan potongan bagian dalam. Aliran ditunjukkan dari inlet bawah, melewati granul dan filter, lalu keluar di belakang. Di Galeri, HSG memberi kendali pengisian dan diawali premiks, dilanjutkan penambahan pengikat dan pengeluaran massa melalui katup yang bergerak.'),
+    p('Bentuk dan urutan kerja diperiksa terhadap materi OEM GEA. Angka latihan tetap berupa parameter simulasi. 41 alat tercatat untuk penelaahan, dengan bukti perubahan dan keterbatasan FBD/HSG disertakan.'),
+]
+sample = root / 'qa/gallery-desktop/aliran-pengeringan.png'
+if sample.is_file():
+    story.extend([Image(str(sample), width=503, height=318, hAlign='LEFT'), p('Chrome desktop. Bukti visual Galeri pada siklus FBD.', 'caption')])
+story.extend([PageBreak(), *heading('AKADEMIK DAN VALIDASI', 'Jejak pembelajaran dan penelitian'),
+    p('Cakupan produk tetap 14 Sub-CPMK. S05, S06, S07, dan S10 tetap kandidat penelitian hingga Owner dan pengampu memutuskan cakupan final. Revisi proposal 19 November 2026 menjadi acuan kerja. Versi persetujuan akademik dan etik masih terbuka.'),
+    table(['Pemetaan', 'Bukti dan aturan'], [
+        ('RPS–OBE', 'CPL, CPMK, Sub-CPMK, indikator, aktivitas, arsip bukti, rubrik dan hasil dicatat pada Master. Bobot produk 100%. Sub-CPMK 6 berbobot 8% pada Master dan 7,5% pada RPS asli.'),
+        ('Aktivitas', '108 aktivitas Practice tetap tercatat. 13 kriteria lain dicapai lewat tugas Assessment dan Catatan Operator pada 18 pasangan kriteria–kasus.'),
+        ('Skor', '72 kriteria. Tercatat 34 deterministik, 32 hibrida dan enam review dosen. Penghitungan terikat tingkat rubrik. Satu bukti tidak diberi poin kedua untuk simulator aktivitas yang sama.'),
+        ('Pembelajaran', 'RPS–OBE, CAMIL, TPACK, Cognitive Apprenticeship, dan CPOB dipertahankan. Tugas menggabungkan pemodelan, coaching, scaffolding, articulation, reflection, dan exploration.'),
+        ('LS4 dan validasi', '11 masukan tertulis, 210 butir register, bukti teknis dan keputusan aktual dipertahankan. Persetujuan validator menunggu.'),
+        ('Penelitian', 'Assessment produk, 25 soal kognitif, CAMIL 27 butir, observasi prosedural dua observer dan keterlaksanaan dipisahkan. Kalibrasi dan instrumen disiapkan untuk penelaahan.'),
+    ], [129, 374]),
+    PageBreak(), *heading('PENERIMAAN DAN TINDAK LANJUT', 'Lingkup bukti rilis lokal'),
+    table(['Status', 'Bagian', 'Bukti atau pekerjaan tersisa'], [
+        ('VERIFIED EXISTING', 'Granulasi Galeri', manifest['gallery_summary'] + '. Periksa RESULT.json untuk urutan yang diuji.'),
+        ('VERIFIED EXISTING', 'Serah terima batch', 'BPR 24 karton dari controller Secondary, karantina, QC, HOLD, release QA, dan dispatch dalam satu riwayat. Fixture kedua membuktikan 12 karton dapat diturunkan.'),
+        ('PARTIAL', 'Mesin dan seluruh kontrak batch', 'Inspeksi FBD/HSG teruji sesuai bukti. Antarmuka batch dan ketersambungan Order—Primary Packing memerlukan bukti tambahan.'),
+        ('NOT TESTED', 'Android fisik, Cardboard dan Quest', 'APK build 14 sama dengan kandidat yang telah disimpan. Uji perangkat fisik dan penelaahan visual dilakukan menggunakan panduan.'),
+        ('BLOCKED', 'Validasi, penelitian dan staging', 'Persetujuan ahli, perangkat yang tersedia, penetapan versi penelitian dan izin individual staging masih diperlukan.'),
+    ], [111, 136, 256]),
+    p('Dalam uji formal lanjutan, cek kombinasi akun Packing, Warehouse, QC, dan QA. Sambungkan dokumen Order/PPIC, bahan, produksi, pemeriksaan, dan karantina secara bertahap ke identitas server yang sama. Setiap transaksi yang gagal harus mempertahankan status dan riwayat sah terakhir.'),
+    p('Buka MULAI-RND-WAVE14.cmd pada komputer kandidat. Pratinjau membuka Chrome dengan akun latihan. Bukti, workbook, panduan dan manifest dapat dibuka dari ZIP; direktori rilis menyimpan program yang dijalankan.'),
+])
+doc = SimpleDocTemplate(str(root / 'PharmVR-Laporan-Wave1-14-2026-11-30.pdf'), pagesize=A4,
+                        leftMargin=46, rightMargin=46, topMargin=46, bottomMargin=60, title='PharmVR Wave 1–14')
+doc.build(story, onFirstPage=footer, onLaterPages=footer)

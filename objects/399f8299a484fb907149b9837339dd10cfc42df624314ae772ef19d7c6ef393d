@@ -1,0 +1,17 @@
+# STG-01 follow-up — status persiapan Wave 11
+
+Mandat berasal dari GO Wave11 §11 pada attachment Owner, serta dua dokumen Wave10 `STG01-DIAGNOSTIC-RESULT.md` dan `STG01-FOLLOWUP-PENDING.md`.
+
+Penyebab kegagalan expected200 tetap **belum diketahui**. Diagnosis Wave10 membuktikan rollback config pada saat observasi; belum membuktikan scope efektif empat CLEAR, HTTP status rute gagal, atau upstream status. Jangan mengubah credential, rebuild aplikasi, atau membuka staging berdasarkan asumsi tersebut.
+
+Paket ini hanya menyiapkan satu sesi baca-saja terpisah. Parser synthetic menguji grup inheritance header, exact/prefix/regex selection, pemetaan static proxy, redaksi nilai, dan penolakan struktur yang ambigu. Hasilnya bukti parser lokal, bukan actual nginx, readiness HTTP, atau akar masalah STG-01. Collector belum dijalankan di Windows maupun VPS.
+
+Pada pengujian lokal awal, mode Python isolated tidak memuat sibling module; test dijalankan dengan `-B` dan collector final dirangkai self-contained untuk `python3 -IB -`. Kasus empty quoted string menemukan kekeliruan token delimiter; diperbaiki sebelum hasil parser final. Tidak ada usaha jaringan/server pada kegagalan lokal tersebut.
+
+Lingkup log sengaja dipersempit menjadi metadata dan nama field format. Tidak mengulang pembacaan log Wave10 yang tidak menghasilkan record cocok, tidak menambah interval, dan tidak menyimpulkan request tidak pernah terjadi. Metadata dapat dipakai untuk merancang persetujuan pembacaan spesifik berikutnya jika memang diperlukan.
+
+Keterbatasan yang dipertahankan fail-closed: regex PCRE di luar subset teruji, location bersarang, dynamic upstream, include glob/variabel/relatif, server/default ambigu, serta rewrite/handler yang belum terbukti. Output tetap menyimpan partial structural facts yang aman beserta gap; tidak melabelinya PASS.
+
+Operator: Agent D saja. Workstream aplikasi tidak disentuh. Tidak ada SSH/noVNC/upload/probe/credential read/nginx test/reload/cutover. Permohonan lingkup exact berada di `STG01-FOLLOWUP-APPROVAL.md`; pin byte aktual di `FOLLOWUP-PINS.json`.
+
+STG-02, STG-03 dan Production tetap HOLD. Nilai akademik resmi OFF.

@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Services\Cms;
+
+use App\Models\Cms\Entry;
+use App\Models\Cms\Review;
+use App\Models\Cms\Revision;
+use App\Models\Cms\RevisionState;
+use App\Models\User;
+use App\Policies\Cms\CmsCapabilityPolicy;
+use Illuminate\Support\Facades\DB;
+
+final class HomepageDraftService
+{
+    public function __construct(private CmsCapabilityPolicy $policy, private RevisionService $revisions, private PayloadValidator $validator) {}
+
+    private function entry(int $actor, int $id, ?string $permission): Entry
+    {
+        User::whereKey($actor)->lockForUpdate()->first();
+        $entry = Entry::whereKey($id)->lockForUpdate()->first();
+        if (! $entry || $entry->key !== 'home' || $entry->kind !== 'page' || $entry->archived_at !== null
+            || array_filter(Entry::SOURCES, fn ($field) => $entry->$field !== null)) {
+            throw new CmsException('FORBIDDEN', 403);
+        }
+        foreach (['id', 'en'] as $locale) {
+            $permissions = $permission ? [$permission] : ['site.edit', 'site.review', 'site.publish'];
+            if (! array_filter($permissions, fn ($p) => $this->policy->allows($actor, $p, $id, $locale))) {
+                throw new CmsException('FORBIDDEN', 403);
+            }
+        }
+
+        return $entry;
+    }
+
+    private function latest(int $entry, string $locale): ?Revision
+    {
+        return Revision::where('entry_id', $entry)->where('locale', $locale)->orderByDesc('revision_no')->first();
+    }
+
+    private function copy(Revision $revision): array
+    {
+        $body = $this->validator->validateForKind('page', $revision->payload);
+        if (! hash_equals($revision->payload_sha256, PayloadValidator::digest($body))
+            || array_keys($body) !== ['schema_version', 'sections', 'title']
+            || count($body['sections']) !== 1 || ($body['sections'][0]['type'] ?? null) !== 'text'
+            || array_keys($body['sections'][0]) !== ['text', 'type']) {
+            throw new CmsException('HERO_SHAPE_REQUIRED', 409);
+        }
+        $copy = ['title' => $body['title'], 'description' => $body['sections'][0]['text']];
+        $this->validateCopy($copy);
+
+        return $copy;
+    }
+
+    private function validateCopy(array $copy): void
+    {
+        if (array_diff(array_keys($copy), ['title', 'description']) || count($copy) !== 2) {
+            throw new CmsException('INVALID_PAYLOAD');
+        }
+        foreach (['title' => 200, 'description' => 1000] as $key => $max) {
+            if (! is_string($copy[$key] ?? null) || trim($copy[$key]) === '' || mb_strlen($copy[$key]) > $max) {
+                throw new CmsException('INVALID_PAYLOAD');
+            }
+        }
+        $this->validator->validateForKind('page', ['schema_version' => '1.1', 'title' => $copy['title'], 'sections' => [['type' => 'text', 'text' => $copy['description']]]]);
+    }
+
+    public function workspace(int $actor, int $id): array
+    {
+        return DB::transaction(function () use ($actor, $id) {
+            $entry = $this->entry($actor, $id, null);
+            $locales = [];
+            foreach (['id', 'en'] as $locale) {
+                $revision = $this->latest($id, $locale);
+                $state = $revision ? RevisionState::find($revision->id) : null;
+                $locales[$locale] = ['copy' => $revision ? $this->copy($revision) : ['title' => '', 'description' => ''],
+                    'revision_id' => $revision?->id, 'hash' => $revision?->payload_sha256, 'state' => $state?->state, 'version' => $state?->lock_version];
+            }
+
+            return ['entry' => $entry, 'locales' => $locales];
+        });
+    }
+
+    public function save(int $actor, int $id, array $locales, int $version): void
+    {
+        if (array_diff(['id', 'en'], array_keys($locales)) || count($locales) !== 2) {
+            throw new CmsException('INVALID_PAYLOAD');
+        }
+        foreach ($locales as $copy) {
+            if (! is_array($copy)) {
+                throw new CmsException('INVALID_PAYLOAD');
+            } $this->validateCopy($copy);
+        }
+        DB::transaction(function () use ($actor, $id, $locales, $version) {
+            $this->entry($actor, $id, 'site.edit');
+            foreach (['id', 'en'] as $locale) {
+                $copy = $locales[$locale];
+                $this->revisions->save($actor, $id, $locale, ['schema_version' => '1.1', 'title' => $copy['title'], 'sections' => [['type' => 'text', 'text' => $copy['description']]]], $version++);
+            }
+        });
+    }
+
+    public function transition(int $actor, int $id, array $expected, bool $review): void
+    {
+        DB::transaction(function () use ($actor, $id, $expected, $review) {
+            $this->entry($actor, $id, $review ? 'site.review' : 'site.submit');
+            foreach (['id', 'en'] as $locale) {
+                $revision = $this->latest($id, $locale);
+                if (! $revision || ! isset($expected[$locale]) || (int) $expected[$locale]['revision_id'] !== $revision->id
+                    || ! hash_equals($revision->payload_sha256, (string) $expected[$locale]['hash'])) {
+                    throw new CmsException('VERSION_CONFLICT', 409);
+                }
+                $this->copy($revision);
+                if ($review) {
+                    $this->revisions->review($actor, $revision->id, (int) $expected[$locale]['version'], $revision->payload_sha256, 'approve');
+                } else {
+                    $this->revisions->submit($actor, $revision->id, (int) $expected[$locale]['version']);
+                }
+            }
+        });
+    }
+
+    public function export(int $actor, int $id): array
+    {
+        return DB::transaction(function () use ($actor, $id) {
+            // Existing explicit publisher eligibility, not publish(): no publication occurs.
+            $this->entry($actor, $id, 'site.publish');
+            $locales = [];
+            foreach (['id', 'en'] as $locale) {
+                $revision = $this->latest($id, $locale);
+                $state = $revision ? RevisionState::whereKey($revision->id)->lockForUpdate()->first() : null;
+                $review = $revision ? Review::where('revision_id', $revision->id)->where('review_type', 'editorial')->orderByDesc('sequence_no')->first() : null;
+                if (! $revision || $state?->state !== 'APPROVED' || ! $review || $review->decision !== 'approve'
+                    || $review->reviewer_id === $revision->created_by || ! hash_equals($revision->payload_sha256, $review->reviewed_payload_sha256)) {
+                    throw new CmsException('APPROVAL_REQUIRED', 409);
+                }
+                $locales[$locale] = $this->copy($revision);
+            }
+
+            return ['schema_version' => 1, 'locales' => $locales];
+        });
+    }
+}

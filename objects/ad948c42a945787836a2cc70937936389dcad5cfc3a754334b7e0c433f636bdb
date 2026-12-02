@@ -1,0 +1,126 @@
+from hashlib import sha256
+from pathlib import Path
+import csv
+import json
+import re
+import shutil
+
+root = Path(__file__).resolve().parents[1]
+parent = root.with_name('PharmVR-P1-Wave14-20261130')
+w13 = root.with_name('PharmVR-P1-Wave13-20261130')
+w12 = root.with_name('PharmVR-P1-Wave12-20261130')
+
+
+def load(path):
+    return json.loads(path.read_text(encoding='utf-8-sig')) if path.is_file() else {}
+
+
+def table(path):
+    with path.open(encoding='utf-8-sig',newline='') as handle:
+        return list(csv.DictReader(handle))
+
+
+def groups(scope, description):
+    checks = {'Modul': r'\bs\d\d\b', 'Mesin': r'mesin|peralatan|oem', 'Materi':r'materi|cpob|farmasetika',
+              'Pedagogi':r'vira|pedagogi|camil|tpack|scaffold|apprentice', 'Rubrik':r'rubrik|antarpenilai|poin',
+              'Metode ilmiah':r'metode|qc|kognitif|kalibrasi|protokol|fidelity|penelitian|qbd|batch',
+              'Perangkat':r'android|cardboard|desktop|laptop|quest'}
+    combined = (scope+' '+description).lower()
+    return [group for group,pattern in checks.items() if re.search(pattern,combined)] or ['Materi']
+
+
+manifest=load(root/'release/RELEASE-MANIFEST.json')
+register_file=parent/'validation/W13-REGISTER-210-ASLI.csv'
+register=table(register_file)
+old_modules=load(w12/'qa/W12-REPORT-DATA.json')['baseline']['modules']
+machine_list=load(w12/'qa/W12-TRACKER-41-ALAT.json')['machines']
+ls4=[row for row in table(w13/'PHVR-SUR-TRACEABILITY-R01.csv') if row['ID']]
+assert [len(register),len(old_modules),len(machine_list),len(ls4)]==[210,14,41,11]
+assert len({row['ID'] for row in register})==210
+machine_by_id={item['id']:item for item in machine_list}
+
+register_rows=[]
+for row in register:
+    target=row['ID'].removeprefix('W13-M-')
+    linked=machine_by_id.get(target,{})
+    scope=row['Lingkup']
+    module_ids=linked.get('modules') or sorted(set(re.findall(r'\bS(?:0[1-9]|1[0-4])\b',scope+' '+row['ID'])))
+    register_rows.append(dict(id=row['ID'],title=scope,groups=groups(scope,row['Kriteria penerimaan']),modules=module_ids,
+        status=row['Keputusan'],fields=[['Kriteria penerimaan',row['Kriteria penerimaan']],['Versi bukti awal',row['Versi']],
+         ['Bukti awal',row['Bukti awal']],['Keputusan tercatat',row['Keputusan']],['Reviewer',row['Reviewer']],
+         ['Koreksi',row['Tindakan koreksi']],['Tanggal',row['Tanggal']]]))
+
+current_regression=manifest['evidence']['regression']['status']=='PASS'
+current_gallery=manifest['evidence']['gallery_desktop']['status']=='PASS_LOCAL_GALLERY_GRANULATION'
+new_evidence={
+    'fluid_bed_dryer':('qa/W14-FBD-PART.png','Kantong filter membuka potongan housing. Troli, blower, udara, filter, jeda dan pengambilan diuji pada lingkup receipt.'),
+    'hsg':('qa/W14-HSG-TRAINING.png','Peragaan, setelan impeller, premiks, penambahan pengikat dan keluaran massa dievaluasi pada jalur latihan yang tercatat.'),
+    'hplc':('qa/W14-HPLC-OPERASI.png','Interaksi HPLC serta tampilan fase gerak dan kromatogram simulasi diperiksa.'),
+    'roller_compactor':('qa/W14-ROLLER.png','Pemilihan komponen pasangan rol diuji pada Machine Explorer.'),
+    'fluid_bed_coater':('qa/W14-FLUID-BED-COATER.png','Fokus komponen dan inspeksi fungsi membuka melalui Machine Explorer.'),
+    'tablet_press':('qa/W14-S07-PRACTICE.png','Practice S07, petunjuk yang berkurang, refleksi, dan ekspor catatan diuji.'),
+}
+fresh_sources={
+    'fluid_bed_dryer': ('GEA MP-1 R&D fluid bed','https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-rd-processing/',
+        'Gunakan distributor, penanganan udara dan housing filter sebagai pembanding. Kecocokan ukuran troli dan parameter proses menunggu review.'),
+    'hsg': ('GEA Granulation & Compression','https://www.gea.com/en/assets/330478/',
+        'Pembanding kelas high-shear untuk tahapan dan teknologi. Model R&D tidak memakai spesifikasi produk OEM sebagai setelan.'),
+    'hplc': ('Agilent 1260 Infinity HPLC','https://www.agilent.com/cs/library/usermanuals/Public/G1314-90013_VWD-B-C_USR_EN.pdf',
+        'Bandingkan susunan reservoir, pompa, autosampler, kolom dan detektor. Bentuk tumpukan instrumen berbeda menurut konfigurasi.'),
+    'blister_machine': ('Uhlmann BEC 300','https://sustainability.uhlmann.de/uhlmann-pac/en/machines-and-lines/packaging-lines/solida-blister-folding-boxes/bec-300',
+        'Pembanding feeding, rotary sealing dan hubungan blister dengan cartoner. Ikatan batch R02 memakai Blister sebagai Primary Packing.'),
+    'cartoner': ('Uhlmann BEC 300','https://sustainability.uhlmann.de/uhlmann-pac/en/machines-and-lines/packaging-lines/solida-blister-folding-boxes/bec-300',
+        'Pembanding cartoning solid, kamera, kode dan inspeksi. Kapasitas angka OEM tidak dijadikan parameter pembelajaran.'),
+    'dissolution': ('SOTAX instrumen tablet','https://www.sotax.com/in/physicaltesting/dosage_form/tablets',
+        'Bandingkan fungsi alat disolusi, identitas metode dan perbedaan dari waktu hancur.'),
+}
+machine_rows=[]
+for item in machine_list:
+    tool=item['id']
+    sample, observation=new_evidence.get(tool,(None,None))
+    cover=sample and current_regression and (root/sample).is_file()
+    if tool=='fluid_bed_dryer' and cover and not current_gallery:
+        observation='Potongan filter R&D diperiksa. Uji terbaru siklus Galeri belum lengkap.'
+    named=[dict(title=ref['title'],url=ref['url']) for ref in item.get('references',[]) if ref['url'].startswith('https://')]
+    reference=fresh_sources.get(tool)
+    if reference:named.insert(0,dict(title=reference[0],url=reference[1]))
+    inherited=' · '.join('; '.join(entry['actions'])+' ('+entry['scope']+')' for entry in item.get('operation_evidence',[]))
+    machine_rows.append(dict(id=tool,title=item['name'],groups=['Mesin'],modules=item['modules'], refs=named,
+        image='../'+sample if cover else None,status='Ada tangkapan R02' if cover else 'Bukti sebelumnya',fields=[
+         ['Komponen yang perlu diperiksa',', '.join(item.get('component_review',[]))],['Perbandingan R02',reference[2] if reference else 'Gunakan pembanding pada tracker yang diwarisi.'],
+         ['Bukti operasional R02',observation if cover else 'Belum ada bukti browser baru yang ditautkan untuk alat ini.'],
+         ['Rujukan fungsi sebelumnya',inherited],['Penerimaan OEM dan perangkat','Menunggu pemeriksaan manusia.']]))
+
+module_rows=[]
+for row in old_modules:
+    module_rows.append(dict(id=row[0],title=row[1],groups=['Modul','Materi','Pedagogi'],modules=[row[0]],status='Sub-CPMK produk',
+        refs=[dict(title='Buka Machine Explorer R&D',url='http://127.0.0.1:8825/rnd')],fields=[
+          ['CPMK',row[2]],['Kasus',row[6]],['Aktivitas yang digunakan',row[14]],
+          ['Peralatan untuk ditinjau',', '.join(item['name'] for item in machine_list if row[0] in item['modules'])],
+          ['Matriks landasan','RPS–OBE, CAMIL, TPACK, Cognitive Apprenticeship dan CPOB. Lihat tab Pedagogi 14 pada Master.']]))
+
+ls4_rows=[dict(id=row['ID'],title='Masukan '+row['ID'],groups=['Materi','Pedagogi','Metode ilmiah'],modules=[],
+    status=row['Status'],fields=[[name,row[name]] for name in ['Nama','Halaman LS4','Masukan','Keputusan desain','Implementasi','Kesenjangan','Keputusan metodologis']]) for row in ls4]
+
+output={'candidate':manifest['candidate'],'register_sha256':sha256(register_file.read_bytes()).hexdigest(),
+        'register':register_rows,'modules':module_rows,'machines':machine_rows,'ls4':ls4_rows}
+payload=json.dumps(output,ensure_ascii=False).replace('<','\\u003C')
+template=(root/'review/template.html').read_text(encoding='utf-8')
+(root/'review/index.html').write_text(template.replace('__PHVR_REVIEW_DATA__',payload),encoding='utf-8')
+
+research=root/'penelitian'
+research.mkdir(exist_ok=True)
+shutil.copyfile(w13/'research/PHVR-RESEARCH-BLUEPRINT-R01.json',research/'PHVR-RESEARCH-BLUEPRINT-R01.json')
+shutil.copyfile(w13/'research/README.md',research/'PEMISAHAN-DATA-W13.md')
+instrument=Path('C:/Users/farha/Downloads/Paket_Instrumen_dan_Dasar_Ilmiah_PharmVR_v2_0_r1.docx')
+if instrument.is_file():
+    shutil.copyfile(instrument,research/instrument.name)
+blueprint=load(research/'PHVR-RESEARCH-BLUEPRINT-R01.json')
+with (research/'FORM-OBSERVASI-KOSONG.csv').open('w',encoding='utf-8-sig',newline='') as output_file:
+    writer=csv.writer(output_file)
+    writer.writerow(['Kode indikator proposal','Indikator proposal','Kode peserta','Kode pengamat','Episode','Level 1–4 atau Tidak teramati','Bukti dan catatan'])
+    for code,label in blueprint['procedural_grid_from_proposal'][1:]:
+        writer.writerow([code,label,'','','','',''])
+for leaf in ['PANDUAN-PENGGUNA-W14.md','PANDUAN-KALIBRASI-OBSERVER-W14.md']:
+    shutil.copyfile(parent/'academic'/leaf,root/'panduan'/leaf)
+print('Review data',len(register_rows),len(module_rows),len(machine_rows),len(ls4_rows))

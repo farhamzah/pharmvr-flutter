@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Http\Controllers\Admin\Cms;
+
+use App\Http\Controllers\Controller;
+use App\Services\Cms\ApkDraftIntake;
+use App\Services\Cms\CmsException;
+use Illuminate\Http\Request;
+
+final class ApkDraftController extends Controller
+{
+    public function __construct(private ApkDraftIntake $intake) {}
+
+    public function show(Request $request, int $entry)
+    {
+        try {
+            $this->intake->authorize((int) $request->user()->id, $entry);
+        } catch (CmsException $e) {
+            abort($e->status, 'CMS operation unavailable.');
+        }
+
+        return response()->view('admin.cms.apk-draft', compact('entry'))->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    public function store(Request $request, int $entry)
+    {
+        try {
+            $this->intake->authorize((int) $request->user()->id, $entry);
+            $request->validate(['apk' => 'required|file|max:'.(\App\Services\Cms\ApkInspector::MAX_BYTES / 1024)]);
+            $result = $this->intake->receive((int) $request->user()->id, $entry, $request->file('apk'));
+        } catch (CmsException $e) {
+            abort($e->status, 'CMS operation unavailable.');
+        }
+        if ($request->expectsJson()) {
+            return response()->json($result, 201)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+        }
+
+        return response()->view('admin.cms.apk-draft', compact('entry', 'result'), 201)->header('Cache-Control', 'private, no-store')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+}

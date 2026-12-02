@@ -1,0 +1,273 @@
+"""Collect academic evidence for the dated B07 annex. Reads released inputs only."""
+from pathlib import Path
+from collections import Counter
+import hashlib, json, re, zipfile, xml.etree.ElementTree as ET
+import openpyxl
+
+HERE=Path(__file__).resolve().parent
+ROOT=HERE.parent
+OUT=ROOT.parent
+R02=OUT/'PharmVR-P1-Wave14-R02-20261130'
+MASTER=next(R02.glob('*.xlsx'))
+PHP=R02/'backend-main/app'
+OBE=PHP/'resources/obe'
+XR=ROOT/'xr/src/features'
+B=lambda n:next(OUT.glob('*R03-B%02d-20*'%n))
+V06=next(OUT.glob('*R03-B06-Visual-R02-*'))
+def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))
+def save(n,v):(HERE/n).write_text(json.dumps(v,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+def relative(p):return str(p.relative_to(OUT)).replace('\\','/')
+def filtered(w,name,pattern):return [r for r in w[name].values if r and r[0] is not None and re.match(pattern,str(r[0]))]
+def texts(s):return [t.strip() for t in s.split(',')]
+def check(flag,why):
+    if not flag:raise ValueError(why)
+
+# A source URL identifies the OEM geometry/configuration reference, never a validation.
+machine_specs=[
+ ('HSG','Glatt VG.Lab, wadah 10 L','Wet Granulation','S05, S06','Wadah berklem, impeler, chopper, pemasukan pengikat','Periksa 3–8 L muatan berdensitas, timbang pengikat dan periksa kembali estimasi volume.','Model volume aditif dan densitas premiks memerlukan data per formula.','https://processtechnologypharma.glatt.com/products/high-shear-granulator/high-shear-granulator-vg-lab/',2,'hsg','particle-b02/models.ts'),
+ ('FBD','GEA MP-1, Development Bowl','Wet Granulation','S05, S06','Distributor, bowl pada troli, jalur udara dan filter','Kunci troli, amati granul parsial, rekam massa yang menguap dan simpan asal sampel.','0,4–6 kg pada basis model 0,5 kg/L. Endpoint metode simulasi memerlukan pembuktian kadar air tersendiri.','https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-rd-processing/#mp-1',2,'fbd','particle-b02/models.ts'),
+ ('Hammer mill','Frewitt FlexMill-Lab HW-1','Dry Granulation','S04, S05','Rotor hammer, saringan, inlet, outlet dan pelindung','Giling alikuot pita atau granul kering; pertahankan ID induk dan timbang fraksi.','50–1.000 g per alikuot adalah batas demonstrasi. Kurva PSD dan laju penggilingan memerlukan data material.','https://frewitt.com/en/products/flexmill-lab-hw-1/',2,'hw','particle-b02/models.ts'),
+ ('Conical mill','Frewitt FlexMill-Lab CW-50','Wet Granulation','S04, S05','Impeller, saringan kerucut, kepala proses dan penerima','Lakukan sizing basah sebelum pengeringan; periksa kondisi umpan dan catat massa tersisa.','50–1.000 g per alikuot adalah batas latihan. Kombinasi screen dan kondisi umpan perlu validasi.','https://frewitt.com/en/products/flexmill-lab-cw-50/',2,'cw','particle-b02/models.ts'),
+ ('Analytical sieve shaker','Retsch AS 200 control','Sampling, Cleaning & Documentation','S04, S06','Tumpukan ayakan, penjepit, pan dan penggetar','Timbang dua fraksi tertahan dan pan. Rekonsiliasi massa sampel kering dan kehilangan.','≤50 g untuk demonstrasi. Representativitas dan metode sieving aktual tetap perlu kajian.','https://www.retsch.com/products/sieving/sieve-shakers/as-200-control/',2,'as','particle-b02/models.ts'),
+ ('Roller compactor','Alexanderwerk BT 120 Pharma','Dry Granulation','S05, S07','Feeder, pasangan rol dan jalur pita','Buat pita dari premiks lalu telusuri anak lot ke HW-1. Cocokkan laju, durasi dan massa.','Maksimum 8 kg/jam pada model analog laktosa. Transfer lintas formula membutuhkan pengukuran.','https://www.alexanderwerk.com/en/products/details/bt-120-pharma/',3,'bt','particle-b02/models.ts'),
+ ('Laboratory blender','L.B. Bohle LM 40, wadah MCL 5 L','Final Blending & Tablet Development','S03, S07','Garpu angkat, pengunci, wadah putar dan port sampel','Campur fase luar lalu lubrikasi; telusuri bahan dan sampling antarposisi.','Volume kerja bergantung densitas. Penilaian homogenitas per posisi menunggu hasil uji yang sesuai.','https://www.lbbohle.com/pharma-machines-processes/blending-systems/laboratory-blender-lm',3,'lm','tablet-b03/equipment.ts'),
+ ('Tablet press','KORSCH XL 100 Pro, turret B atau D','Final Blending & Tablet Development','S07, S09','Feeder, die, punch, rol prakompresi dan utama, cam ejeksi','Periksa tooling, atur pengisian dan kompresi, lalu bandingkan pengamatan IPC per unit.','Distribusi IPC dan model capping/sticking merupakan model ajar; perlukan data validasi material dan tooling.','https://www.korsch.com/product/xl-100/',3,'xl-B','tablet-b03/equipment.ts'),
+ ('Semi-automatic capsule filler','ACG SA 9','Capsule Development','S08, S09','Ring, pemisah body-cap, stasiun pengisian dan penguncian','Pilih cangkang, cocokkan volume isi dan identifikasi unit sampel ring.','Laju katalog bergantung ukuran. Kecukupan jumlah unit dan strategi sampling perlu persetujuan ahli.','https://www.acg-world.com/machinery/encapsulation/solid-filling/sa-9',4,'sa','capsule-b04/models.ts'),
+ ('Automatic capsule filler','ACG AFT LAB','Capsule Development','S08, S09','Dosing disc, pin tamping, segmen dan ejection','Amati urutan indeks dan gerak mekanik tanpa muatan. Bandingkan dengan pengisian menggunakan ring SA 9.','Siklus kosong tidak menghasilkan kapsul berisi, hasil IPC atau neraca isi bahan. Validasi konfigurasi mekanis masih diperlukan.','https://www.acg-world.com/machinery/encapsulation/solid-filling/aft-lab',4,'aft','capsule-b04/models.ts'),
+ ('Film coater','L.B. Bohle BFC 5','Film & Sugar Coating','S10','Drum perforasi, baffle, spray gun dan jalur udara','Pilih lot inti, ukur beban drum, bandingkan perubahan massa dan penyimpangan film.','Kapasitas bergantung drum/nozzle. Model perpindahan panas/massa serta hasil uji salut memerlukan eksperimen.','https://www.lbbohle.com/pharma-machines-processes/pharma-tablet-coating-systems/laboratory-coater-bfc-5',5,'film','coating-b05/machines.ts'),
+ ('Sugar coating pan','Shakti SLC, pan 8 inci','Film & Sugar Coating','S10','Pan miring, penggerak, aplikasi sirup dan udara','Jalankan tahapan penyalutan dan rekonsiliasi pertumbuhan kumulatif serta penyimpangan.','Rujukan 100–200 g pada pan 8 inci. Pertumbuhan dan cacat memerlukan data formula dan ahli.','https://www.shaktipharmatech.com/r-d-coating-conventional-system-with-pan/',5,'sugar','coating-b05/machines.ts'),
+ ('Fluid-bed Wurster','Glatt GPCG.Lab, insert HS Wurster 4 inci','Particle Engineering & Microencapsulation','S11','Insert, nozzle bawah, distributor, jalur sirkulasi dan filter','Siapkan alikuot inti dan telusuri padatan pelapis, hold-up, produk dan sampel.','Volume kerja insert 0,45–2 L. Efisiensi deposisi/kandungan memerlukan hasil pengujian.','https://processtechnologypharma.glatt.com/products/fluidized-bed-systems/fluid-bed-system-gpcg-lab/',6,'wurster','particle-b06/models.ts'),
+ ('Spray dryer','GEA MOBILE MINOR, nozzle dua fluida searah','Particle Engineering & Microencapsulation','S11','Atomizer, chamber, cyclone dan penerima serbuk','Rekonsiliasi padatan umpan, evaporasi, kehilangan, serbuk dan alokasi sampel.','0,5–6 kg air/jam adalah kapasitas evaporasi. Pemodelan placebo, kandungan API dan pelepasan memiliki otoritas berbeda.','https://www.gea.com/en/products/dryers-particle-processing/spray-dryers/pilot-small-scale-spray-dryers/mobile-minor/',6,'spray','particle-b06/models.ts'),
+]
+module_role=[
+ 'Tentukan tujuan, sumber bahan dan formula di persiapan. Selesaikan rancangan dalam ruang R&D asal.',
+ 'Telaah inkompatibilitas di ruang karakterisasi/analitik. Pilot hanya memberi konteks bahan dan pengambilan contoh.',
+ 'Telusuri sumber serbuk dan pengambilan sampel posisi pada pencampuran. Hubungkan ke meja preparasi dan LM 40 bila relevan.',
+ 'Pilih HW-1 atau CW-50 sesuai kondisi bahan. Rekonsiliasi fraksi AS 200 dengan identitas alikuot.',
+ 'Bandingkan rute basah, kering dan langsung. Catat pita atau granul dengan ID anak, pengikat, air dan kehilangan.',
+ 'Alokasikan contoh sesuai kondisi. Pisahkan neraca FBD dari hasil metode S06 di ruang pengujian.',
+ 'Pilih rute tablet, lakukan pencampuran akhir, lubrikasi, kompresi dan verifikasi IPC per unit.',
+ 'Bandingkan pengisian SA 9 dan indeks mekanik kosong AFT LAB. Telusuri asal cangkang, isi dan unit IPC pada trial SA 9.',
+ 'Pasangkan tablet/kapsul yang dialokasikan ke panel uji ruang 05. Pemisahan alokasi dan hasil berlaku.',
+ 'Pilih salut film atau gula serta lot inti yang sesuai. Rekonsiliasi lapisan, hasil, kehilangan dan penyimpangan.',
+ 'Pilih Wurster atau spray drying sesuai tujuan. Telusuri input, hasil partikel dan klaim analitik yang didukung.',
+ 'Alokasikan sampel ke ruang 05 untuk profil disolusi per waktu dan versi metode. Hasil pengeringan bukan endpoint disolusi.',
+ 'Gunakan jalur khusus suppositoria dan ovula di ruang 03/05. Mesin Pilot 04 tidak disyaratkan.',
+ 'Rumuskan QTPP/CQA dan faktor studi. Trial mesin boleh memberi konteks; tugas QbD dan konfirmasi tetap pada jalurnya.',
+]
+gaps=[
+ ('Kapasitas dan volume kerja','HSG/FBD dan profil alat','Pilih konfigurasi dan densitas material lalu bandingkan volume isi, kapasitas kerja dan neraca massa.'),
+ ('Homogenitas per posisi','LM 40','Ukur tiap alikuot dengan metode yang sesuai dan periksa posisi serta waktu sampling.'),
+ ('Variasi IPC antarunit','XL 100 Pro','Simpan ID unik, bobot, hasil dan metode per unit; uji rentang dengan sampel representatif.'),
+ ('Hold-up dan kehilangan','Seluruh proses','Rekonsiliasi masuk, tambahan, penguapan, hold-up, sampel, limbah dan produk.'),
+ ('Capping dan sticking','XL 100 Pro','Pisahkan gejala hasil pengamatan, dugaan penyebab, keputusan dan bukti koreksi.'),
+ ('Sampling kapsul representatif','SA 9 dan AFT LAB','Tautkan unit dengan posisi ring atau waktu/segmen pengambilan dan rencana sampling.'),
+ ('Pertumbuhan lapisan gula','Shakti SLC','Bedakan massa padatan sirup, air, kehilangan dan kenaikan massa inti tiap tahap.'),
+ ('Penyimpangan salut gula','Shakti SLC','Dokumentasikan gejala tiap tahap dan alasan koreksi khusus sirup/pan/pengeringan.'),
+ ('Alokasi dan hasil uji','Seluruh zona','Alokasi sampel memesan bahan dan merekam tujuan. Hasil perlu metode, unit dan observasi.'),
+ ('Angka proses pelapisan dan pengeringan semprot','GPCG.Lab dan MOBILE MINOR','Bedakan rentang alat, nilai sintetis dan data material. Uji satuan serta batas menurut konfigurasi.'),
+ ('Perbandingan faktor','Trial S07, S10, S11 dan S14','Bedakan dua trial satu faktor dari kombinasi beberapa faktor. Simpan kondisi tetap serta versi formula.'),
+ ('Placebo, API dan pelepasan','S11 dan S12','Klaim kandungan dan profil pelepasan memerlukan metode, dataset, sampel dan hasil uji tersendiri.'),
+]
+foundations=[
+ ['RPS–OBE','Mahasiswa memilih proyek yang sesuai kompetensi, mengikat lot dan aktivitas pada indikator dan kriteria.','Kurikulum, Indikator RPS, Rubrik 72, Kaitan 100 dan Simulasi Modul pada Master.','Rubrik draf dan nilai resmi OFF; pasangan CPL–CPMK yang belum dikonfirmasi menunggu pengampu.'],
+ ['CAMIL','Perpindahan zona, cutaway dan pilihan faktor memberi kontrol representasi. Satu proyek fokus pada alat yang dibutuhkan.','Rute, kamera, perubahan keadaan alat dan antarmuka yang diuji pada receipt per kandidat.','Agency, immersion, beban kognitif dan efek belajar memerlukan penelitian peserta sesuai protokol.'],
+ ['TPACK','Pilih wadah menurut densitas, sesuaikan operasi dengan bentuk sediaan dan jelaskan makna hasil sampel.','Riwayat mesin, ID alikuot, satuan, metode serta catatan alasan.','Validitas hubungan formulasi dan model membutuhkan ahli farmasetika.'],
+ ['Cognitive Apprenticeship','Modeling melalui demonstrasi Training dan Vira; coaching saat interlock; scaffolding lewat urutan; fading di Assessment; articulation/reflection di ELN; exploration lewat trial alternatif.','Periksa interaksi nyata dan isi masukan mahasiswa pada tiap mode.','Jangan menyimpulkan pencapaian pedagogi dari keberadaan tombol. Jawaban Assessment harus ditulis/dipilih peserta.'],
+ ['CPOB/GMP','Periksa identitas dan status alat, kebersihan, sumber lot, sampling, penyimpangan dan audit keputusan.','Neraca massa, checkpoint, ID anak/induk serta history koreksi.','Reviewer ahli memeriksa segregasi dan alur. Klasifikasi steril atau kepatuhan fasilitas membutuhkan dasar tersendiri.'],
+]
+layers=[
+ ['Trial lokal','Formulator di browser','Log versi 1 berisi origin, events dan ID material/lot. ELN merekam tujuan, asal, checkpoint.','Draft lokal dan rekonstruksi lintas sesi sesuai penyimpanan per browser.','Belum menjadi catatan server atau evidence akademik.'],
+ ['Progres server','Aplikasi melalui sesi yang sah','Subjek terautentikasi, konteks kelas/modul, versi skenario dan konfirmasi penerimaan.','Status proses terpisah dari mutu bukti.','Sinkronisasi B07 masih rancangan; otorisasi ditentukan server.'],
+ ['Evidence akademik','Layanan akademik dan dosen berwenang','Referensi tindakan, versi kriteria, provenance, metode dan kelayakan.','Tinjau kecukupan bukti serta konflik/duplikat.','Event simulasi bukan skor; nilai nol yang dinilai berbeda dari kosong.'],
+ ['Penilaian resmi','Institusi dan pengampu','Keputusan akademik, instrumen dan kewenangan yang disetujui.','OFF. OBE kandidat hanya draf.','Tidak ada publikasi nilai, pengaktifan flag atau perubahan bobot.'],
+ ['Data penelitian','Tim peneliti sesuai protokol dan izin etik','Tujuan penelitian, persetujuan, pseudonim, jadwal, instrumen dan tata kelola.','HOLD sampai persetujuan dan bukti validasi yang relevan.','Tidak ada ekspor percobaan peserta. Rujukan kerja revisi 19 November.'],
+]
+
+def main():
+    w=openpyxl.load_workbook(MASTER,read_only=True)
+    modules=filtered(w,'Modul 14',r'^S\d\d$')
+    rub=filtered(w,'Rubrik 72',r'^S\d\d-R')
+    activity=filtered(w,'Aktivitas 108',r'^S\d\d')
+    pair=filtered(w,'Kaitan 100',r'^S\d\d-R')
+    task=filtered(w,'Tugas Assessment 13',r'^S\d\d-R')
+    cases=filtered(w,'Skenario',r'^S\d\d')
+    indicators=filtered(w,'Indikator RPS',r'^S\d\d$')
+    reg=read(OBE/'rnd-draft-criteria.v1.json')
+    criteria=reg['criteria']
+    obj=read(OBE/'rnd-object-actions.v1.json')['cases']
+    native={k+':'+o['operation'] for k,v in obj.items() for o in v['operations']}
+    registered={r[0] for r in activity}
+    missing=sorted(registered-native)
+    check(len(missing)==6 and all(s.startswith('S05-S06-WET-COMPARISON:') for s in missing) and not(native-registered),'Aktivitas domain khusus berubah')
+    check((len(modules),len(rub),len(registered),len(task),len(pair),len(cases))==(14,72,108,13,100,18),'Hitungan master')
+    check(set(r[0] for r in rub)==set(criteria),'Rubrik berbeda')
+    check(all(row[3]==criteria[row[0]]['label'] and all(row[j+6]==criteria[row[0]]['descriptor_levels_draft'][str(j)] for j in range(5)) for row in rub),'Deskriptor rubrik berbeda')
+    check({(r[0],r[2],r[3]) for r in pair}=={(k,case,version) for k,v in criteria.items() for case,version in v['linked_case_revisions'].items()},'Hubungan skenario berbeda')
+    grade=read(R02/'qa/R02-SIMULATOR.json')
+    for row in pair:
+        c=criteria[row[0]]
+        check(row[1]==c['module_id'] and row[4]==c['indicator_id'] and row[5]==c['maximum_points_locked'] and row[6]==c['method'],'Detail rubrik')
+        check(row[13]==grade['policy']['objective'][row[0]] and row[14]==100-row[13],'Pembagian skor')
+    check(all(r[4]==reg['product_weight_percent'][r[0]] for r in modules),'Bobot salah')
+    check(dict(Counter(r[5] for r in rub))==reg['methods'],'Metode salah')
+    check(all(str(r[5]) in [p['evidence_key'] for p in criteria[r[0]]['evidence_projection']] for r in task),'Tugas ke bukti')
+    dirs={i:B(i) for i in range(1,7)}
+    proof_names={2:'B02-ACTUAL.json',3:'BROWSER.json',4:'B04-BROWSER.json',5:'S10-UI.json',6:'S11-UI.json'}
+    current_geom=read(ROOT/'qa/B07-ROUTES.json')
+    phys={x['id']:x for x in current_geom['hardware']}
+    walk={x['id']:x['metres'] for x in current_geom['pedestrian']}
+    carts={x['id']:x['metres'] for x in current_geom['trolley']}
+    domain_stations=read(ROOT/'qa/science/B07-SCIENCE-RECEIPT.json')['stations']
+    operations_path=ROOT/'qa/B07-OPERATIONS.json'
+    operations=read(operations_path)
+    check(operations.get('status')=='PASS' and set(domain_stations)==set(operations['stations']),'Bukti operasi 14 mesin belum lengkap')
+    check(set(phys)-{'press'}==set(domain_stations) and phys['press']['name']=='Penerima premiks kempa langsung','Mesin dan fasilitas penerima tidak cocok')
+    guards={
+      'hsg':'Identitas premiks rute basah, densitas dan volume setelah binder.',
+      'fbd':'Sumber granul tersizing atau kering parsial, massa penguapan dan metode endpoint.',
+      'cw':'Umpan granul basah dan batas massa alikuot.',
+      'hw':'Umpan pita atau granul kering serta massa alikuot.',
+      'as':'Sampel kering, massa tertahan dan rekonsiliasi pan.',
+      'bt':'Umpan jalur kering, massa, laju dan waktu roller.',
+      'lm':'Status bersih, identitas bahan, penguncian dan volume muatan.',
+      'xl':'Status bersih dan penguncian, identitas tooling, lot bahan siap kempa dan neraca mg.',
+      'sa':'Status bersih, identitas formula, tujuan dan kondisi penguncian cap.',
+      'aft':'Identitas dan pelindung tertutup sebelum indeks. Dilarang mengulang satu transaksi.',
+      'film':'Sumber inti dan tahapan penyalutan. Penyimpangan memerlukan catatan investigasi.',
+      'sugar':'Pertumbuhan tiap fase dan kapasitas puncak basah. Penyimpangan dicatat sebelum pelepasan hasil lokal.',
+      'wurster':'Periksa konfigurasi, filter dan jalur tertutup sebelum menjalankan proses.',
+      'spray':'Periksa konfigurasi, filter dan jalur tertutup. Hasil terkait input dan kondisi proses.'}
+    machine=[]
+    for label,model,zone,mods,parts,activity_desc,gap,url,version,id_,src in machine_specs:
+        archive=V06 if version==6 else dirs[version]
+        m=next(s for s in read(archive/'model/INDEX.json') if s['id']==id_)
+        size=m['sceneBoundsIncludingStand']
+        g=archive/'model'/m['file']
+        check(g.stat().st_size==m['bytes'],'GLB berbeda '+id_)
+        wdh=' × '.join(f'{i:.3f}'.replace('.',',') for i in [size[0],size[2],size[1]])
+        file=XR/src; check(file.exists(),'Komponen tidak ada '+src)
+        if version==3 and id_=='bt':r=dirs[2]/'qa'/proof_names[2]
+        else:r=archive/'qa'/proof_names[version]
+        proof=read(r); check(proof.get('status')=='PASS','Uji warisan '+label)
+        evidence=relative(r)
+        key='xl' if id_=='xl-B' else id_
+        record=phys[key];z=record['zone']; measured=' × '.join(f'{v:.3f}'.replace('.',',') for v in record['measured'])
+        station_trace=domain_stations[key]
+        witnessed=operations['stations'][key]
+        machine.append([label,model,zone,mods,parts,wdh,activity_desc,gap,url,evidence,src,relative(g),sha(g),sha(file),
+            measured,guards[key],station_trace,f"{walk[z]:.2f} / {carts[z]:.2f}".replace('.',','),
+            'Akses ke zona pada geometri 399 m². Troli menggunakan gauge lingkaran Ø 0,80 m. Jangkauan tangan, penyangga, HMI dan ruang pemeliharaan harus diperiksa pada konfigurasi alat sebenarnya.',
+            witnessed['operation'],witnessed['browser'],witnessed['tested_entry']])
+    maprows=[]
+    for i,m in enumerate(modules):
+        id_,topic,cpmk,orig,prod,scope=m[:6]
+        selected=[r for r in cases if id_ in texts(r[3])]
+        related=[r for r in rub if r[1]==id_]
+        inds=[r for r in indicators if r[0]==id_]
+        maprows.append([id_,topic,cpmk,orig,prod,
+                        ', '.join(sorted({room for r in selected for room in texts(r[4])})),
+                        ', '.join(r[0] for r in selected),module_role[i],
+                        ', '.join(r[0] for r in related),len(related),sum(r[1]==id_ for r in pair),
+                        sum(id_ in texts(r[1]) for r in activity),sum(r[0].startswith(id_+'-') for r in task),
+                        ', '.join(sorted({criteria[r[0]]['indicator_id'] for r in related})),
+                        ', '.join(dict.fromkeys(p['evidence_key'] for r in related for p in criteria[r[0]]['evidence_projection'])),
+                        'Kandidat awal penelitian' if id_ in reg['research_scope'] else 'Produk',
+                        ', '.join(str(r[2]) for r in inds)])
+    r02full=R02/'xr/src/features'
+    protected=[]
+    for d in ('rd-wave6-activities','rd-wave7-object-activities','rd-wave8-assessment','rd-wave6-release','machine-explorer-r01'):
+        for f in sorted((r02full/d).rglob('*')):
+            if f.suffix.lower() not in ('.ts','.tsx','.json'):continue
+            rel=f.relative_to(r02full); other=XR/rel
+            protected.append({'path':str(rel).replace('\\','/'),'r02_sha256':sha(f),
+                              'b07_sha256':sha(other) if other.is_file() else None})
+    hudpaths=['rd-complex-r01/'+n for n in ('RdSharedHost.tsx','World.tsx','Panels.tsx','SpatialForms.tsx')]
+    for name in hudpaths:
+        protected.append({'path':name,'r02_sha256':sha(r02full/name),'b07_sha256':sha(XR/name)})
+    counts=Counter('absent' if not r['b07_sha256'] else 'equal' if r['b07_sha256']==r['r02_sha256'] else 'changed' for r in protected)
+    vira_path=ROOT/'qa/B07-VIRA.json'
+    vira=read(vira_path)
+    check(vira['status']=='PASS' and vira['entry']==operations['build_final'] and
+          {v['mode'] for v in vira['modes']}=={'Explorer','Training','Practice','Assessment'},'Bukti Vira empat mode pada entry akhir')
+    pfiles=[*OBE.glob('*.json'),OBE/'rnd-draft-scoring.v1.php',
+           *[PHP/'app/Services/RndPilot'/n for n in ('DraftObeScoring.php','DraftObeDashboard.php','EvidenceAssessment.php','HsgAssessment.php','ObjectAssessment.php','RndPilotLearning.php')]]
+    baseproof=read(dirs[2]/'qa/B02-REGRESI.json')
+    # Compare the reference PHP/catalogue paths and the earlier published registry pin.
+    srv=[]
+    for f in pfiles:
+        rel=f.relative_to(PHP)
+        b02=dirs[2]/'backend-main/app'/rel; b07=ROOT/'backend-main/app'/rel
+        srv.append(dict(path=str(rel).replace('\\','/'),r02=sha(f),b02=sha(b02) if b02.exists() else None,b07=sha(b07) if b07.exists() else None))
+    check(all(r['r02']==r['b02'] for r in srv) and baseproof['registrySHA']==sha(OBE/'rnd-draft-criteria.v1.json'),'Baseline backend tidak cocok')
+    localModel=next(r for r in srv if r['path'].endswith('PHVR-SYNTHETIC-SCIENTIFIC-MODELS.json'))
+    check(localModel['r02']==localModel['b07'],'Katalog model simulator berubah')
+    integrity={'comparison':'R02 versus source B07 dan arsip B02','master':relative(MASTER),'master_sha256':sha(MASTER),
+        'modules':len(modules),'rubrics':len(rub),'activity_unique':len(registered),'activity_general_objects':len(native),
+        'six_shared_activities':missing,'assessment_tasks':len(task),'criterion_case_links':len(pair),'canonical_cases':len(cases),
+        'product_total_percent':sum(r[4] for r in modules),'original_rps_total_percent':sum(r[3] for r in modules),
+        'methods':reg['methods'],'criteria_bound_to_correct_method_maximum_and_component_shares':len(criteria),
+        'descriptors_matched_against_master':5*len(criteria),'evidence_definitions_registry':len(reg['evidence_definitions']),
+        'b07_browser_operations':{'stations':len(operations['stations']),'receipt_sha256':sha(operations_path),'final_entry':operations['build_final'],'tested_entries':sorted({s['tested_entry'] for s in operations['stations'].values()}),'scope':operations['scope']},
+        'hud_vira_regression':{'scope':'Empat berkas host HUD dan formulir spatial dibandingkan terhadap R02. Bukti browser mencakup pesan Vira untuk keempat mode pada entry akhir.','paths':hudpaths,'status':vira['status'],'entry':vira['entry'],'modes':[v['mode'] for v in vira['modes']],'receipt':relative(vira_path),'sha256':sha(vira_path)},
+        'official_grade_available':reg['official_grade_available'],'research_candidates':reg['research_scope'],'research_selection_approved':[],
+        'r02_and_b02_sources':srv,'b02_signed_context':{'registry_sha256':baseproof['registrySHA'],'server_tree':baseproof['backend-main/app'],'receipt':relative(dirs[2]/'qa/B02-REGRESI.json')},
+        'r02_to_b07_xr_scoped':{'totals':dict(counts),'files':protected},
+        'trace_examples':{n:sha(R02/'qa'/n) for n in ('R02-SIMULATOR.json','W14-INTEGRATED-RELEASE.json','R02-WORKBOOK-READBACK.json')},
+        'note':'Berkas XR yang berubah dicatat per path. Artefak Laravel lengkap tersedia pada pembanding R02/B02. Tanda null pada kolom B07 berarti berkas tidak disertakan dalam paket Pilot lokal.'}
+    save('B07-REKONSILIASI-AKADEMIK.json',integrity)
+    science=read(HERE/'B07-SCIENCE-12.json')['items']
+    check([v['id'] for v in science]==list(range(1,13)),'Register 12 isu tidak lengkap')
+    tests=[]
+    for f in [R02/'qa/W14-INTEGRATED-RELEASE.json',R02/'qa/R02-SIMULATOR.json',dirs[2]/'qa/B01-INTEGRATED-RELEASE.json',dirs[2]/'qa/B02-PREVIEW-HTTP.json',dirs[2]/'qa/B02-REGRESI.json',
+              *[dirs[v]/'qa'/n for v,n in proof_names.items()],V06/'qa/S11-UI.json',ROOT/'qa/science/B07-SCIENCE-RECEIPT.json',ROOT/'qa/B07-ROUTES.json',ROOT/'qa/B07-ZONES-BROWSER.json',ROOT/'qa/B07-OPERATIONS.json',ROOT/'qa/B07-VIRA.json',ROOT/'qa/B07-UI.json']:
+        if f.is_file():
+            j=read(f); phases=j.get('phases',j.get('checks',[]));summary=', '.join(map(str,phases)) if isinstance(phases,list) and all(isinstance(i,str) for i in phases) else ''
+            if f.name=='B01-INTEGRATED-RELEASE.json' and j.get('status')=='STOP':
+                summary='Login API mahasiswa dicatat. Uji integrasi berhenti saat pemilihan kontrol melampaui batas waktu.'
+            if f.name=='B02-PREVIEW-HTTP.json':summary='GET halaman preview R&D lokal. Status menyatakan respons halaman.'
+            if f.name=='B02-REGRESI.json':summary='631 berkas pohon backend identik dalam pembandingan B02. Pemeriksaan ini berbasis isi berkas.'
+            if f.name=='B07-OPERATIONS.json':summary='14 konfigurasi beroperasi pada uji Chrome lokal lintas revisi. Versi entri yang benar-benar diuji dicatat per mesin pada B07 Mesin.'
+            if f.name=='B07-VIRA.json':summary=f"Vira diuji pada {', '.join(v['mode'] for v in j['modes'])}. Di Assessment bantuan mencakup kendali dan keselamatan. Pengamatan, alasan dan refleksi ditulis mahasiswa. Entry {Path(j['entry']).name}."
+            state=j.get('status','Perbandingan berkas')
+            if f.name=='B07-UI.json':
+                modes=j.get('cases',{})
+                done=all(modes.get(k,{}).get('status')=='PASS' for k in ['desktop','touch','cardboard'])
+                state='PASS' if done else 'PARTIAL'
+                summary=' | '.join(f"{k} {v['status']} ({len(v.get('checks',[]))} langkah)" for k,v in modes.items())
+            tests.append([f.name,'B07 lokal' if ROOT in f.parents else 'Warisan dari '+f.parents[1].name.replace('PharmVR-P1-Wave14-',''),state,summary or 'Lihat tindakan, hasil dan batas lingkup pada receipt sumber.',relative(f),sha(f)])
+        else: tests.append([f.name,'B07 lokal','NOT TESTED','Receipt final belum terbit pada waktu pembekuan. Lihat paket final Root.',relative(f),None])
+    devices=[
+        ['Laptop / desktop','Uji peramban lokal','Gunakan receipt B07-UI dan B07-OPERATIONS untuk perangkat, viewport, mode, kanvas dan alur yang diuji.','Kenyamanan dan penerimaan visual tetap memerlukan pengamatan Owner/ahli.'],
+        ['Android touchscreen','Peramban emulasi / perangkat fisik','Pisahkan gestur, viewport potret/lanskap dan konfirmasi sistem dari satuan render.','Fisik NOT RUN selama tidak ada receipt dengan identitas perangkat berizin.'],
+        ['Cardboard','Stereo dan orientasi','B02-HORIZON dan B02-STEREO-RESULT adalah bukti teknis warisan per versi.','Headset fisik, kenyamanan dan stabilitas sensor NOT RUN tanpa sesi fisik.'],
+        ['Meta Quest 3','Headset dan pengendali fisik','Periksa WebXR, interaksi dua tangan, kamera, pengoperasian dan keluar dari mode imersif.','NOT RUN. Memerlukan perangkat dan sesi pengguna yang sesuai.'],
+        ['Validator dan protokol','Register validasi dari Master','210 butir dan 11 masukan LS4 tetap tersedia. Penilaian ahli memerlukan versi, identitas reviewer, keputusan dan alasan.','Menunggu keputusan aktual. Produksi HOLD; nilai resmi OFF.'],
+    ]
+    current_ui=ROOT/'qa/B07-UI.json'
+    if current_ui.exists():
+        screen=read(current_ui)
+        for device,case in zip(devices[:3],['desktop','touch','cardboard']):
+            inspected=screen.get('cases',{}).get(case)
+            if inspected:
+                device[2]=f"Chrome {inspected.get('browser','')} · {inspected['status']} · {len(inspected.get('checks',[]))} pemeriksaan. "+', '.join(inspected.get('checks',[]))
+    tabs=[
+      ('B07 Mesin','Audit 14 konfigurasi mesin','Ukuran merupakan lebar × dalam × tinggi model ajar beserta penyangga (m). Dimensi dan kinerja OEM memerlukan konfirmasi sesuai konfigurasi.',
+       ['Mesin','Model acuan','Zona','Modul terkait','Komponen yang diperiksa','Amplop model arsip (m)','Operasi yang membedakan','Batas validasi','Sumber OEM','Bukti operasi warisan','Komponen B07','Model arsip','SHA-256 model','SHA-256 komponen','Amplop mesh B07 L × D × T (m)','Pemeriksaan logika operasi lokal','Bukti domain lokal B07','Rute orang / troli ke zona (m)','Batas ergonomi dan penerimaan','Operasi B07 yang diamati','Receipt uji peramban B07','Entry yang diuji pada receipt'],machine),
+      ('B07 Modul','Keterlacakan 14 Sub-CPMK','S05 dan S06 berbagi enam aktivitas. Jumlah rujukan per modul karena itu melebihi 108 aktivitas unik. Bobot memakai satuan persen.',
+       ['ID','Kompetensi','CPMK RPS','Bobot RPS (%)','Bobot produk (%)','Ruang R&D','Kasus kanonis','Peran Pilot Plant dan rute lain','ID rubrik','Kriteria','Kaitan ke skenario','Rujukan aktivitas','Tugas pelengkap','Indikator VR','Kunci evidence','Lingkup','Indikator tercetak'],maprows),
+      ('B07 Landasan','Lima landasan pembelajaran','Kegiatan menunjukkan cara mengimplementasikan landasan. Efektivitas intervensi belum dinilai.',
+       ['Landasan','Kegiatan yang dapat ditelaah','Bukti yang dicari','Batas penerimaan'],foundations),
+      ('B07 Isu ilmiah','Dua belas pertanyaan untuk validator','Keputusan ilmiah tetap memerlukan hasil validasi. Tindakan teknis dan batas numerik ditelusuri per versi.',
+       ['Temuan','Ruang lingkup','Pemeriksaan pengampu atau ahli','Status teknis','Hasil audit atau keputusan teknis','Validasi yang tersisa','Berkas sumber','Bukti versi tercatat'],[[g[0],g[1],g[2],s['status'],s['decision'],s['pending'],s['source'],s['evidence']] for g,s in zip(gaps,science)]),
+      ('B07 Bukti','Kewenangan per lapisan bukti','Kontrak transfer offline disertakan sebagai B07-KONTRAK-TRIAL.json. Tidak ada endpoint atau aktivasi penilaian baru.',
+       ['Lapisan','Penanggung jawab','Identitas atau data','Perlakuan','Batas otoritas'],layers),
+      ('B07 Perangkat','Perangkat dan penerimaan','Pemeriksaan peramban, headset fisik, validasi ahli dan penggunaan penelitian memiliki bukti tersendiri.',
+       ['Objek','Jenis bukti','Pemeriksaan','Status dan batas'],devices),
+      ('B07 Regresi','Riwayat pengujian yang dapat diperiksa','Jumlah fase bukan jumlah Sub-CPMK. Sumber historis dan kandidat B07 diberi tanggal menurut versi sumber.',
+       ['Receipt','Lingkup','Hasil pada receipt','Tindakan dan fase','Lokasi relatif ke output','SHA-256 sumber'],tests)]
+    payload={'master':relative(MASTER),'tabs':[{'name':n,'title':t,'note':note,'headers':h,'rows':rows} for n,t,note,h,rows in tabs]}
+    save('B07-MATRIKS.json',payload)
+    print(f'{len(w.sheetnames)} lembar lama, {len(tabs)} matriks B07, 14/72/108/13/100; XR {dict(counts)}')
+if __name__=='__main__':main()

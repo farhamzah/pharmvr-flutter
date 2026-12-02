@@ -1,0 +1,14 @@
+<?php
+
+namespace App\Mail\Onboarding;
+
+use Illuminate\Mail\Mailable;
+
+final class AccountApprovedEmail extends Mailable
+{
+    public function build(): static
+    {
+        return $this->from(config('onboarding.mail_from'), 'PharmVR')->subject(__('onboarding.approved_subject'))
+            ->view('emails.onboarding.account-approved', ['loginUrl' => config('onboarding.login_url')]);
+    }
+}

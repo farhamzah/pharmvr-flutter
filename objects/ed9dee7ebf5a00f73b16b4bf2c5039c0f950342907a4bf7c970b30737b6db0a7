@@ -1,0 +1,47 @@
+"""Local exact-route proof, synthetic gate only. Never deploy this server."""
+import argparse,hashlib,http.client,http.server,json,pathlib,threading,urllib.parse
+HERE=pathlib.Path(__file__).resolve().parent
+ENTRIES={'/scene/rnd-machine-explorer':'learning','/scene/rnd-assessment-review':'reviewer'}
+PREFIXES={'/rnd-learning-assets/':'learning','/rnd-assessment-assets/':'reviewer','/rnd-learning/':'learning'}
+def main():
+    ap=argparse.ArgumentParser();ap.add_argument('--learning',required=True);ap.add_argument('--reviewer',required=True);a=ap.parse_args()
+    roots={'learning':pathlib.Path(a.learning).resolve(),'reviewer':pathlib.Path(a.reviewer).resolve()};checks=[]
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self,*args):pass
+        def do_GET(self):
+            parsed=urllib.parse.urlsplit(self.path);path=urllib.parse.unquote(parsed.path);code=404;p=None
+            kind=ENTRIES.get(path) or next((v for k,v in PREFIXES.items() if path.startswith(k)),None)
+            if kind:
+                if self.headers.get('X-W7-Synthetic-Grant')!='local-test-only':code=403
+                elif self.command not in ('GET','HEAD'):code=403
+                elif '\\' in path or '..' in path.split('/') or '\x00' in path:code=400
+                elif any(k.lower() in ('token','access_token','authorization') for k in urllib.parse.parse_qs(parsed.query)):code=400
+                else:
+                    p=roots[kind]/('index.html' if path in ENTRIES else path.lstrip('/'))
+                    code=200 if p.is_file() and not p.is_symlink() and p.suffix not in ('.map','.php','.env') else 404
+            self.send_response(code);self.end_headers()
+            if code==200 and self.command!='HEAD':self.wfile.write(p.read_bytes())
+        do_HEAD=do_POST=do_GET
+    s=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler);threading.Thread(target=s.serve_forever,daemon=True).start()
+    def probe(path,status,grant=True,method='GET'):
+        c=http.client.HTTPConnection('127.0.0.1',s.server_port);c.request(method,path,headers={'X-W7-Synthetic-Grant':'local-test-only'} if grant else {})
+        r=c.getresponse();data=r.read();c.close();assert r.status==status,(path,r.status,status)
+        checks.append({'path':path,'status':status,'synthetic_grant':grant,'method':method});return data
+    try:
+        for entry,kind in ENTRIES.items():
+            assert probe(entry,200)==(roots[kind]/'index.html').read_bytes()
+            probe(entry,403,False);probe(entry,403,True,'POST');probe(entry+'?access_token=synthetic-not-token',400)
+        for prefix,kind in PREFIXES.items():
+            files=[p for p in (roots[kind]/prefix.lstrip('/')).rglob('*') if p.is_file()];assert files,('missing namespace',prefix)
+            p=files[0];url='/'+p.relative_to(roots[kind]).as_posix()
+            assert probe(url,200)==p.read_bytes();probe(url,403,False);probe(prefix+'missing-file.js',404)
+        for p in (roots['reviewer']/'rnd-assessment-assets').rglob('*'):
+            if p.is_file():
+                foreign='/rnd-learning-assets/'+p.relative_to(roots['reviewer']/'rnd-assessment-assets').as_posix()
+                if not (roots['learning']/foreign.lstrip('/')).exists():probe(foreign,404)
+        probe('/api/v1/rnd-pilot/trials',404);probe('/.env',404)
+        for entry in ENTRIES:probe(entry,200)
+        result={'status':'PASS_LOCAL_FIXED_CONCURRENT_INGRESS','scope':'Python exact route model; synthetic grant only; nginx NOT_RUN; live edge auth/E2E NOT_PROVEN','checks':checks,'root_indexes':{k:hashlib.sha256((v/'index.html').read_bytes()).hexdigest() for k,v in roots.items()}}
+        (HERE/'LOCAL-INGRESS-PROOF.json').write_text(json.dumps(result,indent=2)+'\n');print(json.dumps({'status':result['status'],'checks':len(checks)}))
+    finally:s.shutdown();s.server_close()
+if __name__=='__main__':main()

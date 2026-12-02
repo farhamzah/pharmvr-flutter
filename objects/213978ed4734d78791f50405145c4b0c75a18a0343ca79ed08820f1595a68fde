@@ -1,0 +1,71 @@
+import '../features/auth/presentation/providers/onboarding_provider.dart';
+import 'student_onboarding_browser_stub.dart'
+    if (dart.library.js_interop) 'student_onboarding_browser_web.dart'
+    as platform;
+
+abstract class StudentOnboardingBrowser {
+  Uri get location;
+  void replace(Uri uri);
+}
+
+StudentOnboardingBrowser createOnboardingBrowser() => platform.createBrowser();
+
+// Private, single-use UI buffer. Never stringify or persist usable values.
+class StudentEmailAction {
+  StudentEmailAction(String selector, String verifier)
+    : _proof = (selector, verifier);
+  (String, String)? _proof;
+  void clear() => _proof = null;
+  void deliver(OnboardingNotifier receiver) {
+    final proof = _proof;
+    clear();
+    if (proof != null) receiver.captureEmailAction(proof.$1, proof.$2);
+  }
+
+  @override
+  String toString() => 'StudentEmailAction(REDACTED)';
+}
+
+StudentEmailAction? captureStudentEmailAction(
+  StudentOnboardingBrowser browser,
+) {
+  final uri = browser.location;
+  final fragment = uri.fragment;
+  final callback = fragment.startsWith('/onboarding/verify');
+  final secretKey = RegExp(
+    r'(^|[?&])(selector|verifier|setup_selector|setup_verifier)=',
+    caseSensitive: false,
+  );
+  final querySecret = secretKey.hasMatch(uri.query);
+  final fragmentSecret = secretKey.hasMatch(fragment);
+  if (!callback && !querySecret && !fragmentSecret) return null;
+  // Sanitize even malformed/disabled/untrusted callbacks before returning.
+  browser.replace(
+    uri.replace(userInfo: '', query: '', fragment: '/onboarding/verify'),
+  );
+  try {
+    final route = Uri.parse(fragment);
+    final params = route.queryParametersAll;
+    if (uri.scheme != 'https' ||
+        uri.host != 'student-staging.pharmvr.cloud' ||
+        uri.port != 443 ||
+        uri.userInfo.isNotEmpty ||
+        uri.path != '/' ||
+        uri.query.isNotEmpty ||
+        route.path != '/onboarding/verify' ||
+        params.length != 2 ||
+        params['selector']?.length != 1 ||
+        params['verifier']?.length != 1) {
+      return null;
+    }
+    final selector = params['selector']!.single,
+        verifier = params['verifier']!.single;
+    if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(selector) ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(verifier)) {
+      return null;
+    }
+    return StudentEmailAction(selector, verifier);
+  } catch (_) {
+    return null;
+  }
+}

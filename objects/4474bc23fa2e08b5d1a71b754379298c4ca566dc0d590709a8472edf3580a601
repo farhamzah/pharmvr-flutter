@@ -1,0 +1,66 @@
+"""Build a fully offline academic review index from the reconciled source records."""
+from pathlib import Path
+from html import escape as h
+from hashlib import sha256
+from html.parser import HTMLParser
+from collections import Counter
+from urllib.parse import urlsplit
+import json
+
+here=Path(__file__).resolve().parent
+def load(name):return json.loads((here/name).read_text(encoding='utf-8'))
+def external(url,label):return '<a href="'+h(url,quote=True)+'">'+h(label)+'</a>'
+def table(headers,rows):
+    return '<div class="wrap"><table><thead><tr>'+''.join(f'<th scope="col">{h(x)}</th>' for x in headers)+'</tr></thead><tbody>'+''.join('<tr>'+''.join('<td>'+x+'</td>' for x in r)+'</tr>' for r in rows)+'</tbody></table></div>'
+def escape_row(row):return [h(str(v)) for v in row]
+def section(key,name,content):return f'<section id="{key}"><h2>{h(name)}</h2>{content}</section>'
+def para(s):return '<p>'+h(s)+'</p>'
+matrix={t['name']:t for t in load('B07-MATRIKS.json')['tabs']}
+master=load('B07-MASTER-READBACK.json');integ=load('B07-REKONSILIASI-AKADEMIK.json')
+contract=load('B07-KONTRAK-TRIAL.json'); tests=load('B07-KONTRAK-UJI.json')
+science=load('B07-SCIENCE-12.json')['items']
+sections=[]
+sections.append(section('modul','14 Sub-CPMK',para('Rujukan kriteria dan status penelitian mengikuti Master. S05–S06 berbagi enam aktivitas. S13 tetap menggunakan jalur suppositoria dan ovula. Angka di bawah adalah desain dan keterlacakan.')+table(['Modul dan capaian','Bobot RPS / produk','Ruang','Kriteria / kaitan','Peran Pilot Plant'],[
+ [h(r[0]+' · '+r[1]),h(f'{r[3]:g}% / {r[4]:g}%'.replace('.',',')),h(r[5]),h(f'{r[9]} / {r[10]}'),h(r[7])] for r in matrix['B07 Modul']['rows']
+ ])))
+sections.append(section('mesin','Konfigurasi dan bukti mesin',para('Excel memuat ukuran model arsip dan hasil pengukuran mesh B07 di ruangan. Uji peramban lokal mencakup 14 konfigurasi lintas revisi B07. Setiap mesin memiliki receipt dan entry yang diuji. AFT LAB menjalankan indeks mekanis kosong.')+table(['Konfigurasi','Modul terkait','Operasi peramban yang diamati','Batas ilmiah'],[
+ [external(r[8],r[1]),h(r[3]),h(r[19]),h(r[7])] for r in matrix['B07 Mesin']['rows']
+ ])))
+sections.append(section('ilmiah','Dua belas pertanyaan ilmiah',table(['Butir','Bukti teknis','Hasil saat ini','Kajian yang diperlukan'],[
+ [h(f"{r['id']}. {r['item']}"),h(r['status']),h(r['decision']),h(r['pending'])] for r in science])))
+f=matrix['B07 Landasan']; sections.append(section('landasan','Lima landasan pembelajaran',table(f['headers'],map(escape_row,f['rows']))))
+sections.append(section('transfer','Dari trial lokal ke bukti akademik',para('Mahasiswa dapat memulai trial dari lot independen atau menelusuri hasil antara dari lot induk. Saat ini log dan catatan ELN disimpan di browser. Desain transfer berikut memerlukan implementasi dan persetujuan tersendiri.')+
+ table(['Topik','Rancangan untuk ditelaah'],map(escape_row,contract['design']))+
+ para(f"Latihan penerimaan offline mencakup {tests['count']} contoh sintetis, termasuk kirim ulang, konflik versi, neraca, referensi sampel dan koreksi. Akses server dan otorisasi kelas belum diuji pada desain ini.")))
+reg=matrix['B07 Regresi']['rows']
+xr=integ['r02_to_b07_xr_scoped']['totals']
+ui=next(r for r in reg if r[0]=='B07-UI.json')
+entry=Path(integ['b07_browser_operations']['final_entry']).name
+sections.append(section('bukti','Apa yang sudah diuji',para(f"Master memuat {master['sheets']} lembar. Semua {master['existing_worksheets_byte_identical']} lembar dari R02, termasuk {master['existing_formulas_byte_identical_with_cells']} formula dan {master['preserved_media']} gambar RPS, terbaca identik. Sebanyak {integ['descriptors_matched_against_master']} deskriptor kriteria cocok dengan registry. Dari {sum(xr.values())} berkas XR yang dibandingkan, {xr['equal']} identik dan {xr['changed']} berubah. Lingkup mencakup empat berkas tampilan HUD, ruang dan formulir spatial.")+
+ table(['Receipt','Lingkup','Hasil tercatat'],[escape_row(r[:3]) for r in reg])+
+ para(f"Uji Laravel dan integrasi HTTP R02 merupakan bukti historis. Hasil Chrome lokal pada build B07 dicatat per kasus ({ui[3]}). Pada entry akhir {entry}, bantuan Vira diuji dalam empat mode. Di Assessment mahasiswa menulis pengamatan, alasan keputusan dan refleksi sendiri. Operasi tiap mesin terikat pada entry di receipt. Uji fisik Android, Cardboard dan Quest 3, serta penerimaan ahli, masih menunggu. Pengajuan staging B02 berhenti pada perbedaan penunjuk rilis STG01_OTHER_POINTER_DRIFT.")))
+local=[
+ (master['workbook'],'Unduh Master Excel'),
+ ('B07-REKONSILIASI-AKADEMIK.json','Rekonsiliasi kurikulum, rubrik dan sumber'),
+ ('B07-MASTER-READBACK.json','Pemeriksaan Excel'),
+ ('B07-SCIENCE-12.json','Register pertanyaan dan sumber'),
+ ('B07-MATRIKS.json','Seluruh matriks dalam JSON'),
+ ('B07-KONTRAK-TRIAL.json','Usulan kontrak transfer'),
+ ('B07-KONTRAK-UJI.json','Hasil 18 contoh offline')]
+nav=' '.join(f'<a href="#{key}">{label}</a>' for key,label in [('modul','Modul'),('mesin','Mesin'),('ilmiah','Pertanyaan ilmiah'),('landasan','Landasan'),('transfer','Transfer trial'),('bukti','Bukti')])
+page='''<!DOCTYPE html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Telaah akademik B07 · PharmVR</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7f5;color:#172e37;font:16px/1.5 system-ui,Arial,sans-serif}main{max-width:1150px;margin:auto;padding:30px clamp(14px,4vw,45px)}header,section{background:white;border:1px solid #d6e0dc;border-radius:9px;padding:clamp(17px,3vw,32px);margin-bottom:20px}h1{font-size:clamp(28px,4vw,46px);line-height:1.12;margin:10px 0}h2{font-size:24px;line-height:1.2;margin:0 0 14px}p{max-width:90ch}a{color:#075e57;text-underline-offset:3px}nav{display:flex;gap:8px 18px;flex-wrap:wrap;margin:14px 0}small{color:#425c64}table{border-collapse:collapse;width:100%;font-size:14px}td,th{padding:9px 12px;border-bottom:1px solid #dce5e2;text-align:left;vertical-align:top}thead{background:#e8f2ef}tr:nth-child(even){background:#f8faf9}.wrap{overflow:auto}li{margin:.3em 0}@media(max-width:650px){.wrap table{min-width:650px}h2{font-size:21px}}@media print{nav{display:none}main{max-width:none;padding:0}section{break-inside:auto}tr{break-inside:avoid}.wrap{overflow:visible}}
+</style><main><header><small>PharmVR · Wave 14 R03-B07 · 2 Desember 2026</small><h1>Telaah akademik Pilot Plant</h1><p>Telusuri kegiatan yang relevan untuk setiap modul, bandingkan konfigurasi mesin, dan periksa bukti yang mendasari keputusan. Nilai akademik resmi OFF. Produksi HOLD.</p>'''+external(master['workbook'],'Buka Master Excel')+'<nav aria-label="Bagian telaah">'+nav+'</nav></header>'+''.join(sections)+'<section><h2>Berkas pemeriksaan</h2><ul>'+''.join('<li>'+external(x,y)+'</li>' for x,y in local)+'</ul></section></main></html>'
+out=here/'BUKA-AKADEMIK-B07.html';out.write_text(page,encoding='utf-8')
+class Links(HTMLParser):
+    def __init__(self):super().__init__();self.targets=[];self.ids=set()
+    def handle_starttag(self,tag,vals):
+        attr=dict(vals)
+        if 'id' in attr:self.ids.add(attr['id'])
+        if tag=='a' and 'href' in attr:self.targets.append(attr['href'])
+parser=Links();parser.feed(page)
+for link in parser.targets:
+    if link.startswith('#'):assert link[1:] in parser.ids
+    elif not urlsplit(link).scheme:assert (here/link).is_file()
+print(out.name,len(parser.targets),'tautan dan penanda internal diperiksa.')

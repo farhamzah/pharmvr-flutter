@@ -1,0 +1,35 @@
+# Pemetaan bukti pengukuran Ruang 05 untuk telaah pengampu
+
+Status rancangan **lokal**. Skema pembacaan `R03-D-C-MEASUREMENT/1` menyandingkan pengukuran dengan kriteria yang sudah ada. Setiap baris menyimpan ID trial/lot asal, sampel, pengujian, versi metode, asal observasi, ID dataset, input mentah beserta satuannya, nilai turunan, mode dan interpretasi. Sebelum pemakaian akademik, pengampu menelaah kecukupan prosedur, relevansi pengukuran dan kesesuaian indikator. Otorisasi serta penskoran tetap milik server.
+
+| Modul dan kriteria kandidat | Kegiatan yang diamati | Batas pemetaan |
+|---|---|---|
+| S06-R04 dan S06-R05 | Empat kelompok metode pada serbuk serta granul. Telusuri perhitungan dan interpretasi tiap pasangan. | Simpan satuan asli g/s, derajat, g/mL, %, rasio dan g. Penafsiran pasangan memerlukan penjelasan mahasiswa. Nilai SIM_INDEX tidak dihitung. |
+| S09-R03 dan S09-R04 | Inspeksi tiap unit di bawah cahaya terdokumentasi. Pertahankan ID unit, pengamatan, penanda ada temuan, jumlah unit diperiksa dan proporsi unit dengan temuan. | Inspeksi pada tablet dan kapsul menyumbang satu keluarga metode. Cakupan lokal mensyaratkan lima keluarga berbeda dan dua bentuk. Persentase unit dengan temuan adalah ringkasan sampel. |
+| S12-R02 dan S12-R05 | Operasi, waktu sampling, volume, koreksi aliquot dan profil kuantitatif tablet, kapsul dan granul. | Tablet dan kapsul adalah praktik utama. Granul ialah pembanding wajib. Tiap sampel memerlukan observasi valid dan konsentrasi yang mempunyai sumber analitik. Sampling placebo saja belum menghasilkan profil. |
+
+### Perbandingan S06
+
+Dataset `D-ANALYTICAL-COMPARISON/2` memakai umpan 10 g untuk tiga instrumen pertama. Kondisi LOD contoh memakai 2 g per bentuk dengan perlakuan yang sama. Serbuk contoh mengandung lebih banyak fraksi halus dan menunjukkan waktu alir lebih lama, sudut diam lebih besar serta perubahan volume ketuk yang lebih besar. Granul pada contoh menunjukkan susut pengeringan lebih tinggi. Hubungan ini spesifik pada dua sampel sintetis. Tetapkan kondisi, parameter dan batas penerimaan ulang saat menilai bahan nyata.
+
+| Pengukuran | Serbuk | Granul |
+|---|---:|---:|
+| Laju alir | 1,5625 g/s | 3,125 g/s |
+| Volume curah → volume ketuk | 22 → 16 mL | 17,5 → 15,8 mL |
+| Massa pada pan, dengan umpan 10 g | 4,5 g | 0,3 g |
+| Pemulihan massa ayakan | 99% | 99% |
+| Susut pengeringan | 2,00% | 3,75% |
+
+Bukaan, fraksi, radius, tinggi, suhu, waktu, massa tara dan rumus lengkap dapat ditinjau pada `D-CORRECTIONS-DOMAIN.json`. Pedoman dasar menjelaskan pengaruh metode terhadap pengelompokan ukuran serta penggunaan massa dan volume untuk menilai sifat serbuk. [USP tentang analisis ayakan](https://doi.usp.org/USPNF/USPNF_M99584_01_01.html) · [USP tentang densitas curah dan ketuk](https://www.usp.org/sites/default/files/usp/document/harmonization/gen-chapter/bulk_density.pdf)
+
+### Inspeksi visual dan profil S12
+
+Inspeksi menggunakan enam unit contoh per bentuk sesuai contoh katalog R02. Baki, pencahayaan dan dudukan observasi dapat dioperasikan. Pengguna mencatat temuan per unit. Contoh sintetis menghasilkan 1/6 tablet dan 2/6 kapsul bertanda. Lot Pilot memerlukan pengamatan yang tersedia untuk lot tersebut. Ukuran sampel dan temuan contoh tidak menjadi batas mutu produk.
+
+Disolusi granul membebankan 500 mg dari lot granul contoh tersendiri dengan jumlah analit acuan sintetis 25 mg per bejana. Di akhir contoh, konsentrasi 30 µg/mL pada volume media 750 mL memberi massa 22,5 mg. Aliquot terdahulu yang sudah diambil memuat tambahan 0,225 mg, sehingga hasil terkoreksi menjadi 90,9%. Penggantian media dihitung sesuai metode yang dipilih. Bukti pelepasan diperlambat memerlukan desain eksperimen yang sesuai. [USP tentang koreksi volume dan kehilangan analit sewaktu sampling](https://www.usp.org/sites/default/files/usp/document/get-involved/submission-guidelines/supporting-info-for-dissolution.pdf)
+
+### Riwayat dan keputusan
+
+Kandidat memelihara lembar referensi 21 kombinasi dataset C/1 sebelum R03-D dan seluruh nilai tersimpan. Uji kompatibilitas menyelesaikan percobaan Assessment densitas granul yang diterbitkan pada C/1 dan membandingkan hasilnya dengan fungsi C asli. Dataset baru mempunyai identitas berbeda. Kriteria resmi, nilai pembelajaran resmi, validasi ahli dan status penelitian tetap mengikuti proses akademik terpisah.
+
+Rujukan repository antara lain katalog `Wave10OperatorForms::QC_RUNS`, rumus `Wave10Models::qc`, proyeksi `Wave10Evidence::dissolution`, dan `OperatorRecordCatalog` dari backend R02. Tanda terima uji fungsi adalah `D-CORRECTIONS-DOMAIN.json`. Tanda terima browser disimpan per entry build di subfolder `D-CORRECTIONS-index-…/BROWSER.json`.

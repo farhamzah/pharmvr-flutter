@@ -1,0 +1,401 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+use DateTimeImmutable;
+use DateTimeZone;
+use Illuminate\Support\Str;
+
+/** Converts authenticated pilot ledger records to the shared rubric contract. */
+final class PilotDraftEvidence
+{
+    public const OUTCOME = 'S05-R05';
+    public const PROCEDURE = 'S06-R03';
+    public const MEASUREMENT = 'S06-R04';
+    public const INTERPRETATION = 'S06-R05';
+    public const OUTCOME_DECISIONS = ['HOLD', 'RECHECK', 'CONTINUE', 'REJECT', 'REPEAT', 'INSUFFICIENT_DATA', 'REVIEW'];
+    private const INVALID = ['evidence_status' => 'invalid'];
+    private const UNAVAILABLE = ['evidence_status' => 'unavailable_technical'];
+
+    public function __construct(private readonly CriterionDraftCatalog $catalog) {}
+
+    public function operationsMatch(array $state, array $events, array $observations): bool
+    {
+        return $this->operationFacts($state, $events, $observations) !== [];
+    }
+
+    private function operationFacts(array $state, array $events, array $observations): array
+    {
+        $ready = $this->actions($events, 'verify_readiness', 'accepted')[0] ?? null;
+        $run = $this->actions($events, 'operate_wet', 'accepted')[0] ?? null;
+        $transfer = $this->actions($events, 'transfer_sample', 'accepted')[0] ?? null;
+        if ($ready === null || $run === null || $transfer === null || ($transfer['evidence']['destination'] ?? null) !== '05') {
+            return [];
+        }
+        $eventsById = array_column($observations, null, 'event_id');
+        $operations = [];
+        foreach ($run['evidence']['hsg_run_refs'] ?? [] as $id) {
+            $item = $eventsById[$id] ?? null;
+            if ($item === null || !is_int($item['simulated_elapsed_s'] ?? null)) {
+                return [];
+            }
+            $operations[] = [
+                'operationId' => $item['observed_action'], 'sequence' => $item['revision'],
+                'elapsedMs' => $item['simulated_elapsed_s'] * 1000, 'eventRef' => $id,
+            ];
+        }
+
+        $facts = [
+            'ready_evidence' => $this->server([
+                'materialReady' => $ready['evidence']['material_confirmed'],
+                'equipmentReady' => $ready['evidence']['equipment_confirmed'],
+                'eventRef' => $ready['event_id'],
+            ]),
+            'server_run' => $this->server([
+                'runId' => $run['event_id'], 'lotId' => $state['lot_id'],
+                'routeId' => $run['evidence']['route'], 'operations' => $operations,
+            ]),
+            'traceable_transfer' => $this->server([
+                'lotId' => $state['lot_id'], 'sampleId' => $state['sample_id'],
+                'fromRoom' => '04', 'toRoom' => $transfer['evidence']['destination'], 'eventRef' => $transfer['event_id'],
+            ]),
+        ];
+
+        return $this->valid($state, AnalyticDraftPolicy::CRITERION, $facts) ? $facts : [];
+    }
+
+    /** Exposes already-validated facts only to the separate Wave 11 projection. */
+    public function dashboardFacts(array $state, array $events, array $observations, bool $verifiedOperation): array
+    {
+        if (!AnalyticDraftPolicy::contextual($state) || $state['stage'] !== 'complete' || $state['hold']) {
+            return [];
+        }
+        $result = $this->evaluate($state, $events, $verifiedOperation, true);
+        $facts = array_map(static fn (array $row): array => $row['typed_evidence'] ?? [], $result);
+        if ($verifiedOperation) {
+            $facts[AnalyticDraftPolicy::CRITERION] = $this->typed($this->operationFacts($state, $events, $observations));
+        }
+
+        return $facts;
+    }
+
+    public function evaluate(array $state, array $events, bool $verifiedOperation = false, bool $includeTyped = false): array
+    {
+        if ($state['hold']) {
+            return $this->all(self::INVALID);
+        }
+        if ($state['stage'] !== 'complete') {
+            return $this->all(['evidence_status' => 'pending']);
+        }
+        if (!$this->validLedger($state, $events)) {
+            return $this->all(self::UNAVAILABLE);
+        }
+
+        $outcome = [self::OUTCOME => $this->outcome($state, $events, $verifiedOperation, $includeTyped)];
+        $custody = $this->custody($state, $events);
+        if ($custody === null) {
+            return $outcome + $this->all(self::UNAVAILABLE);
+        }
+
+        $pair = $this->pair($state, $events, $custody['receipt_sequence']);
+        $procedure = [
+            'evidence_status' => 'valid',
+            'level' => $custody['failed_correction'] ? 3 : 4,
+            'evidence_event_ids' => $custody['refs'],
+        ];
+        if ($includeTyped) {
+            $procedure['typed_evidence'] = $this->typed($custody['observations']);
+        }
+        if ($pair === null) {
+            return $outcome + [self::PROCEDURE => $procedure] + $this->all(self::UNAVAILABLE);
+        }
+
+        $measurement = $this->measurement($state, $pair['refs']);
+        $interpretation = $this->interpretation($state, $events, $pair, $includeTyped);
+        if ($includeTyped && $measurement['evidence_status'] === 'valid') {
+            $measurement['typed_evidence'] = $this->typed(['paired_raw_result' => $pair['record']]);
+        }
+
+        return $outcome + [
+            self::PROCEDURE => $procedure,
+            self::MEASUREMENT => $measurement,
+            self::INTERPRETATION => $interpretation ?? self::UNAVAILABLE,
+        ];
+    }
+
+    private function measurement(array $state, array $refs): array
+    {
+        $capture = $state['fixture_snapshot'];
+        $level = 3;
+        if ($capture['engine_version'] === AnalyticDraftPolicy::METHOD_AWARE_VERSION) {
+            $method = $capture['pair_repeat_policy'] ?? [];
+            if ($method !== PilotFixture::REPEAT_POLICY
+                || $method['scenario_revision'] !== $capture['scenario_version']
+                || $method['method_revision'] !== $capture['method_version']) {
+                return self::UNAVAILABLE;
+            }
+            // The frozen synthetic method calls for one valid reading per role.
+            // The pair has already passed custody, source, method, unit and sequence checks.
+            $level = 4;
+        }
+
+        return ['evidence_status' => 'valid', 'level' => $level, 'evidence_event_ids' => $refs];
+    }
+
+    private function custody(array $state, array $events): ?array
+    {
+        $sample = $state['sample_id'];
+        $lot = $state['lot_id'];
+        $transfer = $this->actions($events, 'transfer_sample', 'accepted');
+        $receipts = $this->actions($events, 'receive_sample');
+        $corrections = $this->actions($events, 'correct_label');
+        if (!is_string($sample) || !is_string($lot) || $state['label'] !== $sample
+            || count($transfer) !== 1 || count($receipts) !== 1
+            || ($transfer[0]['evidence']['lot_id'] ?? null) !== $lot
+            || ($transfer[0]['evidence']['sample_id'] ?? null) !== $sample
+            || ($transfer[0]['evidence']['destination'] ?? null) !== '05'
+            || $transfer[0]['sequence'] >= $receipts[0]['sequence']) {
+            return null;
+        }
+        $original = $receipts[0];
+        $matches = ($original['evidence']['entered_label'] ?? null) === $sample;
+        if (!$this->labelMatchesRecord($original, $lot, $sample, $matches)) {
+            return null;
+        }
+
+        $observations = ['receipt_trace' => $this->server([
+            'sampleId' => $sample, 'submittedLabel' => $original['evidence']['entered_label'],
+            'labelMatched' => $matches, 'eventRef' => $original['event_id'],
+        ])];
+        $last = $original;
+        if ($matches) {
+            if ($corrections !== [] || !$this->valid($state, self::PROCEDURE, $observations, ['repeat_trace'])) {
+                return null;
+            }
+        } else {
+            foreach ($corrections as $correction) {
+                $corrected = ($correction['evidence']['entered_label'] ?? null) === $sample;
+                if ($last['outcome'] === 'accepted' || $last['sequence'] >= $correction['sequence']
+                    || ($correction['correction_ref'] ?? null) !== $original['event_id']
+                    || !$this->labelMatchesRecord($correction, $lot, $sample, $corrected)) {
+                    return null;
+                }
+                $last = $correction;
+            }
+            $observations['repeat_trace'] = $this->server([
+                'originalEventRef' => $original['event_id'], 'repeatEventRef' => $last['event_id'],
+                'sampleId' => $sample, 'accepted' => $last['outcome'] === 'accepted',
+            ]);
+            if ($last['outcome'] !== 'accepted' || !$this->valid($state, self::PROCEDURE, $observations)) {
+                return null;
+            }
+        }
+
+        $refs = [$transfer[0]['event_id'], $original['event_id']];
+        if (count($corrections) > 1) {
+            $refs[] = $corrections[0]['event_id'];
+        }
+        if ($corrections !== []) {
+            $refs[] = $last['event_id'];
+        }
+
+        return [
+            'refs' => $refs,
+            'receipt_sequence' => $last['sequence'],
+            'failed_correction' => count($corrections) > 1,
+            'observations' => $observations,
+        ];
+    }
+
+    private function labelMatchesRecord(array $record, string $lot, string $sample, bool $matches): bool
+    {
+        $fields = $record['evidence'];
+
+        return is_string($fields['entered_label'] ?? null) && ($fields['lot_id'] ?? null) === $lot
+            && ($fields['sample_id'] ?? null) === $sample && ($fields['label_matches'] ?? null) === $matches
+            && $record['outcome'] === ($matches ? 'accepted' : 'hold');
+    }
+
+    private function pair(array $state, array $events, int $after): ?array
+    {
+        $test = $this->actions($events, 'run_test');
+        $start = $this->timestamp($events[0]['received_at'] ?? null);
+        $sampleIds = ['granule' => $state['sample_id'], 'comparison' => $state['comparison_sample_id']];
+        if (count($test) !== 2 || $start === null || !is_string($sampleIds['comparison']) || $sampleIds['granule'] === $sampleIds['comparison']) {
+            return null;
+        }
+
+        $method = $state['fixture_snapshot']['method_version'];
+        $measurements = $state['measurements'];
+        $values = [];
+        $previous = $start;
+        foreach ($test as $event) {
+            $datum = $event['evidence'];
+            $role = $datum['material_role'] ?? null;
+            $time = $this->timestamp($event['received_at'] ?? null);
+            $expected = is_string($role) ? ($state['fixture_snapshot']['measurements'][$role] ?? []) : [];
+            if (!is_string($role) || !isset($sampleIds[$role]) || isset($values[$role])
+                || $event['sequence'] <= $after || $event['outcome'] !== 'accepted'
+                || ($datum['source'] ?? null) !== 'SYNTHETIC_SERVER' || ($datum['valid'] ?? null) !== true
+                || ($datum['sample_id'] ?? null) !== $sampleIds[$role] || ($datum['method_version'] ?? null) !== $method
+                || ($datum['evidence_event_id'] ?? null) !== $event['event_id']
+                || ($measurements[$role] ?? null) !== $datum || $time === null || $time < $previous
+                || ($datum['value'] ?? null) !== ($expected['value'] ?? null)
+                || ($datum['unit'] ?? null) !== ($expected['unit'] ?? null)) {
+                return null;
+            }
+            $values[$role] = [
+                'observationRef' => $event['event_id'], 'sampleId' => $sampleIds[$role],
+                'methodRevision' => $method, 'reading' => ['value' => $datum['value'], 'unit' => $datum['unit']],
+                'elapsedMs' => $time - $start, 'valid' => true,
+            ];
+            $previous = $time;
+        }
+
+        $fact = $this->server([
+            'granuleSampleId' => $sampleIds['granule'], 'comparisonSampleId' => $sampleIds['comparison'],
+            'observations' => array_values($values),
+        ]);
+        if (!$this->valid($state, self::MEASUREMENT, ['paired_raw_result' => $fact])) {
+            return null;
+        }
+
+        return ['record' => $fact, 'refs' => array_column($test, 'event_id'), 'last_sequence' => $test[1]['sequence']];
+    }
+
+    private function interpretation(array $state, array $events, array $pair, bool $includeTyped): ?array
+    {
+        $submissions = $this->actions($events, 'submit_interpretation', 'accepted');
+        $record = $submissions[0] ?? [];
+        $facts = [
+            'paired_raw_result' => $pair['record'],
+            'comparison_reason' => [
+                'source' => 'ACTOR_RESPONSE', 'value' => [
+                    'resultRefs' => $pair['refs'], 'explanation' => $record['evidence']['reason'] ?? null,
+                ],
+            ],
+        ];
+        if (count($submissions) !== 1 || $record['sequence'] <= $pair['last_sequence']
+            || ($record['evidence']['measurement_event_ids'] ?? null) !== $pair['refs']
+            || ($record['evidence']['decision_scope'] ?? null) !== 'PRODUCT_DEMO'
+            || !$this->valid($state, self::INTERPRETATION, $facts)) {
+            return null;
+        }
+
+        return ['evidence_status' => 'valid', 'evidence_event_ids' => [...$pair['refs'], $record['event_id']]]
+            + ($includeTyped ? ['typed_evidence' => $this->typed($facts)] : []);
+    }
+
+    private function outcome(array $state, array $events, bool $verifiedOperation, bool $includeTyped): array
+    {
+        $submission = $this->actions($events, 'submit_interpretation', 'accepted')[0] ?? [];
+        $review = $submission['evidence']['run_review'] ?? null;
+        if ($review === null) {
+            return ['evidence_status' => 'pending'];
+        }
+        if (!$verifiedOperation || !is_array($review)) {
+            return self::UNAVAILABLE;
+        }
+
+        $run = $this->actions($events, 'operate_wet', 'accepted')[0] ?? null;
+        $transfer = $this->actions($events, 'transfer_sample', 'accepted')[0] ?? null;
+        if ($run === null || $transfer === null || ($transfer['evidence']['destination'] ?? null) !== '05') {
+            return self::UNAVAILABLE;
+        }
+        $refs = [$run['event_id'], $transfer['event_id']];
+        $facts = [
+            'traceable_transfer' => $this->server([
+                'lotId' => $state['lot_id'], 'sampleId' => $state['sample_id'],
+                'fromRoom' => '04', 'toRoom' => $transfer['evidence']['destination'], 'eventRef' => $transfer['event_id'],
+            ]),
+            'outcome_review' => ['source' => 'ACTOR_RESPONSE', 'value' => [
+                'decision' => $review['decision'] ?? null, 'evidenceRefs' => $refs, 'reason' => $review['reason'] ?? null,
+            ]],
+        ];
+        $fact = $this->assess($state, self::OUTCOME, $facts);
+        if (!($fact['valid'] ?? false)) {
+            return self::UNAVAILABLE;
+        }
+
+        return [
+            'evidence_status' => 'valid',
+            'evidence_event_ids' => [...$refs, $submission['event_id']],
+            'draft_evaluation_path' => $fact['path'],
+        ] + ($includeTyped ? ['typed_evidence' => $this->typed($facts)] : []);
+    }
+
+    private function typed(array $facts): array
+    {
+        return array_map(static fn (array $fact): array => [$fact], $facts);
+    }
+
+    private function valid(array $state, string $criterion, array $records, array $inapplicable = []): bool
+    {
+        return $this->assess($state, $criterion, $records, $inapplicable)['valid'] ?? false;
+    }
+
+    private function assess(array $state, string $criterion, array $records, array $inapplicable = []): ?array
+    {
+        $captured = $state['fixture_snapshot'];
+        if (($captured['criterion_catalog_version'] ?? null) !== CriterionDraftCatalog::VERSION) {
+            return null;
+        }
+        $definition = $this->catalog->definition($criterion);
+        if ($definition === null || ($captured['criteria'][$criterion]['max_points'] ?? null) !== $definition['maximum_points_locked']) {
+            return null;
+        }
+
+        return $this->catalog->assessEvidence(
+            $criterion, RndPilotLearning::SCENARIO, $captured['scenario_version'], $records, $inapplicable,
+        );
+    }
+
+    private function validLedger(array $state, array $events): bool
+    {
+        if (!array_is_list($events) || count($events) !== $state['sequence']) {
+            return false;
+        }
+        $ids = [];
+        foreach ($events as $index => $row) {
+            $id = $row['event_id'] ?? null;
+            if (!is_string($id) || !Str::isUuid($id) || isset($ids[$id])
+                || ($row['sequence'] ?? null) !== $index + 1 || !is_array($row['evidence'] ?? null)
+                || !is_string($row['action'] ?? null) || !is_string($row['outcome'] ?? null)) {
+                return false;
+            }
+            $ids[$id] = true;
+        }
+
+        return true;
+    }
+
+    private function timestamp(mixed $value): ?int
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+        $format = 'Y-m-d\TH:i:s.u\Z';
+        $time = DateTimeImmutable::createFromFormat('!' . $format, $value, new DateTimeZone('UTC'));
+
+        return $time && $time->format($format) === $value ? (int) $time->format('Uv') : null;
+    }
+
+    private function actions(array $events, string $name, ?string $outcome = null): array
+    {
+        return array_values(array_filter($events, static fn (array $event): bool =>
+            $event['action'] === $name && ($outcome === null || $event['outcome'] === $outcome)
+        ));
+    }
+
+    private function server(array $value): array
+    {
+        return ['source' => 'SERVER_EVENT', 'value' => $value];
+    }
+
+    private function all(array $decision): array
+    {
+        return array_fill_keys([self::OUTCOME, self::PROCEDURE, self::MEASUREMENT, self::INTERPRETATION], $decision);
+    }
+}

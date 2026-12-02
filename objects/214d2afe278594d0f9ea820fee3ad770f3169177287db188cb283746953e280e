@@ -1,0 +1,223 @@
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const { createServer } = require('node:http');
+const { readFile, writeFile } = require('node:fs/promises');
+const pathlib = require('node:path');
+const { chromium } = require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+
+const backend = new URL(process.env.PHARMVR_RND_API);
+const site = 'http://127.0.0.1:8783';
+assert.equal(backend.hostname, '127.0.0.1');
+assert.equal(backend.protocol, 'http:');
+assert.equal(backend.port, '8779');
+const staticRoot = pathlib.resolve(__dirname, 'build', 'wave3-student-demo');
+const authorizedFixtures = JSON.parse(require('node:fs').readFileSync(process.env.PHARMVR_RND_FIXTURE_AUTH, 'utf8'));
+const schema = JSON.parse(require('node:fs').readFileSync(process.env.PHARMVR_RND_SCHEMA_PROOF, 'utf8'));
+const allowed = value => {
+  const uri = new URL(value);
+  return uri.origin === site;
+};
+
+async function api(path, actor, body, status = 200) {
+  assert.match(path, /^\/api\/v1\/(?:rnd-pilot\/trials|me\/learning-results\/rnd-pilot\/)/);
+  const upstream = await fetch(new URL(path, backend), {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      authorization: `Bearer ${authorizedFixtures[actor]}`,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    redirect: 'error',
+  });
+  assert.equal(upstream.status, status, path);
+  return (await upstream.json()).data;
+}
+
+async function seedAssessment() {
+  const base = '/api/v1/rnd-pilot/trials';
+  let state = await api(base, 'student', { mode: 'assessment' }, 201);
+  const id = state.id;
+  async function step(action, input = {}) {
+    state = await api(`${base}/${id}/events`, 'student', {
+      action, input, sequence: state.sequence + 1, event_id: randomUUID(),
+    });
+  }
+  await step('choose_route', { route: 'wet' });
+  await step('verify_readiness', { material: true, equipment: true });
+  await step('operate_wet');
+  await step('collect_sample');
+  await step('transfer_sample');
+  await step('receive_sample', { label: state.label });
+  await step('run_test', { sample: 'granule' });
+  await step('run_test', { sample: 'comparison' });
+  await step('submit_interpretation', { reason: 'Bandingkan hasil kedua sampel dalam data sintetis.' });
+  await api(`${base}/${id}/reviews`, 'teacher', {
+    review_id: randomUUID(), expected_revision: 0, level: 0,
+    note: 'Nol sah pada fixture browser Student.',
+  });
+  return id;
+}
+
+const contentTypes = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.css': 'text/css',
+  '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.png': 'image/png',
+  '.webp': 'image/webp', '.wasm': 'application/wasm',
+};
+const server = createServer(async (req, res) => {
+  try {
+    const path = new URL(req.url, site).pathname;
+    if (path.startsWith('/api/v1/')) {
+      if (req.method !== 'GET' && !(req.method === 'POST' && path === '/api/v1/auth/login')) {
+        res.writeHead(405).end(); return;
+      }
+      const headers = new Headers({ accept: 'application/json' });
+      for (const key of ['authorization', 'content-type']) {
+        if (typeof req.headers[key] === 'string') headers.set(key, req.headers[key]);
+      }
+      const parts = [];
+      for await (const chunk of req) parts.push(chunk);
+      const upstream = await fetch(new URL(req.url, backend), {
+        method: req.method, headers,
+        body: req.method === 'POST' ? Buffer.concat(parts) : undefined,
+        redirect: 'error',
+      });
+      res.writeHead(upstream.status, {
+        'content-type': upstream.headers.get('content-type') || 'application/json',
+        'cache-control': 'no-store',
+      }).end(Buffer.from(await upstream.arrayBuffer()));
+      return;
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405).end(); return;
+    }
+    const name = path === '/' ? '/index.html' : decodeURIComponent(path);
+    const source = pathlib.resolve(staticRoot, '.' + name);
+    if (!source.startsWith(staticRoot + pathlib.sep)) {
+      res.writeHead(403).end(); return;
+    }
+    res.writeHead(200, {
+      'content-type': contentTypes[pathlib.extname(source)] || 'application/octet-stream',
+      'cache-control': 'no-store',
+    }).end(await readFile(source));
+  } catch {
+    if (!res.headersSent) res.writeHead(404).end();
+    else res.end();
+  }
+});
+
+async function enableSemantics(page) {
+  const placeholder = page.locator('flt-semantics-placeholder');
+  try {
+    await placeholder.waitFor({ state: 'attached', timeout: 12000 });
+    await placeholder.dispatchEvent('click');
+  } catch {
+    // Runtime can enable browser accessibility before the placeholder appears.
+  }
+}
+
+async function typeField(page, label, text) {
+  const field = page.getByRole('textbox', { name: label }).first();
+  await field.click({ timeout: 12000 });
+  await page.keyboard.insertText(text);
+}
+
+async function main() {
+  const trialId = await seedAssessment();
+  const credential = spawnSync('php', [pathlib.join(__dirname, 'seed_browser_credential.php')], {
+    cwd: __dirname, encoding: 'utf8', maxBuffer: 1024 * 16, windowsHide: true,
+  });
+  assert.equal(credential.status, 0, 'Synthetic Student login credential setup');
+  const login = JSON.parse(credential.stdout);
+
+  await new Promise((ok, reject) => {
+    server.once('error', reject);
+    server.listen(8783, '127.0.0.1', ok);
+  });
+  let browser;
+  let page;
+  const phases = [];
+  try {
+    browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--disable-background-networking', '--enable-unsafe-swiftshader'] });
+    const context = await browser.newContext({ viewport: { width: 1365, height: 950 } });
+    await context.route('**/*', route => allowed(route.request().url()) ? route.continue() : route.abort());
+    page = await context.newPage();
+    await page.goto(site + '/#/login');
+    await enableSemantics(page);
+    await typeField(page, /Alamat email/i, login.email);
+    await typeField(page, /Kata sandi/i, login.password);
+    const loginResponse = page.waitForResponse(r => r.url().endsWith('/api/v1/auth/login'), { timeout: 20000 });
+    await page.getByRole('button', { name: 'Masuk', exact: true }).click();
+    assert.equal((await loginResponse).status(), 200);
+    await page.waitForURL('**/#/dashboard', { timeout: 20000 });
+    phases.push('ordinary_login_200');
+
+    const progress = page.getByRole('button', { name: 'Progres', exact: true })
+      .or(page.getByRole('link', { name: 'Progres', exact: true }))
+      .or(page.getByText('Progres', { exact: true })).first();
+    if (await progress.isVisible()) {
+      await progress.click();
+    } else {
+      // Actual Dashboard screenshot at the configured 1365 × 950 viewport.
+      await page.mouse.click(95, 398);
+    }
+    await page.waitForURL(/#\/progress$/, { timeout: 16000 });
+    phases.push('ordinary_sidebar_progress_navigation');
+    const readButton = page.getByRole('button', { name: 'Tampilkan hasil' });
+    // This section follows the existing history card on the scrollable surface.
+    for (let pass = 0; pass < 4 && (await readButton.count()) === 0; pass++) {
+      await page.mouse.wheel(0, 420);
+      await page.waitForTimeout(500);
+    }
+    await readButton.waitFor({ timeout: 20000 });
+    await typeField(page, /ID percobaan/i, trialId);
+    const resultResponse = page.waitForResponse(r => r.url().endsWith('/api/v1/me/learning-results/rnd-pilot/' + trialId), { timeout: 20000 });
+    await readButton.click();
+    const own = await resultResponse;
+    assert.equal(own.status(), 200);
+    const ownWire = await own.text();
+    const envelope = JSON.parse(ownWire);
+    assert.equal(envelope.data.id, trialId);
+    assert.equal(envelope.data.viewer_role, 'student');
+    assert.equal(envelope.data.dataset_kind, 'SYNTHETIC');
+    assert.equal(envelope.data.official_grade_available, false);
+    assert.equal(envelope.data.criteria['S06-R05'].points, 0);
+    assert.equal(envelope.data.criteria['S06-R02'].points, null);
+    assert(!/"(?:password|credential|authorization|access_token|refresh_token|token)"\s*:/i.test(ownWire));
+    await writeFile(pathlib.join(__dirname, 'STUDENT-MARIADB-WEB-OWN-WIRE.json'), ownWire);
+    phases.push('existing_progress_route_own_get_200');
+    await page.getByText('Nilai final belum diterbitkan', { exact: true }).waitFor({ timeout: 14000 });
+    await page.getByText(/Nilai draf 0 \/ 15 berdasarkan unjuk kerja/i).scrollIntoViewIfNeeded();
+    assert(await page.getByText(/Nilai draf 0 \/ 15 berdasarkan unjuk kerja/i).isVisible());
+    assert((await page.getByText('Belum dinilai', { exact: true }).count()) > 0);
+    phases.push('zero_pending_and_official_off_visible');
+    await page.screenshot({ path: pathlib.join(__dirname, 'STUDENT-MARIADB-PROGRESS.png') });
+    await writeFile(pathlib.join(__dirname, 'STUDENT-MARIADB-BROWSER.json'), JSON.stringify({
+      status: 'PASS', proof: 'Flutter Student Web, ordinary login and fresh isolated MariaDB trial',
+      trial_id: trialId, database_engine: schema.database_engine, main_migrations: schema.main_migrations.length,
+      checks: phases, official_grade_available: false, qa_presentation: false,
+      signed_http: { login: 200, own_readback: 200 }, scope: 'localhost_only',
+    }, null, 2) + '\n');
+  } catch (error) {
+    // Only bounded progress is persisted. Do not log the login payload or browser session.
+    const diagnostic = {};
+    if (page && phases.includes('ordinary_login_200')) {
+      diagnostic.route = new URL(page.url()).hash.split('?')[0];
+      diagnostic.semantic_nodes = await page.locator('flt-semantics').count();
+      diagnostic.pilot_heading = await page.getByText('Hasil percobaan R&D', { exact: true }).count();
+      await page.screenshot({ path: pathlib.join(__dirname, 'STUDENT-MARIADB-DIAGNOSTIC.png') });
+    }
+    await writeFile(pathlib.join(__dirname, 'STUDENT-MARIADB-BROWSER.json'), JSON.stringify({
+      status: 'FAIL', checks: phases, scope: 'localhost_only', reason: error.name, diagnostic,
+    }, null, 2) + '\n');
+    console.error(error.message.split('\n').slice(0, 5).join('\n'));
+    process.exitCode = 1;
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(done => server.close(done));
+  }
+}
+
+main().catch(error => { console.error(error.name + ': ' + error.message.split('\n')[0]); process.exitCode = 1; });

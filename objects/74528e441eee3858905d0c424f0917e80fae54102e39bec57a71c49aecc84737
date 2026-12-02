@@ -1,0 +1,26 @@
+# Kandidat R&D S05–S06 pada Laravel utama
+
+Kandidat di `app/` direkonstruksi dari 588 byte-file backend staging yang cocok dengan receipt sebelumnya. `PARENT-MAIN.json` mengikat SHA-256 setiap sumber dan asalnya. Perubahan dijalankan pada Laravel utama terisolasi dengan kode bootstrap, Sanctum, layanan kelas dan RPS, serta model sesi dan event yang dipakai aplikasi. [Preimage lengkap](PARENT-MAIN.json)
+
+## Jalankan preview lokal
+
+Dari folder ini, jalankan `powershell -NoProfile -File qa/serve.ps1` atau `php qa/prepare.php` lalu `php -S 127.0.0.1:8776 -t qa qa/server.php`. Playwright lintas proses dapat menjalankan PHP dan browser dalam konteks sandbox yang sama. Layanan mendengarkan loopback. Fixture siswa, pengajar, dan pengajar kelas lain dibuat dengan autentikasi Sanctum dan login umum pengajar aplikasi. Baca token QA dari `runtime/fixture-auth.json` tanpa memasukkannya ke laporan.
+
+- WebXR lama tetap memakai `/api/v1/rnd-pilot/trials` dan aksi versi pertama. Sesi, bukti, dan revisi memakai tabel `vr_sessions` dan `vr_session_events` yang ada. Aktivitas baru ditandai `rnd_technical_draft`. Kelulusan dan skor resmi tetap nonaktif.
+- Student Web/Android membaca sendiri melalui `GET /api/v1/me/learning-results/rnd-pilot/{id}` dengan autentikasi aplikasi yang ada. Endpoint lama `GET /api/v1/me/learning-results` dipertahankan. ID draf datang dari hasil peluncuran berizin.
+- Dosen membuka laporan kelas yang sudah ada di `/teaching/cohorts/1/technical-trials/2` untuk fixture ini. Pengajar lain gagal akses. Tinjauan S06-R05 lewat formulir CSRF dari dashboard terikat kelas atau API Sanctum pengajar yang sama. Pembetulan menghasilkan revisi tambahan.
+- OBE mempertahankan snapshot versi WORKING, penugasan, hash dokumen, grant teknis, serta ruang lingkup data pada saat sesi dibuat. Review akses memeriksa ulang grant dan kelas. `LearningActivityAssessmentService` mengevaluasi strategi draf dengan bukti yang terikat pada sesi. Kriteria yang belum punya aturan valid tetap tertunda.
+
+## Status bukti dan nilai
+
+| Field | Arti |
+|---|---|
+| `evidence_status: pending` | Bukti belum cukup atau belum tersedia tahap relevan. |
+| `evidence_status: unavailable_technical` | Tahap selesai tetapi bukti teknis yang dibutuhkan strategi tidak ada. Nilai tetap null. |
+| `evidence_status: invalid` | Ketidakcocokan identitas/HOLD membuat bukti belum sah untuk dinilai. Nilai tetap null. |
+| `evidence_status: valid` | Bukti latihan memenuhi pemeriksaan teknis yang berlaku. Review atau aturan draf masih bisa tertunda. |
+| `grade_status: not_graded` | `points:null`. |
+| `grade_status: draft` | Poin draf terhitung dari bukti server atau disimpan dari review dosen, termasuk 0 yang sah. |
+| `grade_status: final` | Dicadangkan untuk jalur nilai resmi yang terpisah. Tidak tersedia dalam rilis ini. |
+
+Uji utama `python qa/verify_http.py` menjalankan aplikasi dengan fixture SQLite dari kolom model existing. Rute dan view aplikasi dijalankan dari source kandidat. Path database, cache dan session terisolasi. Fixture ini tidak menjalankan migrasi produksi dan tidak menguji eksekusi MariaDB. TLS staging, pengalaman perangkat fisik, kursus nyata, nilai resmi, dan Production berada di luar cakupan proof. Flag default off dan hanya environment local/testing dapat membuka fitur. Ajukan rilis private staging terpisah setelah data, jaringan, akses, rollback, dan regresi paket disetujui.

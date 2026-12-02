@@ -1,0 +1,283 @@
+import 'dart:async';
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../domain/models/onboarding_status.dart';
+import 'auth_provider.dart';
+
+// Unwired by default. Merely observing this provider makes no request.
+final onboardingProvider =
+    NotifierProvider<OnboardingNotifier, OnboardingState>(
+      OnboardingNotifier.new,
+    );
+
+class OnboardingState {
+  const OnboardingState({
+    this.loading = false,
+    this.emailActionReady = false,
+    this.hasSetupTicket = false,
+    this.result,
+    this.failure,
+  });
+  final bool loading;
+  final bool emailActionReady;
+  final bool hasSetupTicket;
+  // Never contains setup/email secrets. Projection is display-only, not access.
+  final OnboardingResult? result;
+  final OnboardingFailure? failure;
+}
+
+class OnboardingNotifier extends Notifier<OnboardingState> {
+  int _epoch = 0;
+  CancelToken? _cancel;
+  Timer? _expiry;
+  SetupTicket? _ticket;
+  (String, String)? _emailAction;
+
+  @override
+  OnboardingState build() {
+    ref.listen(authProvider, (previous, next) {
+      if (previous == null || _identity(previous) != _identity(next)) cancel();
+    });
+    ref.onDispose(_clear);
+    return const OnboardingState();
+  }
+
+  (int, Object?, bool, String?) _identity(AuthState a) =>
+      (a.sessionGeneration, a.user?.id, a.isAuthenticated, a.token);
+  void _clear() {
+    ++_epoch;
+    _cancel?.cancel();
+    _cancel = null;
+    _expiry?.cancel();
+    _expiry = null;
+    _ticket = null;
+    _emailAction = null;
+  }
+
+  void cancel() {
+    _clear();
+    state = const OnboardingState();
+  }
+
+  bool _allowed(bool authenticated) {
+    final a = ref.read(authProvider);
+    if (a.isLoading) return false;
+    if (!authenticated) {
+      return !a.isAuthenticated && a.token == null && a.user == null;
+    }
+    return a.isAuthenticated &&
+        a.token != null &&
+        a.user?.role == 'student' &&
+        a.user?.id is int &&
+        (a.user!.id as int) > 0;
+  }
+
+  void _reject(OnboardingFailureKind kind) {
+    _clear();
+    state = OnboardingState(failure: OnboardingFailure(kind));
+  }
+
+  // Caller captures fragment values and removes them from browser history before
+  // rendering. Shared code does not parse URLs, store secrets or auto-consume.
+  void captureEmailAction(String selector, String verifier) {
+    cancel();
+    if (!_allowed(false) || selector.isEmpty || verifier.isEmpty) {
+      _reject(OnboardingFailureKind.denied);
+      return;
+    }
+    _emailAction = (selector, verifier);
+    state = const OnboardingState(emailActionReady: true);
+  }
+
+  Future<void> _run(
+    Future<OnboardingResult> Function(CancelToken) action, {
+    required bool authenticated,
+    bool preserveTicket = false,
+  }) async {
+    if (!_allowed(authenticated)) {
+      _reject(OnboardingFailureKind.denied);
+      return;
+    }
+    _cancel?.cancel();
+    final epoch = ++_epoch;
+    final identity = _identity(ref.read(authProvider));
+    final token = _cancel = CancelToken();
+    if (!preserveTicket) {
+      _ticket = null;
+      _expiry?.cancel();
+    }
+    state = OnboardingState(loading: true, hasSetupTicket: _ticket != null);
+    bool current() =>
+        ref.mounted &&
+        epoch == _epoch &&
+        identity == _identity(ref.read(authProvider));
+    try {
+      final result = await action(token);
+      if (!current()) return;
+      if (result is SetupTicket) {
+        if (result.isExpired(DateTime.now())) {
+          _reject(OnboardingFailureKind.expired);
+          return;
+        }
+        _ticket = result;
+        _expiry?.cancel();
+        _expiry = Timer(
+          result.expiresAt.difference(DateTime.now().toUtc()),
+          () {
+            if (ref.mounted && identical(_ticket, result)) {
+              _reject(OnboardingFailureKind.expired);
+            }
+          },
+        );
+        state = const OnboardingState(hasSetupTicket: true);
+      } else {
+        _ticket = null;
+        _expiry?.cancel();
+        state = OnboardingState(result: result);
+      }
+    } catch (error) {
+      if (!current()) return;
+      final failure = error is OnboardingFailure
+          ? error
+          : const OnboardingFailure(OnboardingFailureKind.unavailable);
+      // Only correctable validation or a rate-limit retains the intended setup.
+      final retain =
+          preserveTicket &&
+          _ticket != null &&
+          !_ticket!.isExpired(DateTime.now()) &&
+          (failure.kind == OnboardingFailureKind.validation ||
+              failure.kind == OnboardingFailureKind.rateLimited);
+      if (!retain) {
+        _ticket = null;
+        _expiry?.cancel();
+      }
+      state = OnboardingState(hasSetupTicket: retain, failure: failure);
+    }
+  }
+
+  Future<void> start(OnboardingRegistration registration) {
+    _emailAction = null;
+    return _run(
+      (c) => ref
+          .read(authRepositoryProvider)
+          .startOnboarding(registration, cancelToken: c),
+      authenticated: false,
+    );
+  }
+
+  Future<void> resend(String email, {String locale = 'id'}) {
+    _emailAction = null;
+    return _run(
+      (c) => ref
+          .read(authRepositoryProvider)
+          .resendOnboarding(email, locale, cancelToken: c),
+      authenticated: false,
+    );
+  }
+
+  Future<void> consumeCapturedEmailAction() async {
+    final action = _emailAction;
+    _emailAction = null;
+    if (action == null) {
+      _reject(OnboardingFailureKind.contract);
+      return;
+    }
+    await _run(
+      (c) => ref
+          .read(authRepositoryProvider)
+          .consumeOnboarding(action.$1, action.$2, cancelToken: c),
+      authenticated: false,
+    );
+  }
+
+  Future<void> complete({required String password}) async {
+    final ticket = _ticket;
+    if (ticket == null || ticket.isExpired(DateTime.now())) {
+      _reject(OnboardingFailureKind.expired);
+      return;
+    }
+    if (password.runes.length < 12 || password.runes.length > 128) {
+      state = const OnboardingState(
+        hasSetupTicket: true,
+        failure: OnboardingFailure(OnboardingFailureKind.validation),
+      );
+      return;
+    }
+    await _run(
+      (c) => ref
+          .read(authRepositoryProvider)
+          .completeOnboarding(ticket, password, cancelToken: c),
+      authenticated: false,
+      preserveTicket: true,
+    );
+  }
+
+  Future<void> refresh() => _run(
+    (c) => ref
+        .read(authRepositoryProvider)
+        .getOnboarding(ref.read(authProvider).user!.id as int, cancelToken: c),
+    authenticated: true,
+  );
+  Future<void> requestClass(String code) async {
+    await _run((c) async {
+      await ref
+          .read(authRepositoryProvider)
+          .requestOnboardingClass(code, cancelToken: c);
+      // The acknowledgement does not grant membership. Fetch self projection.
+      if (c.isCancelled) {
+        throw const OnboardingFailure(OnboardingFailureKind.cancelled);
+      }
+      if (!_allowed(true)) {
+        throw const OnboardingFailure(OnboardingFailureKind.cancelled);
+      }
+      return ref
+          .read(authRepositoryProvider)
+          .getOnboarding(
+            ref.read(authProvider).user!.id as int,
+            cancelToken: c,
+          );
+    }, authenticated: true);
+  }
+
+  /// Selection must be an actual row from the current self projection. Refresh
+  /// before writing; a changed version requires a new deliberate user action.
+  Future<void> withdrawClass(OnboardingClass selection) async {
+    final projection = state.result;
+    if (projection is! OnboardingProjection ||
+        !projection.classes.any((row) => identical(row, selection)) ||
+        !selection.canRequestWithdrawal) {
+      _reject(OnboardingFailureKind.conflict);
+      return;
+    }
+    await _run((c) async {
+      final repository = ref.read(authRepositoryProvider);
+      final accountId = ref.read(authProvider).user!.id as int;
+      final fresh = await repository.getOnboarding(accountId, cancelToken: c);
+      if (c.isCancelled) {
+        throw const OnboardingFailure(OnboardingFailureKind.cancelled);
+      }
+      final matches = fresh.classes.where(
+        (row) =>
+            row.requestId == selection.requestId &&
+            row.cohortId == selection.cohortId &&
+            row.requestVersion == selection.requestVersion &&
+            row.canRequestWithdrawal,
+      );
+      if (matches.length != 1) {
+        throw const OnboardingFailure(OnboardingFailureKind.conflict);
+      }
+      final receipt = await repository.withdrawOnboardingClass(
+        selection.requestId!,
+        selection.requestVersion!,
+        cancelToken: c,
+      );
+      if (c.isCancelled) {
+        throw const OnboardingFailure(OnboardingFailureKind.cancelled);
+      }
+      if (receipt.cohortId != selection.cohortId) {
+        throw const OnboardingFailure(OnboardingFailureKind.contract);
+      }
+      return repository.getOnboarding(accountId, cancelToken: c);
+    }, authenticated: true);
+  }
+}

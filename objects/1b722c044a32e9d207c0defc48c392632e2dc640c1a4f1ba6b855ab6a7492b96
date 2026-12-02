@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Website Publik · PharmVR</title>
+</head>
+<body>
+    <main>
+        <h1>Website Publik</h1>
+        <p>Ruang kerja internal pengelolaan website PharmVR.</p>
+        <p>Publikasi website dan APK belum diaktifkan. Android tetap Segera Hadir.</p>
+        @if($hero)<a href="{{ route('cms.hero',$hero) }}">Kelola draft hero beranda ID/EN</a>@endif
+        @foreach($apks as $entry)<a href="{{ route('cms.apk',$entry) }}">Unggah kandidat APK privat</a>@endforeach
+        @if(!$hero && !$apks)<p>Belum ada lingkup konten ID/EN yang diizinkan.</p>@endif
+        <form method="POST" action="{{ route('admin.logout') }}">
+            @csrf
+            <button type="submit">Keluar</button>
+        </form>
+    </main>
+</body>
+</html>

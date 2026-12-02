@@ -1,0 +1,56 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+from http.client import HTTPException
+import json
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+folder = Path(__file__).resolve().parent
+baseline_path = folder.parent.parent / "PharmVR-P0-RnD-20261128/bukti/04-https-staging-live.json"
+baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+
+
+def fetch(route):
+    result = {key: route[key] for key in ("id", "url", "expected_sha256")}
+    request = Request(route["url"], headers={"Accept-Encoding": "identity", "Cache-Control": "no-cache"})
+    try:
+        try:
+            reply = build_opener(NoRedirect).open(request, timeout=15)
+        except HTTPError as error:
+            reply = error
+        with reply:
+            data = reply.read(16 * 1024 * 1024 + 1)
+            result["status"] = reply.status
+            result["recorded_status"] = route.get("status")
+            result["location"] = reply.headers.get("Location")
+            if len(data) <= 16 * 1024 * 1024:
+                result["sha256"] = sha256(data).hexdigest()
+                result["bytes"] = len(data)
+                result["matches_pinned_bytes"] = (result["sha256"] == result["expected_sha256"]
+                                                   if result["expected_sha256"] else None)
+            else:
+                result["error"] = "RESPONSE_TOO_LARGE"
+    except (URLError, OSError, HTTPException) as error:
+        result["error"] = type(error).__name__
+    return result
+
+
+with ThreadPoolExecutor(max_workers=4) as pool:
+    fetched = list(pool.map(fetch, baseline["routes"]))
+receipt = {
+    "checked_at": datetime.now(timezone(timedelta(hours=7))).isoformat(timespec="seconds"),
+    "scope": "Unauthenticated HTTPS GET, no changes. HTTP and bytes only, no authenticated application/DB assertions.",
+    "prior_receipt_sha256": sha256(baseline_path.read_bytes()).hexdigest(),
+    "routes": fetched,
+}
+(folder / "STAGING-HTTPS-READBACK.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+for row in fetched:
+    print(row["id"], row.get("status", row.get("error")), row.get("matches_pinned_bytes"))

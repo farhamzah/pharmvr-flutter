@@ -1,0 +1,165 @@
+<?php
+
+namespace App\Http\Controllers\Admin\AgentJ;
+
+use App\Http\Controllers\Controller;
+use App\Services\AgentJ\{IntakeException, IntakePayload, IntakeStore};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+final class IntakeController extends Controller
+{
+    public function __construct(private readonly IntakeStore $store) {}
+
+    // Catch before Laravel's routing pipeline reports exceptions. Rendering is
+    // deliberately eager here so private view data cannot reach a global reporter.
+    public function callAction($method, $parameters)
+    {
+        try {
+            $result = $this->{$method}(...array_values($parameters));
+            return $result instanceof \Illuminate\Contracts\View\View ? response($result->render()) : $result;
+        } catch (IntakeException $e) {
+            return response()->view('admin.agent-j.error', ['reason' => $e->reason], $e->status);
+        } catch (\Throwable) {
+            return response()->view('admin.agent-j.error', ['reason' => 'REQUEST_FAILED'], 500);
+        }
+    }
+
+    public function index(Request $request)
+    {
+        $filters = [];
+        $query = DB::table('j_intake_items');
+        foreach (['module_code','section_code','kind','content_status'] as $key) {
+            $value = $request->query($key, '');
+            IntakePayload::require(is_string($value) && preg_match('/\A[A-Za-z0-9_.-]{0,48}\z/D', $value), 'INVALID_FILTER');
+            $filters[$key] = $value;
+            if ($value !== '') { $query->where($key, $value); }
+        }
+        $archive = $request->query('archived', '0');
+        IntakePayload::require(in_array($archive, ['0','1'], true), 'INVALID_FILTER');
+        $filters['archived'] = $archive;
+        $items = $query->where('archived', $archive === '1')->orderBy('module_code')->orderBy('section_code')->orderBy('id')->paginate(30)->withQueryString();
+        // Titles only, at most the current page. Never expose answers/options or decrypt the whole collection.
+        foreach ($items as $item) { $item->display_title = $item->external_id; $item->approval_state = 'UNAVAILABLE'; }
+        if ($items->isNotEmpty()) {
+            try {
+                $revisions = DB::table('j_intake_revisions')->where(function ($q) use ($items) {
+                    foreach ($items as $item) {
+                        $q->orWhere(fn ($pair) => $pair->where('item_id', $item->id)->where('version', $item->version));
+                    }
+                })->get()->keyBy('item_id');
+                foreach ($items as $item) {
+                    try {
+                        if (isset($revisions[$item->id])) {
+                            $payload = $this->store->payload($revisions[$item->id]);
+                            $item->display_title = $this->displayTitle($item->kind, $payload, $item->external_id);
+                            $item->approval_state = $this->store->reviewState($payload)['state'] ?? 'NOT_APPROVED';
+                        }
+                    } catch (\Throwable) { /* Keep the identifier; no payload reporting/logging. */ }
+                }
+            } catch (\Throwable) { /* Listing remains usable with identifiers only. */ }
+        }
+        $counts = DB::table('j_intake_items')->select('module_code','kind','content_status','archived')->selectRaw('COUNT(*) AS total')
+            ->groupBy('module_code','kind','content_status','archived')->orderBy('module_code')->orderBy('kind')->get();
+        return view('admin.agent-j.index', compact('items', 'filters', 'counts'));
+    }
+
+    public function create(Request $request)
+    {
+        $kind = $request->query('kind', 'raw');
+        IntakePayload::require(is_string($kind) && in_array($kind, IntakePayload::KINDS, true), 'INVALID_KIND');
+        return view('admin.agent-j.form', ['item' => null, 'kind' => $kind, 'payload' => [], 'history' => collect(), 'viewedVersion' => null, 'editable' => true]);
+    }
+
+    public function show(Request $request, int $item)
+    {
+        $item = DB::table('j_intake_items')->where('id', $item)->first();
+        if (!$item) { throw new IntakeException('NOT_FOUND', 404); }
+        $version = $request->query('revision', (string) $item->version);
+        IntakePayload::require(is_scalar($version) && preg_match('/\A[1-9][0-9]{0,8}\z/D', (string) $version), 'INVALID_VERSION');
+        $revision = DB::table('j_intake_revisions')->where('item_id', $item->id)->where('version', (int) $version)->first();
+        if (!$revision) { throw new IntakeException('NOT_FOUND', 404); }
+        $payload = $this->store->payload($revision);
+        $history = DB::table('j_intake_revisions')->where('item_id', $item->id)
+            ->select('version','source_revision','action','created_at')->orderByDesc('version')->get();
+        return view('admin.agent-j.form', ['item' => $item, 'kind' => $item->kind, 'payload' => $payload,
+            'history' => $history, 'review' => $this->store->reviewState($payload),
+            'displayTitle' => $this->displayTitle($item->kind, $payload, $item->external_id), 'viewedVersion' => (int) $version,
+            'editable' => !$item->archived && (int) $version === $item->version]);
+    }
+
+    public function store(Request $request)
+    {
+        if (in_array($request->input('_action'), ['approve_selected', 'approve_page'], true)) {
+            $versions = $request->input('versions', []);
+            IntakePayload::require(is_array($versions) && count($versions) <= 30, 'INVALID_SELECTION');
+            if ($request->input('_action') === 'approve_selected') {
+                $selected = $request->input('selected', []);
+                IntakePayload::require(is_array($selected) && count($selected) <= 30, 'INVALID_SELECTION');
+                $chosen = [];
+                foreach ($selected as $id) {
+                    IntakePayload::require(is_string($id) && preg_match('/\A[1-9][0-9]{0,8}\z/D', $id) === 1 && array_key_exists($id, $versions) && !isset($chosen[$id]), 'INVALID_SELECTION');
+                    $chosen[$id] = $versions[$id];
+                }
+                $versions = $chosen;
+            }
+            $result = $this->store->approveMany((int) $request->user()->id, $versions);
+            return redirect()->route('admin.agent-j.index', array_intersect_key($request->query(), array_flip(['module_code','section_code','kind','content_status','archived','page'])))
+                ->with('success', __('agent_j.simple.approved_count', $result));
+        }
+        $kind = $request->input('kind');
+        IntakePayload::require(is_string($kind), 'INVALID_KIND');
+        $id = $this->store->create((int) $request->user()->id, $kind, $request->except('_token','kind'));
+        return redirect()->route('admin.agent-j.show', $id)->with('success', __('agent_j.saved'));
+    }
+
+    public function update(Request $request, int $item)
+    {
+        $this->store->change((int) $request->user()->id, $item, $this->expected($request), 'edit', $request->except('_token','_method','version'));
+        return redirect()->route('admin.agent-j.show', $item)->with('success', __('agent_j.saved'));
+    }
+
+    public function archive(Request $request, int $item)
+    {
+        $this->store->change((int) $request->user()->id, $item, $this->expected($request), 'archive');
+        return redirect()->route('admin.agent-j.show', $item)->with('success', __('agent_j.archived_notice'));
+    }
+
+    public function restore(Request $request, int $item)
+    {
+        $this->store->change((int) $request->user()->id, $item, $this->expected($request), 'restore');
+        return redirect()->route('admin.agent-j.show', $item)->with('success', __('agent_j.restored'));
+    }
+
+    private function expected(Request $request): int
+    {
+        $v = $request->input('version');
+        IntakePayload::require(is_scalar($v) && preg_match('/\A[1-9][0-9]{0,8}\z/D', (string) $v), 'INVALID_VERSION');
+        return (int) $v;
+    }
+
+    private function displayTitle(string $kind, #[\SensitiveParameter] array $payload, string $fallback): string
+    {
+        $field = match ($kind) { 'question' => 'stem', 'reference' => 'title', default => 'topic' };
+        $text = $payload[$field] ?? null;
+        if (!is_string($text)) { return $fallback; }
+        $text = trim(preg_replace('/\s+/u', ' ', $text) ?? '');
+        return $text === '' ? $fallback : mb_substr($text, 0, 120);
+    }
+
+    public function submitReview(Request $request, int $item)
+    {
+        $this->store->review((int) $request->user()->id, $item, $this->expected($request), 'submit_review', $request->except('_token','version'));
+        return redirect()->route('admin.agent-j.show', $item)->with('success', __('agent_j.review.submitted'));
+    }
+
+    public function decideReview(Request $request, int $item)
+    {
+        if ($request->input('simple_approve') === '1') {
+            $this->store->approveMany((int) $request->user()->id, [$item => $this->expected($request)]);
+            return redirect()->route('admin.agent-j.show', $item)->with('success', __('agent_j.simple.approved_notice'));
+        }
+        $this->store->review((int) $request->user()->id, $item, $this->expected($request), 'decide_review', $request->except('_token','version'));
+        return redirect()->route('admin.agent-j.show', $item)->with('success', __('agent_j.review.decided'));
+    }
+}

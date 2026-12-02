@@ -1,0 +1,24 @@
+const fs=require('node:fs'), assert=require('node:assert/strict'),path=require('node:path');
+const ts=require('../xr/node_modules/typescript'), Module=require('node:module');
+const root=path.resolve(__dirname,'..'), src=fs.readFileSync(path.join(root,'xr/src/features/particle-b02/experiment.ts'),'utf8');
+const m=new Module(__filename);m._compile(ts.transpileModule(src,{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS}}).outputText,__filename);
+const {startStudy,perform}=m.exports,rows=[],guards=[];
+function apply(s,station,source,grams,extra={}){return perform(s,{station,source,grams,loss:1,binder:0,solventPercent:90,density:.5,evaporation:0,endpoint:false,moistureTarget:2,method:'SIM / neraca model',rate:3,minutes:15,fractions:[16,22,11],...extra});}
+function reject(label,f){assert.throws(f);guards.push(label);}
+const initial=r=>startStudy(r,2500,.5,'DEMO-'+r),last=s=>s.materials[s.materials.length-1].id;
+let w=initial('basah');reject('volume 2,5 L diluar rentang',()=>apply({...w,density:1},'hsg',last(w),2500,{binder:200,density:1}));
+w=apply(w,'hsg',last(w),2500,{binder:200,density:1});const wet=last(w);
+reject('bias liter=kg',()=>startStudy('basah',2500,0,'L'));
+reject('seluruh muatan ke CW',()=>apply(w,'cw',wet,2699));reject('sampel basah ke AS',()=>apply(w,'as',wet,50));
+w=apply(w,'cw',wet,800);const sized=last(w);reject('FBD dibawah minimum',()=>apply(w,'fbd',sized,300,{evaporation:2}));
+reject('pelarut tidak tersedia',()=>apply(w,'fbd',sized,799,{evaporation:90}));
+reject('klaim endpoint terlalu dini',()=>apply(w,'fbd',sized,790,{evaporation:5,endpoint:true}));w=apply(w,'fbd',sized,790,{evaporation:6});assert.equal(w.materials.at(-1).condition,'kering parsial');
+reject('parsial ke analisis granul akhir',()=>apply(w,'as',last(w),50));w=apply(w,'fbd',last(w),783,{evaporation:43,endpoint:true});w=apply(w,'as',last(w),50);
+rows.push(w);
+let d=initial('kering');reject('laju bukan kg/batch',()=>apply(d,'bt',last(d),1000,{rate:2,minutes:1}));d=apply(d,'bt',last(d),750);const ribbon=last(d);
+reject('pita langsung analisis',()=>apply(d,'as',ribbon,50));d=apply(d,'hw',ribbon,700);reject('pemakaian ganda',()=>apply(d,'hw',ribbon,700));d=apply(d,'as',last(d),50);rows.push(d);
+let c=initial('langsung');reject('jalur langsung melalui HSG',()=>apply(c,'hsg',last(c),2500,{binder:100}));reject('fraksi tidak rekonsiliasi',()=>apply(c,'as',last(c),50,{fractions:[10,10,10]}));c=apply(c,'as',last(c),50);c=apply(c,'press',c.materials[0].id,500);rows.push(c);
+for(const s of rows){
+ let input=s.materials[0].grams;for(const e of s.transfers){assert.equal(e.input+e.added,e.output+e.loss+e.evaporation);assert.equal(e.lot,s.lot);assert.equal(s.materials.find(m=>m.id===e.child).parent,e.source);input+=e.added-e.loss-e.evaporation;}
+ assert.equal(input,s.materials.reduce((a,b)=>a+b.remaining,0));}
+fs.writeFileSync(path.join(__dirname,'B02-NERACA.json'),JSON.stringify({status:'PASS',scope:'uji fungsi domain lokal',guards,routes:rows},null,2));console.log('3 routes, '+guards.length+' negative checks; mass conserved.');

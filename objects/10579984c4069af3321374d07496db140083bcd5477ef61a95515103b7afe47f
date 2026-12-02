@@ -1,0 +1,159 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'student_training_module_context.dart';
+export 'student_training_module_context.dart';
+
+import '../core/network/dio_provider.dart';
+import '../core/network/session_task.dart';
+import '../features/auth/presentation/providers/auth_provider.dart';
+import '../features/assessment/domain/models/assessment_models.dart';
+
+/// Existing read-only WebXR endpoint, also checked by WebXR SessionManager.
+final studentWebCurrentSessionProvider = FutureProvider<WebXrSessionContext?>((
+  ref,
+) async {
+  final auth = ref.watch(
+    authProvider.select(
+      (state) => (state.sessionGeneration, state.isAuthenticated),
+    ),
+  );
+  if (!auth.$2) return null;
+  final task = SessionTask(ref);
+  final response = await ref
+      .read(dioProvider)
+      .get('/vr/webxr/sessions/current');
+  if (!task.isCurrent) throw const FormatException('Session context changed');
+  if (response.statusCode != 200) {
+    throw const FormatException('WebXR session unavailable');
+  }
+  final body = response.data;
+  if (body is! Map || body['success'] != true || !body.containsKey('data')) {
+    throw const FormatException('WebXR session response unavailable');
+  }
+  if (body['data'] == null) return null;
+  if (body['data'] is! Map) return const WebXrSessionContext.invalid();
+  return WebXrSessionContext.fromJson(Map<String, dynamic>.from(body['data']));
+}, retry: (_, _) => null);
+
+typedef StudentWebSessionSnapshot = ({
+  WebXrSessionContext? webXrSession,
+  int? activeSessionId,
+});
+
+final studentWebSessionSnapshotProvider =
+    FutureProvider<StudentWebSessionSnapshot>((ref) async {
+      final auth = ref.watch(
+        authProvider.select(
+          (state) => (state.sessionGeneration, state.isAuthenticated),
+        ),
+      );
+      if (!auth.$2) return (webXrSession: null, activeSessionId: null);
+      final task = SessionTask(ref);
+      final current = await ref.watch(studentWebCurrentSessionProvider.future);
+      if (!task.isCurrent) {
+        throw const FormatException('Session context changed');
+      }
+      final response = await ref.read(dioProvider).get('/vr/status');
+      if (!task.isCurrent || response.statusCode != 200) {
+        throw const FormatException('VR status unavailable');
+      }
+      final body = response.data;
+      if (body is! Map || body['success'] != true || body['data'] is! Map) {
+        throw const FormatException('VR status response unavailable');
+      }
+      final status = body['data'] as Map;
+      if (!status.containsKey('active_session_id')) {
+        throw const FormatException('Active session identity unavailable');
+      }
+      final activeId = status['active_session_id'];
+      if (activeId != null && (activeId is! int || activeId <= 0)) {
+        throw const FormatException('Active session identity unavailable');
+      }
+      return (webXrSession: current, activeSessionId: activeId as int?);
+    }, retry: (_, _) => null);
+
+class WebXrSessionContext {
+  const WebXrSessionContext({
+    required this.id,
+    required this.sceneSlug,
+    required this.status,
+    this.resumable,
+    this.completionVerified,
+  });
+  const WebXrSessionContext.invalid()
+    : id = null,
+      sceneSlug = null,
+      status = null,
+      resumable = null,
+      completionVerified = null;
+
+  final int? id;
+  final String? sceneSlug;
+  final String? status;
+  final bool? resumable;
+  final bool? completionVerified;
+
+  factory WebXrSessionContext.fromJson(Map<String, dynamic> json) {
+    final scene = json['scene'];
+    final sceneMap = scene is Map ? scene : const {};
+    final rawId = json['session_id'];
+    return WebXrSessionContext(
+      id: rawId is int && rawId > 0 ? rawId : null,
+      sceneSlug: sceneMap['slug']?.toString(),
+      status: json['status'] is String ? json['status'] as String : null,
+      resumable: json['resumable'] is bool ? json['resumable'] as bool : null,
+      completionVerified: json['completion_verified'] is bool
+          ? json['completion_verified'] as bool
+          : null,
+    );
+  }
+
+  bool get active => status == 'starting' || status == 'playing';
+}
+
+enum StudentWebSessionIntent { start, resume, refresh, unavailable }
+
+/// A presentation decision only. WebXR SessionManager still validates the
+/// active session after the secure backend handoff.
+StudentWebSessionIntent sessionIntent({
+  required String requestedSlug,
+  required LaunchReadiness readiness,
+  required WebXrSessionContext? current,
+  required int? activeSessionId,
+}) {
+  final requested = studentModuleContext(requestedSlug);
+  if (requested == null || readiness.moduleSlug != requested.moduleSlug) {
+    return StudentWebSessionIntent.unavailable;
+  }
+  if (current != null) {
+    if (readiness.sceneUnlocked != true) {
+      // Legacy locked/unknown + continue_vr is UNKNOWN/CONFLICT, never a grant.
+      return StudentWebSessionIntent.refresh;
+    }
+    if (current.id == null ||
+        !current.active ||
+        current.resumable != true ||
+        current.completionVerified != false) {
+      return StudentWebSessionIntent.refresh;
+    }
+    if (activeSessionId != current.id) {
+      return StudentWebSessionIntent.refresh;
+    }
+    if (current.sceneSlug != requested.sceneSlug) {
+      return StudentWebSessionIntent.unavailable;
+    }
+    return readiness.vrStatus == 'in_progress' &&
+            readiness.nextAction == 'continue_vr'
+        ? StudentWebSessionIntent.resume
+        : StudentWebSessionIntent.refresh;
+  }
+  if (readiness.vrStatus == 'in_progress' ||
+      readiness.nextAction == 'continue_vr') {
+    return StudentWebSessionIntent.refresh;
+  }
+  if (activeSessionId != null) return StudentWebSessionIntent.unavailable;
+  return readiness.sceneUnlocked == true &&
+          readiness.canLaunchVr &&
+          readiness.eligibleToLaunch
+      ? StudentWebSessionIntent.start
+      : StudentWebSessionIntent.unavailable;
+}

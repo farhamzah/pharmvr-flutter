@@ -1,0 +1,145 @@
+<?php
+
+namespace App\Services\Cms;
+
+final class PayloadValidator
+{
+    private const ROUTES = ['/', '/en/', '/explore/', '/en/explore/', '/modul/', '/en/modules/', '/panduan/', '/en/guide/', '/unduh/', '/en/download/', '/tentang/', '/en/about/', '/kontak/', '/en/contact/', '/privasi/', '/en/privacy/', '/ketentuan/', '/en/terms/'];
+
+    public function validate(array $payload): array
+    {
+        // Compatibility entry point for the original page contract, never a kind inference.
+        return $this->validateForKind('page', $payload);
+    }
+
+    public function validateForKind(string $kind, array $payload): array
+    {
+        if (! in_array($kind, ['page', 'module_reference'], true)) {
+            throw new CmsException('UNSUPPORTED_ENTRY_KIND');
+        }
+        $body = $this->validatePageShape($payload);
+        if ($kind === 'module_reference') {
+            // A standalone reference has exactly one reference block, not a generic page body.
+            if (count($body['sections']) !== 1 || $body['sections'][0]['type'] !== 'module_reference'
+                || array_key_exists('seo', $body)) { $this->fail(); }
+        }
+        return $body;
+    }
+
+    private function validatePageShape(array $payload): array
+    {
+        $this->keys($payload, ['schema_version', 'title', 'sections'], ['seo']);
+        if ($payload['schema_version'] !== '1.1') { $this->fail(); }
+        $this->text($payload['title'], 200);
+        $this->items($payload['sections'], 50);
+        foreach ($payload['sections'] as $block) { $this->block($block); }
+        if (array_key_exists('seo', $payload)) {
+            $this->keys($payload['seo'], ['title', 'description']);
+            $this->text($payload['seo']['title'], 200);
+            $this->text($payload['seo']['description'], 500);
+        }
+        $canonical = self::canonical($payload);
+        if (strlen(self::encode($canonical)) > 262144) { $this->fail(); }
+        return $canonical;
+    }
+
+    private function block(mixed $b): void
+    {
+        if (! is_array($b) || ! is_string($b['type'] ?? null)) { $this->fail(); }
+        switch ($b['type']) {
+            case 'text':
+                if (array_key_exists('text', $b)) {
+                    $this->keys($b, ['type', 'text']); $this->text($b['text']);
+                } else {
+                    $this->keys($b, ['type', 'content']); $this->items($b['content'], 50);
+                    foreach ($b['content'] as $node) { $this->node($node, 1); }
+                }
+                break;
+            case 'notice':
+                $this->keys($b, ['type', 'text']); $this->text($b['text']); break;
+            case 'card_grid':
+            case 'guide_steps':
+                $field = $b['type'] === 'card_grid' ? 'cards' : 'steps';
+                $this->keys($b, ['type', $field]); $this->items($b[$field], 30);
+                foreach ($b[$field] as $item) {
+                    $this->keys($item, ['title', 'text'], ['url']);
+                    $this->text($item['title'], 200); $this->text($item['text']);
+                    if (array_key_exists('url', $item)) { $this->url($item['url']); }
+                }
+                break;
+            case 'faq':
+                $this->keys($b, ['type', 'items']); $this->items($b['items'], 50);
+                foreach ($b['items'] as $item) {
+                    $this->keys($item, ['question', 'answer']); $this->text($item['question'], 500); $this->text($item['answer']);
+                }
+                break;
+            case 'module_reference':
+                $this->keys($b, ['type', 'module_code']);
+                if (! is_string($b['module_code']) || ! preg_match('/\APH-CPOB-(?:0[0-9]|03A|1[0-2])\z/D', $b['module_code'])) { $this->fail(); }
+                break;
+            case 'service_cta':
+                $this->keys($b, ['type', 'service', 'label', 'available', 'url']);
+                $this->text($b['label'], 200);
+                if (! in_array($b['service'], ['student', 'admin', 'webxr'], true) || $b['available'] !== false || $b['url'] !== null) { $this->fail(); }
+                break;
+            case 'release_card':
+                $this->keys($b, ['type', 'status', 'url']);
+                if ($b['status'] !== 'UNAVAILABLE' || $b['url'] !== null) { $this->fail(); }
+                break;
+            case 'media':
+                // Rights-approved media registry is outside IMP-01A. No guessed approval.
+                throw new CmsException('MEDIA_DEPENDENCY_UNAVAILABLE');
+            default: $this->fail();
+        }
+    }
+
+    private function node(mixed $node, int $depth): void
+    {
+        if ($depth > 8 || ! is_array($node)) { $this->fail(); }
+        $type = $node['type'] ?? null;
+        if ($type === 'text') { $this->keys($node, ['type', 'text']); $this->text($node['text']); return; }
+        if (! in_array($type, ['paragraph', 'emphasis', 'list', 'list_item', 'link'], true)) { $this->fail(); }
+        $this->keys($node, $type === 'link' ? ['type', 'url', 'children'] : ['type', 'children']);
+        if ($type === 'link') { $this->url($node['url']); }
+        $this->items($node['children'], 50);
+        foreach ($node['children'] as $child) { $this->node($child, $depth + 1); }
+    }
+
+    private function keys(mixed $value, array $required, array $optional = []): void
+    {
+        if (! is_array($value) || array_diff($required, array_keys($value)) || array_diff(array_keys($value), [...$required, ...$optional])) { $this->fail(); }
+    }
+
+    private function items(mixed $value, int $max): void
+    {
+        if (! is_array($value) || ! array_is_list($value) || count($value) > $max) { $this->fail(); }
+    }
+
+    private function text(mixed $text, int $max = 10000): void
+    {
+        if (! is_string($text) || ! mb_check_encoding($text, 'UTF-8') || mb_strlen($text) > $max
+            || preg_match('/[<>\x00-\x08\x0B\x0C\x0E-\x1F]|(?:javascript|data)\s*:/iu', html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8'))) { $this->fail(); }
+    }
+
+    private function url(mixed $url): void
+    {
+        // No approved external-origin configuration exists in this inactive slice.
+        if (! is_string($url) || ! in_array($url, self::ROUTES, true)) { $this->fail(); }
+    }
+
+    private function fail(): never { throw new CmsException('INVALID_PAYLOAD'); }
+
+    public static function canonical(array $value): array
+    {
+        if (! array_is_list($value)) { ksort($value, SORT_STRING); }
+        foreach ($value as &$item) { if (is_array($item)) { $item = self::canonical($item); } }
+        return $value;
+    }
+
+    public static function encode(array $value): string
+    {
+        return json_encode(self::canonical($value), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+    }
+
+    public static function digest(array $value): string { return hash('sha256', self::encode($value)); }
+}

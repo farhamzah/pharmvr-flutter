@@ -1,0 +1,226 @@
+"""Focused W11 acceptance against real Laravel, MariaDB, source paths and assigned review."""
+
+from hashlib import sha256
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from uuid import uuid4
+
+
+QA = Path(__file__).resolve().parent
+spec = spec_from_file_location("wave10_qa", QA / "W10-native.py")
+w10 = module_from_spec(spec)
+spec.loader.exec_module(w10)
+old = w10.old
+BASE = old.BASE
+OWN = "/api/v1/me/rnd-obe"
+TEACHER = "/api/v1/rnd-obe/cohorts/1/learners/2"
+DIRECTORY = "/api/v1/rnd-obe/cohorts/1/learners"
+CASES = dict.fromkeys(case for row in old.CATALOG.values() for case in row["linked_case_revisions"])
+REASON = "Tinjauan draf sintetis merujuk pada tindakan, pembacaan, dan batas metode untuk percobaan ini."
+
+
+def dashboard(actor="student", status=200):
+    return old.call(OWN, actor, status=status)
+
+
+def pair_rows(model):
+    return {
+        (row["id"], case["scenario_id"]): case
+        for module in model["modules"] for row in module["criteria"] for case in row["cases"]
+    }
+
+
+def complete(case):
+    if case == old.WET:
+        trial = old.wet_sequence(old.start(case, "student"))
+    else:
+        trial = w10.mechanical(old.start(case, "reviewer_xr"), {"first": 2, "second": 5} if case == "S12-PROFILE" else None)
+    sheet = w10.Worksheet(trial)
+    if case == "S09-QC-PAIR":
+        for record in ("qc_principle", "method_panel_tablet", "method_panel_capsule"):
+            sheet.write(record, sheet.example(record))
+        for record in ("qc_visual_tablet", "qc_mass_capsule", "qc_hardness", "qc_friability", "qc_disintegration_capsule"):
+            sheet.write(record, {"conditionsConfirmed": True})
+        sheet.write("qc_repeat", {"testId": "qc_visual_tablet", "conditionsConfirmed": True})
+        sheet.write("qc_interpretation", sheet.example("qc_interpretation"))
+    elif case == "S12-PROFILE":
+        sheet.write("dissolution_principle", sheet.example("dissolution_principle"))
+        for form in ("tablet", "capsule", "granule"):
+            sheet.write("dissolve_" + form, {"methodId": "basket" if form == "capsule" else "paddle",
+                                           "conditionsConfirmed": True, "reason": REASON})
+        sheet.write("dissolution_record", {"reason": REASON})
+    elif case == "S14-QBD":
+        for record in ("qtpp_cqa_map", "risk_factor_register"):
+            sheet.write(record, sheet.example(record))
+        sheet.write("doe_design", w10.DESIGN)
+        for run in w10.FACTORIAL + w10.CENTER + ["confirm_1"]:
+            sheet.write("doe_run_" + run, {"execute": True})
+        for record in ("model_analysis", "confirmation_control", "reflection_transfer"):
+            sheet.write(record, sheet.example(record))
+    elif case == "S06-FOUR-METHODS":
+        for record in sheet.forms():
+            sheet.write(record, sheet.example(record))
+        sheet.write("comparison_reason", {"explanation": REASON})
+    else:
+        for record in sheet.forms():
+            sheet.write(record, sheet.example(record))
+
+    own = sheet.read()
+    assert own["official_grade_available"] is False and all(
+        own["criteria"][id]["evidence_status"] == "valid"
+        for id, definition in old.CATALOG.items() if case in definition["linked_case_revisions"]
+    ), (case, own["criteria"])
+    return trial
+
+
+def reviewer_body(row, level):
+    return {"review_id": str(uuid4()), "expected_revision": row["review_revision"],
+            "evidence_sha256": row["evidence_sha256"], "level": level, "note": REASON}
+
+
+def review_path(criterion, row):
+    return TEACHER + f"/trials/{row['trial_id']}/criteria/{criterion}/reviews"
+
+
+def test_review():
+    start = old.call(TEACHER, "teacher")
+    rows = pair_rows(start)
+    assert len(rows) == 100 and start["aggregate"]["draft_points"] is None
+    flagged = {key: row["assessment_status"] for key, row in rows.items()
+               if row["assessment_status"] not in ("scored_draft", "pending_review")}
+    assert flagged == {}, flagged
+    source_bound = [row for row in rows.values() if row["source"]["event_ids"] and row["evidence_sha256"]]
+    assert len(source_bound) == 100
+    assert set(row["assessment_status"] for row in rows.values()) == {"scored_draft", "pending_review"}
+    assert set(start["available_learners"][0]) == {"student_id", "name"}
+    assert start["available_learners"][0]["student_id"] == 2
+    zero = rows[("S02-R01", "S02-COMPAT")]
+    hybrid = rows[("S08-R02", "S08-CAPSULE")]
+    hx = review_path("S08-R02", hybrid)
+    zr = review_path("S02-R01", zero)
+    assert hybrid["objective_points"] > 0 and hybrid["draft_points"] is None
+    assert zero["objective_points"] is None
+    unsigned = reviewer_body(zero, 0)
+    old.call(zr, "teacher", unsigned | {"evidence_sha256": "0" * 64}, 409)
+    old.call(zr, "student", unsigned, 403)
+    old.call(zr, "other_teacher", unsigned, 404)
+    old.call(zr, "teacher", unsigned | {"points": 100}, 422)
+    written = old.call(zr, "teacher", unsigned)
+    assert written["draft_points"] == 0 and written["assessment_status"] == "scored_draft"
+    assert written["review_revision"] == 1 and written["review_level"] == 0
+    assert old.call(zr, "teacher", unsigned) == written
+    old.call(zr, "teacher", unsigned | {"note": "Ubah alasan lewat idempotency key yang sama."}, 409)
+    old.call(zr, "teacher", unsigned | {"review_id": str(uuid4())}, 409)
+    next_review = reviewer_body(written, 2)
+    revised = old.call(zr, "teacher", next_review)
+    assert revised["review_revision"] == 2
+    assert [entry["level"] for entry in revised["review_history"]] == [0, 2]
+    assert revised["review_history"][1]["supersedes_review_id"] == unsigned["review_id"]
+    first_hybrid = old.call(hx, "teacher", reviewer_body(hybrid, 0))
+    assert first_hybrid["objective_points"] == first_hybrid["draft_points"] and first_hybrid["review_points"] == 0
+    corrected_hybrid = old.call(hx, "teacher", reviewer_body(first_hybrid, 4))
+    assert corrected_hybrid["objective_points"] == first_hybrid["objective_points"]
+    assert corrected_hybrid["draft_points"] > first_hybrid["draft_points"]
+    deterministic = rows[("S09-R03", "S09-QC-PAIR")]
+    old.call(review_path("S09-R03", deterministic), "teacher", reviewer_body(deterministic, 4), 409)
+    for (criterion, case), row in rows.items():
+        if row["review_allowed"] and (criterion, case) not in (("S02-R01", "S02-COMPAT"), ("S08-R02", "S08-CAPSULE")):
+            old.call(review_path(criterion, row), "teacher", reviewer_body(row, 3))
+
+    teacher = old.call(TEACHER, "teacher")
+    student = dashboard()
+    assert teacher["aggregate"] == student["aggregate"]
+    aggregate = student["aggregate"]
+    assert aggregate["status"] == "scored_draft" and aggregate["earned_criteria"] == aggregate["required_criteria"] == 72
+    assert aggregate["scored_pairs"] == aggregate["required_pairs"] == 100
+    assert aggregate["draft_points"] is not None and 0 <= aggregate["draft_points"] <= 100
+    independent = 0
+    for module in student["modules"]:
+        assert sum(row["max_points"] for row in module["criteria"]) == 100
+        assert module["draft_points"] == sum(row["draft_points"] for row in module["criteria"])
+        independent += module["draft_points"] * module["product_weight_percent"] / 100
+        for row in module["criteria"]:
+            assert row["draft_points"] == sum(case["draft_points"] for case in row["cases"]) / len(row["cases"])
+            for case in row["cases"]:
+                assert case["review_allowed"] is False
+                assert 0 <= case["draft_points"] <= row["max_points"]
+    assert abs(independent - aggregate["draft_points"]) < 1e-12
+    assert student["official_points"] is None and student["official_grade_available"] is False
+    assert student["attainment"] == {"state": "not_assessed", "value": None}
+    return student, teacher
+
+
+def run():
+    initial = dashboard()
+    assert initial["availability"] == "empty" and len(initial["modules"]) == 14
+    assert initial["aggregate"]["status"] == "not_assessed" and initial["aggregate"]["draft_points"] is None
+    assert len(pair_rows(initial)) == 100 and initial["scope"]["student_id"] == 2
+    foreign = dashboard("other_student")
+    assert foreign["scope"] is None and foreign["availability"] == "empty"
+    dashboard(None, 401)
+    dashboard("inactive", 403)
+    old.call(DIRECTORY, "other_teacher", status=404)
+    assert old.call(DIRECTORY, "teacher")["available_learners"][0]["student_id"] == 2
+    old.authorize_reviewer()
+    dashboard("reviewer_xr", 403)
+    # Verify a genuine read snapshot before reviewing and continue with every required case exactly once.
+    results = {}
+    for case in CASES:
+        results[case] = complete(case)
+        print(f"PASS {case} source bound for W11 scoring.", flush=True)
+        if "--first-only" in sys.argv:
+            scoped = dashboard()
+            assert scoped["availability"] == "available" and scoped["aggregate"]["draft_points"] is None, scoped
+            return
+    scoring_path = QA / "W12-SCORING-QUALITY.json"
+    if "--wave12" in sys.argv:
+        subprocess.run(["php", str(QA / "W12-scoring-quality.php")], check=True)
+    student, teacher = test_review()
+    for name, result in (("student", student), ("teacher", teacher), ("empty", initial)):
+        w10.save(QA / f"W11-own-{name}-raw.json", {"success": True, "data": result})
+    retained = old.raw_own(results["S08-CAPSULE"])[0]["data"]
+    assert retained["criteria"]["S08-R02"]["points"] is None and "aggregate" not in retained
+    old.start("S01-FORM", "reviewer_xr")   # latest incomplete trial must not inherit the earlier score
+    superseded = dashboard()
+    assert superseded["aggregate"]["draft_points"] is None and superseded["aggregate"]["scored_pairs"] == 97
+    os.environ["PHARMVR_RND_QA_FULL_DRAFT_OBE"] = "0"
+    with old.http.server("local") as disabled:
+        old.http.call(disabled, OWN, "student", status=404)
+        old.http.call(disabled, TEACHER, "teacher", status=404)
+    os.environ["PHARMVR_RND_QA_FULL_DRAFT_OBE"] = "1"
+    os.environ["PHARMVR_RND_QA_STAGING_REVIEWER"] = "1"
+    with old.http.server("staging") as staging:
+        old.http.call(staging, OWN, "student", status=404)
+        old.http.call(staging, TEACHER, "teacher", status=404)
+    schema = json.loads(Path(os.environ["PHARMVR_RND_SCHEMA_PROOF"]).read_text(encoding="utf-8"))
+    pins = {name: sha256((QA / f"W11-own-{name}-raw.json").read_bytes()).hexdigest()
+            for name in ("student", "teacher", "empty")}
+    receipt = {
+        "status": "PASS_W11_LARAVEL_MARIADB", "database_engine": schema["database_engine"],
+        "migrations": len(schema["main_migrations"]), "criteria_count": 72, "pair_count": 100,
+        "cases": {key: row["id"] for key, row in results.items()}, "aggregate": student["aggregate"],
+        "data_sha256": pins, "strict_latest_scope": True, "old_endpoint_retained": True,
+        "scope": student["scope"], "official_grade_available": False,
+    }
+    w10.save(QA / "W11-native-result.json", receipt)
+    print("PASS 72 criteria, 100 links, assigned reviews, valid zero and weighted aggregate on Laravel/MariaDB.", flush=True)
+    if "--wave12" in sys.argv:
+        report = json.loads(scoring_path.read_text(encoding="utf-8")) if scoring_path.is_file() else {}
+        if report.get("status") != "PASS_SYNTHETIC_VARIATIONS_ON_LARAVEL_DB_CAPTURE":
+            raise RuntimeError("Scoring variation verification did not write a PASS receipt.")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--wire-only"]:
+        old.authorize_reviewer()
+        complete("S01-FORM")
+        teacher = old.call(TEACHER, "teacher")
+        row = pair_rows(teacher)[("S01-R01", "S01-FORM")]
+        old.call(review_path("S01-R01", row), "teacher", reviewer_body(row, 3))
+        subprocess.run([sys.executable, str(QA / "W11-capture-wire.py")], check=True)
+    else:
+        run()

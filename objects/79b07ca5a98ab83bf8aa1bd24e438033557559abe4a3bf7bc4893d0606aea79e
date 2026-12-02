@@ -1,0 +1,47 @@
+<?php
+
+namespace App\Services\Onboarding;
+
+use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
+
+final class IdentityWriter
+{
+    public static function enabled(): bool
+    {
+        return config('onboarding.enabled') === true;
+    }
+
+    public static function ready(): bool
+    {
+        return self::enabled() && config('onboarding.identity_ready') === true;
+    }
+
+    public static function requireReady(): void
+    {
+        if (!self::enabled()) self::fail('ONBOARDING_UNAVAILABLE', 404);
+        if (!self::ready()) self::fail('ONBOARDING_STATE_UNAVAILABLE', 503);
+    }
+
+    public static function respond(array $data, string $message = '', int $status = 200): JsonResponse
+    {
+        return response()->json(['success' => true, 'message' => $message, 'data' => $data,
+            'meta' => ['contract_version' => config('onboarding.contract_version')], 'errors' => null], $status)
+            ->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
+    }
+
+    public static function fail(string $code, int $status, array $fields = [], array $headers = []): never
+    {
+        $message = __('onboarding.errors.'.$code);
+        $response = response()->json(['success' => false, 'message' => $message,
+            'data' => null, 'meta' => ['contract_version' => config('onboarding.contract_version')],
+            'errors' => ['code' => $code] + $fields], $status, $headers)
+            ->header('Cache-Control', 'no-store, private')->header('Referrer-Policy', 'no-referrer');
+        // The accepted application's catch-all render callback precedes Laravel's
+        // HttpResponseException fallback. Self-render only this new contract,
+        // preserving all historical exception behavior outside onboarding.
+        throw new class($response) extends HttpResponseException {
+            public function render($request) { return $this->getResponse(); }
+        };
+    }
+}

@@ -1,0 +1,20 @@
+import React from 'react'
+import ReactDOM from 'react-dom/client'
+import App from './App'
+import WebXRPolyfill from 'webxr-polyfill'
+
+// Inisialisasi Polyfill hanya jika browser tidak mendukung WebXR secara native (misal: Safari/Chrome lama di iOS/Android untuk Cardboard)
+if (typeof navigator !== 'undefined' && !navigator.xr) {
+  new WebXRPolyfill({
+    allowCardboardOnDesktop: false,
+  });
+  (window as any).webxr_status = "Polyfill Initialized (Cardboard Mode)";
+} else {
+  (window as any).webxr_status = "Native WebXR Supported";
+}
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+)

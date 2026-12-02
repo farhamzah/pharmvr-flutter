@@ -1,0 +1,240 @@
+@php
+    $activePage = 'profile';
+    $pageTitle = 'Profil saya';
+    $topLabel = 'Akun dosen';
+    $pageSections = ['tw-profile-info' => 'Informasi pribadi', 'tw-profile-security' => 'Keamanan akun'];
+    $oldText = fn ($key, $default) => is_string(old($key, $default)) ? old($key, $default) : $default;
+@endphp
+@extends('teaching.layout')
+
+@section('content')
+<section class="tw-paper-heading" aria-labelledby="tw-profile-title">
+    <div class="tw-title-group">
+        @include('admin.users.avatar', ['photoUser' => $actor, 'large' => true])
+        <div>
+            <h1 id="tw-profile-title">Profil saya</h1>
+            <p class="tw-muted">{{ $actor->name }} · Dosen</p>
+        </div>
+    </div>
+    <span class="tw-badge success">Akun aktif</span>
+</section>
+@if(session('profile_status'))
+    <p class="tw-notice" role="status">{{ session('profile_status') }}</p>
+@endif
+@error('profile')
+    <p class="tw-notice tw-notice-error" role="alert">{{ $message }}</p>
+@enderror
+
+<div class="tw-profile-grid">
+    <section class="tw-panel" aria-labelledby="tw-profile-info">
+        <div class="tw-section-heading"><div><h2 id="tw-profile-info">Informasi pribadi</h2><p class="tw-muted">Perbarui identitas dan kontak Anda.</p></div></div>
+        <form class="tw-form-stack" method="post" action="{{ route('teaching.profile.update') }}" enctype="multipart/form-data">
+            @csrf
+            <div class="tw-field-grid">
+                <div class="tw-field tw-field-wide">
+                    <label for="tw-profile-name">Nama lengkap</label>
+                    <input id="tw-profile-name" name="full_name" autocomplete="name" maxlength="191" value="{{ $oldText('full_name', $actor->name) }}" required @error('full_name') aria-invalid="true" aria-describedby="tw-name-error" @enderror>
+                    @error('full_name')<p class="tw-field-error" id="tw-name-error" role="alert">{{ $message }}</p>@enderror
+                </div>
+                <div class="tw-field">
+                    <label for="tw-profile-institution">Perguruan tinggi atau institusi</label>
+                    <input id="tw-profile-institution" name="university" autocomplete="organization" maxlength="191" value="{{ $oldText('university', $actor->profile?->university ?: $actor->profile?->institution) }}" @error('university') aria-invalid="true" aria-describedby="tw-institution-error" @enderror>
+                    @error('university')<p class="tw-field-error" id="tw-institution-error" role="alert">{{ $message }}</p>@enderror
+                </div>
+                <div class="tw-field">
+                    <label for="tw-profile-phone">Nomor telepon</label>
+                    <input id="tw-profile-phone" name="phone_number" type="tel" autocomplete="tel" maxlength="30" value="{{ $oldText('phone_number', $actor->profile?->phone) }}" @error('phone_number') aria-invalid="true" aria-describedby="tw-phone-error" @enderror>
+                    @error('phone_number')<p class="tw-field-error" id="tw-phone-error" role="alert">{{ $message }}</p>@enderror
+                </div>
+            </div>
+
+            <div class="tw-field">
+                <p class="tw-field-label">Foto profil</p>
+                <div class="tw-profile-photo">
+                    <div id="tw-existing-photo">
+                        @include('admin.users.avatar', ['photoUser' => $actor, 'large' => true])
+                    </div>
+                    <img class="tw-photo-preview" id="tw-photo-preview" alt="Pratinjau foto baru" width="66" height="66" hidden>
+                    <div class="tw-photo-controls">
+                        <div class="tw-actions">
+                            <div class="tw-file-picker">
+                                <input id="tw-profile-avatar" class="tw-visually-hidden" name="avatar" type="file" accept="image/jpeg,image/png" aria-describedby="tw-photo-help{{ $errors->has('avatar') ? ' tw-photo-error' : '' }}" @error('avatar') aria-invalid="true" @enderror>
+                                <label class="tw-btn secondary" for="tw-profile-avatar">Pilih foto dari perangkat</label>
+                            </div>
+                            <button id="tw-open-camera" class="tw-btn secondary" type="button" hidden>Ambil dengan kamera</button>
+                            <button id="tw-clear-preview" class="tw-btn secondary" type="button" hidden>Batalkan foto baru</button>
+                        </div>
+                        <small id="tw-photo-help">JPEG atau PNG, maksimal 1 MB.</small>
+                        @error('avatar')<p class="tw-field-error" id="tw-photo-error" role="alert">{{ $message }}</p>@enderror
+                        <p class="tw-muted" id="tw-photo-status" role="status"></p>
+                    </div>
+                </div>
+            </div>
+            <button class="tw-btn" type="submit">Simpan perubahan</button>
+        </form>
+    </section>
+
+    <section class="tw-panel" aria-labelledby="tw-profile-security">
+        <div class="tw-section-heading"><h2 id="tw-profile-security">Keamanan akun</h2></div>
+        <dl class="tw-profile-email">
+            <dt class="tw-eyebrow">Email akun</dt>
+            <dd>{{ $actor->email }}</dd>
+        </dl>
+        <p class="tw-muted">Perubahan email memerlukan verifikasi terpisah.</p>
+
+        <details class="tw-activity-form" @if($errors->hasAny(['current_password', 'password', 'password_confirmation'])) open @endif>
+            <summary>Ubah kata sandi</summary>
+            <form class="tw-form-stack" method="post" action="{{ route('teaching.profile.password') }}">
+                @csrf
+                <div class="tw-field">
+                    <label for="tw-current-password">Kata sandi saat ini</label>
+                    <input id="tw-current-password" name="current_password" type="password" autocomplete="current-password" required @error('current_password') aria-invalid="true" aria-describedby="tw-current-error" @enderror>
+                    @error('current_password')<p class="tw-field-error" id="tw-current-error" role="alert">{{ $message }}</p>@enderror
+                </div>
+                <div class="tw-field">
+                    <label for="tw-new-password">Kata sandi baru</label>
+                    <input id="tw-new-password" name="password" type="password" autocomplete="new-password" minlength="8" required @error('password') aria-invalid="true" aria-describedby="tw-password-error" @enderror>
+                    @error('password')<p class="tw-field-error" id="tw-password-error" role="alert">{{ $message }}</p>@enderror
+                </div>
+                <div class="tw-field">
+                    <label for="tw-confirm-password">Ulangi kata sandi baru</label>
+                    <input id="tw-confirm-password" name="password_confirmation" type="password" autocomplete="new-password" minlength="8" required>
+                </div>
+                <button class="tw-btn" type="submit">Simpan kata sandi</button>
+            </form>
+        </details>
+    </section>
+</div>
+
+<dialog class="tw-camera" id="tw-camera" aria-labelledby="tw-camera-title">
+    <h2 id="tw-camera-title">Ambil foto profil</h2>
+    <p class="tw-muted" id="tw-camera-status" role="status"></p>
+    <video id="tw-camera-video" autoplay muted playsinline hidden></video>
+    <div class="tw-actions">
+        <button class="tw-btn" id="tw-capture" type="button" disabled>Ambil foto</button>
+        <form method="dialog"><button class="tw-btn secondary" type="submit">Tutup kamera</button></form>
+    </div>
+</dialog>
+
+<script>
+(() => {
+    const input = document.getElementById('tw-profile-avatar');
+    const preview = document.getElementById('tw-photo-preview');
+    const existingPhoto = document.getElementById('tw-existing-photo');
+    const photoStatus = document.getElementById('tw-photo-status');
+    const clearPreview = document.getElementById('tw-clear-preview');
+    const openCamera = document.getElementById('tw-open-camera');
+    const dialog = document.getElementById('tw-camera');
+    const video = document.getElementById('tw-camera-video');
+    const cameraStatus = document.getElementById('tw-camera-status');
+    const capture = document.getElementById('tw-capture');
+    let previewUrl;
+    let cameraRequest = 0;
+
+    const releasePreview = () => {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = undefined;
+        preview.removeAttribute('src');
+        preview.hidden = true;
+        existingPhoto.hidden = false;
+        clearPreview.hidden = true;
+    };
+    input.addEventListener('change', () => {
+        releasePreview();
+        photoStatus.textContent = '';
+        const file = input.files[0];
+        if (!file) return;
+        if (file.size > 1048576 || !['', 'image/jpeg', 'image/png'].includes(file.type)) {
+            input.value = '';
+            photoStatus.textContent = 'Pilih gambar JPEG atau PNG berukuran maksimal 1 MB.';
+            return;
+        }
+        previewUrl = URL.createObjectURL(file);
+        preview.src = previewUrl;
+    });
+    preview.addEventListener('load', () => {
+        if (!previewUrl) return;
+        preview.hidden = false;
+        existingPhoto.hidden = true;
+        clearPreview.hidden = false;
+        photoStatus.textContent = 'Foto siap. Pilih Simpan perubahan untuk mengunggahnya.';
+    });
+    preview.addEventListener('error', () => {
+        if (!previewUrl) return;
+        input.value = '';
+        releasePreview();
+        photoStatus.textContent = 'Foto tidak dapat dibaca. Pilih gambar lain.';
+    });
+    clearPreview.addEventListener('click', () => {
+        input.value = '';
+        releasePreview();
+        photoStatus.textContent = 'Pemilihan foto dibatalkan.';
+        input.focus();
+    });
+
+    const stopCamera = () => {
+        cameraRequest++;
+        video.srcObject?.getTracks().forEach((track) => track.stop());
+        video.srcObject = null;
+        video.hidden = true;
+        capture.disabled = true;
+    };
+    window.addEventListener('pagehide', () => {
+        if (dialog.open) dialog.close();
+        stopCamera();
+    });
+    if (!navigator.mediaDevices?.getUserMedia || typeof DataTransfer !== 'function' || !dialog.showModal) return;
+
+    openCamera.hidden = false;
+    openCamera.addEventListener('click', async () => {
+        cameraStatus.textContent = 'Menunggu izin kamera…';
+        dialog.showModal();
+        const request = ++cameraRequest;
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: 'user'}});
+            if (!dialog.open || request !== cameraRequest) {
+                stream.getTracks().forEach((track) => track.stop());
+                return;
+            }
+            video.srcObject = stream;
+            video.hidden = false;
+            await video.play();
+            if (request !== cameraRequest) return;
+            capture.disabled = !video.videoWidth;
+            cameraStatus.textContent = 'Posisikan wajah Anda, lalu pilih Ambil foto.';
+        } catch {
+            if (request !== cameraRequest) return;
+            stopCamera();
+            cameraStatus.textContent = 'Kamera belum dapat dibuka. Periksa izin kamera atau pilih foto dari perangkat.';
+        }
+    });
+    dialog.addEventListener('close', () => {
+        stopCamera();
+        openCamera.focus();
+    });
+    capture.addEventListener('click', () => {
+        if (!video.videoWidth || !video.videoHeight) return;
+        capture.disabled = true;
+        const request = cameraRequest;
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 768 / Math.max(video.videoWidth, video.videoHeight));
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => {
+            if (!dialog.open || request !== cameraRequest) return;
+            if (!blob) {
+                cameraStatus.textContent = 'Foto belum dapat diambil. Coba lagi.';
+                capture.disabled = false;
+                return;
+            }
+            const transfer = new DataTransfer();
+            transfer.items.add(new File([blob], 'foto-profil.jpg', {type: 'image/jpeg'}));
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change'));
+            dialog.close();
+        }, 'image/jpeg', .86);
+    });
+})();
+</script>
+@endsection

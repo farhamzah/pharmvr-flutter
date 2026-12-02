@@ -1,0 +1,38 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('research_preview_records', function (Blueprint $table): void {
+            $table->id();
+            $table->string('stream', 16);
+            $table->string('logical_key', 64);
+            $table->unsignedInteger('revision');
+            $table->string('digest', 64);
+            $table->json('document');
+            $table->timestamp('recorded_at');
+            $table->unique(['logical_key', 'revision'], 'rp_logical_revision');
+            $table->index(['stream', 'id'], 'rp_stream_cursor');
+        });
+
+        Schema::create('research_preview_exports', function (Blueprint $table): void {
+            $table->id();
+            $table->unsignedBigInteger('reviewer_id');
+            $table->string('stream', 16);
+            $table->unsignedBigInteger('after_id');
+            $table->unsignedInteger('row_count');
+            $table->timestamp('recorded_at');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('research_preview_exports');
+        Schema::dropIfExists('research_preview_records');
+    }
+};

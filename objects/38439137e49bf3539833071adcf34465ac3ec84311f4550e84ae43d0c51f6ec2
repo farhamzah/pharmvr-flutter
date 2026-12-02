@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Jobs\Onboarding;
+
+use App\Mail\Onboarding\VerifySignupEmail;
+use App\Models\Onboarding\{EmailAction, SignupIntent};
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\{ShouldBeEncrypted, ShouldQueue};
+use Illuminate\Support\Facades\Mail;
+
+final class SendSignupVerification implements ShouldQueue, ShouldBeEncrypted
+{
+    use Queueable;
+
+    public const QUEUE = 'phvr-onboarding-mail';
+    public int $tries = 1;
+
+    public function __construct(
+        private readonly int $actionId,
+        private readonly string $selector,
+        private readonly string $verifier,
+        private readonly string $locale,
+    ) {
+        $this->beforeCommit();
+    }
+
+    public function handle(): void
+    {
+        $action = EmailAction::find($this->actionId);
+        if (!$action || $action->purpose !== 'verify_signup' || $action->consumed_at || $action->revoked_at
+            || $action->expires_at->lte(now()) || !hash_equals($action->selector, $this->selector)
+            || !hash_equals($action->verifier_digest, hash('sha256', $this->verifier))) {
+            return;
+        }
+
+        $intent = SignupIntent::find($action->intent_id);
+        if (!$intent || $intent->state !== 'pending' || $intent->expires_at->lte(now())
+            || $intent->version !== $action->subject_version || $intent->email_identity_key !== $action->email_identity_key) {
+            return;
+        }
+
+        try {
+            $expiresAt = $action->expires_at->min($intent->expires_at);
+            $mail = (new VerifySignupEmail($this->selector, $this->verifier, $expiresAt))->locale($this->locale);
+            Mail::mailer('onboarding')->to($intent->email_original)->send($mail);
+        } catch (\Throwable) {
+            // A failed delivery must not invalidate a previous usable link or expose secrets in logs.
+            EmailAction::whereKey($this->actionId)->whereNull('consumed_at')->whereNull('revoked_at')
+                ->update(['revoked_at' => now()]);
+        }
+    }
+}

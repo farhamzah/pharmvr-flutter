@@ -1,0 +1,28 @@
+import {useEffect,useState} from 'react';
+
+type MachineEducation = {
+  componentPurpose:Record<string,string>;
+  hmi:{readout:string;unitPolicy:string}[];
+  vira:string;
+  observe:string[];
+  practice:string[];
+};
+
+let packet:Promise<Record<string,MachineEducation>>|undefined;
+function readEducation(){
+  if(!packet)packet=fetch('/rnd-learning/machines/education.json',{redirect:'error',credentials:'same-origin'}).then(response=>{
+    if(!response.ok)throw Error('Materi alat belum tersedia.');
+    return response.json() as Promise<Record<string,MachineEducation>>;
+  }).catch(()=>({}));
+  return packet;
+}
+
+export function useMachineEducation(id:string){
+  const [all,setAll]=useState<Record<string,MachineEducation>>({});
+  useEffect(()=>{
+    let live=true;
+    void readEducation().then(data=>{if(live)setAll(data);});
+    return()=>{live=false;};
+  },[]);
+  return all[id];
+}

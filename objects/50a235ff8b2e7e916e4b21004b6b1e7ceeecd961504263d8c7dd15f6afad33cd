@@ -1,0 +1,204 @@
+import {useRef} from 'react';
+import {RoundedBox} from '@react-three/drei';
+import {DoubleSide,MathUtils,type Group} from 'three';
+import {CanvasSign} from '../../components/lobby/AtriumPrimitives';
+import UnifiedInteractable from '../../components/navigation/UnifiedInteractable';
+import {usePresentationFrame} from '../player-resume-r01/usePresentationFrame';
+import {EquipmentPartStage} from './EquipmentPartStage';
+import {PracticePartMarker} from './GalleryCoatingMachine';
+import {allowsGalleryCommand,type GalleryMachineControls,type GalleryRun,type MachineCommand} from './galleryEquipment';
+import {stripPractice} from './packingPractice';
+import {usePackingMachineSound} from './packingPracticeSound';
+
+type Point=[number,number,number];
+type Item={position:Point;size:Point;color?:string};
+const steel={color:'#afbec5',metalness:.68,roughness:.29};
+const trim={color:'#354b55',metalness:.63,roughness:.31};
+const foil={color:'#c6d2db',metalness:.63,roughness:.27};
+const paper={color:'#99c5d4',metalness:.45,roughness:.37};
+const aluminumUpper:Point[]=[[-1.65,1.84,0],[-1.13,1.71,0],[-.56,1.64,0],[-.18,1.43,0]];
+const aluminumLower:Point[]=[[-1.72,1.26,0],[-1.22,1.30,0],[-.62,1.37,0],[-.18,1.41,0]];
+const finish=[['UMPAN FOIL',-1.58],['SEGEL',.04],['PERFORASI DAN POTONG',1.35]] as const;
+
+function PanelSteel({position,size,color}:Item){
+ return <RoundedBox args={size} position={position} radius={.033} smoothness={3} castShadow>
+  <meshStandardMaterial {...steel} color={color??steel.color}/>
+ </RoundedBox>;
+}
+
+function Roll({diameter=.45,width=.47,loaded=true,color=foil.color}:{diameter?:number;width?:number;loaded?:boolean;color?:string}){
+ return <>
+  <mesh rotation={[Math.PI/2,0,0]}>
+   <cylinderGeometry args={[diameter*.5,diameter*.5,width,32]}/><meshStandardMaterial {...foil} color={loaded?color:'#536974'}/>
+  </mesh>
+  {[-1,1].map(side=><group key={side} position={[0,0,side*width*.52]}>
+   <mesh rotation={[Math.PI/2,0,0]}><cylinderGeometry args={[diameter*.23,diameter*.23,.060,28]}/><meshStandardMaterial {...trim}/></mesh>
+   <mesh rotation={[0,0,0]}><torusGeometry args={[diameter*.45,.012,7,32]}/><meshStandardMaterial {...foil}/></mesh>
+   <mesh position={[diameter*.32,0,.022]}><boxGeometry args={[diameter*.15,.018,.016]}/><meshStandardMaterial color="#2f7087" roughness={.48}/></mesh>
+  </group>)}
+ </>;
+}
+
+function FoilWeb({points,upper=false}:{points:Point[];upper?:boolean}){
+ return <group name={upper?'Packing.Strip.FoilUpperPath':'Packing.Strip.FoilLowerPath'}>
+  {points.slice(1).map((to,index)=>{
+   const from=points[index],dx=to[0]-from[0],dy=to[1]-from[1];
+   return <group key={index} position={[(to[0]+from[0])/2,(to[1]+from[1])/2,0]} rotation={[0,0,Math.atan2(dy,dx)]}>
+    <mesh rotation={[-Math.PI/2,0,0]}>
+     <planeGeometry args={[Math.hypot(dx,dy)+.007,.45]}/><meshStandardMaterial {...(upper?foil:paper)} side={DoubleSide}/>
+    </mesh>
+    <mesh position={[0,.004,.14]} rotation={[-Math.PI/2,0,0]}>
+     <planeGeometry args={[Math.hypot(dx,dy),.022]}/><meshStandardMaterial color={upper?'#bdd4de':'#7597a6'} metalness={.38} roughness={.45} side={DoubleSide}/>
+    </mesh>
+   </group>;
+  })}
+ </group>;
+}
+
+function StripCard({bad=false}:{bad?:boolean}){
+ return <>
+  <mesh><boxGeometry args={[.38,.014,.40]}/><meshStandardMaterial {...foil}/></mesh>
+  {[0,1].flatMap(row=>[-.112,0,.112].map((x,i)=><group key={row+':'+i} position={[x,.016,row*.179-.089]}>
+   <mesh scale={[1,.35,.97]}><sphereGeometry args={[.045,11,10]}/><meshStandardMaterial {...paper}/></mesh>
+   <mesh rotation={[-Math.PI/2,0,0]}><torusGeometry args={[.058,.004,7,17]}/><meshStandardMaterial {...foil}/></mesh>
+  </group>))}
+  {[-.058,.058].map(x=><group key={x} position={[x,.012,0]}>
+   {Array.from({length:8},(_,i)=><mesh key={i} position={[0,0,-.168+i*.048]}><boxGeometry args={[.004,.004,.025]}/>
+    <meshBasicMaterial color="#4f6877"/></mesh>)}
+  </group>)}
+  {bad&&<mesh position={[.176,.016,0]} rotation={[0,.08,0]}><boxGeometry args={[.020,.014,.343]}/><meshStandardMaterial color="#b27158" roughness={.64}/></mesh>}
+ </>;
+}
+
+function Key({name,label,position,onSelect,enabled,color='#326171'}:{
+ name:string;label:string;position:Point;onSelect:()=>void;enabled:boolean;color?:string;
+}){
+ return <UnifiedInteractable id={'strip-'+name} label={label} disabled={!enabled} onSelect={onSelect}>
+  <group position={position}>
+   <mesh><boxGeometry args={[.24,.124,.04]}/><meshStandardMaterial color={enabled?color:'#566e78'} roughness={.37}/></mesh>
+   <CanvasSign text={label} width={.222} height={.102} position={[0,0,.022]} bg={enabled?color:'#506973'}/>
+  </group>
+ </UnifiedInteractable>;
+}
+
+export function GalleryStripMachine({state,active,onOperate}:{state:GalleryRun;active:boolean;onOperate?:GalleryMachineControls}){
+ const model=useRef<Group>(null),upper=useRef<Group>(null),lower=useRef<Group>(null),door=useRef<Group>(null),
+  sealTop=useRef<Group>(null),sealBottom=useRef<Group>(null),perf=useRef<Group>(null),blade=useRef<Group>(null),
+  feed=useRef<Group>(null),out=useRef<Group>(null),clock=useRef(0);
+ const g=state.practice!,top=stripPractice;
+ const part=g.view==='parts'?top.parts[g.part]:undefined;
+ const solo=part&&state.partFocused&&!state.running?part:undefined;
+ const running=state.running&&active,inspection=g.phase==='done'||g.phase==='collected';
+ const [cadence,temp,pressure]=g.settings,rate=cadence/36;
+ usePackingMachineSound(running&&state.soundEnabled===true,cadence);
+ usePresentationFrame((_,dt)=>{
+  if(door.current)door.current.rotation.y=MathUtils.damp(door.current.rotation.y,state.guardClosed?0:-1.10,10,dt);
+  if(!running)return;
+  clock.current=(clock.current+dt*rate)%240;
+  const t=clock.current;
+  if(upper.current)upper.current.rotation.z-=dt*.72*rate;
+  if(lower.current)lower.current.rotation.z+=dt*.56*rate;
+  if(sealTop.current)sealTop.current.rotation.z+=dt*2.7*rate;
+  if(sealBottom.current)sealBottom.current.rotation.z-=dt*2.7*rate;
+  if(perf.current&&g.phase==='cutting')perf.current.rotation.z-=dt*3.9*rate;
+  if(blade.current)blade.current.position.y=g.phase==='cutting'?-.13*Math.max(0,Math.sin(t*5.80))**3:0;
+  if(feed.current)for(const [i,tablet] of feed.current.children.entries()){
+   const x=(t*.83+i*.166)%1;
+   tablet.position.x=MathUtils.lerp(-.62,-.08,x);
+   tablet.position.y=MathUtils.lerp(1.71,1.405,x);
+  }
+  if(out.current)for(const [i,piece] of out.current.children.entries())piece.position.x=.55+(t*.45+i*.37)%1.50;
+ });
+ const send=(cmd:MachineCommand)=>()=>{if(active&&allowsGalleryCommand(state,cmd))onOperate?.('blister',cmd);};
+ const enabled=(id:MachineCommand)=>active&&allowsGalleryCommand(state,id);
+ const stateText=running?top.steps.find(step=>step.phase===g.phase)?.label??'BERJALAN':inspection?'PERIKSA STRIP':state.powered?'SIAGA':'DAYA MATI';
+ return <group name={'LGTC.Packaging.Focus.'+(g.phase==='cutting'||inspection?'outfeed':'process')}>
+  <group ref={model} visible={!solo} name="Packing.Strip.Line" position={[0,.12,-.06]}>
+   <PanelSteel position={[0,.43,0]} size={[4.75,.84,1.29]} color="#adbcc2"/>
+   <PanelSteel position={[0,.91,0]} size={[4.73,.12,1.30]} color="#c6d0d5"/>
+   {[-1.57,-.53,.51,1.55].map(x=><group key={x} position={[x,.49,.65]}>
+    <PanelSteel position={[0,0,0]} size={[.96,.64,.044]} color="#a1b2bc"/>
+    <mesh position={[.38,.07,.031]}><boxGeometry args={[.033,.176,.04]}/><meshStandardMaterial {...trim}/></mesh>
+    <mesh position={[-.42,-.49,-.16]}><boxGeometry args={[.22,.13,.36]}/><meshStandardMaterial {...trim}/></mesh>
+   </group>)}
+   <group name="Packing.Strip.UpperRoll" position={[-1.65,2.08,0]}>
+    <group ref={upper}><Roll diameter={.52} loaded={g.supply}/></group>
+    <mesh position={[0,-.58,-.37]}><boxGeometry args={[.089,1.18,.085]}/><meshStandardMaterial {...steel}/></mesh>
+   </group>
+   <group name="Packing.Strip.LowerRoll" position={[-1.71,1.17,0]}>
+    <group ref={lower}><Roll diameter={.43} loaded={g.supply} color={paper.color}/></group>
+   </group>
+   {g.supply&&<><FoilWeb points={aluminumUpper} upper/><FoilWeb points={aluminumLower}/></>}
+   <group name="Packing.Strip.Hopper" position={[-.54,2.02,.04]}>
+    <mesh position={[0,.11,0]}>
+     <cylinderGeometry args={[.36,.162,.48,24,1,true]}/><meshStandardMaterial {...steel} side={DoubleSide}/>
+    </mesh>
+    <mesh position={[0,.35,0]} rotation={[Math.PI/2,0,0]}>
+     <torusGeometry args={[.35,.018,8,26]}/><meshStandardMaterial {...trim}/>
+    </mesh>
+    <PanelSteel position={[0,-.185,0]} size={[.29,.13,.32]}/>
+    {[-.105,.105].map(z=><mesh key={z} position={[.08,-.306,z]} rotation={[0,0,-.30]}>
+     <boxGeometry args={[.50,.04,.057]}/><meshStandardMaterial {...steel}/>
+    </mesh>)}
+   </group>
+   <group ref={feed} visible={state.sample&&g.phase!=='collected'} name="Packing.Strip.Feed">
+    {Array.from({length:10},(_,i)=><mesh key={i} position={[-.63+(i%5)*.09,1.70-(i%5)*.040,i%2 ? .085 : -.085]}>
+     <cylinderGeometry args={[.035,.035,.018,12]}/><meshStandardMaterial color="#f4e1bf" roughness={.65}/>
+    </mesh>)}
+   </group>
+   <group position={[.02,1.405,0]} name="Packing.Strip.SealRollers">
+    <group ref={sealTop} position={[0,.16,0]}><Roll width={.51} diameter={.30}/></group>
+    <group ref={sealBottom} position={[0,-.16,0]}><Roll width={.51} diameter={.30}/></group>
+    <PanelSteel position={[.18,0,-.31]} size={[.54,.73,.12]} color="#6d8492"/>
+   </group>
+   <group name="Packing.Strip.Perforator" position={[.89,1.33,0]}>
+    <group ref={perf}>
+     <Roll width={.48} diameter={.181}/>
+     {Array.from({length:16},(_,i)=><mesh key={i} rotation={[0,0,i*Math.PI/8]}>
+      <boxGeometry args={[.195,.014,.039]}/><meshStandardMaterial {...trim}/>
+     </mesh>)}
+    </group>
+   </group>
+   <group name="Packing.Strip.Cutter" position={[1.49,1.36,0]}>
+    <PanelSteel position={[0,.19,0]} size={[.27,.14,.57]}/>
+    <group ref={blade}>
+     <mesh><boxGeometry args={[.069,.11,.54]}/><meshStandardMaterial {...foil}/></mesh>
+     <mesh position={[0,-.08,0]} rotation={[0,0,.15]}><boxGeometry args={[.019,.089,.52]}/><meshStandardMaterial color="#cad8df" metalness={.70} roughness={.23}/></mesh>
+    </group>
+   </group>
+   <group name="Packing.Strip.Outfeed" position={[1.62,.968,0]}>
+    <PanelSteel position={[.10,0,0]} size={[1.47,.10,.60]} color="#5d7781"/>
+    {Array.from({length:9},(_,i)=><mesh key={i} position={[-.56+.16*i,.059,0]} rotation={[Math.PI/2,0,0]}>
+     <cylinderGeometry args={[.034,.034,.53,14]}/><meshStandardMaterial {...trim}/>
+    </mesh>)}
+   </group>
+   <group ref={out} visible={g.phase==='cutting'} name="Packing.Strip.Cards">
+    {[0,1,2,3].map(i=><group key={i} position={[.57+i*.40,1.08,0]}><StripCard bad={!!g.finding}/></group>)}
+   </group>
+   {g.supply&&g.phase!=='setup'&&<group position={[.74,1.22,0]}><StripCard bad={!!g.finding}/></group>}
+   <group position={[-.10,1.45,.33]} name="Packing.Strip.Guard">
+    <group ref={door} position={[-.77,0,0]}>
+     <group position={[.77,0,0]}>
+      <mesh><boxGeometry args={[1.54,.93,.025]}/><meshPhysicalMaterial color="#b8d5e2" transparent opacity={.10} depthWrite={false} roughness={.11}/></mesh>
+      {[-.462,.462].map(y=><mesh key={y} position={[0,y,.026]}><boxGeometry args={[1.58,.044,.048]}/><meshStandardMaterial {...trim}/></mesh>)}
+      {[-.77,.77].map(x=><mesh key={x} position={[x,0,.025]}><boxGeometry args={[.046,.92,.047]}/><meshStandardMaterial {...trim}/></mesh>)}
+     </group>
+    </group>
+   </group>
+   <PanelSteel position={[1.60,1.77,.36]} size={[1.15,.66,.14]} color="#244555"/>
+   <CanvasSign text={stateText} sub={cadence+' siklus/mnt · '+temp+' °C · '+pressure+' bar'} width={1.02} height={.35} position={[1.60,1.88,.438]} bg="#123446"/>
+   <Key name="power" label="DAYA" position={[1.26,1.57,.45]} enabled={enabled('power')} onSelect={send('power')}/>
+   <Key name="guard" label={state.guardClosed?'BUKA':'TUTUP'} position={[1.60,1.57,.45]} enabled={enabled('guard')} onSelect={send('guard')}/>
+   <Key name="motor" label={running?'STOP':'START'} position={[1.94,1.57,.45]} enabled={enabled(running?'stop':'start')}
+    onSelect={send(running?'stop':'start')} color={running?'#8b4352':'#217a67'}/>
+   {finish.map(([label,x])=><CanvasSign key={x} text={label} width={1.0} height={.19} position={[x,.61,.68]} bg="#214f63"/>)}
+   {inspection&&<group name="LGTC.Packing.PracticeSample" position={[.19,.55,1.11]}>
+    <PanelSteel position={[0,0,0]} size={[1.10,.085,.50]} color={g.finding?'#814c52':'#387266'}/>
+    {[-.30,.23].map((x,i)=><group key={i} position={[x,.057,0]} rotation={[0,i*.14,0]}><StripCard bad={!!g.finding}/></group>)}
+    <CanvasSign text={g.finding?'PERIKSA TEPI SEGEL':'STRIP TERSEGEL'} width={1.10} height={.16} position={[0,0,.27]} bg={g.finding?'#813f4c':'#327062'}/>
+   </group>}
+   {part&&<PracticePartMarker point={part.point} name={part.name}/>}
+  </group>
+  {solo&&<EquipmentPartStage key={solo.model} source={model} node={solo.model} label={solo.name} orientation={state.partOrientation} active={active}/>}
+ </group>;
+}

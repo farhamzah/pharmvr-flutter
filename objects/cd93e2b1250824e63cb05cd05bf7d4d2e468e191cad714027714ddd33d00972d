@@ -1,0 +1,55 @@
+"""Synthetic offline parser seam. Does not invoke the collector or inspect live config."""
+import hashlib,json
+from pathlib import Path
+from stg01_scope_parser import *
+HERE=Path(__file__).resolve().parent
+cases=[]
+def check(name,fn):fn();cases.append({'case':name,'status':'PASS'})
+def expect(value,expected):
+    assert value==expected,(value,expected)
+def unresolved(fn):
+    try:fn()
+    except Unresolved:return
+    raise AssertionError('EXPECTED_UNRESOLVED')
+def nodes(s):return parse(s,'synthetic.conf')
+def auth(scopes):return auth_projection([nodes(x)for x in scopes])['classification']
+check('explicit_preserve',lambda:expect(auth(['proxy_set_header Authorization $http_authorization;']),'EXPLICIT_PRESERVE'))
+check('clear_empty_quoted',lambda:expect(auth(['proxy_set_header Authorization "";']),'CLEAR'))
+check('header_group_not_individual_inheritance',lambda:expect(auth(['proxy_set_header Authorization "";','proxy_set_header Host $host;']),'DEFAULT_PRESERVE'))
+check('inherited_clear',lambda:expect(auth(['proxy_set_header Authorization "";','add_header X-Test ok;']),'CLEAR'))
+check('request_headers_off',lambda:expect(auth(['proxy_pass_request_headers off;']),'CLEAR_BY_REQUEST_HEADERS_OFF'))
+check('explicit_header_despite_pass_off',lambda:expect(auth(['proxy_pass_request_headers off;proxy_set_header Authorization $http_authorization;']),'EXPLICIT_PRESERVE'))
+check('replacement_redacted',lambda:expect(auth(['proxy_set_header Authorization "Bearer NEVER_EXPORT";']),'REPLACE'))
+check('duplicate_auth_unresolved',lambda:unresolved(lambda:auth(['proxy_set_header Authorization "";proxy_set_header Authorization $http_authorization;'])))
+check('unknown_inherited_include',lambda:unresolved(lambda:auth_projection([[Node(('__unresolved_include__',),None,'x',1)],[]])))
+check('quoted_comments_lexer',lambda:expect(nodes('add_header X "# not comment";# comment\n')[0].head,('add_header','X','# not comment')))
+def precedence():
+    srv=servers(nodes('server{listen 443;server_name xr-staging.pharmvr.cloud;location / {proxy_pass http://127.0.0.1:18288;}location = /learning-gallery {return 200;}location ^~ /rnd-learning-assets/ {proxy_pass http://127.0.0.1:18288;}location ~ \\.js$ {return 403;}}'))[0]
+    expect(choose_location(srv,'/learning-gallery').head,('location','=','/learning-gallery'))
+    expect(choose_location(srv,ROUTES[1]).head,('location','^~','/rnd-learning-assets/'))
+check('exact_prefix_caret_regex_precedence',precedence)
+check('nested_location_closed',lambda:unresolved(lambda:choose_location(servers(nodes('server{location / {location /x {return 200;}}}'))[0],'/x')))
+check('duplicate_server_closed',lambda:unresolved(lambda:choose_server(nodes('server{listen 443;server_name xr-staging.pharmvr.cloud;}server{listen 443;server_name xr-staging.pharmvr.cloud;}'),443,HOST,require_exact_name=True)))
+check('unsupported_PCRegex_closed',lambda:unresolved(lambda:regex_match('(?<=x)y','xy')))
+def uri():
+    loc=Node(('location','/scene/'),nodes('proxy_pass http://127.0.0.1:18288/new/;'), 'x',1)
+    out,host,path=proxy_target([loc.children],'/scene/rnd-machine-explorer',loc,HOST);expect(path,'/new/rnd-machine-explorer');expect(out['port'],18288)
+check('proxy_URI_prefix_replacement',uri)
+def full():
+    edge=nodes('server{listen 443 ssl;server_name xr-staging.pharmvr.cloud;proxy_set_header Authorization "";location / {proxy_set_header Host 127.0.0.1;proxy_set_header Authorization $http_authorization;proxy_pass http://127.0.0.1:18288;access_log /var/log/nginx/test.log safe;}}')
+    private=nodes('http{log_format safe "$time_iso8601 $request $status $upstream_status";server{listen 127.0.0.1:18288;server_name localhost;location / {root /synthetic;access_log off;}}}')
+    fmt=log_formats([private]);rows=[project_route(edge,private,[],p,fmt)for p in ROUTES]
+    assert all(r['status']=='STRUCTURAL_SCOPE_MAPPED_NOT_HTTP_PROOF'for r in rows)
+    assert all(r['effective_authorization']['classification']=='EXPLICIT_PRESERVE'for r in rows)
+    raw=json.dumps(rows);assert 'NEVER_EXPORT'not in raw and '$http_authorization'not in raw
+check('three_route_effective_proxy_chain',full)
+def rewrite():
+    edge=nodes('server{listen 443;server_name xr-staging.pharmvr.cloud;location / {if ($request_method = GET) {return 418;}proxy_pass http://127.0.0.1:18288;}}');row=project_route(edge,[],[],ROUTES[0],{})
+    expect(row['status'],'UNRESOLVED');expect(row['gaps'],['EDGE_REWRITE_INCLUDE_OR_HANDLER_REQUIRES_PROOF'])
+check('rewrite_or_named_handler_never_simulated',rewrite)
+def logs():
+    fmt=log_formats([nodes('http{log_format unsafe "$http_authorization $http_cookie $arg_token";}')]);r=log_projection([nodes('access_log /var/log/nginx/test.log unsafe;')],fmt);assert r[0]['format']['unsafe_credential_fields'];assert not r[0]['content_read']
+check('unsafe_log_format_field_names_only',logs)
+check('syntax_failure_closed',lambda:unresolved(lambda:parse('server {location / {','synthetic')))
+result={'status':'SYNTHETIC_SCOPE_PARSER_PASS','cases':cases,'case_count':len(cases),'actual_nginx_config_read':False,'SSH_network_log_credential_or_server_actions':0,'runtime_authorization_or_STG01_cause_proven':False,'parser_sha256':hashlib.sha256((HERE/'stg01_scope_parser.py').read_bytes()).hexdigest()}
+(HERE/'PARSER-TEST-RESULT.json').write_bytes((json.dumps(result,indent=2)+'\n').encode());print(json.dumps(result))

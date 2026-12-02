@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Models\Cms;
+
+use App\Models\Permission;
+use App\Services\Cms\CmsException;
+
+final class CapabilityAssignment extends AppendOnlyModel
+{
+    protected $table = 'cms_capability_assignments';
+    protected $fillable = ['user_id', 'permission_id', 'entry_id', 'locale', 'granted_by', 'expires_at'];
+    protected $casts = ['expires_at' => 'datetime', 'revoked_at' => 'datetime'];
+    public const PERMISSIONS = ['site.edit', 'site.submit', 'site.review', 'site.publish', 'site.preview', 'site.withdraw'];
+
+    protected static function booted(): void
+    {
+        parent::booted();
+        static::creating(function (self $grant) {
+            if (! in_array(Permission::find($grant->permission_id)?->name, self::PERMISSIONS, true)
+                || ! in_array($grant->locale, ['id', 'en'], true)
+                || ! $grant->expires_at || $grant->expires_at->lessThanOrEqualTo(now())) {
+                throw new CmsException('INVALID_CAPABILITY');
+            }
+        });
+    }
+}

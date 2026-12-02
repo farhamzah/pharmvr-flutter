@@ -1,0 +1,577 @@
+part of 'student_web_pages.dart';
+
+// Presentation metadata only. Eligibility and result discovery stay in the
+// existing authenticated Intro/result providers, independently of room access.
+typedef _AssessmentModule = ({String slug, String title, LearnerScene? scene});
+
+class _AssessmentCatalog extends ConsumerStatefulWidget {
+  const _AssessmentCatalog();
+  @override
+  ConsumerState<_AssessmentCatalog> createState() => _AssessmentCatalogState();
+}
+
+class _AssessmentCatalogState extends ConsumerState<_AssessmentCatalog> {
+  String? _localSelection;
+
+  void _select(String slug) {
+    if (GoRouter.maybeOf(context) case final router?) {
+      router.go('/assessments?module=${Uri.encodeQueryComponent(slug)}');
+    } else {
+      setState(() => _localSelection = slug);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final journey = ref.watch(productionJourneyProvider);
+    final education = ref.watch(edukasiProvider);
+    // Known identities are useful while readiness loads; they carry no grant.
+    final rooms = journey.asData?.value;
+    final modules = <_AssessmentModule>[
+      if (rooms != null)
+        for (final room in rooms)
+          (slug: room.slug, title: room.title, scene: room)
+      else
+        for (final room in productionScenes)
+          (slug: room.slug, title: room.title, scene: null),
+      (
+        slug: 'produksi-tablet-non-steril',
+        title: 'Pengenalan CPOB',
+        scene: null,
+      ),
+    ];
+    for (final material in education.asData?.value ?? <LearningModule>[]) {
+      if (material.sourceType != 'local_fallback' &&
+          material.type == 'module' &&
+          material.slug.isNotEmpty &&
+          !modules.any((m) => m.slug == material.slug)) {
+        modules.add((slug: material.slug, title: material.title, scene: null));
+      }
+    }
+    final requested = GoRouter.maybeOf(context) == null
+        ? _localSelection
+        : GoRouterState.of(context).uri.queryParameters['module'];
+    final selected = requested == null
+        ? modules.firstOrNull
+        : modules.where((m) => m.slug == requested).firstOrNull;
+    return StudentPageLayout(
+      children: [
+        const StudentEyebrow('ASESMEN PHARMVR'),
+        const SizedBox(height: 8),
+        const StudentSectionHeading(
+          'Asesmen & hasil belajar',
+          subtitle:
+              'Pilih modul untuk melihat pretest, posttest, dan hasil tersimpan.',
+        ),
+        const StudentOwnLearningHistorySection(compact: true),
+        LayoutBuilder(
+          builder: (context, box) {
+            final compact =
+                box.maxWidth < 900 ||
+                MediaQuery.textScalerOf(context).scale(1) >= 1.6;
+            final detail = selected == null
+                ? StudentAsyncState(
+                    message: education.isLoading
+                        ? 'Memeriksa modul…'
+                        : 'Modul tidak ditemukan. Pilih modul lain dari daftar.',
+                    loading: education.isLoading,
+                  )
+                : _AssessmentModuleDetail(
+                    key: ValueKey('assessment-detail-${selected.slug}'),
+                    module: selected,
+                  );
+            final picker = _AssessmentModulePicker(
+              modules: modules,
+              selectedSlug: selected?.slug,
+              onSelect: _select,
+            );
+            if (compact) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('assessment-module-picker'),
+                    onPressed: () async {
+                      final slug = await showDialog<String>(
+                        context: context,
+                        builder: (context) => Dialog(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 500),
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          'Pilih modul',
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.titleLarge,
+                                        ),
+                                      ),
+                                      IconButton(
+                                        tooltip: 'Tutup pilihan modul',
+                                        onPressed: () => Navigator.pop(context),
+                                        icon: const Icon(Icons.close),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Flexible(
+                                    child: _AssessmentModulePicker(
+                                      modules: modules,
+                                      selectedSlug: selected?.slug,
+                                      onSelect: (slug) =>
+                                          Navigator.pop(context, slug),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                      if (slug != null && mounted) _select(slug);
+                    },
+                    icon: const Icon(Icons.swap_horiz),
+                    label: const Text('Ganti modul'),
+                  ),
+                  const SizedBox(height: 16),
+                  detail,
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 280,
+                  child: StudentPanel(
+                    padding: const EdgeInsets.all(16),
+                    child: picker,
+                  ),
+                ),
+                const SizedBox(width: 20),
+                Expanded(child: detail),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _AssessmentModulePicker extends StatefulWidget {
+  const _AssessmentModulePicker({
+    required this.modules,
+    required this.selectedSlug,
+    required this.onSelect,
+  });
+  final List<_AssessmentModule> modules;
+  final String? selectedSlug;
+  final ValueChanged<String> onSelect;
+  @override
+  State<_AssessmentModulePicker> createState() =>
+      _AssessmentModulePickerState();
+}
+
+class _AssessmentModulePickerState extends State<_AssessmentModulePicker> {
+  final _search = TextEditingController();
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final matches = widget.modules
+        .where(
+          (m) =>
+              m.title.toLowerCase().contains(_search.text.trim().toLowerCase()),
+        )
+        .toList();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Semantics(
+          container: true,
+          explicitChildNodes: true,
+          child: TextField(
+            key: const ValueKey('assessment-search'),
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: 'Cari modul',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Hapus pencarian modul',
+                      onPressed: () => setState(_search.clear),
+                      icon: const Icon(Icons.close),
+                    ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (matches.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('Tidak ada modul yang sesuai. Coba kata lain.'),
+          )
+        else
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .5,
+            ),
+            child: ListView.separated(
+              shrinkWrap: true,
+              itemCount: matches.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 4),
+              itemBuilder: (context, i) {
+                final module = matches[i];
+                final selected = widget.selectedSlug == module.slug;
+                return Semantics(
+                  selected: selected,
+                  child: OutlinedButton(
+                    key: ValueKey('assessment-select-${module.slug}'),
+                    style:
+                        OutlinedButton.styleFrom(
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.all(14),
+                          backgroundColor: selected
+                              ? StudentWebTheme.paleTeal
+                              : Colors.transparent,
+                        ).copyWith(
+                          side: WidgetStateProperty.resolveWith(
+                            (states) => states.contains(WidgetState.focused)
+                                ? const BorderSide(
+                                    color: StudentWebTheme.blue,
+                                    width: 3,
+                                  )
+                                : BorderSide(
+                                    color: selected
+                                        ? StudentWebTheme.teal
+                                        : Colors.transparent,
+                                  ),
+                          ),
+                        ),
+                    onPressed: () => widget.onSelect(module.slug),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(module.title)),
+                        if (selected)
+                          const ExcludeSemantics(
+                            child: Padding(
+                              padding: EdgeInsets.only(left: 8),
+                              child: Icon(Icons.check, size: 18),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _AssessmentModuleDetail extends ConsumerWidget {
+  const _AssessmentModuleDetail({required this.module, super.key});
+  final _AssessmentModule module;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final supported = studentModuleContext(module.slug) != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: StudentWebTheme.navy,
+            borderRadius: BorderRadius.circular(12),
+            border: const Border(
+              top: BorderSide(color: StudentWebTheme.cyan, width: 3),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const StudentEyebrow('MODUL PILIHAN', dark: true),
+              const SizedBox(height: 10),
+              Text(
+                module.title,
+                style: Theme.of(
+                  context,
+                ).textTheme.headlineMedium?.copyWith(color: Colors.white),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                module.slug == 'produksi-tablet-non-steril'
+                    ? 'Produksi tablet nonsteril · Training Room'
+                    : module.scene == null
+                    ? 'Status ruang belum tersedia'
+                    : sceneProgressLabel(module.scene!),
+                style: const TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 18),
+              if (supported)
+                Theme(
+                  data: Theme.of(context).copyWith(
+                    outlinedButtonTheme: OutlinedButtonThemeData(
+                      style:
+                          OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(48, 48),
+                          ).copyWith(
+                            side: WidgetStateProperty.resolveWith(
+                              (states) => BorderSide(
+                                color: states.contains(WidgetState.focused)
+                                    ? Colors.white
+                                    : StudentWebTheme.cyan,
+                                width: states.contains(WidgetState.focused)
+                                    ? 3
+                                    : 1,
+                              ),
+                            ),
+                          ),
+                    ),
+                  ),
+                  child: OutlinedButton.icon(
+                    onPressed: () => context.go('/simulation/${module.slug}'),
+                    icon: const Icon(Icons.view_in_ar_outlined),
+                    label: const Text('Periksa sesi XR'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 18),
+        if (!supported)
+          const StudentAsyncState(
+            message:
+                'Asesmen dan simulasi untuk modul ini belum tersedia di Student Web.',
+          )
+        else
+          LayoutBuilder(
+            builder: (context, box) {
+              final cards = [
+                for (final type in StudentAssessmentType.values)
+                  _AssessmentSummaryCard(
+                    key: ValueKey(
+                      'assessment-summary-${module.slug}-${type.routeSegment}',
+                    ),
+                    slug: module.slug,
+                    type: type,
+                  ),
+              ];
+              if (box.maxWidth < 620 ||
+                  MediaQuery.textScalerOf(context).scale(1) >= 1.6) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [cards[0], const SizedBox(height: 16), cards[1]],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: cards[0]),
+                  const SizedBox(width: 16),
+                  Expanded(child: cards[1]),
+                ],
+              );
+            },
+          ),
+        const SizedBox(height: 16),
+        const Text(
+          'Pretest, posttest, dan sesi XR memiliki status masing-masing. Detail asesmen menampilkan syarat pengerjaan dan pilihan pengulangan yang tersedia.',
+          style: TextStyle(color: StudentWebTheme.muted, height: 1.6),
+        ),
+      ],
+    );
+  }
+}
+
+class _AssessmentSummaryCard extends ConsumerWidget {
+  const _AssessmentSummaryCard({
+    required this.slug,
+    required this.type,
+    super.key,
+  });
+  final String slug;
+  final StudentAssessmentType type;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = assessmentIntroProvider((
+      moduleSlug: slug,
+      type: type.backendType,
+    ));
+    final intro = ref.watch(provider);
+    final label = type == StudentAssessmentType.pre ? 'Pretest' : 'Posttest';
+    final route = '/assessments/$slug/${type.routeSegment}';
+    return StudentPanel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                type == StudentAssessmentType.pre
+                    ? Icons.menu_book_outlined
+                    : Icons.fact_check_outlined,
+                color: StudentWebTheme.teal,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            type == StudentAssessmentType.pre
+                ? 'Sebelum simulasi'
+                : 'Setelah simulasi',
+            style: const TextStyle(color: StudentWebTheme.muted),
+          ),
+          const Divider(height: 32),
+          intro.when(
+            skipLoadingOnRefresh: false,
+            skipLoadingOnReload: false,
+            loading: () => const StudentAsyncState(
+              message: 'Memuat detail asesmen…',
+              loading: true,
+            ),
+            error: (error, _) => StudentAsyncState(
+              message: studentAssessmentIntroErrorMessage(error),
+              onRetry: () => ref.invalidate(provider),
+            ),
+            data: (assessment) {
+              // A response for another module/type cannot expose actions or scores.
+              if (assessment.id <= 0 ||
+                  assessment.moduleSlug != slug ||
+                  assessment.type.toLowerCase().replaceAll('_', '') !=
+                      type.backendType) {
+                return StudentAsyncState(
+                  message:
+                      'Identitas asesmen belum dapat diverifikasi. Muat ulang sebelum melanjutkan.',
+                  onRetry: () => ref.invalidate(provider),
+                );
+              }
+              final info = assessment.attemptInfo;
+              final saved = info.latestCompletedResult;
+              final allowed = assessment.isEligible && assessment.canStart;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    assessment.title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      Text('${assessment.totalQuestions} soal'),
+                      Text(
+                        assessment.durationMinutes == null
+                            ? 'Tanpa batas waktu'
+                            : '${assessment.durationMinutes} menit',
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      attemptStatusLabel(info.status),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  if (info.latestScore != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Nilai terakhir',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    Text(
+                      '${info.latestScore}',
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                  ] else ...[
+                    const SizedBox(height: 12),
+                    const Text('Nilai belum tersedia'),
+                  ],
+                  if (info.hasPassed)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(
+                        type == StudentAssessmentType.post
+                            ? 'Riwayat posttest lulus: tercatat'
+                            : 'Riwayat pretest lulus: tercatat',
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  Text(
+                    allowed
+                        ? 'Pengerjaan tersedia'
+                        : 'Pengerjaan belum tersedia',
+                    style: const TextStyle(
+                      color: StudentWebTheme.teal,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (!allowed)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        assessment.eligibilityMessage?.trim().isNotEmpty == true
+                            ? assessment.eligibilityMessage!
+                            : 'Buka detail untuk memeriksa persyaratan dan status terbaru.',
+                      ),
+                    ),
+                  const SizedBox(height: 18),
+                  if (saved != null) ...[
+                    FilledButton.icon(
+                      onPressed: () => context.go('$route?saved=true'),
+                      icon: const Icon(Icons.receipt_long_outlined),
+                      label: const Text('Lihat Hasil'),
+                    ),
+                    const SizedBox(height: 8),
+                  ] else
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 12),
+                      child: Text('Belum ada hasil tersimpan'),
+                    ),
+                  OutlinedButton(
+                    onPressed: () => context.go(route),
+                    child: Text('Detail ${label.toLowerCase()}'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => ref.invalidate(provider),
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Perbarui status'),
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}

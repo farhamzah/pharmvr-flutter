@@ -1,0 +1,61 @@
+{
+  "status": "USULAN OFFLINE",
+  "version": "B07-REVIEW/1",
+  "current_source": [
+    {
+      "file": "xr/src/features/tablet-b03/trial.ts",
+      "source": "Log v1. Origin merekam rute, lot, gram, densitas dan penanda independen. Event memiliki ID, cabang dan request. Metadata mode lokal dapat tidak ada pada histori lama."
+    },
+    {
+      "file": "xr/src/features/pilot-b07/projects.ts",
+      "source": "ELN v1 mencatat ID catatan, waktu, proyek, tujuan, asal dan snapshot opsional. Penguncian browser menjaga penulisan bersamaan pada penyimpanan lokal."
+    }
+  ],
+  "design": [
+    [
+      "Identitas",
+      "Server mengambil subjek dan cakupan kelas dari sesi. Cegah klien memilih pemilik atau memberi status penelitian. Proyek dan sumber bahan direkam dengan ID stabil."
+    ],
+    [
+      "Versi",
+      "Ikat versi skema transfer, versi log asal, model, build XR, skenario dan revisi. Penerima menentukan versi yang diizinkan. Simpan log v1 asli beserta digest dan catatan ELN terpisah."
+    ],
+    [
+      "Provenance",
+      "Untuk bahan yang diturunkan, simpan ID lot induk, bukti ketersediaan dan debit dari sumber. Untuk bahan independen, simpan lot baru serta asal tertulis. Checkpoint ELN boleh kosong sebelum trial pertama."
+    ],
+    [
+      "Event",
+      "Simpan ID event dan nomor urut stabil, waktu klien dengan zona waktu dan saat penerimaan server, mode aktual, input semula dengan satuan, serta versi normalisasi. Catatan lama tanpa mode tetap unknown."
+    ],
+    [
+      "Atomisitas",
+      "Satu transaksi mengikat event ke subjek, kelas dan trial. Kunci gabungan mencegah penggandaan. Digest yang sama berarti kirim ulang. Revisi sumber atau digest yang berbeda menghasilkan konflik untuk review, tanpa menimpa histori."
+    ],
+    [
+      "Bahan dan pengujian",
+      "Gunakan unit dasar sesuai domain, simpan unit asli. Debit lot dan alokasi sampel mengikuti proses, termasuk hold-up/kehilangan yang dijelaskan. Alokasi dan konsumsi tidak boleh menghasilkan angka uji. Hasil memerlukan identitas sampel, versi metode, data observasi, satuan dan otoritas sumber."
+    ],
+    [
+      "Koreksi",
+      "Gunakan event lanjutan yang mencatat referensi ke event terdahulu, pelaku dan alasan. Simpan kedua keadaan. Penerima memeriksa pendahulu dan scope sebelum menerima."
+    ],
+    [
+      "Wewenang",
+      "Tanda terima proses hanya mengonfirmasi status penerimaan. Server akademik menilai kecukupan bukti secara terpisah. Nilai resmi OFF. Penelitian menunggu persetujuan dan tata kelola."
+    ],
+    [
+      "Tindak lanjut",
+      "Sebelum integrasi, tetapkan pemetaan setiap jenis event lama dan baru, kanonisasi numerik lintas bahasa, kebijakan versi/retensi, autentikasi, privasi ELN serta rollback. Uji atomisitas lintas klien dan penolakan akses pada server terisolasi dengan persetujuan."
+    ]
+  ],
+  "event_fields_demo": [
+    "id",
+    "seq",
+    "kind",
+    "material fields for each stage",
+    "sample reference",
+    "reason / prior event"
+  ],
+  "exercise_scope": "Pengujian berikut memakai profil kecil untuk ilustrasi persyaratan. Profil tersebut tidak mengurai seluruh event historis, tidak menghubungi server dan tidak mencatat nilai."
+}

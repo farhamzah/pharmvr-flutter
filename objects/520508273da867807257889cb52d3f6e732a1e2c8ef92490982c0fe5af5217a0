@@ -1,0 +1,191 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+const {chromium}=createRequire('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/package.json')('playwright');
+const qa=path.dirname(fileURLToPath(import.meta.url));
+const dist=path.resolve(qa,process.env.PHVR_GALLERY_DIST||'../release/normal-r02/dist');
+const origin='https://xr-staging.pharmvr.cloud';
+const mobile=process.argv.includes('touch');
+const tag=mobile?'touch':'desktop';
+const out=path.join(qa,'gallery-'+tag);
+fs.mkdirSync(out,{recursive:true});
+const hash=data=>createHash('sha256').update(data).digest('hex');
+function inventory(dir){
+ return fs.readdirSync(dir,{withFileTypes:true}).flatMap(s=>s.isDirectory()?inventory(path.join(dir,s.name)):[path.join(dir,s.name)]);
+}
+const files=inventory(dist).map(f=>[path.relative(dist,f).replaceAll('\\','/'),hash(fs.readFileSync(f))]);
+files.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+const report={status:'STOP',device:tag,normal:hash(files.map(([name,digest])=>digest+'  '+name+'\n').join('')),reads:[],failures:[],checks:[]};
+const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--disable-background-networking','--enable-unsafe-swiftshader']});
+const context=await browser.newContext({viewport:mobile?{width:820,height:390}:{width:1360,height:860},
+  deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
+await context.addInitScript(()=>{
+ let id=0;
+ window.__REACT_DEVTOOLS_GLOBAL_HOOK__={
+  supportsFiber:true,renderers:new Map(),inject(render){this.renderers.set(++id,render);return id;},
+  onCommitFiberRoot(_id,root){
+   const stack=[root.current],visited=new Set();
+   while(stack.length){
+    const node=stack.pop();if(visited.has(node))continue;visited.add(node);
+    const store=node.memoizedProps?.value;
+    if(typeof store?.getState==='function'){
+     const state=store.getState();
+     if(state?.gl&&state.camera&&state.scene?.isScene&&!state.previousRoot)window.galleryScene=store;
+    }
+    if(node.child)stack.push(node.child);
+    if(node.sibling)stack.push(node.sibling);
+   }
+  },onCommitFiberUnmount(){},checkDCE(){},
+ };
+ window.galleryPose=()=>{const s=window.galleryScene?.getState();
+  if(!s?.camera)return null;const v=s.camera.getWorldPosition(s.camera.position.clone());
+  return {x:v.x,z:v.z,yaw:s.camera.rotation.y,frame:s.gl.info.render.frame};};
+});
+await context.route('**/*',route=>{
+ const request=route.request(),url=new URL(request.url());
+ if(url.origin!==origin||request.method()!=='GET'){report.reads.push(url.origin+url.pathname);return route.abort();}
+ const f=path.resolve(dist,request.isNavigationRequest()?'index.html':'.'+url.pathname);
+ if(!f.startsWith(dist+path.sep)||!fs.existsSync(f)||!fs.statSync(f).isFile()){
+  report.failures.push(url.pathname);return route.fulfill({status:404,body:'Not in local asset inventory'});
+ }
+ return route.fulfill({path:f});
+});
+const page=await context.newPage();
+const touch=mobile?await context.newCDPSession(page):null;
+page.setDefaultTimeout(19000);
+page.on('pageerror',error=>report.failures.push(error.message));
+let phase='navigate';
+const hit=locator=>mobile?locator.tap():locator.click();
+const pose=()=>page.evaluate(()=>window.galleryPose?.());
+const sceneValue=(name,field)=>page.evaluate(({name,field})=>{
+ const node=window.galleryScene?.getState().scene.getObjectByName(name);
+ return node?field==='z'?node.position.z:field==='visible'?node.visible:node.count:null;
+},{name,field});
+async function move(key,axis,value){
+ const initial=await pose(),sign=Math.sign(value-initial[axis]);
+ if(!sign)return;
+ if(touch){
+  const point=axis==='yaw'?await page.locator('canvas[data-engine]').first().boundingBox():
+    await page.locator('[aria-label="Joystick berjalan"]').boundingBox();
+  assert(point, 'Touch input surface missing');
+  const x=Math.round(point.x+point.width*(axis==='yaw'?.77:.5)),y=Math.round(point.y+point.height*(axis==='yaw'?.72:.5));
+  const dx=axis==='yaw'?-Math.round((value-initial.yaw)/.004):axis==='x'?sign*41:0;
+  const dy=axis==='z'?sign*41:0;
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+  try{
+   await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+dx,y:y+dy}]});
+   await page.waitForFunction(({axis,value,sign})=>sign*(window.galleryPose()[axis]-value)>-.08,{axis,value,sign},{timeout:21000});
+  }finally{await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});}
+  return;
+ }
+ await page.keyboard.down(key);
+ try{await page.waitForFunction(({axis,value,sign})=>sign*(window.galleryPose()[axis]-value)>-.08,{axis,value,sign},{timeout:21000});}
+ finally{await page.keyboard.up(key);}
+}
+const capture=name=>page.screenshot({path:path.join(out,name+'.png'),timeout:20000});
+try{
+ await page.goto(origin+'/learning-gallery?room=gallery&mode=free',{waitUntil:'domcontentloaded'});
+ await page.getByText('Learning Gallery',{exact:true}).first().waitFor();
+ await page.bringToFront();
+ await page.waitForFunction(()=>!document.hidden&&window.galleryPose?.()?.frame>20);
+ const canvas=page.locator('canvas[data-engine]').first(),bounds=await canvas.boundingBox();
+ if(!mobile)await canvas.click({position:{x:bounds.width*.48,y:bounds.height*.74}});
+ phase='walk to granulation exhibit';
+ await move('a','x',-4.6);await move('w','z',-1.98);await move('ArrowLeft','yaw',1.53);
+ await page.waitForFunction(()=>window.galleryScene?.getState().scene.getObjectByName('LGTC.Granulation.Choose.fbd'));
+ async function exhibit(kind){
+  const point=await page.evaluate(kind=>{
+   const s=window.galleryScene.getState(),item=s.scene.getObjectByName('LGTC.Granulation.Choose.'+kind);
+   const v=item.position.clone().set(0,.52,0);
+   item.localToWorld(v);s.camera.updateMatrixWorld(true);v.project(s.camera);
+   const area=s.gl.domElement.getBoundingClientRect();
+   return [area.left+(v.x+1)*area.width/2,area.top+(1-v.y)*area.height/2];
+  },kind);
+  if(mobile)await page.touchscreen.tap(...point);
+  else await page.mouse.click(...point);
+ }
+ if(mobile){
+  await page.getByRole('button',{name:'Simulasikan Granulasi',exact:true}).tap();
+  await page.locator('[data-gran-choose="fbd"]').tap();
+ }else await exhibit('fbd');
+ let modal=page.getByRole('dialog',{name:'Praktik Fluid Bed Dryer'});
+ await modal.waitFor();
+ const control=id=>modal.locator('[data-gran-control="'+id+'"]');
+ const button=text=>modal.getByRole('button',{name:text,exact:true});
+ const press=id=>hit(control(id));
+ const trolley='Granulation.FBD.TrolleyTravel';
+ const airflow='Granulation.FBD.Airflow';
+ phase='fill and dock';
+ await press('power');
+ assert.equal(await control('load').count(),0);
+ await press('guard');
+ await page.waitForFunction(name=>window.galleryScene.getState().scene.getObjectByName(name)?.position.z>.93,trolley);
+ await hit(button('Tambah granul basah'));
+ await modal.getByText('50 kg',{exact:true}).waitFor();
+ await press('load');
+ await modal.getByText('Pasang dan kunci wadah untuk mengaktifkan blower.').waitFor();
+ assert(await control('start').isDisabled());
+ await capture('troli-muat');
+ report.checks.push('Locked bowl prevents filling. Open bowl animates out, accepts 50 kg and prevents blower startup.');
+ await press('guard');await press('start');
+ await page.waitForFunction(name=>window.galleryScene.getState().scene.getObjectByName(name)?.visible===true,airflow);
+ await page.waitForFunction(()=>Number(document.querySelector('progress[aria-label="Kemajuan siklus"]')?.value)>0.04);
+ const particles=await sceneValue('Granulation.FBD.Grains','count');
+ assert(particles>100);
+ assert.equal(await control('guard').count(),0);
+ assert.equal(await control('shake').count(),0);
+ await capture('aliran-pengeringan');
+ report.checks.push('During drying visible flow and instanced particles run with guard and filter shake blocked.');
+ phase='pause and continue';
+ await press('stop');
+ await page.waitForFunction(name=>window.galleryScene.getState().scene.getObjectByName(name)?.visible===false,airflow);
+ const sample=await modal.locator('progress').getAttribute('value');
+ await page.waitForTimeout(480);
+ assert.equal(await modal.locator('progress').getAttribute('value'),sample);
+ assert.equal(await control('guard').count(),0);
+ await press('start');
+ await modal.getByText(/Target tercapai dan udara berhenti/).waitFor({timeout:36000});
+ assert.equal(await control('gran-collect').count(),0);
+ await press('shake');
+ await modal.getByText(/Filter sedang diguncang/).waitFor();
+ await modal.getByText(/Target tercapai dan udara berhenti/).waitFor();
+ await press('guard');
+ await press('gran-collect');
+ await modal.getByText(/Granul kering sudah berada di penampung/).waitFor();
+ await capture('granul-kering');
+ report.checks.push('STOP freezes progress. Resume reaches target, filter shakes while docked, unload requires trolley release.');
+ phase='inspect and HSG';
+ await hit(button('Bagian'));
+ await hit(button('Keluaran udara'));
+ await modal.getByText(/Mengalirkan udara dari ruang atas/).waitFor();
+ await page.waitForFunction(()=>window.galleryScene.getState().scene.getObjectByName('LGTC.Granulation.PartHighlight')?.userData.part==='Keluaran udara');
+ await capture('hotspot-kompak');
+ await hit(button('Lihat empat mesin'));
+ await hit(page.locator('[data-gran-choose="hsg"]'));
+ modal=page.getByRole('dialog',{name:'Praktik High Shear Granulator'});
+ await modal.waitFor();
+ await press('power');
+ await press('load');assert(await control('start').isDisabled());
+ await press('guard');await press('start');
+ await modal.getByText(/Premiks selesai/).waitFor();
+ await press('binder');
+ await modal.getByText(/Massa granul basah siap diambil/).waitFor({timeout:27000});
+ await press('gran-collect');
+ await modal.getByText(/Massa granul basah sudah berada di penampung/).waitFor();
+ report.checks.push('Exhaust learning hotspot resolves. HSG still completes closed-lid premix, binder and wet-mass collection.');
+ assert.deepEqual(report.failures,[]);
+ assert.deepEqual(report.reads,[]);
+ report.status='PASS_LOCAL_GALLERY_GRANULATION';
+}catch(error){
+ report.phase=phase;report.problem=String(error.message).split('\n').slice(0,6).join('\n');
+ report.pose=await pose().catch(()=>null);
+ await capture('stop').catch(()=>{});
+ process.exitCode=1;
+}finally{
+
+ fs.writeFileSync(path.join(out,'RESULT.json'),JSON.stringify(report,null,2)+'\n');
+ console.log(JSON.stringify(report)); await browser.close();
+}

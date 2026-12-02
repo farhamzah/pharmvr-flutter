@@ -1,0 +1,30 @@
+import 'package:flutter/widgets.dart';
+import 'student_profile_camera.dart';
+
+StudentProfileCameraBroker createCameraBroker() => _Broker();
+
+class _Broker implements StudentProfileCameraBroker {
+  @override
+  StudentProfileCameraDriver createDriver() => _Driver();
+  @override
+  void dispose() {}
+}
+
+class _Driver implements StudentProfileCameraDriver {
+  @override
+  bool get supported => false;
+  @override
+  Widget buildPreview() => const SizedBox.shrink();
+  @override
+  set onInterrupted(VoidCallback? callback) {}
+  @override
+  Future<void> start() async =>
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.unsupported);
+  @override
+  Future<ProfileCameraPhoto> capture() async =>
+      throw const ProfileCameraFailure(ProfileCameraFailureKind.unsupported);
+  @override
+  void stop() {}
+  @override
+  void dispose() {}
+}

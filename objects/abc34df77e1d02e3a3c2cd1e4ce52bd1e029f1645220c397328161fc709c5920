@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Http\Middleware\Cms;
+
+use App\Services\Cms\AdminAdmission;
+use App\Services\Cms\UtcSession;
+use Illuminate\Support\Facades\DB;
+use Closure;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+final class EnsureCmsAdmission
+{
+    public function __construct(private readonly AdminAdmission $admission) {}
+
+    public function handle(Request $request, Closure $next): Response
+    {
+        // This middleware is registered only after the existing Admin/MFA gates.
+        $config = app('config');
+        if ($config->get('app.timezone') !== 'UTC' || $config->get('database.default') !== 'mysql') {
+            abort(503, 'CMS temporarily unavailable.');
+        }
+        $path = 'database.connections.mysql';
+        $originalConfig = $config->get($path);
+        if (!is_array($originalConfig) || !empty($originalConfig['read']) || !empty($originalConfig['write'])) {
+            abort(503, 'CMS temporarily unavailable.');
+        }
+        $connection = DB::connection('mysql');
+        $db = $connection->getPdo();
+        if ($connection->transactionLevel() !== 0 || $db->inTransaction()) {
+            abort(503, 'CMS temporarily unavailable.');
+        }
+        $originalZone = UtcSession::timezone($db);
+        $completed = false;
+        // Laravel reconnect reads this request-local configuration. A reconnect must
+        // never silently execute a CMS timestamp write in the default EST session.
+        $config->set($path.'.timezone', '+00:00');
+        try {
+            $response = UtcSession::run($db, function () use ($request, $next, $connection, $db): Response {
+                if ($connection->getReadPdo() !== $db) { abort(503, 'CMS temporarily unavailable.'); }
+                $response = $this->admit($request, $next);
+                if ($connection->getPdo() !== $db || $connection->transactionLevel() !== 0) {
+                    abort(503, 'CMS temporarily unavailable.');
+                }
+                return $response;
+            });
+            $completed = true;
+            return $response;
+        } finally {
+            $config->set($path, $originalConfig);
+            $current = $connection->getRawPdo();
+            try {
+                if ($current instanceof \PDO && $current !== $db) {
+                    UtcSession::restore($current, $originalZone);
+                }
+            } finally {
+                // Discard failed/replaced connections without reconnecting. Outer
+                // middleware receives the original database configuration.
+                if (!$completed || $current !== $db) { DB::purge('mysql'); }
+            }
+        }
+    }
+
+    private function admit(Request $request, Closure $next): Response
+    {
+        $entryId = null;
+        $locale = null;
+        if ($request->query->has('entry_id') || $request->query->has('locale')) {
+            $query = $request->query->all();
+            $raw = $query['entry_id'] ?? null;
+            $locale = $query['locale'] ?? null;
+            if (!is_string($raw) || !ctype_digit($raw)
+                || ($entryId = filter_var($raw, FILTER_VALIDATE_INT)) === false || $entryId < 1
+                || !is_string($locale) || !in_array($locale, ['id', 'en'], true)) {
+                abort(403, 'CMS access denied.');
+            }
+        }
+
+        $actorId = $request->user('web')?->getAuthIdentifier();
+        $context = $actorId ? $this->admission->context((int) $actorId, $entryId, $locale) : null;
+        if ($context === null) {
+            abort(403, 'CMS access denied.');
+        }
+
+        // Internal request context only; neither persisted in session nor serialized.
+        $request->attributes->set('cms_admission', $context);
+        $response = $next($request);
+        $response->headers->set('Cache-Control', 'private, no-store');
+
+        return $response;
+    }
+}

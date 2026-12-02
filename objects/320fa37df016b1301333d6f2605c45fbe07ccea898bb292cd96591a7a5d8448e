@@ -1,0 +1,318 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api\V1\Progress;
+
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+final class TabletTrainingBatchController
+{
+    private const SCHEMA = 'PHVR-TABLET-HANDOVER-1';
+    private const MATERIALS = ['blister', 'carton', 'leaflet'];
+    private const ISSUED = ['blister' => 60, 'carton' => 30, 'leaflet' => 30];
+
+    public function index(Request $request): JsonResponse
+    {
+        $role = $this->role($request);
+        if ($role === null) {
+            return $this->response(['enabled' => false, 'batches' => []]);
+        }
+        $batches = DB::table('tablet_training_batches')->orderByDesc('created_at')->orderBy('id')->limit(30)->get();
+        return $this->response([
+            'enabled' => true, 'role' => $role,
+            'batches' => $batches->map(fn ($batch) => $this->summary($batch))->values()->all(),
+        ]);
+    }
+
+    public function show(Request $request, string $batch): JsonResponse
+    {
+        abort_unless($this->role($request) !== null, 403);
+        $id = strtolower($batch);
+        return DB::transaction(function () use ($id): JsonResponse {
+            $row = DB::table('tablet_training_batches')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($row, 404);
+            return $this->response($this->projection($row));
+        }, 3);
+    }
+
+    public function publish(Request $request, string $batch): JsonResponse
+    {
+        abort_unless($this->role($request) === 'packing', 403);
+        $id = strtolower($batch);
+        $input = $request->validate([
+            'schema' => ['required', Rule::in([self::SCHEMA])],
+            'scenario' => ['required', Rule::in(['standard','previous_batch','wrong_carton','wrong_leaflet','wrong_coding','missing_leaflet','barcode_unreadable','checkweigher_fault','reject_mixup','reconciliation_difference'])],
+            'training_reference' => ['required', Rule::in(['SIM-TAB-001'])],
+            'source_revision' => ['required','integer','between:1,30'],
+            'packaging_cases' => ['required','integer','between:1,2'],
+            'units' => ['required','array','list','max:30','min:1'],
+            'units.*' => ['required','array:id,destination,leaflet'],
+            'units.*.id' => ['required','string','regex:/^CT-[0-9]{3}$/D','distinct:strict'],
+            'units.*.destination' => ['required',Rule::in(['accepted','rejected','sample'])],
+            'units.*.leaflet' => ['required','integer','between:0,1'],
+            'actions' => ['required','array','list','min:8','max:1200'],
+            'actions.*' => ['required','array:sequence,kind'],
+            'actions.*.sequence' => ['required','integer','between:1,2500'],
+            'actions.*.kind' => ['required','string','regex:/^[a-z_]{2,32}$/D'],
+            'counts' => ['required','array:blister,carton,leaflet'],
+            'counts.*' => ['required','array:issued,accepted,rejected,sample,unused'],
+            'counts.*.*' => ['required','integer','between:0,60'],
+        ]);
+        $bpr = $this->reconcile($input);
+        $encoded = $this->encode($bpr);
+        $digest = hash('sha256', $encoded);
+
+        return DB::transaction(function () use ($id, $request, $bpr, $digest, $encoded): JsonResponse {
+            $timestamp = now();
+            $inserted = DB::table('tablet_training_batches')->insertOrIgnore([
+                'id' => $id, 'status' => 'IN_TRANSFER', 'revision' => 1,
+                'accepted_cartons' => $bpr['counts']['carton']['accepted'], 'bpr' => $encoded,
+                'created_at' => $timestamp, 'updated_at' => $timestamp,
+            ]);
+            $row = DB::table('tablet_training_batches')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($row, 409, 'BPR belum tersimpan. Periksa status sebelum mengulang.');
+            if (!$inserted) {
+                $first = $this->events($id)->where('revision', 1)->first();
+                abort_unless($first && hash_equals($first->digest, $digest), 409, 'BPR berbeda untuk identitas batch yang sama.');
+                return $this->response($this->projection($row), 200);
+            }
+            $this->append($request, $id, $id, 1, 'packing', 'BPR', $digest, [
+                'accepted_cartons' => $row->accepted_cartons,
+                'source_revision' => $bpr['source_revision'],
+                'scope' => 'SECONDARY_PACKING_ATTESTATION',
+            ]);
+            return $this->response($this->projection($row), 201);
+        }, 3);
+    }
+
+    public function command(Request $request, string $batch): JsonResponse
+    {
+        $id = strtolower($batch);
+        $role = $this->role($request);
+        abort_unless($role !== null, 403);
+        $input = $request->validate([
+            'command_id' => ['required','uuid'],
+            'expected_revision' => ['required','integer','min:1','max:10000'],
+            'kind' => ['required',Rule::in(['RECEIVE','QC','QA','DISPATCH'])],
+            'lot' => ['required','string','max:64'],
+            'bpr' => ['required','string','max:64'],
+            'count' => ['required_if:kind,RECEIVE,DISPATCH','prohibited_unless:kind,RECEIVE,DISPATCH','integer','between:1,60'],
+            'outcome' => ['required_if:kind,QC,QA','prohibited_unless:kind,QC,QA','string','max:12'],
+            'reference' => ['required','string','regex:/^SYN-[A-Z0-9-]{3,64}$/D'],
+            'documents_checked' => ['required_if:kind,RECEIVE,DISPATCH','prohibited_unless:kind,RECEIVE,DISPATCH','boolean'],
+        ]);
+        $verb = $input['kind'];
+        $requiredRole = match ($verb) { 'QC' => 'qc', 'QA' => 'qa', default => 'warehouse' };
+        abort_unless($role === $requiredRole, 403);
+        $commandId = strtolower($input['command_id']);
+        abort_if($id === $commandId, 409, 'ID transaksi sudah dipakai oleh BPR.');
+        $input['expected_revision'] = (int) $input['expected_revision'];
+        if (isset($input['count'])) {
+            abort_unless($input['documents_checked'] === true, 422, 'Konfirmasi dokumen dan identitas wajib direkam.');
+            $input['count'] = (int) $input['count'];
+            $input['documents_checked'] = true;
+        }
+        $digest = hash('sha256', $this->encode($input));
+
+        return DB::transaction(function () use ($request, $role, $verb, $id, $commandId, $input, $digest): JsonResponse {
+            $row = DB::table('tablet_training_batches')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($row, 404);
+            $previous = $this->events($id)->where('command_id', $commandId)->first();
+            if ($previous) {
+                abort_unless(
+                    $previous->actor_role === $role && (int) $previous->actor_id === (int) $request->user()->getAuthIdentifier()
+                        && hash_equals($previous->digest, $digest),
+                    409, 'ID transaksi sudah dipakai dengan perintah berbeda.'
+                );
+                return $this->response($this->projection($row));
+            }
+            abort_unless((int) $row->revision === $input['expected_revision'], 409, 'Revisi sudah berubah. Baca ulang riwayat batch.');
+            $key = $this->identity($id);
+            abort_unless($key['lot'] === $input['lot'] && $key['bpr'] === $input['bpr'], 422, 'Lot atau BPR berbeda.');
+            $next = $this->nextState($row, $input);
+            $revision = (int) $row->revision + 1;
+            $this->append($request, $id, $commandId, $revision, $role, $verb, $digest, $input);
+            DB::table('tablet_training_batches')->where('id', $id)
+                ->update(['status' => $next, 'revision' => $revision, 'updated_at' => now()]);
+            $row->status = $next;
+            $row->revision = $revision;
+            return $this->response($this->projection($row), 201);
+        }, 3);
+    }
+
+    private function reconcile(array $input): array
+    {
+        $kindSequence = [
+            'confirm_clearance', 'receive_blister', 'challenge', 'start', 'cycle', 'ipc_first',
+            'ipc_final', 'return_sample', 'reconcile', 'case_pack', 'palletize', 'document', 'handover',
+        ];
+        $kinds = array_column($input['actions'], 'kind');
+        $position = -1;
+        foreach ($kindSequence as $kind) {
+            $found = array_search($kind, $kinds, true);
+            abort_unless($found !== false && $found > $position, 422, 'Urutan bukti pengemasan belum lengkap.');
+            $position = $found;
+        }
+        $previousSequence = 0;
+        foreach ($input['actions'] as $action) {
+            abort_unless((int) $action['sequence'] > $previousSequence, 422, 'Urutan bukti tidak unik.');
+            $previousSequence = (int) $action['sequence'];
+        }
+        $frequency = array_count_values($kinds);
+        abort_unless(
+            (int) $input['source_revision'] === count($input['units'])
+                && $frequency['cycle'] === count($input['units'])
+                && $frequency['case_pack'] === (int) $input['packaging_cases']
+                && $frequency['handover'] === 1
+                && array_keys($kinds, 'cycle', true)[count($input['units']) - 1] < array_search('ipc_final', $kinds, true),
+            422, 'Revisi dan bukti hasil akhir tidak cocok.'
+        );
+        $counts = [];
+        foreach (self::MATERIALS as $material) {
+            $issued = self::ISSUED[$material];
+            $counts[$material] = ['issued' => $issued,'accepted' => 0,'rejected' => 0,'sample' => 0,'unused' => $issued];
+        }
+        foreach ($input['units'] as $sequence => &$unit) {
+            $unit['leaflet'] = (int) $unit['leaflet'];
+            abort_unless(
+                $unit['id'] === sprintf('CT-%03d', $sequence + 1)
+                    && ($unit['destination'] === 'rejected' || $unit['leaflet'] === 1),
+                422, 'Jejak unit atau isi leaflet tidak cocok.'
+            );
+            foreach (['blister' => 2,'carton' => 1,'leaflet' => $unit['leaflet']] as $material => $quantity) {
+                $counts[$material][$unit['destination']] += $quantity;
+                $counts[$material]['unused'] -= $quantity;
+            }
+        }
+        unset($unit);
+        abort_unless(
+            $counts['carton']['accepted'] === (int) $input['packaging_cases'] * 12
+                && $counts['carton']['sample'] === 1
+                && ($frequency['segregate'] ?? 0) === $counts['carton']['rejected'],
+            422, 'Case, sampel dan reject tidak seimbang.'
+        );
+        foreach ($counts as $material => $row) {
+            abort_unless($row['unused'] >= 0 && isset($input['counts'][$material]) && count($input['counts'][$material]) === count($row), 422, 'Rekonsiliasi material tidak lengkap.');
+            foreach ($row as $bucket => $count) {
+                abort_unless(isset($input['counts'][$material][$bucket]) && (int) $input['counts'][$material][$bucket] === $count, 422, 'Rekonsiliasi material tidak cocok.');
+            }
+        }
+        $input['counts'] = $counts;
+        $input['source_revision'] = (int) $input['source_revision'];
+        $input['packaging_cases'] = (int) $input['packaging_cases'];
+        return $input;
+    }
+
+    private function nextState(object $row, array $input): string
+    {
+        $kind = $input['kind'];
+        $expected = match ($kind) {
+            'RECEIVE' => ['IN_TRANSFER'],
+            'QC' => ['FG_QUARANTINE','HOLD','QC_PASSED','QC_FAILED'],
+            'QA' => ['QC_PASSED','QC_FAILED','FG_QUARANTINE','HOLD'],
+            'DISPATCH' => ['FG_RELEASED'],
+        };
+        abort_unless(in_array($row->status, $expected, true), 409, 'Status batch belum mengizinkan tindakan ini.');
+        if (in_array($kind, ['RECEIVE','DISPATCH'], true)) {
+            abort_unless($input['count'] === (int) $row->accepted_cartons, 422, 'Jumlah wajib sama dengan karton baik pada BPR.');
+        }
+        $outcome = $input['outcome'] ?? null;
+        return match ($kind) {
+            'RECEIVE' => 'FG_QUARANTINE',
+            'QC' => match ($outcome) {
+                'PASS' => 'QC_PASSED',
+                'FAIL' => 'QC_FAILED',
+                default => abort(422, 'Hasil QC tidak dikenal.'),
+            },
+            'QA' => match ($outcome) {
+                'RELEASE' => $row->status === 'QC_PASSED' ? 'FG_RELEASED' : abort(409, 'Pelulusan QA memerlukan hasil lulus QC terbaru.'),
+                'HOLD' => 'HOLD',
+                'REJECT' => 'REJECTED',
+                default => abort(422, 'Keputusan QA tidak dikenal.'),
+            },
+            'DISPATCH' => 'DISPATCHED',
+        };
+    }
+
+    private function role(Request $request): ?string
+    {
+        $actor = $request->user();
+        if (!app()->environment('local', 'testing') || config('tablet_batch.enabled') !== true
+            || !$actor instanceof User || !$actor->isActive()) {
+            return null;
+        }
+        $roles = config('tablet_batch.actors');
+        if (count(array_unique($roles)) !== 4 || min($roles) < 1) {
+            return null;
+        }
+        $role = array_search((int) $actor->getAuthIdentifier(), $roles, true);
+        if ($role === false || (in_array($role, ['qc','qa'], true) && !$actor->isInstructor() && !$actor->isAdmin())) {
+            return null;
+        }
+        return $role;
+    }
+
+    private function identity(string $id): array
+    {
+        $tag = strtoupper(str_replace('-', '', $id));
+        return ['batch' => $id, 'lot' => 'FG-'.$tag, 'bpr' => 'BPR-'.$tag];
+    }
+
+    private function summary(object $row): array
+    {
+        return $this->identity($row->id) + [
+            'status' => $row->status,
+            'revision' => (int) $row->revision,
+            'accepted_cartons' => (int) $row->accepted_cartons,
+        ];
+    }
+
+    private function projection(object $row): array
+    {
+        return $this->summary($row) + [
+            'scope' => 'LINKED_LOCAL_TRAINING',
+            'record' => json_decode($row->bpr, true, flags: JSON_THROW_ON_ERROR),
+            'history' => $this->events($row->id)->orderBy('revision')->get()->map(static fn ($event) => [
+                'revision' => (int) $event->revision, 'role' => $event->actor_role, 'kind' => $event->kind,
+                'record' => json_decode($event->record, true, flags: JSON_THROW_ON_ERROR), 'at' => $event->created_at,
+            ])->all(),
+        ];
+    }
+
+    private function events(string $id)
+    {
+        return DB::table('tablet_training_batch_events')->where('batch_id', $id);
+    }
+
+    private function append(Request $request, string $id, string $command, int $revision, string $role, string $kind, string $digest, array $record): void
+    {
+        DB::table('tablet_training_batch_events')->insert([
+            'batch_id' => $id, 'command_id' => $command, 'revision' => $revision, 'actor_role' => $role,
+            'actor_id' => $request->user()->getAuthIdentifier(), 'kind' => $kind, 'digest' => $digest,
+            'record' => $this->encode($record), 'created_at' => now(),
+        ]);
+    }
+
+    private function encode(array $value): string
+    {
+        if (!array_is_list($value)) {
+            ksort($value);
+        }
+        foreach ($value as &$entry) {
+            if (is_array($entry)) {
+                $entry = json_decode($this->encode($entry), true, flags: JSON_THROW_ON_ERROR);
+            }
+        }
+        return json_encode($value, JSON_THROW_ON_ERROR);
+    }
+
+    private function response(array $data, int $status = 200): JsonResponse
+    {
+        return response()->json(['success' => true,'data' => $data], $status, ['Cache-Control' => 'no-store']);
+    }
+}

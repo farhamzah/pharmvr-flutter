@@ -1,0 +1,137 @@
+from hashlib import sha256
+import json
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+root = Path(__file__).resolve().parents[1]
+previous = root.parent / "PharmVR-P1-Wave3-20261129"
+archive = root.parent / "PharmVR-Laporan-P1-Wave4-2026-11-29.zip"
+normal = root / "xr-normal-build-final"
+files = {}
+
+
+def digest(data):
+    return sha256(data).hexdigest()
+
+
+def file_hash(path):
+    return digest(path.read_bytes())
+
+
+def include(path, name=None):
+    assert path.is_file(), str(path)
+    name = name or path.relative_to(root).as_posix()
+    assert files.get(name, path) == path, name
+    files[name] = path
+
+
+def write_json(path, payload):
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    include(path)
+
+
+for pattern in ("*.md", "START-WAVE4-PREVIEW.ps1"):
+    for path in root.glob(pattern):
+        include(path)
+for path in (root / "content").iterdir():
+    if path.suffix in {".json", ".md", ".py"}:
+        include(path)
+for name in ("XR-REGRESSION-RESULT.json", "xr-main-mariadb-result.json", "xr-main-mariadb-row.json", "XR-WAVE3-PERFORMANCE-NATIVE.json"):
+    include(previous / "qa" / name, "wave3-baseline/" + name)
+learning = json.loads((root/"qa/W4-BROWSER-LEARNING.json").read_text(encoding="utf-8-sig"))
+assessment = json.loads((root/"qa/W4-BROWSER-assessment-only.json").read_text(encoding="utf-8-sig"))
+assert learning["status"] == "PASS_LEARNING_CHECKPOINTS" and assessment["status"] == "PASS"
+assert assessment["assessmentReadback"]["revision"] == 4
+write_json(root/"qa/W4-BROWSER.json", {
+    "status":"PASS_LOCAL_BROWSER_WITH_SEPARATE_ASSESSMENT_CONTEXT",
+    "learning":learning,
+    "assessment":assessment,
+    "physical_devices":"NOT_RUN",
+})
+for path in (root / "qa").iterdir():
+    if path.is_file() and path.suffix.lower() in {".py", ".json", ".png", ".cjs", ".md", ".webm"} and (
+        path.name.lower().startswith(("w4-", "hsg-", "s11-", "s13-", "d-", "xr-wave4-", "package-wave4"))
+    ) and "ATTEMPT" not in path.name:
+        include(path)
+include(root/"qa/wave4-browser.cjs")
+
+xr = root / "xr"
+source_rows = []
+for path in sorted((xr / "src").rglob("*")):
+    if path.is_file():
+        relative = path.relative_to(xr)
+        before = previous / "xr" / relative
+        current = file_hash(path)
+        old = file_hash(before) if before.is_file() else None
+        if old != current:
+            source_rows.append({"path":relative.as_posix(),"before_sha256":old,"after_sha256":current,"bytes":path.stat().st_size})
+            include(path)
+launcher_files = ("p1-local.html", "machine-explorer.html", "vite.config.ts", "tsconfig.wave4.qa.json")
+for name in launcher_files:
+    include(xr / name)
+write_json(root / "XR-WAVE4-SOURCE-MANIFEST.json", {
+    "scope":"Changed XR source relative to frozen Wave 3 plus Wave 4 launcher files.",
+    "wave3_manifest_sha256":file_hash(previous/"XR-SOURCE-MANIFEST.json"),
+    "changes":source_rows,
+    "launcher_files":{name:file_hash(xr/name) for name in launcher_files},
+})
+for mode in ("explorer","training","practice"):
+    name=f"hsg-machine-{mode}.v1.json"
+    assert (root/"content"/name).read_bytes() == (xr/"src/features/machine-explorer-r01/content"/name).read_bytes(), name
+assert not (xr/"src/features/machine-explorer-r01/content/hsg-machine-assessment.v1.json").exists()
+
+assert (normal/"index.html").is_file()
+assets = [path for path in sorted(normal.rglob("*")) if path.is_file()]
+assert not any(part in path.name.lower() for path in assets for part in (
+    "machine-explorer","explorerhost","hsg-machine-","p1-local","station-assessment",
+))
+app_js = (path.read_bytes() for path in assets if path.suffix==".js")
+assert not any(b"PHVR_HSG_ASSESSMENT_1" in data or b"hsg-assessment/events" in data for data in app_js)
+write_json(root/"XR-WAVE4-NORMAL-BUILD-MANIFEST.json", {
+    "scope":"Static preview build. Local Wave 4 alias, instruction packets and assessment client excluded.",
+    "directory":str(normal),
+    "files":[{"path":path.relative_to(normal).as_posix(),"sha256":file_hash(path),"bytes":path.stat().st_size} for path in assets],
+})
+
+backend=root/"backend-main"
+backend_manifest=backend/"WAVE4-BACKEND-MANIFEST.json"
+include(backend_manifest)
+raw=json.loads(backend_manifest.read_text(encoding="utf-8-sig"))
+for row in raw["application_delta"]+raw["qa_delta"]:
+    path=backend/row["path"]
+    assert file_hash(path)==row["after_sha256"], row["path"]
+    include(path)
+include(backend/"qa/verify_http.py")
+include(backend/"qa/run_mariadb.py")
+
+student=root/"student-app"
+for path in student.iterdir():
+    if path.is_file() and path.name.startswith(("STUDENT-WAVE4","WAVE4-")) and path.suffix in {".md",".json",".png"}:
+        include(path)
+for name in (
+    "lib/web_student/student_simulation_catalog.dart","lib/web_student/student_web_pages.dart","lib/web_student/student_machine_explorer.dart",
+    "test/student_machine_explorer_test.dart","test/verify_wave4_legacy_wire.dart","capture_wave4_legacy_wire.py",
+):
+    include(student/name)
+
+required={"00-MULAI-DI-SINI.md","qa/W4-BROWSER.json","qa/W4-BROWSER-LEGACY-OWN-WIRE.json","qa/W4-HSG-EXTERIOR.png",
+          "qa/W4-HSG-ASSESSMENT.png","qa/W4-HSG-TOUCH-PORTRAIT.png"}
+assert required <= files.keys(), required-files.keys()
+
+manifest={}
+with ZipFile(archive,"w",ZIP_DEFLATED,compresslevel=6) as output:
+    for name,path in sorted(files.items()):
+        data=path.read_bytes()
+        output.writestr(name,data)
+        manifest[name]={"bytes":len(data),"sha256":digest(data)}
+    output.writestr("BUNDLE-MANIFEST.json",json.dumps({
+        "version":1,"scope":"Paket Owner. Bearer, database uji, cache dan dependensi terinstal tidak ikut.",
+        "runtime_workspace":str(root),"entries":manifest,
+    },ensure_ascii=False,indent=2)+"\n")
+
+with ZipFile(archive) as output:
+    assert output.testzip() is None
+    for name,row in manifest.items():
+        assert digest(output.read(name))==row["sha256"]
+print(json.dumps({"zip":str(archive),"files":len(files)+1,"bytes":archive.stat().st_size,"sha256":file_hash(archive)}))

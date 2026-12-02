@@ -1,0 +1,39 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const base=path.resolve(__dirname,'..'),url='http://127.0.0.1:9007/',evidence={passes:[],modes:['Practice'],errors:[],frames:[]};
+let browser,page,stage='démarrage';
+const shot=(n)=>page.screenshot({path:path.join(__dirname,'B07-Engineering-'+n+'.png')});
+async function frames(name){const t=await page.evaluate(()=>new Promise(resolve=>{const a=[];let prev=0;function tick(n){if(prev)a.push(n-prev);prev=n;if(a.length<45)requestAnimationFrame(tick);else{a.sort((a,b)=>a-b);resolve({median:a[22],p95:a[42],intervals:a.length});}}requestAnimationFrame(tick);}));evidence.frames.push({name,...t});}
+async function selectFromReception(page,name,mode){
+ const click=(loc,n)=>loc.getByRole('button',{name:n,exact:true}).click();
+ await click(page,'Proyek dan zona');const dialog=page.getByRole('dialog',{name:'Proyek Pilot Plant'});
+ await click(dialog,'Proyek');await dialog.getByLabel('Mode pembelajaran').selectOption(mode);await click(dialog,'Semua zona');
+ const group=dialog.locator('.b07-zone').filter({has:page.locator('details button',{hasText:name})}).first();
+ if(!await group.locator('details').evaluate(el=>el.open))await group.locator('summary').click();
+ await click(group,name);
+}
+async function run(){
+ browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--enable-unsafe-swiftshader','--disable-renderer-backgrounding']});
+ const ctx=await browser.newContext({viewport:{width:1440,height:900}});page=await ctx.newPage();page.setDefaultTimeout(26000);page.on('pageerror',e=>evidence.errors.push(e.message));
+ async function tick(box){if(!await box.isChecked())await box.click();await page.waitForFunction(el=>el.checked,await box.elementHandle());}
+ const btn=(loc,name)=>loc.getByRole('button',{name,exact:true});const enter=btn(page,'Rekayasa partikel');
+ await page.goto(url);await selectFromReception(page,'Fluid bed Wurster','Practice');
+ const d=page.getByRole('dialog',{name:'Rekayasa partikel'}),f=n=>d.locator('label').filter({hasText:new RegExp('^\\s*'+n.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&'))}).locator('input,select'),b=n=>btn(d,n);
+ for(const k of ['wurster','spray']){
+ stage=k+' periksa';await f('Alat').selectOption(k);await b('Seluruh alat').click();if(await b('Cutaway').count())await b('Cutaway').click();
+ await f('Fokus komponen').selectOption('inside');await b('Amati gerakan').click();await b('Jeda animasi').click();await b('Seluruh alat').click();
+ await f('Identitas trial').fill('QA-'+k);await f(k==='wurster'?'Lot inti granul':'Lot padatan pembawa').fill('BAHAN-'+k);await f('Lot fase berbasis air').fill('AQ-'+k);await f('Tujuan trial').fill('Membandingkan alikuot A dan B pada massa setara.');
+ await tick(f('Identitas dan kesesuaian formula diperiksa'));await tick(f('Status kebersihan dan pengendalian debu diperiksa'));await b('Timbang dua alikuot').click();
+ await tick(f('Jalur udara, filter dan wadah hasil siap'));await b('Siapkan alat').click();await f('Udara pengering').selectOption('rendah');if(k==='spray')await f('Laju fase cair').selectOption('tinggi');
+ await b('Jalankan alikuot A').click();await b('Tampung hasil').waitFor();stage=k+' checkpoint';if(k==='wurster'){
+ const prev=await page.evaluate(()=>localStorage.getItem('pharmvr.rnd.b03.local.v1'));await page.reload();await selectFromReception(page,'Fluid bed Wurster','Practice');await b('Tampung hasil').waitFor();assert.equal(await page.evaluate(()=>localStorage.getItem('pharmvr.rnd.b03.local.v1')),prev);evidence.restore='alikuot A saat berjalan';}
+ await b('Tampung hasil').click();await f('Udara pengering').selectOption('sedang');await f('Laju fase cair').selectOption('sedang');await f('Dugaan penyebab').fill('Kondisi udara dan pemindahan air berubah.');await f('Perubahan untuk alikuot B').fill('Bandingkan dengan kondisi tengah profil yang sama.');
+ await b('Jalankan alikuot B').click();await b('Tampung hasil').click();await f('Refleksi perbandingan').fill('Menilai kelembapan dan rendemen basis kering A dan B.');await b('Simpan perbandingan').click();
+ await f('Tujuan sampel').selectOption('S12 · pembanding disolusi');await b('Alokasikan sampel B').click();await d.getByText('QA-'+k+'/B/S1',{exact:false}).waitFor();await shot(k+'-hasil');evidence.passes.push(k);
+ }
+ const dl=page.waitForEvent('download');await b('Unduh jurnal S11').click();await(await dl).saveAs(path.join(__dirname,'S11-UI-JURNAL.json'));
+ const data=JSON.parse(fs.readFileSync(path.join(__dirname,'S11-UI-JURNAL.json')));for(const r of data.runs){assert.equal(r.phase,'closed');assert.equal(r.passes.length,2);assert(r.passes[0].result.observations.length>0);assert.equal(r.passes[1].result.observations.length,0);assert.equal(r.samples.length,1);}
+ await b('Lihat zona').click();await d.waitFor({state:'hidden'});assert.equal(await page.locator('canvas').count(),1);
+ assert.deepEqual(evidence.errors,[]);evidence.canvas=1;evidence.status='PASS';
+}
+run().catch(async err=>{console.error(stage,err.message);if(page){await shot('diagnosis').catch(()=>{});console.error((await page.locator('body').innerText()).slice(-1600));}evidence.reason=String(err);process.exitCode=1;}).finally(async()=>{fs.writeFileSync(path.join(__dirname,'S11-UI.json'),JSON.stringify(evidence,null,2));await browser?.close();});

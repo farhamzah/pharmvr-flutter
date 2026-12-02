@@ -1,0 +1,4566 @@
+{
+  "schema_version": 1,
+  "standard": "PHVR-INDUSTRIAL-MACHINE-EXPLORER-R01",
+  "scope": "Agent J source, content and named prior/local technical evidence. Latest runtime/staging acceptance belongs to Root/D.",
+  "machine_count": 41,
+  "gate_count_per_machine": 15,
+  "gate_definitions": {
+    "visual_realism": "Realisme visual",
+    "oem_reference_fit": "Kesesuaian referensi OEM",
+    "component_completion": "Kelengkapan komponen",
+    "educational_material": "Materi edukasi",
+    "part_interactivity": "Interaktivitas bagian",
+    "internal_mechanism": "Mekanisme internal",
+    "parameter_control": "Pengaturan parameter",
+    "full_operation": "Pengoperasian lengkap",
+    "process_response": "Respons proses",
+    "troubleshooting": "Troubleshooting",
+    "four_learning_modes": "Empat mode pembelajaran",
+    "obe_integration": "Integrasi OBE",
+    "device_test": "Pengujian perangkat",
+    "scientific_validation": "Validasi ilmiah",
+    "owner_visual_acceptance": "Penerimaan visual Owner"
+  },
+  "status_definitions": {
+    "DRAFT": "Desain atau konten awal tersedia dalam lingkup yang ditunjukkan.",
+    "PARTIAL": "Ada bukti terbatas untuk subbagian. Cek sisa pada record.",
+    "SOURCE": "Bagian atau rujukan teridentifikasi melalui source.",
+    "NOT_RUN": "Belum ada pengujian gate ini dalam lingkup yang dinyatakan.",
+    "PENDING": "Review, kualifikasi atau persetujuan masih dibutuhkan.",
+    "TECH": "Subtes teknis lokal memiliki receipt dan harus dibaca dalam batas lingkup yang tertulis."
+  },
+  "evidence_index": {
+    "W4_INVENTORY": "output/PharmVR-P1-Wave4-20261129/content/machine-inventory.v1.json",
+    "W4_CONTENT": "output/PharmVR-P1-Wave4-20261129/content/CONTENT-QA-RECEIPT.v1.json",
+    "W4_HSG_BROWSER": "output/PharmVR-P1-Wave4-20261129/qa/W4-BROWSER-LEARNING.json",
+    "W4_HSG_ASSESSMENT": "output/PharmVR-P1-Wave4-20261129/qa/W4-BROWSER-assessment-only.json",
+    "W4_FOCUS": "output/PharmVR-P1-Wave4-20261129/qa/S11-S13-FOCUS-PROOF.json",
+    "W5_HSG_MODEL": "output/PharmVR-P1-Wave5-20261129/qa/HSG-W5-GEOMETRY-PROOF.json",
+    "W5_HSG_WORKFLOW": "output/PharmVR-P1-Wave5-20261129/backend-main/qa/HSG-WORKFLOW-MARIA-EVIDENCE.json",
+    "W5_HSG_CONTENT": "output/PharmVR-P1-Wave5-20261129/content/hsg-machine-explorer.v1.json",
+    "W5_CANDIDATE_CONTENT": "output/PharmVR-P1-Wave5-20261129/content/candidate-machine-explorer.v1.json",
+    "W5_SOURCE_CARDS": "output/PharmVR-P1-Wave5-20261129/content/source-observed-cards.md",
+    "BASELINE_REGISTRY": "output/PharmVR-P1-Next-20261129/content/registry.v1.json"
+  },
+  "machinesById": {
+    "receiving": {
+      "id": "receiving",
+      "title": "Meja penerimaan dan label",
+      "title_en": "Sample receiving and labeling bench",
+      "areas": [
+        "rnd",
+        "qc",
+        "warehouse"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "pemindai identitas",
+        "tray tertahan",
+        "label wadah",
+        "rekaman lot"
+      ],
+      "baseline_source_locator": "features/qc-complex-r02/instrumentCatalog.ts",
+      "prior_reference_url": "https://jdih.pom.go.id/view/slide/1564/7/2024/95136b545456a0908f22dbec9f86fcbb",
+      "module_ids": [
+        "S01",
+        "S06",
+        "S08"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "balance_precision": {
+      "id": "balance_precision",
+      "title": "Neraca presisi",
+      "title_en": "Precision balance",
+      "areas": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "pan",
+        "load cell",
+        "tare",
+        "indikator stabil"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/GalleryWeighingBench.tsx",
+      "prior_reference_url": "https://www.mt.com/dam/P5/labtec/02_Analytical_Balances/10_Excellence_Line/RM_XPR_Analytical_and_Comparators_EN.pdf",
+      "module_ids": [
+        "S01",
+        "S03"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "balance_analytical": {
+      "id": "balance_analytical",
+      "title": "Neraca analitik",
+      "title_en": "Analytical balance",
+      "areas": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "pelindung angin",
+        "pan",
+        "tare",
+        "indikator stabil"
+      ],
+      "baseline_source_locator": "features/qc-complex-r02/instrumentCatalog.ts",
+      "prior_reference_url": "https://www.mt.com/dam/P5/labtec/02_Analytical_Balances/10_Excellence_Line/RM_XPR_Analytical_and_Comparators_EN.pdf",
+      "module_ids": [
+        "S01",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S13"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "stability_chamber": {
+      "id": "stability_chamber",
+      "title": "Chamber stabilitas",
+      "title_en": "Stability chamber",
+      "areas": [
+        "rnd",
+        "qc"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "ruang sampel",
+        "rak",
+        "sensor",
+        "pengendali dan logger"
+      ],
+      "baseline_source_locator": "features/qc-complex-r02/instrumentCatalog.ts",
+      "prior_reference_url": "https://jdih.pom.go.id/view/slide/1564/7/2024/95136b545456a0908f22dbec9f86fcbb",
+      "module_ids": [
+        "S02"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "mixer_ibc": {
+      "id": "mixer_ibc",
+      "title": "Mixer IBC",
+      "title_en": "IBC blender",
+      "areas": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "IBC",
+        "penjepit",
+        "poros putar",
+        "outlet",
+        "guard"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/galleryMixing.ts",
+      "prior_reference_url": "https://www.gea.com/en/products/product-handling-systems/contained-materials-handling-systems/ibc-blenders/",
+      "module_ids": [
+        "S03",
+        "S07"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "mixer_drum": {
+      "id": "mixer_drum",
+      "title": "Mixer drum",
+      "title_en": "Drum blender",
+      "areas": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "drum",
+        "penopang",
+        "drive",
+        "pengunci",
+        "outlet"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/galleryMixing.ts",
+      "prior_reference_url": "https://www.gea.com/en/products/product-handling-systems/contained-materials-handling-systems/ibc-blenders/",
+      "module_ids": [
+        "S03"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "mixer_v": {
+      "id": "mixer_v",
+      "title": "Mixer bentuk V",
+      "title_en": "V-blender",
+      "areas": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "dua lengan",
+        "ruang gabung",
+        "drive",
+        "guard",
+        "outlet"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/galleryMixing.ts",
+      "prior_reference_url": "https://www.gea.com/en/products/product-handling-systems/contained-materials-handling-systems/ibc-blenders/",
+      "module_ids": [
+        "S03"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "mill": {
+      "id": "mill",
+      "title": "Penggiling",
+      "title_en": "Mill",
+      "areas": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "hopper",
+        "rotor",
+        "ruang giling",
+        "screen",
+        "outlet"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/granulationPractice.ts",
+      "prior_reference_url": "https://www.lbbohle.com/pharma-machines-processes/grinding-sieving",
+      "module_ids": [
+        "S04",
+        "S05"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "wet_screen": {
+      "id": "wet_screen",
+      "title": "Pengayak basah",
+      "title_en": "Wet sizing screen",
+      "areas": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "hopper",
+        "screen",
+        "penggerak",
+        "bukaan keluar"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/granulationPractice.ts",
+      "prior_reference_url": "https://www.lbbohle.com/pharma-machines-processes/grinding-sieving",
+      "module_ids": [
+        "S04",
+        "S05"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "analytical_sieve": {
+      "id": "analytical_sieve",
+      "title": "Pengayak distribusi ukuran",
+      "title_en": "Analytical sieve shaker",
+      "areas": [
+        "rnd",
+        "qc"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "CANDIDATE",
+      "baseline_part_inventory": [
+        "susunan ayakan",
+        "pengunci",
+        "pan bawah",
+        "penggerak"
+      ],
+      "baseline_source_locator": "features/rd-wave3-stations/practicalCases.ts",
+      "prior_reference_url": "https://www.retsch.com/products/sieving/sieve-shakers/as-200-control/",
+      "module_ids": [
+        "S04",
+        "S06",
+        "S11"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "component_completion": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "four_learning_modes": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      },
+      "target_comparator": "RETSCH AS 200 control, konfigurasi dry sieving dengan stack dan pan penampung"
+    },
+    "hsg": {
+      "id": "hsg",
+      "title": "Granulator geser tinggi",
+      "title_en": "High-shear granulator",
+      "areas": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "CONTENT_REFERENCE_CANDIDATE",
+      "baseline_part_inventory": [
+        "mixing_bowl",
+        "impeller",
+        "chopper",
+        "binder_inlet",
+        "discharge_valve",
+        "motor",
+        "hmi",
+        "safety_interlock",
+        "lid_guard",
+        "load_sensor"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/granulationPractice.ts",
+      "prior_reference_url": "https://www.gea.com/en/products/granulators/high-shear-granulators/high-shear-mixer-granulators/",
+      "module_ids": [
+        "S05",
+        "S14"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W5_HSG_MODEL"
+          ],
+          "scope_or_pending": "Wave 5 geometri dan kontinuitas diperiksa. Kemiripan visual terhadap OEM dan review Owner masih terbuka."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_HSG_CONTENT"
+          ],
+          "scope_or_pending": "Keluarga GEA PMA penggerak bawah dipakai sebagai pembanding. Gambar konfigurasi, proporsi dan material kontak belum disahkan."
+        },
+        "component_completion": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W4_HSG_BROWSER",
+            "W5_HSG_MODEL"
+          ],
+          "scope_or_pending": "Sepuluh titik Wave 4 dan anatomi konten tersedia. Wave 5 menguji bentuk impeler, pencacah dan jalur pengikat/keluar. Pemeriksaan perbagian OEM masih terbuka."
+        },
+        "educational_material": {
+          "status": "TECH",
+          "evidence_ids": [
+            "W5_HSG_CONTENT"
+          ],
+          "scope_or_pending": "Delapan kelompok konten Wave 5 disusun, dengan fungsi, parameter, prosedur, diagnosis, CPOB dan lingkup Assessment tersendiri."
+        },
+        "part_interactivity": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W4_HSG_BROWSER",
+            "W5_HSG_MODEL"
+          ],
+          "scope_or_pending": "Wave 4 membuka fokus dan mempertahankan Canvas melalui desktop/emulasi. Target perubahan mesh Wave 5 harus diperiksa pada browser kandidat akhir."
+        },
+        "internal_mechanism": {
+          "status": "TECH",
+          "evidence_ids": [
+            "W5_HSG_MODEL"
+          ],
+          "scope_or_pending": "Subtes geometri Wave 5 mencatat kontinuitas jalur binder serta keluaran dan bentuk impeler/pencacah lokal. Ini bukti simulasi visual."
+        },
+        "parameter_control": {
+          "status": "TECH",
+          "evidence_ids": [
+            "W5_HSG_WORKFLOW"
+          ],
+          "scope_or_pending": "Konsol sintetis Wave 5 mengikat setpoint dan pengamatan aktual ke ledger Laravel. Kalibrasi ilmiah/rentang masih terbuka."
+        },
+        "full_operation": {
+          "status": "TECH",
+          "evidence_ids": [
+            "W5_HSG_WORKFLOW"
+          ],
+          "scope_or_pending": "Laravel lokal memperlihatkan dosis, observasi, keputusan, pengeluaran tepat sekali dan sampel tertaut. Integrasi browser final dan literasi instrumen fisik perlu bukti masing-masing."
+        },
+        "process_response": {
+          "status": "TECH",
+          "evidence_ids": [
+            "W5_HSG_WORKFLOW"
+          ],
+          "scope_or_pending": "Fixture Laravel memperlihatkan observasi dan transisi tahap saat dosis serta waktu berubah. Model tidak dikalibrasi terhadap alat nyata."
+        },
+        "troubleshooting": {
+          "status": "TECH",
+          "evidence_ids": [
+            "W5_HSG_WORKFLOW",
+            "W5_HSG_CONTENT"
+          ],
+          "scope_or_pending": "Fixture memeriksa alarm, pengakuan, HOLD dan percobaan ulang yang tercatat. Tinjauan ilmiah dari kasus penyimpangan tetap terbuka."
+        },
+        "four_learning_modes": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W4_HSG_BROWSER",
+            "W4_HSG_ASSESSMENT",
+            "W5_HSG_WORKFLOW"
+          ],
+          "scope_or_pending": "Wave 4 menguji browser masing-masing jalur dan Assessment lama. Wave 5 memisahkan paket materi dari konsol dan direct/mode API diuji lokal. Pembuktian final URI belajar, pergantian sesi dan browser perlu receipt kandidat."
+        },
+        "obe_integration": {
+          "status": "TECH",
+          "evidence_ids": [
+            "W5_HSG_WORKFLOW"
+          ],
+          "scope_or_pending": "Trace S05-R04 teknis dari Laravel memiliki bukti lot/sampel dan referensi event. Proyeksi hasil awal tersedia. Skor akademik resmi tetap OFF."
+        },
+        "device_test": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W4_HSG_BROWSER"
+          ],
+          "scope_or_pending": "Desktop dan touch emulasi Wave 4 tersedia. HP/Quest fisik dan performa terukur Wave 5 belum tercakup."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [
+            "W5_HSG_CONTENT"
+          ],
+          "scope_or_pending": "Persetujuan untuk gambar OEM, konfigurasi, formula, rentang, interlock, sinyal endpoint dan atribut mutu belum diberikan."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [
+            "W5_HSG_MODEL"
+          ],
+          "scope_or_pending": "Owner menerima Wave 4 sebagai technical reference prototype. Penerimaan visual final Wave 5 menunggu review."
+        }
+      },
+      "target_comparator": "GEA PMA bottom-drive untuk kelas Pilot, pembanding Glatt VG dan L.B. Bohle GMA."
+    },
+    "fluid_bed_dryer": {
+      "id": "fluid_bed_dryer",
+      "title": "Pengering unggun terfluidisasi",
+      "title_en": "Fluid-bed dryer",
+      "areas": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "pemanas udara",
+        "plenum",
+        "distributor",
+        "mangkuk produk",
+        "filter",
+        "saluran buang"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/granulationPractice.ts",
+      "prior_reference_url": "https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-processors/",
+      "module_ids": [
+        "S05"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "roller_compactor": {
+      "id": "roller_compactor",
+      "title": "Pemadat rol",
+      "title_en": "Roller compactor",
+      "areas": [
+        "rnd",
+        "production"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "CANDIDATE",
+      "baseline_part_inventory": [
+        "hopper",
+        "sekrup umpan",
+        "rol pemadat",
+        "celah rol",
+        "sensor gaya",
+        "jalur pita"
+      ],
+      "baseline_source_locator": "features/rd-wave3-stations/practicalCases.ts",
+      "prior_reference_url": "https://www.lbbohle.com/fileadmin/user_upload/downloads/en/broschueren/lb-bohle-wet-granulation-dry-granulation-brochure-en.pdf",
+      "module_ids": [
+        "S05"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "component_completion": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "four_learning_modes": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      },
+      "target_comparator": "L.B. Bohle BRC 25, konfigurasi roll gap dan pengumpan sekrup. BRC 100 hanya pembanding produksi."
+    },
+    "powder_flow": {
+      "id": "powder_flow",
+      "title": "Penguji alir serbuk",
+      "title_en": "Powder flow tester",
+      "areas": [
+        "rnd",
+        "qc"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "CANDIDATE",
+      "baseline_part_inventory": [
+        "hopper",
+        "lubang alir",
+        "wadah",
+        "timer",
+        "pengukur yang relevan"
+      ],
+      "baseline_source_locator": "features/rd-wave3-stations/practicalCases.ts",
+      "prior_reference_url": "https://doi.usp.org/USPNF/USPNF_M99885_02_01.html",
+      "module_ids": [
+        "S06"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "component_completion": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "four_learning_modes": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      },
+      "target_comparator": "SOTAX PF1, varian pembelajaran aliran melalui orifis. Pengukuran sudut tumpukan adalah mode/metode lain."
+    },
+    "bulk_tap_density": {
+      "id": "bulk_tap_density",
+      "title": "Penguji densitas curah dan ketuk",
+      "title_en": "Bulk and tapped density tester",
+      "areas": [
+        "rnd",
+        "qc"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "CANDIDATE",
+      "baseline_part_inventory": [
+        "silinder ukur",
+        "dudukan",
+        "penggerak ketuk",
+        "penghitung"
+      ],
+      "baseline_source_locator": "features/rd-wave3-stations/practicalCases.ts",
+      "prior_reference_url": "https://test.usp.org/harmonization-standards/pdg/general-chapters/bulk-density-and-tapped-density-of-powers",
+      "module_ids": [
+        "S06"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "component_completion": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "four_learning_modes": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      },
+      "target_comparator": "SOTAX TD1 sebagai acuan perangkat ketuk, dengan pembacaan bulk awal menggunakan prosedur yang disahkan."
+    },
+    "moisture_loss": {
+      "id": "moisture_loss",
+      "title": "Penguji susut massa atau kelembapan",
+      "title_en": "Moisture/loss-on-drying workstation",
+      "areas": [
+        "rnd",
+        "qc"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "CANDIDATE",
+      "baseline_part_inventory": [
+        "pan",
+        "unit pemanas",
+        "indikator massa",
+        "tampilan metode"
+      ],
+      "baseline_source_locator": "features/rd-wave3-stations/practicalCases.ts",
+      "prior_reference_url": "https://efi.kemkes.go.id/",
+      "module_ids": [
+        "S06"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "component_completion": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "four_learning_modes": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      },
+      "target_comparator": "METTLER TOLEDO HE53 halogen moisture analyzer sebagai varian termogravimetri pembanding. Metode kompendial oven dapat berbeda."
+    },
+    "tablet_press": {
+      "id": "tablet_press",
+      "title": "Mesin kempa tablet putar",
+      "title_en": "Rotary tablet press",
+      "areas": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "hopper",
+        "feed frame",
+        "turret",
+        "punch atas",
+        "punch bawah",
+        "die",
+        "rol kompresi",
+        "ejektor",
+        "guard"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/tabletPressParts.ts",
+      "prior_reference_url": "https://www.fette-compacting.com/en/production-solutions/tablet-presses/i-series",
+      "module_ids": [
+        "S05",
+        "S07",
+        "S14"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "capsule_filler": {
+      "id": "capsule_filler",
+      "title": "Mesin pengisi kapsul",
+      "title_en": "Capsule filler",
+      "areas": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "magazine",
+        "orientasi cangkang",
+        "stasiun pemisah",
+        "penakar",
+        "stasiun penutup",
+        "keluaran"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/formulation.ts",
+      "prior_reference_url": "https://www.syntegon.com/solutions/pharma/capsule-filling-machines/gkf-selection-series/",
+      "module_ids": [
+        "S08"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "coating_pan": {
+      "id": "coating_pan",
+      "title": "Pan penyalut tablet",
+      "title_en": "Perforated tablet coating pan",
+      "areas": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "drum berlubang",
+        "baffle",
+        "spray gun",
+        "inlet udara",
+        "exhaust",
+        "HMI"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/machinePractice.ts",
+      "prior_reference_url": "https://www.lbbohle.com/pharma-machines-processes/pharma-tablet-coating-systems/filmcoater-bfc",
+      "module_ids": [
+        "S10",
+        "S14"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "sugar_pan": {
+      "id": "sugar_pan",
+      "title": "Pan penyalut gula",
+      "title_en": "Sugar coating pan",
+      "areas": [
+        "rnd",
+        "production"
+      ],
+      "scale_ref": "pilot-production",
+      "baseline_status": "CANDIDATE",
+      "baseline_part_inventory": [
+        "pan",
+        "pengarah bahan",
+        "saluran cairan",
+        "udara proses",
+        "kontrol tahap"
+      ],
+      "baseline_source_locator": "features/rd-wave3-stations/practicalCases.ts",
+      "prior_reference_url": "https://efi.kemkes.go.id/",
+      "module_ids": [
+        "S10"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "component_completion": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "four_learning_modes": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_CANDIDATE_CONTENT"
+          ],
+          "scope_or_pending": "Pembanding OEM/metode, anatomi dan empat proyeksi konten tersedia. Verifikasi model yang berjalan dan otorisasi server tetap dibutuhkan."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      },
+      "target_comparator": "IMA GS konfigurasi sugar coating dengan pengeringan udara. Gallo menjadi pembanding geometri pan historis, Freund LDCS pembanding laboratorium."
+    },
+    "fluid_bed_coater": {
+      "id": "fluid_bed_coater",
+      "title": "Penyalut unggun terfluidisasi",
+      "title_en": "Fluid-bed coater",
+      "areas": [
+        "rnd"
+      ],
+      "scale_ref": "pilot",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "plenum",
+        "pelat distributor",
+        "mangkuk inti",
+        "sisipan",
+        "nozel",
+        "filter",
+        "port sampel",
+        "HMI"
+      ],
+      "baseline_source_locator": "features/rnd-equipment-next/parts.json",
+      "prior_reference_url": "https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-processors/",
+      "module_ids": [
+        "S11"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W4_FOCUS"
+          ],
+          "scope_or_pending": "Chrome lokal Wave 4 memverifikasi fokus distributor S11-FBC yang nyata pada Canvas yang sama. Perangkat dan bagian lain perlu uji per target."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W4_FOCUS"
+          ],
+          "scope_or_pending": "Materi Training terpisah teruji saat fokus distributor. Klaim empat mode penuh masih terbuka."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "spray_dryer": {
+      "id": "spray_dryer",
+      "title": "Pengering semprot",
+      "title_en": "Spray dryer",
+      "areas": [
+        "rnd"
+      ],
+      "scale_ref": "lab-comparator",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "pompa umpan",
+        "atomizer",
+        "ruang pengering",
+        "siklon",
+        "kolektor",
+        "filter",
+        "HMI"
+      ],
+      "baseline_source_locator": "features/rnd-equipment-next/parts.json",
+      "prior_reference_url": "https://www.buchi.com/en/spray-drying",
+      "module_ids": [
+        "S11"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W4_FOCUS"
+          ],
+          "scope_or_pending": "Wave 4 shell Assessment S11-SD tampil dengan label operasional. Otorisasi/pengoperasian lengkap perlu bukti tersendiri."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "hardness": {
+      "id": "hardness",
+      "title": "Alat uji gaya pecah tablet",
+      "title_en": "Tablet breaking-force tester",
+      "areas": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "rahang pembeban",
+        "dudukan",
+        "sensor gaya",
+        "layar"
+      ],
+      "baseline_source_locator": "features/qc-complex-r02/instrumentCatalog.ts",
+      "prior_reference_url": "https://doi.usp.org/USPNF/USPNF_M99937_02_01.html",
+      "module_ids": [
+        "S07",
+        "S09"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "friability": {
+      "id": "friability",
+      "title": "Friabilator",
+      "title_en": "Friabilator",
+      "areas": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "drum",
+        "sekat pengangkat",
+        "sumbu putar",
+        "penghitung putaran",
+        "panel"
+      ],
+      "baseline_source_locator": "features/qc-complex-r02/instrumentCatalog.ts",
+      "prior_reference_url": "https://www.sotax.com/physicaltesting",
+      "module_ids": [
+        "S09"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "disintegration": {
+      "id": "disintegration",
+      "title": "Penguji waktu hancur",
+      "title_en": "Disintegration tester",
+      "areas": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "basket rack",
+        "tabung",
+        "bak",
+        "penggerak naik-turun",
+        "panel"
+      ],
+      "baseline_source_locator": "features/qc-complex-r02/instrumentCatalog.ts",
+      "prior_reference_url": "https://www.sotax.com/physicaltesting",
+      "module_ids": [
+        "S09"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "dissolution": {
+      "id": "dissolution",
+      "title": "Penguji disolusi",
+      "title_en": "Dissolution tester",
+      "areas": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "bejana",
+        "paddle/basket sesuai metode",
+        "penggerak",
+        "pengendali suhu",
+        "titik sampel",
+        "panel"
+      ],
+      "baseline_source_locator": "features/qc-complex-r02/instrumentCatalog.ts",
+      "prior_reference_url": "https://doi.usp.org/USPNF/USPNF_M99470_03_03.html",
+      "module_ids": [
+        "S12"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "hplc": {
+      "id": "hplc",
+      "title": "Kromatograf cair",
+      "title_en": "High-performance liquid chromatograph",
+      "areas": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "reservoir",
+        "pompa",
+        "autosampler",
+        "kolom",
+        "detektor",
+        "kromatogram"
+      ],
+      "baseline_source_locator": "features/qc-complex-r02/instrumentCatalog.ts",
+      "prior_reference_url": "https://www.agilent.com/cs/library/usermanuals/Public/G1367-90014_HiP-ALS_USR_EN.pdf",
+      "module_ids": [
+        "S02",
+        "S12"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "uvvis": {
+      "id": "uvvis",
+      "title": "Spektrofotometer UV-Vis",
+      "title_en": "UV-Vis spectrophotometer",
+      "areas": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "sumber cahaya",
+        "pemilih panjang gelombang",
+        "ruang sampel",
+        "detektor",
+        "spektrum"
+      ],
+      "baseline_source_locator": "features/qc-complex-r02/instrumentCatalog.ts",
+      "prior_reference_url": "https://www.agilent.com/library/brochures/5990-7789EN_Cary_60_UV-Vis_Brochure.pdf",
+      "module_ids": [
+        "S02",
+        "S12"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "ph_meter": {
+      "id": "ph_meter",
+      "title": "pH meter",
+      "title_en": "pH meter",
+      "areas": [
+        "rnd",
+        "qc"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "elektrode",
+        "ruang sampel",
+        "sensor suhu jika diterapkan",
+        "panel"
+      ],
+      "baseline_source_locator": "features/qc-complex-r02/instrumentCatalog.ts",
+      "prior_reference_url": "https://efi.kemkes.go.id/",
+      "module_ids": [],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "s13_basis_mixer": {
+      "id": "s13_basis_mixer",
+      "title": "Stasiun penyiapan basis",
+      "title_en": "Base preparation station",
+      "areas": [
+        "rnd"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "neraca",
+        "wadah",
+        "pemanas",
+        "pengaduk",
+        "sensor fase/suhu model"
+      ],
+      "baseline_source_locator": "features/rd-wave3-machines/machineRun.ts",
+      "prior_reference_url": "https://digicollections.net/phint/pdf/b/6.2.1.7.Rectal-preparations.pdf",
+      "module_ids": [
+        "S13"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W4_FOCUS"
+          ],
+          "scope_or_pending": "Wave 4 mengecek tautan packet berisi identitas cetakan terpisah dan bagian bejana/chiller. Siklus fisik perangkat tidak dijalankan ulang."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "s13_mold_supp": {
+      "id": "s13_mold_supp",
+      "title": "Cetakan suppositoria 10 rongga",
+      "title_en": "Ten-cavity suppository mold",
+      "areas": [
+        "rnd"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "sisipan torpedo",
+        "rongga bernomor",
+        "pelat",
+        "tray pelepasan"
+      ],
+      "baseline_source_locator": "features/rnd-equipment-next/parts.json",
+      "prior_reference_url": "https://digicollections.net/phint/pdf/b/6.2.1.7.Rectal-preparations.pdf",
+      "module_ids": [
+        "S13"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W4_FOCUS"
+          ],
+          "scope_or_pending": "Wave 4 mengecek tautan packet berisi identitas cetakan terpisah dan bagian bejana/chiller. Siklus fisik perangkat tidak dijalankan ulang."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "s13_mold_ovu": {
+      "id": "s13_mold_ovu",
+      "title": "Cetakan ovula 10 rongga",
+      "title_en": "Ten-cavity ovule mold",
+      "areas": [
+        "rnd"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "sisipan ovoid",
+        "rongga bernomor",
+        "pelat",
+        "tray pelepasan"
+      ],
+      "baseline_source_locator": "features/rnd-equipment-next/parts.json",
+      "prior_reference_url": "https://efi.kemkes.go.id/",
+      "module_ids": [
+        "S13"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W4_FOCUS"
+          ],
+          "scope_or_pending": "Wave 4 mengecek tautan packet berisi identitas cetakan terpisah dan bagian bejana/chiller. Siklus fisik perangkat tidak dijalankan ulang."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "mini_chiller": {
+      "id": "mini_chiller",
+      "title": "Alat pendingin cetakan",
+      "title_en": "Mold chiller",
+      "areas": [
+        "rnd"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "ruang pendingin",
+        "pintu",
+        "rak",
+        "sensor",
+        "panel"
+      ],
+      "baseline_source_locator": "features/rnd-equipment-next/parts.json",
+      "prior_reference_url": "https://efi.kemkes.go.id/",
+      "module_ids": [
+        "S13"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "PARTIAL",
+          "evidence_ids": [
+            "W4_FOCUS"
+          ],
+          "scope_or_pending": "Wave 4 mengecek tautan packet berisi identitas cetakan terpisah dan bagian bejana/chiller. Siklus fisik perangkat tidak dijalankan ulang."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "blister_machine": {
+      "id": "blister_machine",
+      "title": "Mesin pengemas blister",
+      "title_en": "Blister packaging machine",
+      "areas": [
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "web umpan",
+        "forming",
+        "feeder",
+        "sealer",
+        "cutter",
+        "reject"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/GalleryPrimaryMachines.tsx",
+      "prior_reference_url": "https://www.uhlmann.de/dam/jcr%3A1c3618d0-88f3-4031-90e8-5361a0fb59eb/setcard-BEC400-en.pdf",
+      "module_ids": [],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "strip_machine": {
+      "id": "strip_machine",
+      "title": "Mesin pengemas strip",
+      "title_en": "Strip packaging machine",
+      "areas": [
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "dua jalur film",
+        "feeder",
+        "rol sealing",
+        "cutter",
+        "reject"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/GalleryPrimaryMachines.tsx",
+      "prior_reference_url": "https://www.romaco.com/products/strips-pouches-rigid-tubes",
+      "module_ids": [],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "cartoner": {
+      "id": "cartoner",
+      "title": "Mesin pengemas karton",
+      "title_en": "Cartoner",
+      "areas": [
+        "production",
+        "gallery"
+      ],
+      "scale_ref": "production",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "majalah karton",
+        "feeder leaflet",
+        "konveyor",
+        "pusher",
+        "cek isi",
+        "reject"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/machinePractice.ts",
+      "prior_reference_url": "https://www.uhlmann.de/dam/jcr%3A1c3618d0-88f3-4031-90e8-5361a0fb59eb/setcard-BEC400-en.pdf",
+      "module_ids": [],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "syrup_tank": {
+      "id": "syrup_tank",
+      "title": "Tangki formulasi sirup",
+      "title_en": "Syrup formulation tank",
+      "areas": [
+        "gallery"
+      ],
+      "scale_ref": "pilot",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "tangki",
+        "pengaduk",
+        "jalur sirkulasi",
+        "sensor",
+        "katup transfer"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/formulation.ts",
+      "prior_reference_url": "https://jdih.pom.go.id/view/slide/1564/7/2024/95136b545456a0908f22dbec9f86fcbb",
+      "module_ids": [],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "vacuum_mixer": {
+      "id": "vacuum_mixer",
+      "title": "Mixer vakum",
+      "title_en": "Vacuum mixer",
+      "areas": [
+        "gallery"
+      ],
+      "scale_ref": "pilot",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "bejana",
+        "scraper",
+        "homogenizer",
+        "jalur vakum",
+        "pengukur tekanan",
+        "interlock manway"
+      ],
+      "baseline_source_locator": "features/learning-gallery-r01/formulation.ts",
+      "prior_reference_url": "https://jdih.pom.go.id/view/slide/1564/7/2024/95136b545456a0908f22dbec9f86fcbb",
+      "module_ids": [],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "lims": {
+      "id": "lims",
+      "title": "Terminal LIMS/R&D",
+      "title_en": "Laboratory information terminal",
+      "areas": [
+        "rnd",
+        "qc",
+        "qa"
+      ],
+      "scale_ref": "bench",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "daftar sampel",
+        "rekam hasil asli",
+        "status review",
+        "riwayat koreksi"
+      ],
+      "baseline_source_locator": "features/qc-complex-r02/instrumentCatalog.ts",
+      "prior_reference_url": "https://jdih.pom.go.id/view/slide/1564/7/2024/95136b545456a0908f22dbec9f86fcbb",
+      "module_ids": [
+        "S02",
+        "S09",
+        "S12",
+        "S14"
+      ],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "warehouse_handling": {
+      "id": "warehouse_handling",
+      "title": "Peralatan angkut gudang",
+      "title_en": "Warehouse handling equipment",
+      "areas": [
+        "warehouse"
+      ],
+      "scale_ref": "warehouse",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "fork",
+        "kemudi",
+        "titik ambil/taruh",
+        "label lokasi",
+        "indikator beban"
+      ],
+      "baseline_source_locator": "components/warehouse",
+      "prior_reference_url": "https://jdih.pom.go.id/view/slide/1564/7/2024/95136b545456a0908f22dbec9f86fcbb",
+      "module_ids": [],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    },
+    "qa_facility_checks": {
+      "id": "qa_facility_checks",
+      "title": "Peralatan cek fasilitas QA",
+      "title_en": "QA facility verification instruments",
+      "areas": [
+        "qa"
+      ],
+      "scale_ref": "facility",
+      "baseline_status": "SOURCE_OBSERVED",
+      "baseline_part_inventory": [
+        "sumber ukur",
+        "sensor",
+        "identitas lokasi",
+        "hasil cek",
+        "logger"
+      ],
+      "baseline_source_locator": "components/qa",
+      "prior_reference_url": "https://jdih.pom.go.id/view/slide/1564/7/2024/95136b545456a0908f22dbec9f86fcbb",
+      "module_ids": [],
+      "quality_gates": {
+        "visual_realism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu perbandingan visual as-built dengan model acuan untuk bagian, proporsi dan penggunaan."
+        },
+        "oem_reference_fit": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu acuan atau metode tersedia. Perlu verifikasi tipe, bagian yang dimodelkan dan gambar yang sesuai."
+        },
+        "component_completion": {
+          "status": "SOURCE",
+          "evidence_ids": [
+            "W4_INVENTORY"
+          ],
+          "scope_or_pending": "Bagian target terdaftar. Verifikasi mesh, lokasi, material, orientasi dan keterbacaan satu per satu."
+        },
+        "educational_material": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Kartu kerja menguraikan aksi, anatomi dan risiko. Materi interaktif lengkap membutuhkan perangkat berjalan."
+        },
+        "part_interactivity": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu pemilihan mesh bagian nyata, fokus, orbit, dan kembali ke posisi aman."
+        },
+        "internal_mechanism": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu inspeksi tampilan internal yang tepat terhadap mekanisme alat."
+        },
+        "parameter_control": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan unit, setpoint versus aktual dan kontrol sesuai manual/model yang dipilih."
+        },
+        "full_operation": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu jalankan urutan mesin, kesiapan, penghentian, hasil dan rekam kerja."
+        },
+        "process_response": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu bandingkan hasil dua kondisi pada percobaan yang dapat ditelusuri."
+        },
+        "troubleshooting": {
+          "status": "DRAFT",
+          "evidence_ids": [
+            "W5_SOURCE_CARDS"
+          ],
+          "scope_or_pending": "Contoh penyimpangan dan bukti pembeda tersedia. Perlu buktikan selama operasi."
+        },
+        "four_learning_modes": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Buktikan mode dan jalur hosting berizin, termasuk penolakan akses langsung dalam Assessment."
+        },
+        "obe_integration": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Pemetaan mengacu pada registry bila ada. Integrasi evidence server dan dashboard perlu dicek per mesin."
+        },
+        "device_test": {
+          "status": "NOT_RUN",
+          "evidence_ids": [],
+          "scope_or_pending": "Perangkat fisik, input VR dan kenyamanan masih perlu uji dengan target yang sesuai."
+        },
+        "scientific_validation": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu validator, metode, referensi dan kadaluwarsa versi, unit, rentang, kondisi alarm serta model respons."
+        },
+        "owner_visual_acceptance": {
+          "status": "PENDING",
+          "evidence_ids": [],
+          "scope_or_pending": "Perlu review visual Owner atas build dan mesin yang tepat."
+        }
+      }
+    }
+  }
+}

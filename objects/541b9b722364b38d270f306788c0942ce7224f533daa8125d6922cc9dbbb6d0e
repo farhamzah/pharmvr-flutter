@@ -1,0 +1,113 @@
+{
+  "scope": "Simulasi placebo lokal B07. Status melekat pada implementasi dan bukti yang disebut.",
+  "items": [
+    {
+      "id": 1,
+      "item": "Kapasitas dan volume kerja",
+      "status": "PARTIAL",
+      "source": "Matriks-kapasitas.csv (B06); particle-b02/experiment.ts; tablet-b03/trial.ts; coating-b05/study.ts; particle-b06/study.ts",
+      "decision": "B02/B03/B05/B06 memeriksa batas konfigurasi, massa, densitas atau volume sesuai masing-masing profil. Muatan awal dan pertambahan volume fase basah dijaga pada pan wet-v2.",
+      "pending": "Batas mesin, volume kerja insert dan rentang trial tetap terpisah. Penyetaraan formula nyata dan kualifikasi konfigurasi menunggu ahli.",
+      "evidence": "B02-NERACA.json, DOMAIN.json, S10-DOMAIN.json, S11-DOMAIN.json"
+    },
+    {
+      "id": 2,
+      "item": "Homogenitas per posisi sampling",
+      "status": "VERIFIED EXISTING",
+      "source": "tablet-b03/trial.ts: develop, SIM-B03/1 → placebo-b07",
+      "decision": "Atas, tengah dan bawah mendapat ID sampel serta respons penanda per lot; RSD dihitung dari tiga respons yang sama dengan model lama. Massa tercatat gabungan.",
+      "pending": "Kesesuaian lokasi, metode penarikan sampel, dan respons penanda terhadap pengujian laboratorium perlu validasi.",
+      "evidence": "B07-SCIENCE-RECEIPT.json"
+    },
+    {
+      "id": 3,
+      "item": "Variasi antarunit IPC tablet",
+      "status": "PARTIAL",
+      "source": "tablet-b03/trial.ts: Recipe.ipcMassMg, develop",
+      "decision": "Pada trial baru, formulator dapat mencatat massa placebo per tablet. Massa sampel didebit sesuai jumlahnya. Bila kosong, keluaran menyebut massa nominal seragam. Ketebalan dan gaya pecah mempertahankan respons sintetis versi lama.",
+      "pending": "Belum ada distribusi variasi massa empiris. Input contoh dan respons model memerlukan validasi agar dapat ditafsirkan ilmiah.",
+      "evidence": "B07-SCIENCE-RECEIPT.json, DOMAIN.json"
+    },
+    {
+      "id": 4,
+      "item": "Hold-up dan kehilangan bahan",
+      "status": "PARTIAL",
+      "source": "tablet-b03/trial.ts: Recipe.trappedMg; capsule-b04/experiment.ts; particle-b06/study.ts",
+      "decision": "Catatan tertahan tablet bersifat opsional dan dibatasi saldo setelah hasil, sampel dan kehilangan. Jika kosong saldo belum dipisah. Kapsul dan rekayasa partikel mempertahankan fraksi tertahan dan hilang.",
+      "pending": "Pemulihan bahan dan kontribusi alat sesungguhnya memerlukan pengukuran dan rekonsiliasi fisik.",
+      "evidence": "B07-SCIENCE-RECEIPT.json, S08-DOMAIN.json, S11-DOMAIN.json"
+    },
+    {
+      "id": 5,
+      "item": "Capping dan sticking",
+      "status": "PARTIAL",
+      "source": "tablet-b03/trial.ts: capRisk, stickRisk",
+      "decision": "Dua kecenderungan dalam profil B07 dapat ditampilkan bersama. Perhitungan reject historis tetap memakai mekanisme dominan untuk mencegah hitung ganda.",
+      "pending": "Keduanya keluaran model placebo, diagnosis fisik dan koefisien belum divalidasi.",
+      "evidence": "B07-SCIENCE-RECEIPT.json, DOMAIN.json"
+    },
+    {
+      "id": 6,
+      "item": "Sampling kapsul yang representatif",
+      "status": "PARTIAL",
+      "source": "capsule-b04/experiment.ts: systematic-before-grading-v2; qa/science/verify.cjs",
+      "decision": "Profil v2 mengambil sampel berdasarkan urutan unit sebelum grading; IPC tetap mencakup unit tidak memenuhi kondisi. Histori lama tetap memakai prosedur lamanya.",
+      "pending": "Representativitas populasi dan rencana sampling resmi memerlukan persetujuan ahli.",
+      "evidence": "S08-DOMAIN.json, S10-DOMAIN.json"
+    },
+    {
+      "id": 7,
+      "item": "Pertumbuhan lapisan sugar coating",
+      "status": "PARTIAL",
+      "source": "coating-b05/study.ts: wet-v2, layers, totals",
+      "decision": "Lima fase menambah padatan, memisahkan cairan, menghitung pertambahan dan memeriksa volume puncak fase basah.",
+      "pending": "Batas volume dan model massa masih perlu pembandingan dengan proses nyata untuk kesetaraan dimensi produk.",
+      "evidence": "S11-DOMAIN.json"
+    },
+    {
+      "id": 8,
+      "item": "Penyimpangan khusus sugar coating",
+      "status": "PARTIAL",
+      "source": "coating-b05/study.ts: deviation; qa/science/check.cjs",
+      "decision": "Tahap gula dapat menghasilkan kembar, belang atau kusam; investigasi dicatat sebelum pelepasan keluaran trial lokal.",
+      "pending": "Kondisi pemicu dan hubungan sebab harus diperiksa formulator ahli.",
+      "evidence": "S11-DOMAIN.json"
+    },
+    {
+      "id": 9,
+      "item": "Alokasi sampel dan hasil pengujian",
+      "status": "VERIFIED EXISTING",
+      "source": "coating-b05/study.ts: allocate, consume, record-reference; particle-b06/study.ts: sample",
+      "decision": "Alokasi mendebit unit atau massa yang tersedia. Referensi eksternal hanya dapat dicatat sesudah konsumsi yang sesuai. Satu referensi tidak menghasilkan nilai uji. Histori tested lama tetap terbaca.",
+      "pending": "Verifikasi hasil instrumen, validasi berkas atau tanda tangan pengampu masih terbuka.",
+      "evidence": "B07-SCIENCE-RECEIPT.json, S10-DOMAIN.json"
+    },
+    {
+      "id": 10,
+      "item": "Parameter numerik fluid-bed coating dan spray drying",
+      "status": "PARTIAL",
+      "source": "Matriks-kapasitas.csv (B06); particle-b06/study.ts: balance, standard, configurations",
+      "decision": "Parameter setelan ordinal dipertahankan; laju umpan dan penguapan serta durasi numerik berasal dari model pendidikan versi S11-AIR-PLACEBO/1.",
+      "pending": "Konversi ke suhu, debit udara, tekanan atomisasi atau setelan OEM pada dua mesin memerlukan konfigurasi dan validasi tambahan.",
+      "evidence": "S11-DOMAIN.json"
+    },
+    {
+      "id": 11,
+      "item": "Pembandingan satu faktor dan beberapa faktor",
+      "status": "VERIFIED EXISTING",
+      "source": "particle-b06/study.ts: comparison, advance; tablet-b03/trial.ts: develop",
+      "decision": "Dua alikuot S11 dibandingkan dari setelan sebenarnya. Jurnal mengidentifikasi ulangan, satu faktor, atau perubahan bersama. Perubahan multifaktor tidak mengisolasi pengaruh tunggal.",
+      "pending": "Rancangan DoE, pengulangan biologis/statistis dan inferensi kausal memerlukan protokol yang disetujui.",
+      "evidence": "B07-SCIENCE-RECEIPT.json, S11-DOMAIN.json"
+    },
+    {
+      "id": 12,
+      "item": "Data placebo, kandungan API dan pelepasan",
+      "status": "PARTIAL",
+      "source": "capsule-b04/experiment.ts; particle-b06/study.ts: Balance.encapsulation; coating-b05/study.ts: sample",
+      "decision": "Identitas bahan, neraca, alokasi ke S12 dan model fisik bersifat lokal. Nilai efisiensi enkapsulasi tetap null. Referensi pengujian tidak menghasilkan kadar atau profil pelepasan.",
+      "pending": "Kadar dan disolusi memerlukan pengukuran, metode dan dataset terotorisasi sebelum pemakaian ilmiah.",
+      "evidence": "S08-DOMAIN.json, S10-DOMAIN.json, S11-DOMAIN.json"
+    }
+  ]
+}

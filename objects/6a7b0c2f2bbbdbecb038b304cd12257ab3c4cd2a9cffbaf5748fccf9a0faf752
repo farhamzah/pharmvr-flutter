@@ -1,0 +1,82 @@
+const assert=require('node:assert/strict');
+const {readFileSync,writeFileSync}=require('node:fs');
+const {createHash}=require('node:crypto');
+const path=require('node:path');
+const vm=require('node:vm');
+const ts=require('E:/Flutter/pharmvrpro/output/PharmVR-P1-Wave13-20261130/xr/node_modules/typescript');
+
+const observed=[];
+const readSource=relative=>readFileSync(path.join('E:/Flutter/pharmvrpro/output/PharmVR-P1-Wave13-20261130',relative),'utf8');
+const wmsPath='xr/src/features/warehouse-complex-r01/wms.ts';
+const secondaryPath='xr/src/features/secondary-factory-r01/secondary/model.ts';
+function controller(relative){
+  const js=ts.transpileModule(readSource(relative),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText;
+  const exports={};
+  vm.runInNewContext(js,{exports,structuredClone},{filename:relative,timeout:1000});
+  return exports;
+}
+
+const deviceDate='2026-11-30T03:00:00.000Z';
+const secondary=controller(secondaryPath);
+let packing=secondary.createState('2192bf27-b43c-4d71-a534-828d6eaf85cc','Practice','missing_leaflet');
+const recipe=secondary.RECIPE;
+function act(action,expected=true){
+  packing=secondary.transition(packing,action,deviceDate);
+  assert.equal(packing.events.at(-1).accepted,expected,action.type+': '+packing.feedback);
+}
+act({type:'handover',destination:'FG_QUARANTINE',documents:true},false);
+for(const item of Object.keys(secondary.CLEARANCE))act({type:'inspect_clearance',item});
+act({type:'confirm_clearance'});
+act({type:'secondary_hatch',open:true});
+act({type:'receive_blister',batch:recipe.batch,status:'TRANSFER_APPROVED',quantity:recipe.issued.blister});
+act({type:'secondary_hatch',open:false});
+act({type:'scan',material:'blister',code:recipe.batch});
+act({type:'scan',material:'carton',code:recipe.carton,artwork:recipe.artwork});
+act({type:'scan',material:'leaflet',code:recipe.leaflet});
+act({type:'set_coding',batch:recipe.batch,expiry:recipe.expiry,barcode:recipe.barcode});
+act({type:'challenge',observation:'ejected'});
+act({type:'start'});
+act({type:'cycle'});
+const ipc=kind=>({type:'ipc',kind,weight:recipe.sampleWeight,blisterCount:recipe.blistersPerCarton,code:recipe.barcode,intact:true});
+act({type:'collect_sample',kind:'first',unitId:packing.units[0].id});
+act({type:'place_sample'});
+act(ipc('first'));
+act({type:'start'});
+for(let cycles=0;cycles<=recipe.target+1&&secondary.acceptedCount(packing)<recipe.target;cycles++){
+  act({type:'cycle'});
+  const pending=secondary.pendingRejects(packing);
+  if(pending.length){
+    assert.equal(pending[0].fault,'MISSING_LEAFLET');
+    act({type:'segregate',unitId:pending[0].id,destination:'accepted',reason:'MISSING_LEAFLET'},false);
+    act({type:'segregate',unitId:pending[0].id,destination:'reject',reason:'MISSING_LEAFLET'});
+    act({type:'start'});
+  }
+}
+assert.equal(secondary.acceptedCount(packing),recipe.target);
+const finalUnit=packing.units.find(row=>row.destination==='accepted');
+act({type:'collect_sample',kind:'final',unitId:finalUnit.id});
+act({type:'place_sample'});
+act(ipc('final'));
+act({type:'return_sample'});
+act({type:'reconcile',counts:secondary.countsFor(packing)});
+for(let count=0;count<recipe.target/recipe.perCase;count++)act({type:'case_pack',quantity:recipe.perCase});
+act({type:'palletize',batch:recipe.batch,cases:packing.cases});
+act({type:'document',batch:recipe.batch,operator:'SYN-OPERATOR',note:'Uji controller pada Wave 13.'});
+act({type:'handover',destination:'FG_QUARANTINE',documents:true});
+assert.strictEqual(packing.goodsStatus,'FINISHED GOODS — KARANTINA');
+assert(packing.events.every(event=>event.batch_id===recipe.batch&&event.official_assessment===false));
+observed.push({
+  step:'secondary_controller_cycle',scope:'SOURCE_CONTROLLER_LOCAL_SYNTHETIC',
+  accepted:secondary.acceptedCount(packing), rejected:packing.units.filter(unit=>unit.destination==='rejected').length,
+  sampled:packing.units.filter(unit=>unit.destination==='sample').length, cases:packing.cases,
+  events:packing.events.length, handover:packing.goodsStatus, reconciliation:secondary.countsFor(packing),
+});
+
+const data={
+  schema:'PHVR-TABLET-HANDOVER-1',scenario:packing.scenario,training_reference:recipe.batch,
+  source_revision:packing.revision,packaging_cases:packing.cases,
+  units:packing.units.map(({id,destination,leaflet})=>({id,destination,leaflet})),
+  actions:packing.events.filter(e=>e.accepted).map(e=>({sequence:e.sequence,kind:e.action==='ipc'?'ipc_'+e.payload.kind:e.action})),
+  counts:secondary.countsFor(packing),
+};
+writeFileSync(path.join(__dirname,'packing-bpr.json'),JSON.stringify({id:packing.runId,data},null,2)+'\n');

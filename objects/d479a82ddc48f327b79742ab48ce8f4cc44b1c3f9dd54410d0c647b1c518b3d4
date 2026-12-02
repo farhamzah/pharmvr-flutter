@@ -1,0 +1,95 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { createRequire } = require('node:module');
+
+const xr = path.resolve(__dirname, '..', 'xr');
+const xrRequire = createRequire(path.join(xr, 'package.json'));
+const typescript = xrRequire('typescript');
+const three = xrRequire('three');
+const moduleFile = path.join(xr, 'src/features/machine-explorer-r01/hsgGeometry.ts');
+const source = typescript.transpileModule(fs.readFileSync(moduleFile, 'utf8'), {
+  compilerOptions: { module: typescript.ModuleKind.CommonJS, target: typescript.ScriptTarget.ES2022 },
+}).outputText;
+const moduleObject = { exports: {} };
+new Function('module', 'exports', 'require', source)(moduleObject, moduleObject.exports, id => {
+  assert.equal(id, 'three');
+  return three;
+});
+const { HSG_BINDER_LINE, HSG_NOZZLE_TIP, HSG_OUTLET_HEAD, HSG_OUTLET_DROP, HSG_OUTLET_RECEIVER,
+  HSG_TRANSFER_DURATION, HSG_MATERIAL_PARTICLES, makeSweptImpellerBlade, makeChopperHead,
+  moveHsgGranule } = moduleObject.exports;
+
+const blade = makeSweptImpellerBlade();
+const vertices = blade.getAttribute('position');
+const index = [...blade.index.array];
+const edges = new Map();
+const a = new three.Vector3();
+const b = new three.Vector3();
+const c = new three.Vector3();
+const normal = new three.Vector3();
+let signedVolume = 0;
+for (let t = 0; t < index.length; t += 3) {
+  const ids = index.slice(t, t + 3);
+  a.fromBufferAttribute(vertices, ids[0]);
+  b.fromBufferAttribute(vertices, ids[1]);
+  c.fromBufferAttribute(vertices, ids[2]);
+  signedVolume += a.dot(normal.crossVectors(b, c)) / 6;
+  for (const [v1, v2] of [[ids[0], ids[1]], [ids[1], ids[2]], [ids[2], ids[0]]]) {
+    const key = Math.min(v1, v2) + ':' + Math.max(v1, v2);
+    edges.set(key, 1 + (edges.get(key) ?? 0));
+  }
+}
+assert.ok([...edges.values()].every(count => count === 2), 'Impeller blade has to be a closed surface');
+assert.ok(signedVolume > 0, 'Blade indices must run outwards');
+
+function ringCenter(at) {
+  const centre = new three.Vector3();
+  for (let i = at; i < at + 8; i++) centre.add(a.fromBufferAttribute(vertices, i));
+  return centre.divideScalar(8);
+}
+const root = ringCenter(0);
+const tip = ringCenter(vertices.count - 8);
+const sweep = Math.atan2(tip.z, tip.x) - Math.atan2(root.z, root.x);
+const maxRadius = Math.max(...Array.from({ length: vertices.count }, (_, i) => Math.hypot(vertices.getX(i), vertices.getZ(i))));
+assert.ok(sweep < -.40);
+assert.ok(tip.y > root.y);
+assert.ok(maxRadius < .50, 'Blade extends outside the displayed vessel clearance');
+
+const chopper = makeChopperHead();
+chopper.computeBoundingBox();
+const chopperSize = chopper.boundingBox.getSize(new three.Vector3());
+assert.ok(chopperSize.y > .28 && chopperSize.z < .05 && chopperSize.z > .02);
+assert.ok(chopper.getAttribute('position').count > 100, 'Chopper requires a shaped plate with bevel thickness');
+assert.deepEqual(HSG_OUTLET_HEAD.at(-1), HSG_OUTLET_DROP[0]);
+assert.equal(HSG_OUTLET_DROP.at(-1)[0], HSG_OUTLET_RECEIVER[0]);
+assert.equal(HSG_OUTLET_DROP.at(-1)[2], HSG_OUTLET_RECEIVER[2]);
+assert.equal(HSG_BINDER_LINE.at(-1)[0], HSG_NOZZLE_TIP[0]);
+assert.equal(HSG_BINDER_LINE.at(-1)[2], HSG_NOZZLE_TIP[2]);
+
+const start = new three.Vector3(0, 1.31, .18);
+const target = new three.Vector3();
+assert.equal(moveHsgGranule(0, 0, start, target).distanceTo(start), 0);
+const head = moveHsgGranule(0, .42, start, target).clone();
+assert.ok(head.x < -.49 && head.y > 1.11);
+const drop = moveHsgGranule(0, 1.17, start, target).clone();
+assert.ok(Math.abs(drop.x - HSG_OUTLET_RECEIVER[0]) < .025 && drop.y < 1);
+assert.equal(moveHsgGranule(HSG_MATERIAL_PARTICLES - 1, .42, start, target).distanceTo(start), 0);
+for (let i = 0; i < HSG_MATERIAL_PARTICLES; i++) {
+  const end = moveHsgGranule(i, HSG_TRANSFER_DURATION, start, target);
+  const spillDistance = Math.hypot(end.x - HSG_OUTLET_RECEIVER[0], end.z - HSG_OUTLET_RECEIVER[2]);
+  assert.ok(spillDistance < .20 && end.y > .40 && end.y < .50);
+}
+
+const proof = {
+  status: 'PASS',
+  scope: 'Three.js geometry and virtual motion continuity. No calibrated dimensions or process measurements.',
+  impeller: { closedEdges: edges.size, vertices: vertices.count, triangles: index.length / 3, maxRadius, sweepRadians: sweep, positiveVolume: signedVolume },
+  chopper: { vertices: chopper.getAttribute('position').count, size: chopperSize.toArray() },
+  binderAndChute: { sharedRadiusAxes: true, transferStartsInVessel: true, particlesRemainInsideReceiver: HSG_MATERIAL_PARTICLES,
+    sampledChuteHead: head.toArray(), sampledVerticalDrop: drop.toArray() },
+};
+fs.writeFileSync(path.join(__dirname, 'HSG-W5-GEOMETRY-PROOF.json'), JSON.stringify(proof, null, 2) + '\n');
+blade.dispose();
+chopper.dispose();
+console.log(JSON.stringify(proof));

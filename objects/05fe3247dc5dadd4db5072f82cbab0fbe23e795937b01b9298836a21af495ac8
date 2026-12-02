@@ -1,0 +1,181 @@
+from hashlib import sha256
+import json
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WAVE4 = ROOT.parent / "PharmVR-P1-Wave4-20261129"
+ARCHIVE = ROOT.parent / "PharmVR-Laporan-P1-Wave5-2026-11-29.zip"
+members = {}
+
+
+def hash_file(path):
+    with path.open("rb") as stream:
+        digest = sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def read_json(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def include(path, name=None):
+    assert path.is_file(), path
+    entry = name or path.relative_to(ROOT).as_posix()
+    assert members.get(entry, path) == path, entry
+    members[entry] = path
+
+
+def write_manifest(name, data):
+    path = ROOT / name
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    include(path)
+
+
+for path in ROOT.glob("*.md"):
+    include(path)
+include(ROOT / "START-WAVE5-REVIEW.ps1")
+
+content = ROOT / "content"
+for name, digest in read_json(content / "CONTENT-QA-RECEIPT.v1.json")["output_sha256"].items():
+    path = content / name
+    assert hash_file(path) == digest, name
+    include(path)
+include(content / "CONTENT-QA-RECEIPT.v1.json")
+for name in ("registry.v1.json", "evidence-definitions.v1.json"):
+    include(ROOT.parent / "PharmVR-P1-Next-20261129" / "content" / name, "referensi-akademik/" + name)
+include(WAVE4 / "content/machine-inventory.v1.json", "referensi-akademik/machine-inventory.v1.json")
+
+qa = ROOT / "qa"
+browser = read_json(qa / "W5-BROWSER-ASSESSMENT.json")
+assert browser["status"] == "PASS" and not browser["assessment"]["official_grade"]
+tracker = read_json(content / "machine-quality-tracker.v1.json")
+evidence = tracker["evidence_index"]
+evidence["W5_REVIEW_BROWSER"] = "qa/W5-BROWSER-ASSESSMENT.json"
+hsg = tracker["machinesById"]["hsg"]["quality_gates"]
+for name, state, detail in (
+    ("four_learning_modes", "TECH", "Empat mode dijalankan pada Chrome lokal. Selama Assessment, permintaan materi ditolak."),
+    ("parameter_control", "TECH", "Setpoint dan aktual Practice berubah. Masukan Assessment diproses melalui Laravel."),
+):
+    hsg[name] = {"status": state, "evidence_ids": ["W5_REVIEW_BROWSER"], "scope_or_pending": detail}
+candidate_receipt = qa / "W5-CANDIDATE-BROWSER.json"
+if candidate_receipt.is_file():
+    candidates = read_json(candidate_receipt)
+    assert candidates["status"] == "PASS"
+    evidence["W5_CANDIDATE_BROWSER"] = "qa/W5-CANDIDATE-BROWSER.json"
+    for check in candidates["completed"]:
+        if not check.startswith("candidate_model_input_response_pause:"):
+            continue
+        machine = check.split(":", 1)[1]
+        gates = tracker["machinesById"][machine]["quality_gates"]
+        for name, state, detail in (
+            ("visual_realism", "PARTIAL", "Tampilan latihan direkam. Perbandingan dimensi dan penerimaan Owner masih terbuka."),
+            ("educational_material", "PARTIAL", "Paket khusus alat tersedia. Practice ditampilkan dan dijalankan di browser."),
+            ("full_operation", "TECH", "Latihan sintetis mencapai hasil dan dapat dijeda serta dilanjutkan."),
+            ("process_response", "PARTIAL", "Pembacaan hasil tercatat pada akhir latihan sintetis. Validasi belum dilakukan."),
+            ("four_learning_modes", "PARTIAL", "Explorer, Training dan Practice tersedia. Assessment mandiri belum terhubung ke server."),
+            ("device_test", "PARTIAL", "Chrome desktop diuji. HP dan Quest fisik belum diuji."),
+        ):
+            gates[name] = {"status": state, "evidence_ids": ["W5_CANDIDATE_BROWSER"], "scope_or_pending": detail}
+assert len(tracker["machinesById"]) == 41
+assert sum(len(item["quality_gates"]) for item in tracker["machinesById"].values()) == 615
+write_manifest("TRACKER-MESIN-WAVE5-TERVERIFIKASI.json", tracker)
+
+for path in (ROOT / "qa").iterdir():
+    if path.is_file() and "ATTEMPT" not in path.name and path.suffix.lower() in {".cjs", ".json", ".md", ".png", ".webm", ".py"}:
+        include(path)
+
+xr = ROOT / "xr"
+before_xr = WAVE4 / "xr"
+live = {path.relative_to(xr).as_posix(): path for path in (xr / "src").rglob("*") if path.is_file()}
+prior = {path.relative_to(before_xr).as_posix(): path for path in (before_xr / "src").rglob("*") if path.is_file()}
+for name in ("review-wave5.html", "review-gateway.ts", "vite.config.ts", "tsconfig.wave4.qa.json"):
+    live[name] = xr / name
+    if (before_xr / name).is_file():
+        prior[name] = before_xr / name
+changes = []
+for name in sorted(live.keys() | prior.keys()):
+    current, parent = live.get(name), prior.get(name)
+    after = hash_file(current) if current else None
+    before = hash_file(parent) if parent else None
+    if after != before:
+        changes.append({"path": name, "before_sha256": before, "after_sha256": after})
+        if current:
+            include(current)
+write_manifest("XR-WAVE5-SOURCE-MANIFEST.json", {
+    "parent": "PharmVR P1 Wave 4 local reference",
+    "parent_source_manifest_sha256": hash_file(WAVE4 / "XR-WAVE4-SOURCE-MANIFEST.json"),
+    "changes": changes,
+})
+
+normal = ROOT / "xr-normal-build-final"
+assets = sorted(path for path in normal.rglob("*") if path.is_file())
+assert (normal / "index.html").is_file()
+assert not any("review-wave5" in path.name.lower() for path in assets)
+for path in assets:
+    if path.suffix in {".js", ".html"}:
+        data = path.read_bytes()
+        assert not any(mark in data for mark in (
+            b"/__phvr/wave5", b"PHVR_HSG_ASSESSMENT_2", b"candidate-machine-explorer",
+        )), path
+write_manifest("XR-WAVE5-NORMAL-BUILD-MANIFEST.json", {
+    "scope": "Local static build with Wave 5 review and QA flags disabled",
+    "review_entry_and_contract_markers_absent": True,
+    "files": [
+        {"path": path.relative_to(normal).as_posix(), "bytes": path.stat().st_size, "sha256": hash_file(path)}
+        for path in assets
+    ],
+})
+
+backend = ROOT / "backend-main"
+backend_manifest = backend / "WAVE5-BACKEND-MANIFEST.json"
+include(backend_manifest)
+payload = read_json(backend_manifest)
+for row in payload["application_delta"] + payload["qa_delta"]:
+    path = backend / row["path"]
+    assert hash_file(path) == row["after_sha256"], path
+    include(path)
+for name in ("qa/run_mariadb.py", "qa/db_readback.php"):
+    include(backend / name)
+
+student = ROOT / "student-app"
+for path in student.iterdir():
+    if path.is_file() and path.suffix in {".md", ".json", ".png", ".cjs", ".txt"}:
+        include(path)
+for path in student.glob("*.zip"):
+    include(path)
+android = read_json(student / "ANDROID-WAVE5-APK.json")
+apk = student / "PharmVR-Student-Android-Wave5-Debug.apk"
+assert hash_file(apk) == android["sha256"] and apk.stat().st_size == android["size"], apk
+
+required = {"00-MULAI-DI-SINI.md", "qa/VALIDASI-WAVE5.md", "qa/HSG-W5-VISUAL-BROWSER.json",
+            "qa/W5-HSG-MECHANISM.webm", "content/module-case-tracker.v1.json",
+            "qa/W5-BROWSER-ASSESSMENT.json", "qa/W5-HSG-TRAINING-ASSESSMENT.webm",
+            "qa/W5-CANDIDATE-BROWSER.json", "student-app/STUDENT-WAVE5-BROWSER.json",
+            "student-app/ANDROID-WAVE5-APK.json"}
+assert required <= members.keys(), required - members.keys()
+entries = {
+    name: {"bytes": path.stat().st_size, "sha256": hash_file(path)}
+    for name, path in sorted(members.items())
+}
+temporary = ARCHIVE.with_suffix(".zip.building")
+with ZipFile(temporary, "w", ZIP_DEFLATED, compresslevel=6) as package:
+    for name, path in sorted(members.items()):
+        package.write(path, name)
+    package.writestr("BUNDLE-MANIFEST.json", json.dumps({
+        "wave": 5,
+        "scope": "Local review evidence. Installed dependencies, databases, secrets and credentials excluded.",
+        "runtime_workspace": str(ROOT),
+        "entries": entries,
+    }, ensure_ascii=False, indent=2) + "\n")
+with ZipFile(temporary) as package:
+    assert package.testzip() is None
+    assert len(package.namelist()) == len(entries) + 1
+    for name, row in entries.items():
+        assert sha256(package.read(name)).hexdigest() == row["sha256"], name
+temporary.replace(ARCHIVE)
+print(json.dumps({"zip": str(ARCHIVE), "entries": len(entries) + 1,
+                  "bytes": ARCHIVE.stat().st_size, "sha256": hash_file(ARCHIVE)}))

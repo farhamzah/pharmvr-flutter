@@ -1,0 +1,185 @@
+"""Bind the final local release, evidence and Office deliverables without deploying."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+from xml.etree import ElementTree as ET
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+W9 = Path(__file__).resolve().parents[1]
+W8 = W9.with_name('PharmVR-P1-Wave8-20261130')
+P0 = W9.with_name('PharmVR-P0-RnD-20261128')
+OUT = W9.parent / 'PharmVR-Laporan-Wave9-2026-11-30.zip'
+MASTER = 'PharmVR-Master-Wave9-2026-11-30.xlsx'
+PDF = 'PharmVR-Laporan-Wave9-2026-11-30.pdf'
+SCOPES = ('xr/src', 'xr/vite.config.ts', 'backend-main/app',
+          'student-app/web-source/lib', 'student-app/web-source/test')
+DIST = {'learning': 'release/stg-01-xr/dist', 'assessment': 'release/stg-02-xr/dist',
+        'student': 'release/stg-03-student/dist'}
+
+
+def read(path):
+    return json.loads((W9 / path).read_text(encoding='utf-8-sig'))
+
+
+def store(path, payload):
+    (W9 / path).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+
+def digest(path):
+    with path.open('rb') as data:
+        return sha256(data.read()).hexdigest()
+
+
+def source_tree(root, scope):
+    target = root / scope
+    leaves = [target] if target.is_file() else sorted(target.rglob('*'))
+    return {leaf.relative_to(root).as_posix(): leaf for leaf in leaves if leaf.is_file() and not leaf.is_symlink()
+            and not leaf.name.startswith('.env') and not any(part in {'__pycache__', 'storage', '.dart_tool'}
+                                                            for part in leaf.relative_to(root).parts)}
+
+
+def source_delta():
+    changes = {}
+    assets = {}
+    for scope in SCOPES:
+        parent = source_tree(W8, scope)
+        final = source_tree(W9, scope)
+        for key in sorted(parent.keys() | final.keys()):
+            old = digest(parent[key]) if key in parent else None
+            new = digest(final[key]) if key in final else None
+            if old != new:
+                changes[key] = {'before_sha256': old, 'after_sha256': new}
+                if new is not None:
+                    assets['source-wave9/' + key] = final[key]
+    assert all(row['after_sha256'] is not None for row in changes.values())
+    assert not any('/database/migrations/' in name for name in changes)
+    return changes, assets
+
+
+def distribution(path):
+    base = W9 / path
+    leaves = {leaf.relative_to(base).as_posix(): {'sha256': digest(leaf), 'bytes': leaf.stat().st_size}
+              for leaf in sorted(base.rglob('*')) if leaf.is_file() and not leaf.is_symlink()}
+    compact = ''.join(row['sha256'] + '  ' + key + '\n' for key, row in sorted(leaves.items()))
+    return {'path': path, 'files': len(leaves), 'sha256': sha256(compact.encode()).hexdigest(),
+            'index_sha256': leaves['index.html']['sha256'], 'manifest': leaves}
+
+
+def marker(base, marker):
+    return [str(path.relative_to(base).as_posix()) for path in sorted(base.rglob('*.js'))
+            if marker.encode() in path.read_bytes()]
+
+
+def boundaries():
+    learning = W9 / DIST['learning']
+    review = W9 / DIST['assessment']
+    data = learning / 'rnd-learning/machines/education.json'
+    card_count = len(json.loads(data.read_text(encoding='utf-8')))
+    assert card_count == 10
+    assert not (review / 'rnd-learning').exists() and not (learning / 'rnd-assessment-assets').exists()
+    assert not (review / 'rnd-learning-assets').exists()
+    assert not marker(learning, 'PHVR_RND_OPERATOR_RECORD_1')
+    assert not marker(learning, '/operator-records')
+    assert marker(review, 'PHVR_RND_OPERATOR_RECORD_1') and marker(review, '/operator-records')
+    assert not marker(review, 'W9.Vessel.SIM-FILL-A') or not marker(review, 'Mulai praktik')
+    return {'status': 'PASS_W9_BUILD_AUDIENCE_BOUNDARY',
+            'learning_cards': card_count, 'learning_operator_records': 'ABSENT',
+            'reviewer_operator_records': 'PRESENT', 'reviewer_learning_assets': 'ABSENT'}
+
+
+def verify_workbook():
+    ns = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+    with ZipFile(W9 / MASTER) as artifact:
+        assert artifact.testzip() is None
+        names = artifact.namelist()
+        workbook = ET.fromstring(artifact.read('xl/workbook.xml'))
+        sheets = [sheet.attrib['name'] for sheet in workbook.findall('s:sheets/s:sheet', ns)]
+        assert len(sheets) == 16 and {'RPS asli', 'Modul 14', 'Rubrik 72', 'Formula', 'Perangkat'}.issubset(sheets)
+        assert len([name for name in names if re.fullmatch(r'xl/media/image[0-9]*\.(png|jpeg)', name)]) == 4
+        for name in names:
+            if re.fullmatch(r'xl/worksheets/sheet[0-9]+.xml', name):
+                sheet = ET.fromstring(artifact.read(name))
+                assert not sheet.findall('.//s:c[@t="e"]', ns)
+    return {'workbook': MASTER, 'number_of_sheets': len(sheets), 'rps_scan_pages_embedded': 4,
+            'excel_error_cells': 0}
+
+
+def evidence_paths():
+    requested = [
+        '00-MULAI-DI-SINI.md', 'START-WAVE9-REVIEW.ps1', MASTER, PDF, 'W9-SOURCE-DELTA.json',
+        'release/W9-LOCAL-BUILDS.json', 'release/d/STG01-SAFE-OUTCOME.json',
+        'release/d/STG01-SMOKE-DIAGNOSIS.md', 'content/W8-MACHINE-EDUCATION.json',
+        'content/W8-VALIDASI-ILMIAH-DAN-AKADEMIK.md', 'backend-main/W9-BACKEND-MANIFEST.json',
+        'backend-main/qa/W9-operator-evidence-native-result.json', 'backend-main/qa/W9-operator-own-raw.json',
+        'backend-main/qa/W9-receipt-faculty-result.json', 'backend-main/qa/W9-criterion-case-matrix.json',
+        'student-app/STUDENT-WAVE9-ANDROID-APK.json', 'student-app/STUDENT-WAVE9-PHYSICAL-TEST.md',
+        'student-app/STUDENT-WAVE9-TYPED-READBACK.json', 'student-app/STUDENT-WAVE9-WEB-BUILD.json',
+        'qa/W9-ASSET-SEPARATION.json', 'qa/W9-COMPILED-WORKBENCH.json',
+        'qa/W9-COMPILED-LEARNING-OBSERVED.json', 'qa/W9-COMPILED-WORKBENCH-ATTEMPT-01.json',
+        'qa/W9-XR-SOURCE-PROOF.json', 'qa/W9-XR-activity-object-browser-result.json',
+        'qa/W9-XR-DEVICE-RESULT.json', 'qa/W9-XR-DEVICE-RESULT-STATIONS.json',
+        'qa/W9-XR-LEGACY-STATION-TIMEOUT-RETEST.json',
+        'qa/W9-XR-DEVICE-RESULT-DENSITY.json', 'qa/W9-XR-DEVICE-RESULT-PRESS-ARM.json',
+        'qa/W9-STG01-POST-ROLLBACK-HTTPS.json', 'qa/W9-workbook-verification.json',
+    ]
+    items = {name: W9 / name for name in requested}
+    for name in ('W9-DEMONSTRASI.webm', 'W9-VIDEO.json', 'W9-FBD-PART.png', 'W9-HSG-TRAINING.png',
+                 'W9-HPLC-OPERASI.png', 'W9-ROLLER.png', 'W9-XR-press-capping.png', 'W9-XR-practice-S02-COMPAT.png',
+                 'W9-XR-practice-S06-FOUR-METHODS.png', 'W9-XR-cardboard-density-paused.png', 'W9-S07-PRACTICE.png',
+                 'W9-S02-COMPAT-OPERATOR-RECORDS.png', 'W9-S07-PRESS-OPERATOR-RECORDS.png',
+                 'W9-STUDENT-RESULT.png', 'W9-Excel-ringkasan.png'):
+        file = W9 / 'qa' / name
+        if file.is_file():
+            items['qa/' + name] = file
+    items['sumber/RPS_Unpad_Sediaan_Solid_asli.pdf'] = P0 / 'input/references/RPS_Unpad_Sediaan_Solid_asli.pdf'
+    return items
+
+
+def main():
+    proof = read('qa/W9-report-data.json')
+    stage = read('qa/W9-STG01-POST-ROLLBACK-HTTPS.json')
+    run = read('qa/W9-COMPILED-WORKBENCH.json')
+    earliest = read('qa/W9-COMPILED-WORKBENCH-ATTEMPT-01.json')
+    assert proof['counts'] == {'focus': 33, 'focusTarget': 33, 'wave9Pairs': 43, 'verifiedPairs': 51,
+                               'openPairs': 49, 'verifiedCriteria': 37, 'equipment': 41}
+    assert not stage['private_gate_observed'] and stage['public_parent_verified']
+    assert run['status'] == 'PASS' and run['officialScore'] is None
+    assert 'student_reads_own_object_attempt' in run['phases']
+    assert 's02_operator_records_and_checkpoint_restore_after_reload' in run['phases']
+    builds = {scope: distribution(path) for scope, path in DIST.items()}
+    assert all(builds[key]['sha256'] == run['inputs'][key] for key in DIST)
+    assert all(builds[key]['sha256'] == earliest['inputs'][key] for key in ('learning', 'student'))
+    assert 'live_handoff_compiled_explorer_training_practice_s07' in earliest['phases'] and not earliest['errors']
+    store('qa/W9-COMPILED-LEARNING-OBSERVED.json', {
+        'status': 'PASS_SCOPED_LEARNING_PHASE', 'inputs': {name: earliest['inputs'][name] for name in ('learning', 'student')},
+        'phases': earliest['phases'][:3], 'source': 'W9-COMPILED-WORKBENCH-ATTEMPT-01.json',
+        'later_attempt_stop': earliest['problem'], 'scope': 'Exact Learning + Student build, before an independent Assessment selector stop.',
+    })
+    store('qa/W9-ASSET-SEPARATION.json', boundaries())
+    store('qa/W9-workbook-verification.json', verify_workbook())
+    store('release/W9-LOCAL-BUILDS.json', {'status': 'LOCAL_REVIEW_ONLY', 'official_grade_available': False,
+                                         'stg01': 'ROLLED_BACK_W7', 'stg02': 'HOLD', 'stg03': 'HOLD',
+                                         'production': 'HOLD', 'builds': builds})
+    changes, source_leaves = source_delta()
+    store('W9-SOURCE-DELTA.json', {'base': W8.name, 'count': len(changes), 'changes': changes})
+    files = evidence_paths() | source_leaves
+    assert all(file.is_file() for file in files.values())
+    for path in files:
+        assert not path.startswith('runtime/') and '.env' not in path
+    index = {name: {'bytes': path.stat().st_size, 'sha256': digest(path)} for name, path in sorted(files.items())}
+    with ZipFile(OUT, 'w', compression=ZIP_DEFLATED, compresslevel=6) as bundle:
+        for name, path in sorted(files.items()):
+            bundle.write(path, arcname=name)
+        bundle.writestr('SHA256-INDEX.json', json.dumps(index, indent=2, ensure_ascii=False) + '\n')
+    with ZipFile(OUT) as bundle:
+        assert bundle.testzip() is None and len(bundle.namelist()) == len(index) + 1
+        assert all(sha256(bundle.read(name)).hexdigest() == row['sha256'] for name, row in index.items())
+    print(json.dumps({'archive': str(OUT), 'files': len(index) + 1, 'source_changes': len(changes),
+                      'bytes': OUT.stat().st_size, 'sha256': digest(OUT)}))
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,47 @@
+@extends('layouts.admin')
+@section('title', __('users_ux.users').' · PharmVR Studio')
+@section('header', request('role') === 'student' ? __('users_ux.students') : __('users_ux.users'))
+@section('content')
+@include('admin.users.ux-style')
+@include('admin.users.list-style')
+@php
+ $students=request('role')==='student';
+ $t=fn($id,$en)=>app()->getLocale()==='en'?$en:$id;
+ $reset=route('admin.users.index',$students?['role'=>'student']:[]);
+ $search=trim((string)request('search',''));
+ $actor=auth()->user();
+@endphp
+<div class="usu usu-users">
+ <header class="usu-users-heading"><div><div class="usu-users-title"><h2>{{ $students?$t('Data mahasiswa','Student directory'):__('users_ux.users') }}</h2><span class="usu-users-total">{{ $users->total() }}</span></div><p>{{ $t('Temukan pengguna, perbarui profil, dan buka aktivitas belajarnya.','Find users, update profiles, and open their learning activity.') }}</p></div><a class="usu-button primary" href="{{ route('admin.users.create') }}"><span aria-hidden="true">＋</span>{{ __('users_ux.add') }}</a></header>
+ <form class="usu-users-filter" action="{{ route('admin.users.index') }}" method="GET">
+  <div class="usu-users-search"><label for="user-search">{{ __('users_ux.search') }}</label><div class="usu-users-input"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" id="user-search" name="search" value="{{ request('search') }}" placeholder="{{ __('users_ux.search_placeholder') }}" autocomplete="off"><button type="button" class="usu-users-clear" data-clear-search aria-label="{{ $t('Kosongkan pencarian','Clear search') }}" @if($search==='') hidden @endif>×</button></div></div>
+  <div class="usu-users-role"><label for="user-role">{{ __('users_ux.role') }}</label><select id="user-role" name="role"><option value="all">{{ __('users_ux.all_roles') }}</option>@foreach(['student','instructor','admin','super_admin','user'] as $role)<option value="{{ $role }}" @selected(request('role')===$role)>{{ __('users_ux.'.$role) }}</option>@endforeach</select></div>
+  <div class="usu-users-filter-actions"><button class="usu-button primary" type="submit">{{ $t('Cari','Search') }}</button><a class="usu-button" href="{{ $reset }}">{{ $t('Atur ulang','Reset') }}</a></div>
+ </form>
+ <div class="usu-users-results" role="status"><p>@if($users->total()>0){{ $t('Menampilkan','Showing') }} <strong>{{ $users->firstItem() }}–{{ $users->lastItem() }}</strong> {{ $t('dari','of') }} <strong>{{ $users->total() }}</strong> {{ $students?$t('mahasiswa','students'):$t('pengguna','users') }}@else{{ $t('Belum ada hasil yang sesuai','No matching results') }}@endif</p>@if($search!=='')<span class="usu-users-query">{{ $t('Pencarian','Search') }}: <strong>{{ $search }}</strong></span>@endif</div>
+ <div class="usu-list usu-users-table">
+ @if($users->isEmpty())<div class="usu-empty"><div class="usu-users-empty-icon" aria-hidden="true">⌕</div><h3>{{ __('users_ux.empty') }}</h3><p>{{ __('users_ux.empty_help') }}</p><a class="usu-button" href="{{ $reset }}">{{ $t('Atur ulang pencarian','Reset search') }}</a></div>
+ @else
+ <table><caption class="sr-only">{{ $students?__('users_ux.students'):__('users_ux.users') }}</caption><colgroup><col class="identity"><col class="academic"><col class="status"><col class="date"><col class="actions"></colgroup><thead><tr><th scope="col">{{ $students?__('users_ux.student'):__('users_ux.identity') }}</th><th scope="col">{{ $students?'NIM':__('users_ux.role') }}</th><th scope="col">{{ __('users_ux.status') }}</th><th scope="col">{{ __('users_ux.registered') }}</th><th scope="col">{{ __('users_ux.actions') }}</th></tr></thead><tbody>
+ @foreach($users as $user)
+ @php
+  $locked=$user->isSuperAdmin()&&!$actor->isSuperAdmin();
+  $learner=in_array($user->role,['student','user'],true);
+  $nim=$user->profile?->nim; $hasNim=$nim!==null&&trim((string)$nim)!=='';
+ @endphp
+ <tr><td class="usu-users-identity"><div class="usu-person">@include('admin.users.avatar',['photoUser'=>$user,'large'=>false])<div class="usu-users-name"><strong>{{ $user->name }}</strong><p class="usu-users-email">{{ $user->email }}</p><span class="usu-users-id">ID {{ $user->id }}</span></div></div></td>
+ <td class="usu-users-academic" data-label="{{ $students?'NIM':__('users_ux.role') }}">@if($students)<span class="{{ $hasNim?'usu-users-nim':'usu-users-unavailable' }}">{{ $hasNim?$nim:$t('Belum diisi','Not provided') }}</span>@else{{ in_array($user->role,['student','instructor','admin','super_admin','user'],true)?__('users_ux.'.$user->role):($user->role?:__('users_ux.unknown')) }}@endif</td>
+ <td class="usu-users-status" data-label="{{ __('users_ux.status') }}"><span class="usu-badge {{ in_array($user->status,['active','pending','suspended','inactive'],true)?$user->status:'' }}"><i aria-hidden="true"></i>{{ in_array($user->status,['active','pending','suspended','inactive'],true)?__('users_ux.'.$user->status):__('users_ux.unknown') }}</span></td><td class="usu-users-date" data-label="{{ __('users_ux.registered') }}">{{ $user->created_at?->locale(app()->getLocale())->translatedFormat('d M Y') ?? __('users_ux.unknown') }}</td>
+ <td class="usu-row-actions"><div class="usu-users-actions">
+ @if(($pendingApprovals ?? collect())->has($user->id))<a class="usu-button primary small" href="{{ route('admin.student-onboarding.index', ['student_id' => $user->id]) }}" aria-label="{{ __('onboarding.review_registration').' '.$user->name }}">{{ __('onboarding.review_registration') }}</a>@endif
+ @if(!$locked)<a class="usu-button small" href="{{ route('admin.users.edit',$user) }}" aria-label="{{ __('users_ux.edit').' '.$user->name }}">{{ __('users_ux.edit') }}</a>@else<span class="usu-badge">{{ __('users_ux.limited') }}</span>@endif
+ @if($learner)@can('view-monitoring')<a class="usu-users-journey" href="{{ route('admin.learning-journey',['student_id'=>$user->id]) }}" aria-label="{{ __('users_ux.journey').' '.$user->name }}">{{ __('users_ux.journey') }}<span aria-hidden="true">↗</span></a>@endcan @endif
+ <details class="usu-more usu-users-more" name="user-actions"><summary aria-label="{{ $t('Opsi akun','Account options').' '.$user->name }}" title="{{ __('users_ux.more') }}"><span aria-hidden="true">•••</span></summary><div class="usu-users-menu"><p class="usu-users-menu-title">{{ $t('Kelola akun','Manage account') }}</p>
+ @if($learner && $actor->isAdmin())<a class="usu-link" href="{{ route('admin.reporting.user-report',$user) }}">{{ __('users_ux.report') }}</a>@endif
+ @if(!$locked)<form method="POST" action="{{ route('admin.users.force-logout',$user) }}" onsubmit='return confirm(@json(__("users_ux.revoke_confirm")))'>@csrf<button class="usu-button small" type="submit">{{ __('users_ux.revoke') }}</button></form><p class="usu-help">{{ __('users_ux.revoke_help') }}</p>@if($user->id!==auth()->id())<div class="usu-users-danger"><p class="usu-help">{{ __('users_ux.delete_help') }}</p><form method="POST" action="{{ route('admin.users.destroy',$user) }}" onsubmit='return confirm(@json(__("users_ux.delete_confirm")))'>@csrf @method('DELETE')<button class="usu-delete" type="submit">{{ __('users_ux.delete') }}</button></form></div>@endif @else<p class="usu-help">{{ __('users_ux.protected_help') }}</p>@endif
+ </div></details></div></td></tr>
+ @endforeach</tbody></table>@endif</div>
+ @if($users->hasPages())<nav class="usu-pagination" aria-label="{{ __('users_ux.page') }}">@if($users->onFirstPage())<span aria-disabled="true">← {{ __('users_ux.previous') }}</span>@else<a href="{{ $users->previousPageUrl() }}">← {{ __('users_ux.previous') }}</a>@endif<span>{{ __('users_ux.page') }} {{ $users->currentPage() }} {{ __('users_ux.of') }} {{ $users->lastPage() }}</span>@if($users->hasMorePages())<a href="{{ $users->nextPageUrl() }}">{{ __('users_ux.next') }} →</a>@else<span aria-disabled="true">{{ __('users_ux.next') }} →</span>@endif</nav>@endif
+ <details class="usu-context"><summary>{{ __('users_ux.connections') }}</summary><div><p>{{ __('users_ux.connection_help') }}</p><p>{{ __('users_ux.status_help') }}</p></div></details>
+</div>
+@endsection

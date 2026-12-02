@@ -1,0 +1,34 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),Module=require('node:module'),bundle=require('../../xr/node_modules/esbuild');
+function load(relative){
+ const c=bundle.buildSync({entryPoints:[path.resolve(__dirname,'../../xr/src/features',relative)],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text;
+ const m=new Module(__filename);m._compile(c,__filename);return m.exports;
+}
+const {replay}=load('tablet-b03/trial.ts'),{summary,eligible}=load('capsule-b04/experiment.ts');
+const results=[],negative=[],check=(name,cb)=>{assert.throws(cb);negative.push(name);};
+const clone=o=>JSON.parse(JSON.stringify(o));
+for(const [num,scenario] of ['normal','tooling','vakum','variasi','aliran','pengunci','rusak','tertahan','basah','kering'].entries()){
+ const inherited=['basah','kering'].includes(scenario);
+ const log=inherited?JSON.parse(fs.readFileSync(path.join(__dirname,'TRIAL-'+scenario+'.json'))):{version:1,origin:{route:'langsung',grams:2500,density:.5,lot:'B04-DEMO-'+num},events:[]};
+ const formula=inherited?'granule':'premix',prior=replay(log),src=eligible(prior,formula).at(-1),at=()=>replay(log),current=()=>at().capsules.runs.at(-1);
+ const q={source:src.id,formula,size:'0',tool:scenario==='tooling'?'1':'0',issued:'SH-A'+num,excipient:'INERT-X',count:24,equivalents:26,componentMg:100,targetMg:250,weighedMg:3900,density:.5,tareMg:92,ipc:3,tolerance:6,clean:true,verified:true,note:'Bahan simulasi untuk studi volume',fault:inherited||scenario==='tooling'?'normal':scenario};
+ const push=request=>{const e={id:'capsule-'+(log.events.length+1),kind:'capsule',request};const next={...log,events:[...log.events,e]};const s=replay(next);assert.deepEqual(s,replay(clone(next)));log.events.push(e);return s;};
+ if(num===0){check('lot asing',()=>push({action:'prepare',plan:{...q,source:'asing'}}));check('massa timbang salah',()=>push({action:'prepare',plan:{...q,weighedMg:3000}}));check('volume terlalu besar',()=>push({action:'prepare',plan:{...q,size:'2'}}));check('status pembersihan',()=>push({action:'prepare',plan:{...q,clean:false}}));}
+ push({action:'prepare',plan:q});const id=current().id,step=action=>push({action,run:id});
+ assert.equal(Math.round((src.remaining-at().study.materials.find(m=>m.id===src.id).remaining)*1000),2600);
+ if(num===0){check('lewati stasiun',()=>step('dose'));check('dua alokasi aktif',()=>push({action:'prepare',plan:q}));}
+ if(scenario==='tooling'){check('ring salah ukuran',()=>step('orient'));push({action:'correct',run:id,note:'Ganti ring sesuai ukuran teridentifikasi',tool:'0',fault:'normal'});}
+ step('orient');if(scenario==='vakum'){check('gagal berpisah',()=>step('separate'));push({action:'correct',run:id,note:'Periksa sambungan vakum dan ulang pemeriksaan',tool:'0',fault:'normal'});}
+ for(const a of ['separate','dose','lock','inspect'])step(a);
+ if(current().damaged||current().plan.fault!=='normal'||current().units.some(u=>u.status==='reject')){
+  check('investigasi wajib '+scenario,()=>step('collect'));push({action:'investigate',run:id,note:'Tahan hasil menyimpang; periksa '+scenario+' kemudian bandingkan dengan trial normal.'});}
+ step('collect');check('tampung ulang '+scenario,()=>step('collect'));const r=current(),v=summary(r);
+ assert.equal(v.incoming,v.good+v.reject+v.ipc);assert.equal(v.feedMg,v.netGoodMg+v.netRejectMg+v.netIpcMg+v.holdMg+v.lossMg+v.unusedMg);assert.equal(v.shellInMg,v.shellGoodMg+v.shellRejectMg+v.shellIpcMg);
+ assert.equal(v.feedMg+v.shellInMg,r.units.reduce((a,u)=>a+u.grossMg,0)+r.unusedMg+r.holdMg+r.lossMg+Array.from({length:r.damaged},(_,i)=>q.tareMg+i%3-1).reduce((a,b)=>a+b,0));
+ assert(r.units.every(u=>u.grossMg===u.tareMg+u.netMg));if(['variasi','aliran','pengunci','rusak'].includes(scenario))assert(v.reject>0);
+ if(scenario==='tertahan')assert(v.holdMg>results[0].holdMg);
+ if(num===0){check('identitas event duplikat',()=>replay({...log,events:[...log.events,log.events.at(-1)]}));check('penerbitan ulang alikuot cangkang',()=>push({action:'prepare',plan:q}));}
+ assert.deepEqual(at().results,prior.results);results.push({scenario,...v,notes:r.notes});
+ if(scenario==='basah')fs.writeFileSync(path.join(__dirname,'CONTOH-JURNAL-B04.json'),JSON.stringify(log,null,2));
+}
+fs.writeFileSync(path.join(__dirname,'S08-DOMAIN.json'),JSON.stringify({cases:results,negative,summary:'tiga neraca per kasus, replay pada setiap transisi'},null,2));console.log(results.length+' cases; '+negative.length+' rejected transitions; all shell/powder/gross balances close.');
+

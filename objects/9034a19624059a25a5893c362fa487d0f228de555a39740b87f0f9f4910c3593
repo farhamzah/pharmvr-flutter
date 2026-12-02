@@ -1,0 +1,42 @@
+# Alur batch tablet Wave 14 R02
+
+Masuk melalui laporan jalur produksi dan pilih **Alur batch tablet**. Fitur ini memerlukan build lokal yang memuat modul batch dan akun latihan yang telah dibagi peran. Keputusan akses tetap diperiksa Laravel. Panel membaca satu identitas UUID, lot, BPR, revisi dan riwayat server.
+
+| Peran | Kegiatan |
+| --- | --- |
+| Operator latihan | Membuat Order, menyimpan PPIC, menerbitkan PO dan menjalankan sesi ruang yang terikat ke batch. Menyelesaikan latihan Secondary dan mengirim hasil rekonsiliasi sebagai BPR. |
+| Warehouse | Mencocokkan rujukan PO, lot bahan, jumlah wadah dan dokumen. Menerima karton baik sesuai BPR ke karantina dan mengirim setelah pelulusan QA. |
+| QC | Menyimpan metode, identitas sampel, pembacaan dan hasil. Jika gagal, membuat catatan penyebab serta koreksi. Pemeriksaan ulang memakai metode awal dan sampel ulang yang teridentifikasi. |
+| QA | Memeriksa investigasi dan memberi izin pemeriksaan ulang. Merekam alasan menahan, menolak, atau menyetujui batch sesuai bukti yang tersedia. |
+
+## Bukti yang ditautkan
+
+Order, PPIC dan Purchasing memiliki rujukan dokumen latihan. Warehouse memeriksa kecocokan lot serta jumlah wadah terhadap PO. Higiene, gowning, airlock, penimbangan, granulasi, final mixing, tabletting, coating dan Blister masuk ke ledger setelah aturan sesi WebXR yang dipatok mengonfirmasi bukti wajib. Sesi yang sudah ada tanpa ikatan, sesi dari peran berbeda, dan penyelesaian sebelum tahapnya tidak dapat menggantikan bukti itu. Rute ruang produksi tetap tunduk pada kesiapan dan hak akses yang sudah berlaku.
+
+Secondary Packing menggunakan pengendali yang mengelola clearance, material, coding, challenge, IPC, pemisahan reject, rekonsiliasi, case packing, pallet dan serah terima. BPR menerima karton baik yang diturunkan dari peristiwa dan unit hasil Secondary. Riwayat mencatat beda hasil dengan rencana. Hasil Primary tertaut melalui ID sesi yang diverifikasi. Kuantitas perantara antar mesin belum direkonsiliasi sebagai neraca materi batch.
+
+Jika QC gagal, jejak lama tetap dapat dibaca. QC mencatat revisi hasil yang gagal, penyebab dan koreksi. QA mencatat pertimbangannya untuk izin uji ulang. QC menyimpan pembacaan baru sesuai izin dan identitas sampel baru. Status lulus saja tidak cukup untuk QA. Uji ulang yang gagal membuka siklus investigasi baru.
+
+Jika koneksi terputus sebelum tampil konfirmasi, pertahankan tab dan ulangi kiriman yang sama. Jika revisi telah berubah, muat ulang riwayat untuk melihat fakta terakhir. Warehouse tidak memiliki perintah pelulusan QA. Pelatihan mewajibkan berkas serta rujukan sintetis dan tidak menetapkan batas mutu sebenarnya.
+
+## Uji operator di sembilan ruang
+
+Pada setiap baris, buka tahap berikutnya melalui panel batch. Selesaikan kontrol ruang sampai muncul hasil penyimpanan. Kembali ke panel batch dan pastikan riwayat menampilkan ruang tersebut, ID sesi, dan revisi baru pada UUID yang sama. Bila riwayat belum maju, simpan tangkapan layar, catat tindakan terakhir dan periksa pesan dari layanan.
+
+| Ruang | Tindakan yang diamati |
+| --- | --- |
+| Higiene | Jalankan urutan cuci tangan dan cek kesiapan APD. |
+| Gowning | Kenakan penutup rambut, masker, gaun dan sarung tangan sesuai urutan, lalu lakukan pemeriksaan akhir. |
+| Airlock | Tutup pintu luar, amati tekanan dan stabilisasi, lalu buka pintu dalam saat diizinkan. |
+| Penimbangan | Periksa catatan batch dan bahan, tara timbangan, timbang dan simpan catatan. |
+| Granulasi | Periksa line clearance, jalankan HSG dan pengeringan FBD, lalu simpan catatan. |
+| Final mixing | Periksa bahan, masukkan granul dan pelicin, jalankan pencampuran dan simpan hasil. |
+| Tabletting | Atur mesin, jalankan kompresi, lakukan IPC dan simpan catatan. |
+| Coating | Siapkan larutan, muat tablet, jalankan penyalutan dan periksa hasil. |
+| Primary Packing | Periksa film dan foil, jalankan Blister, uji kebocoran, dan simpan hasil. |
+
+## Operator lokal
+
+Laravel harus berjalan dalam lingkungan `local` atau `testing`. Konfigurasi `PHARMVR_TABLET_BATCH_ENABLED` bernilai `false` pada bawaan. Operator menetapkan empat ID berbeda lewat `PHARMVR_TABLET_BATCH_PACKING_USER`, `PHARMVR_TABLET_BATCH_WAREHOUSE_USER`, `PHARMVR_TABLET_BATCH_QC_USER` dan `PHARMVR_TABLET_BATCH_QA_USER`. QC dan QA juga wajib memiliki peran pengampu atau administrator. Gunakan database serta identitas sintetis lokal. Jangan menyalin token fixture ke lingkungan lain.
+
+`qa/R02-BATCH.ps1` menyiapkan MariaDB lokal terpisah. Katalog latihan lokal memakai kode aktivitas yang direkam ruang produksi. Pengujian browser memeriksa pengikatan sesi ruang ke batch. Pengiriman bukti aktivitas sintetis melalui HTTP dan observasi operator di ruang 3D merupakan pengujian yang berbeda. Cakupan aktual tercatat di `qa/R02-BATCH-RESULT.json`.

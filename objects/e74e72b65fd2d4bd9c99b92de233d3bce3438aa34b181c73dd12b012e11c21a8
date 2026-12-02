@@ -1,0 +1,248 @@
+const {chromium, devices} = require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const {spawn,spawnSync} = require('node:child_process');
+const {writeFile,readFile} = require('node:fs/promises');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+
+const root = path.dirname(__dirname);
+const port = process.env.P1_XR_PORT ?? (process.argv[2] === 'real' ? '8765' : '8768');
+const origin = 'http://127.0.0.1:' + port;
+const target = 'http://127.0.0.1:8766';
+const executablePath = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const suite = process.argv[2] ?? 'fixture';
+const caseFile = path.join(root,'backend','runtime','fixture-auth.json');
+const server = process.env.P1_XR_REUSE === '1' ? null : spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',port,'--strictPort'],{
+  cwd:path.join(root,'xr'),
+  env:{...process.env,VITE_DEPLOYMENT_PROFILE:'LOCAL_DEVELOPMENT',VITE_API_BASE_URL:target+'/api/v1',VITE_MAIN_APP_BASE_URL:origin,VITE_RND_P1_LOCAL:'true'},
+  stdio:['ignore','pipe','pipe'],windowsHide:true,
+});
+server?.stdout.on('data',b=>process.stdout.write(b));
+server?.stderr.on('data',b=>process.stderr.write(b));
+const backendCwd=path.join(root,'backend');
+const backendEnv={...process.env,APP_ENV:'local',APP_DEBUG:'false',PHARMVR_P1_LOCAL:'1'};
+const ownBackend=process.env.P1_BACKEND_OWN==='1';
+const prep=ownBackend?spawnSync('php',['tools/prepare.php'],{cwd:backendCwd,env:backendEnv,stdio:['ignore','ignore','inherit'],windowsHide:true}):null;
+const backend=prep?.status===0?spawn('php',['-S','127.0.0.1:8766','-t','public','public/index.php'],{
+  cwd:backendCwd,env:backendEnv,stdio:['ignore','ignore','pipe'],windowsHide:true,
+}):null;
+backend?.stderr.on('data',b=>process.stderr.write(b));
+
+async function checkReady() {
+  for(let i=0;i<40;i++){
+    try {if((await fetch(origin+'/p1-local.html',{signal:AbortSignal.timeout(2000)})).ok)return;} catch{}
+    if(server && server.exitCode!==null) throw Error('Vite exited');
+    await new Promise(resolve=>setTimeout(resolve,350));
+  }
+  throw Error('Vite did not respond on loopback');
+}
+
+async function measure(page){
+  return page.locator('body').evaluate(e=>JSON.parse(e.dataset.rdProbe || '{}'));
+}
+
+async function move(page,key,stop){
+  await page.keyboard.down(key);
+  try{
+    for(let i=0;i<210;i++){
+      const point=await measure(page);
+      if(point.pose&&stop(point))return point;
+      await page.waitForTimeout(20);
+    }
+    throw Error('Movement exceeded target: '+JSON.stringify(await measure(page)));
+  }finally{await page.keyboard.up(key);}
+}
+
+async function rotate(page,yaw){
+  const box=await page.locator('canvas').first().boundingBox();
+  for(let i=0;i<4;i++){
+    const current=(await measure(page)).yaw;
+    if(Math.abs(current-yaw)<.018)return current;
+    const delta=Math.max(-500,Math.min(500,(current-yaw)/.004));
+    // The real non-pointer-lock look path uses dragging on the Canvas.
+    const x=delta>0 ? box.width*.18 : box.width*.82;
+    await page.mouse.move(box.x+x,box.y+box.height*.48);
+    await page.mouse.down();
+    await page.mouse.move(box.x+x+delta,box.y+box.height*.48,{steps:15});
+    await page.mouse.up();
+    await page.waitForTimeout(260);
+  }
+  throw Error('Could not turn toward doorway: '+JSON.stringify(await measure(page)));
+}
+
+async function main(){
+  if(ownBackend&&!backend)throw Error('Laravel fixture preparation did not complete');
+  await checkReady();
+  if(suite==='real'){
+    for(let i=0;i<20;i++){
+      try{
+        const reply=await fetch(target+'/api/v1/rnd-pilot/trials/00000000-0000-4000-8000-000000000000',{signal:AbortSignal.timeout(2500),headers:{Accept:'application/json'}});
+        if(reply.status===401)break;
+      }catch{}
+      if(i===19)throw Error('Laravel did not answer on loopback');
+      await new Promise(resolve=>setTimeout(resolve,400));
+    }
+  }
+  const tokens=suite==='real'?JSON.parse(await readFile(caseFile,'utf8')):null;
+  const token=tokens?.student ?? 'fixture-only';
+  const browser=await chromium.launch({executablePath,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const results=[];
+  try{
+    for(const [device,profile] of [['desktop',{viewport:{width:1120,height:760}}],['android-emulated',devices['Pixel 7']]]){
+      if(process.env.P1_XR_DESKTOP_ONLY==='1'&&device!=='desktop')continue;
+      const context=await browser.newContext({...profile,serviceWorkers:'block'});
+      const page=await context.newPage();
+      await page.route('**/*',route=>{
+        const url=new URL(route.request().url());
+        if(url.origin===origin || suite==='real'&&url.origin===target)return route.continue();
+        return route.abort();
+      });
+      const errors=[];
+      page.on('pageerror',error=>errors.push(String(error)));
+      page.on('response',response=>{if(new URL(response.url()).pathname.includes('/api/v1/rnd-pilot'))console.log('XR',response.request().method(),response.status(),new URL(response.url()).pathname);});
+      await page.goto(origin+'/p1-local.html',{timeout:55000,waitUntil:'domcontentloaded'});
+      await page.getByTestId('pilot-token').fill(token);
+      const resume = device==='desktop' ? process.env.P1_RESUME_TRIAL : undefined;
+      const room = resume ? process.env.P1_RESUME_POSITION ?? 'testing' : 'pilot';
+      if(resume)await page.getByTestId('pilot-resume-trial').fill(resume);
+      if(resume&&room==='pilot')await page.getByTestId('pilot-resume-walk').check();
+      await page.getByTestId('pilot-connect').click();
+      const workspace=page.getByTestId('pilot-workspace');
+      await workspace.waitFor({timeout:55000});
+      await page.waitForFunction(room=>JSON.parse(document.body.dataset.rdProbe||'{}').area===room,room,{timeout:40000});
+      const pilot=await measure(page);
+      assert.equal(pilot.canvas,1);
+      let trialId=null;
+      await page.screenshot({path:path.join(__dirname,'xr-'+suite+'-'+device+'-'+room+'.png')});
+      const checks=['Browser opens local entry','One Canvas',room==='pilot'?'Existing R&D Pilot 04 station displayed':'Existing R&D Prototype Testing 05 station displayed'];
+      if(suite==='fixture'&&device==='desktop'&&process.env.P1_WALK_FIXTURE==='1'){
+        await page.getByTestId('pilot-close').click();
+        await walkToTesting(page);
+        const testing=await measure(page);
+        assert.equal(testing.area,'testing');
+        assert.equal(testing.canvas,1);
+        await page.screenshot({path:path.join(__dirname,'xr-fixture-desktop-testing-walk.png')});
+        checks.push('WASD and mouse-drag route from 04 past both physical doors to the 05 station');
+      }
+      if(suite==='real'){
+        if(resume&&await workspace.getAttribute('data-stage')==='receive'){
+          trialId=await workspace.getAttribute('data-trial');
+          assert.equal(trialId,resume);
+          const saved=await fetch(target+'/api/v1/rnd-pilot/trials/'+resume,{
+            headers:{Authorization:'Bearer '+token,Accept:'application/json'},signal:AbortSignal.timeout(30000),
+          }).then(reply=>reply.json()).then(reply=>reply.data);
+          const lot=await page.getByTestId('pilot-lot').innerText();
+          const sample=await page.getByTestId('pilot-sample').innerText();
+          const label=await page.getByTestId('pilot-expected-label').innerText();
+          assert.equal(lot,saved.lot_id);
+          assert.equal(sample,saved.sample_id);
+          assert.equal(label,saved.label);
+          assert.ok(saved.events.some(event=>event.action==='transfer_sample'));
+          checks.push('Resumed authentic S05 transfer in '+room,'Same lot and sample ID as server');
+          if(room==='pilot'){
+            await page.getByTestId('pilot-close').click();
+            await walkToTesting(page);
+            checks.push('04 to 05 through doors');
+          }
+          await finishTesting(page,trialId,lot,sample,label,device,checks,room);
+        }else{
+        if(!resume){
+          await page.getByTestId('pilot-assessment').click();
+          await page.getByTestId('pilot-start').click();
+          try {await page.getByTestId('pilot-route-wet').waitFor({timeout:48000});}
+          catch(error){throw Error(error.message+'\nVisible state: '+(await workspace.innerText()).slice(-900));}
+          await page.getByTestId('pilot-route-wet').click();
+          await page.getByTestId('pilot-check-material').click();
+          await page.getByTestId('pilot-check-machine').click();
+          await page.getByTestId('pilot-verify_readiness').click();
+        }
+        await page.getByTestId('pilot-inspect-machine').waitFor();
+        trialId=await workspace.getAttribute('data-trial');
+        assert.ok(trialId);
+        if(resume)assert.equal(trialId,resume);
+        checks.push(resume?'Same server assessment resumed from persisted readiness':'Laravel starts Assessment and accepts wet route and equipment readiness');
+        if(device==='desktop'){
+          for(const [index,equipment] of ['HSG','Pengayak basah','FBD','Pengayak kering'].entries()){
+            assert.match(await page.getByTestId('pilot-mechanism').innerText(),new RegExp(equipment,'i'));
+            await page.getByTestId('pilot-inspect-machine').click();
+            await page.getByTestId('pilot-start-machine').click();
+            await workspace.waitFor({state:'hidden'});
+            await page.waitForTimeout(250);
+            await page.keyboard.press('e');
+            await page.getByTestId('pilot-observe-machine').click();
+            await page.locator('[data-testid="pilot-mechanism"][data-observed="'+(index+1)+'"]').waitFor({timeout:17000});
+          }
+          await page.getByTestId('pilot-operate_wet').click();
+          await page.getByTestId('pilot-collect_sample').click();
+          const lot=await page.getByTestId('pilot-lot').innerText();
+          const sample=await page.getByTestId('pilot-sample').innerText();
+          const label=await page.getByTestId('pilot-expected-label').innerText();
+          await page.getByTestId('pilot-transfer_sample').click();
+          await workspace.waitFor({state:'hidden'});
+          checks.push('Four machines operated and observed','Server-minted lot and sample transferred');
+          await page.screenshot({path:path.join(__dirname,'xr-'+suite+'-'+device+'-transfer.png')});
+          if(process.env.P1_NAVIGATE==='1'){
+            await walkToTesting(page);
+            checks.push('04 to 05 through doors');
+            await finishTesting(page,trialId,lot,sample,label,device,checks,'walk');
+          }
+        }
+        }
+      }
+      assert.deepEqual(errors,[]);
+      const proof={device,checks,pose:pilot.pose,canvas:pilot.canvas,errors,trialId};
+      results.push(proof);
+      console.log(JSON.stringify(proof));
+      await context.close();
+    }
+  }finally{
+    const walkSuffix=process.env.P1_WALK_FIXTURE==='1'?'-walk':'';
+    await writeFile(path.join(__dirname,'xr-'+suite+walkSuffix+'-result.json'),JSON.stringify(results,null,2)+'\n');
+    await browser.close();
+  }
+}
+async function openDoor(page,id,title){
+  await page.waitForFunction(title=>JSON.parse(document.body.dataset.rdProbe||'{}').cue==='Buka pintu '+title,title,{timeout:7000});
+  await page.keyboard.press('e');
+  await page.waitForFunction(id=>JSON.parse(document.body.dataset.rdProbe).doors[id].progress>=.9,id,{timeout:16000});
+}
+async function walkToTesting(page){
+  try{
+    await move(page,'s',p=>p.pose.z>-17.32);
+    await move(page,'d',p=>p.pose.x>-3.1);
+    await rotate(page,-Math.PI/2);
+    await openDoor(page,'pilot','Pilot Plant & Scale-Up');
+    await move(page,'w',p=>p.pose.x>.29);
+    await rotate(page,0);
+    await move(page,'w',p=>p.pose.z<-7.04);
+    await rotate(page,-Math.PI/2);
+    await openDoor(page,'testing','Prototype Testing & Dissolution');
+    await move(page,'w',p=>p.pose.x>5);
+    await rotate(page,0);
+    await move(page,'w',p=>p.pose.z<-8.9);
+    await page.keyboard.press('e');
+    await page.getByTestId('pilot-workspace').waitFor();
+  }catch(error){
+    throw Error(error.message+'\nNavigation diagnostic: '+JSON.stringify(await measure(page)));
+  }
+}
+async function finishTesting(page,trialId,lot,sample,label,device,checks,resumePosition){
+  assert.equal(await page.getByTestId('pilot-workspace').getAttribute('data-area'),'testing');
+  assert.equal(await page.getByTestId('pilot-lot').innerText(),lot);
+  assert.equal(await page.getByTestId('pilot-sample').innerText(),sample);
+  await page.getByTestId('pilot-label').fill('SIM-LABEL-X');
+  await page.getByTestId('pilot-receive_sample').click();
+  await page.getByTestId('pilot-hold').waitFor({timeout:45000});
+  await page.screenshot({path:path.join(__dirname,'xr-'+suite+'-'+device+'-hold.png')});
+  await page.getByTestId('pilot-label').fill(label);
+  await page.getByTestId('pilot-correct_label').click();
+  await page.getByTestId('pilot-run-granule').click({timeout:45000});
+  await page.getByTestId('pilot-run-comparison').click({timeout:45000});
+  await page.getByTestId('pilot-reason').fill('Saya membaca hasil simulasi kedua sampel dan mencatat keterbatasan metode demonstrasi.',{timeout:45000});
+  await page.getByTestId('pilot-submit_interpretation').click();
+  await page.getByTestId('pilot-criterion-S06-R05').waitFor({timeout:45000});
+  assert.match(await page.getByTestId('pilot-criterion-S06-R05').innerText(),/Menunggu penilaian/);
+  await page.screenshot({path:path.join(__dirname,'xr-'+suite+'-'+device+'-readback.png')});
+  await writeFile(path.join(__dirname,'xr-real-completed-trial.json'),JSON.stringify({trialId,lot,sample,role:'student',route:'wet',resumePosition,readback:'assessment draft, S06-R05 pending',runtime:'local Laravel (not mocked)'},null,2)+'\n');
+  checks.push('Same lot/sample','Wrong-label HOLD then correction','Both measurements saved','Draft vs pending readback');
+}
+main().catch(error=>{console.error(error.stack);process.exitCode=1;}).finally(()=>{server?.kill();backend?.kill();});

@@ -1,0 +1,50 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),Module=require('node:module');
+const es=require('../../xr/node_modules/esbuild'),src=path.resolve(__dirname,'../../xr/src');
+const code=es.buildSync({stdin:{contents:"export * from './features/tablet-b03/trial';export * as micro from './features/particle-b06/study';export * as coat from './features/coating-b05/study';export {coreTrial} from './features/coating-b05/coreTrial';",resolveDir:src},bundle:true,write:false,format:'cjs',platform:'node'}).outputFiles[0].text;const mdl=new Module(__filename);mdl._compile(code,__filename);const {replay,micro,coreTrial,coat}=mdl.exports;
+const runDir=__dirname,parent=path.resolve(runDir,'../../../PharmVR-P1-Wave14-R03-B05-20261201');
+const rejected=[],summary=[],checks=[],faultTrials=[];
+function guard(n,fn){assert.throws(fn,n);rejected.push(n);}
+const profile=(method)=>({method,config:micro.configurations[method],lot:'ETUDE-'+method,objective:'Comparer les deux aliquotes',raw:'PLACEBO-101',fluid:'EAU-102',coreG:method==='wurster'?1000:0,feedG:method==='wurster'?200:1000,solidsPct:20,density:.55,b02:'',qualified:true,clean:true});
+const independent={version:1,origin:{independent:true,route:'langsung',grams:0,density:1,lot:'QA-S11'},events:[]};
+let log=structuredClone(independent);const state=()=>replay(log);
+function step(a){const evt={id:'EV-'+log.events.length,kind:'engineering',request:a},next={...log,events:[...log.events,evt]};const r=replay(next);log=next;return r;}
+for(const m of ['wurster','spray']){
+ const p=profile(m),id=p.lot;const q={...micro.standard,air:'rendah',atom:'rendah',feed:'tinggi',clean:false};
+ for(const config of [{},q]){
+  const b=micro.balance(p,0,{...micro.standard,...config});assert.equal(b.solidIn,b.productDry+b.deposit+b.residue+b.loss);assert.equal(b.waterIn,b.productWater+b.evap);assert.equal(b.encapsulation,null);summary.push({method:m,case:Object.keys(config).length?'gangguan':'acuan',...b});
+ }
+ guard('konfigurasi '+m,()=>step({act:'weigh',plan:{...p,config:'top spray'}}));
+ if(m==='wurster')guard('muatan rendah pada masing-masing alikuot',()=>step({act:'weigh',plan:{...p,coreG:200}}));
+ step({act:'weigh',plan:p});guard('ambil hasil sebelum operasi '+m,()=>step({act:'collect',id}));
+ step({act:'prepare',id,checked:true});step({act:'operate',id,settings:q,hypothesis:'',correction:''});step({act:'collect',id});
+ guard('koreksi tanpa catatan '+m,()=>step({act:'operate',id,settings:micro.standard,hypothesis:'',correction:''}));
+ step({act:'operate',id,settings:micro.standard,hypothesis:'Proyeksi kadar air berubah',correction:'Ulangi pada pengaturan tengah'});step({act:'collect',id});
+ step({act:'close',id,reflection:'Membandingkan rendemen dan kadar air A/B'});
+ step({act:'sample',id,mg:2000,purpose:micro.purposes[2]});guard('melebihi hasil '+m,()=>step({act:'sample',id,mg:999999999,purpose:'Retain'}));
+ const r=state().engineering.runs.at(-1);assert.equal(r.passes[0].result.observations.length,5);assert.equal(r.passes[1].result.observations.length,0);
+}
+const individual={wurster:{unstable:{air:'rendah'},clump:{feed:'tinggi'},pattern:{atom:'rendah'},blocked:{clean:false},coat:{atom:'rendah'}},spray:{atom:{atom:'rendah'},wall:{feed:'tinggi'},damp:{air:'rendah'},yield:{clean:false},size:{atom:'tinggi'}}};
+for(const [m,examples] of Object.entries(individual))for(const [key,alteration] of Object.entries(examples)){
+ const before=micro.balance(profile(m),0,{...micro.standard,...alteration}),after=micro.balance(profile(m),0,micro.standard);
+ assert(before.observations.includes(key));assert(!after.observations.includes(key));faultTrials.push({method:m,finding:key,alteration,before,after});
+}
+assert.deepEqual(replay(JSON.parse(JSON.stringify(log))),state());assert.deepEqual(state().study.materials,[]);
+const b02=JSON.parse(fs.readFileSync(path.join(parent,'qa/TRIAL-basah.json')));log=b02;const remainder=micro.eligible(state())[0];guard('sisa B02 sudah dipakai oleh proses lain',()=>step({act:'weigh',plan:{...profile('wurster'),coreG:600,b02:remainder.id,raw:remainder.id}}));
+// Actual archived checkpoint immediately following FBD, before downstream withdrawal.
+const at=b02.events.findIndex(e=>e.kind==='particle'&&e.request.station==='fbd'&&e.request.endpoint);assert(at>=0);
+log={...b02,events:b02.events.slice(0,at+1)};const orig=state();const candidates=micro.eligible(orig);const source=candidates.find(v=>v.remaining>=600);
+if(!source)throw Error('Missing test lot: '+JSON.stringify(candidates));
+const p={...profile('wurster'),coreG:600,b02:source.id,raw:source.id,density:.5};guard('mauvaise identité B02',()=>step({act:'weigh',plan:{...p,raw:'other'}}));step({act:'weigh',plan:p});
+assert.equal(state().study.materials.find(x=>x.id===source.id).remaining,source.remaining-600);assert.equal(state().engineering.runs[0].sourceMoisture,source.water/source.grams);checks.push('B02 · débit réel du stock et humidité héritée');
+const base=replay(coreTrial('S07-TEST'));const tablet=coat.outputs(base).find(x=>x.kind==='inti B03');
+const sugar={act:'load',plan:{source:tablet.id,count:650,density:.55,machine:'SLC-8',lot:'S10-R02',note:'Trial gula',identity:true,clean:true,suitable:true,growth:'wet-v2'}};
+guard('pan menampung muatan awal tetapi tidak fase basah berikutnya',()=>coat.coat(base,{...sugar,plan:{...sugar.plan,count:900}}));
+let st=coat.coat(base,sugar);let sugarIssues=[];
+for(let i=0;i<5;i++){
+ let r=st.coating.runs[0];const run=r.id;st=coat.coat(st,{act:'prepare',run,weighed:coat.target(r),lot:'SYR-'+i,agitated:true});
+ st=coat.coat(st,{act:'apply',run,control:{...coat.standard,rpm:i===4?26:8,air:28}});sugarIssues.push(...st.coating.runs[0].history.at(-1).defects);st=coat.coat(st,{act:'distribute',run});do{st=coat.coat(st,{act:'dry',run});}while(st.coating.runs[0].phase==='distributed');
+}
+assert.equal(new Set(sugarIssues).size,3);let run=st.coating.runs[0].id;st=coat.coat(st,{act:'investigate',run,note:'Rekam fase yang berubah.'});st=coat.coat(st,{act:'unload',run});
+st=coat.coat(st,{act:'allocate',source:tablet.id,purpose:'Disolusi',count:3});const id=st.coating.samples[0].id;guard('selesai sebelum digunakan',()=>coat.coat(st,{act:'tested',sample:id,reference:'OBS-01'}));st=coat.coat(st,{act:'consume',sample:id});guard('selesai tanpa rujukan',()=>coat.coat(st,{act:'tested',sample:id,reference:''}));st=coat.coat(st,{act:'tested',sample:id,reference:'OBS-01'});assert.equal(st.coating.samples[0].status,'selesai diuji');checks.push('sugar growth, 3 penyimpangan spesifik, pencatatan uji lokal');
+fs.writeFileSync(path.join(runDir,'S11-DOMAIN.json'),JSON.stringify({summary,rejected,checks,sugarIssues,faultTrials,status:'PASS'},null,2));console.log(summary.map(x=>[x.method,x.case,x.yieldPct]),rejected.length);
+

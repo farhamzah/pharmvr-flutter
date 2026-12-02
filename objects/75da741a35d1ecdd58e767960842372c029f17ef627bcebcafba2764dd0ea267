@@ -1,0 +1,163 @@
+from collections import Counter
+import csv
+from hashlib import file_digest, sha256
+import json
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from pypdf import PdfReader
+
+
+ROOT = Path(__file__).resolve().parents[1]
+OUTPUT = ROOT.parent / "PharmVR-Laporan-Wave12-2026-11-30.zip"
+PDF = "PharmVR-Laporan-Wave12-2026-11-30.pdf"
+MASTER = "PharmVR-Master-Wave12-2026-11-30.xlsx"
+MANIFEST = "release/RELEASE-MANIFEST.json"
+
+
+def read(relative):
+    return json.loads((ROOT / relative).read_text(encoding="utf-8-sig"))
+
+
+def pin(path):
+    with path.open("rb") as handle:
+        return {"bytes": path.stat().st_size, "sha256": file_digest(handle, "sha256").hexdigest()}
+
+
+def check_spreadsheet():
+    with ZipFile(ROOT / MASTER) as workbook:
+        assert workbook.testzip() is None
+        ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+        metadata = ET.fromstring(workbook.read("xl/workbook.xml"))
+        names = [sheet.get("name") for sheet in metadata.findall("s:sheets/s:sheet", ns)]
+        expected = {
+            "Ringkasan", "Modul 14", "Pedagogi 14", "Rubrik 72", "Scoring Draf 72", "Hubungan Bukti", "Skenario",
+            "Aktivitas VR", "Alat 41", "Perangkat", "Uji Skor 72", "Penerimaan 70", "Validasi W13", "Kandidat Rilis",
+            "Formula", "Roadmap", "Blocker", "Kurikulum", "Indikator RPS", "Definisi Bukti", "RPS asli", "Sumber",
+            "Referensi Pedagogi",
+        }
+        assert len(names) == len(expected) and set(names) == expected
+
+        def worksheet(name):
+            return ET.fromstring(workbook.read(f"xl/worksheets/sheet{names.index(name) + 1}.xml"))
+
+        summary = worksheet("Ringkasan")
+        for addr, value in {"B8":100, "B9":99.5, "B10":8}.items():
+            cell = summary.find(f".//s:c[@r='{addr}']", ns)
+            assert cell.find("s:f", ns) is not None
+            assert float(cell.findtext("s:v", namespaces=ns)) == value
+        rubric = worksheet("Rubrik 72")
+        assert len(rubric.findall(".//s:f", ns)) == 72
+        assert rubric.find(".//s:dataValidation", ns).get("sqref") == "O5:O76"
+        assert len([name for name in workbook.namelist() if name.startswith("xl/media/")]) == 4
+    return len(names)
+
+
+def check_pdf():
+    report = PdfReader(ROOT / PDF)
+    assert len(report.pages) == 8
+    headings = ("Kandidat integrasi Wave 12", "Satu kandidat untuk uji lintas aplikasi", "Dari pengembangan formula ke Galeri",
+                "Pembanding komponen dan proses", "72 kriteria dan asal-usul skor draf", "Lima landasan pada seluruh modul",
+                "Cakupan uji sebelum perangkat fisik", "Keputusan yang masih terbuka")
+    for page, heading in zip(report.pages, headings):
+        text = " ".join(page.extract_text().split())
+        assert heading in text and "Wave 12" in text, heading
+    assert len(report.pages[3]["/Annots"]) == 5
+    return len(report.pages)
+
+
+def main():
+    excel_sheets = check_spreadsheet()
+    pdf_pages = check_pdf()
+    release = read(MANIFEST)
+    assert release["status"] == "PASS_SCOPED_INTEGRATED_BROWSER" and release["compiled_browser_input_match"]
+    assert all(stage.startswith("HOLD") for stage in release["stage"].values())
+    assert release["flags"]["official_academic_score"] is False
+    validation_csv = "validation/W13-REGISTER-VALIDASI.csv"
+    with (ROOT / validation_csv).open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 191 and len({record["ID"] for record in rows}) == 191
+    assert all(record["Keputusan"] == "Menunggu validator" and not record["Reviewer"] for record in rows)
+
+    files = [
+        PDF, MASTER, "00-MULAI-DI-SINI.md", "MULAI-REVIEW-WAVE12.cmd", "START-WAVE12-REVIEW.ps1",
+        "W12-SOURCE-DELTA.json", MANIFEST, "release/INGRESS-WAVE12.md", validation_csv, "validation/PANDUAN-VALIDASI-WAVE13.md",
+        "qa/W12-INTEGRATED-RELEASE.json", "qa/W12-EQUIPMENT-CONTROLS.json", "qa/W12-PEDAGOGICAL-ACCEPTANCE.json",
+        "qa/W12-TRACKER-41-ALAT.json", "qa/W12-PROTECTED-ASSET-REUSE.json", "qa/W12-FINAL-GALLERY-EXITS.json",
+        "qa/W11-XR-DEVICE-MECHANISMS.json", "qa/W7-FRAME-SAMPLE.json",
+        "qa/W12-PRACTICE-PEDAGOGY.json", "qa/W12-PRACTICE-PEDAGOGY-STOP.json",
+        "qa/W12-PRACTICE-PEDAGOGY-AFFECTED.json", "qa/W12-PRACTICE-S14-QBD.json",
+        "backend-main/qa/W12-SCORING-QUALITY.json", "backend-main/qa/W11-native-result.json",
+        "backend-main/qa/W12-STAGING-OBE-CONTRACT.json", "content/PHVR-PEDAGOGICAL-TRACEABILITY-R01.json",
+        "release/d/STG01-W12-APPROVAL.md", "release/d/SOP-AND-SAFE-RECEIPT.md", "release/d/LOCAL-ROOT-CAUSE-AND-LIMITS.md",
+        "release/d/PACKAGE-RECEIPT.json", "release/d/STG01-W12-OFFLINE-REVIEW.zip",
+    ]
+    files.extend(f"qa/{name}.png" for name in (
+        "W12-GALERI-PUBLIK", "W12-HSG-TRAINING", "W12-S07-PRACTICE", "W12-FBD-PART", "W12-ROLLER",
+        "W12-HPLC-OPERASI", "W12-FLUID-BED-COATER", "W12-STUDENT-OBE", "W12-STUDENT-OBE-STARTED",
+        "W12-DOSEN-REKAP-KELAS", "W12-DOSEN-OBE-REVISI", "W12-S14-QBD-OBJECT-ASSESSMENT",
+        "W12-S14-QBD-OPERATOR-RECORDS", "W12-VIRA-REFLEKSI-S07",
+    ))
+    for name in ("strip", "blister", "cartoner"):
+        result_path = f"qa/W12-final-equipment-{name}/RESULT.json"
+        receipt = read(result_path)
+        assert receipt["status"] == "PASS" and receipt["build"] == release["compiled"]["normal"]["aggregate"]
+        files.append(result_path)
+        files.extend(f"qa/{name}" for name in receipt["captures"])
+    files.extend(path.relative_to(ROOT).as_posix() for path in sorted((ROOT / "release/manifests").glob("*.json")))
+
+    deltas = read("W12-SOURCE-DELTA.json")
+    for change in deltas:
+        if change["after"] is None:
+            continue
+        relative = change["path"]
+        assert pin(ROOT / relative) == change["after"]
+        files.append(relative)
+    archive_files = {}
+    for relative in sorted(set(files)):
+        path = ROOT / relative
+        assert path.resolve().is_relative_to(ROOT) and path.is_file()
+        archive_files[relative] = pin(path)
+
+    native_zip = read("release/d/PACKAGE-RECEIPT.json")["ZIP"]
+    assert archive_files["release/d/STG01-W12-OFFLINE-REVIEW.zip"] == {
+        "bytes": native_zip["bytes"], "sha256": native_zip["sha256"],
+    }
+    distribution = (
+        "# ZIP laporan PharmVR Wave 12\n\n"
+        "Mulai dari PDF dan Master Excel di folder ini. Register validator dan panduan ada di folder validation. "
+        "Hasil uji ada di qa dan backend-main/qa. Empat inventaris build, skema dan source ada di release/manifests.\n\n"
+        "Ini paket laporan dan bukti. Preview memakai folder kandidat asli pada komputer Owner. "
+        "Launcher, APK internal dan dist tetap berada di folder kandidat. Source delta dan berkas sumber yang berubah "
+        "disertakan agar pekerjaan dapat ditelusuri ke induknya.\n\n"
+        "STG-01, STG-02, STG-03 dan Production berstatus HOLD. Berkas diagnosis hanya untuk penelaahan paket offline. "
+        "Skor akademik resmi OFF.\n"
+    ).encode("utf-8")
+    archive_files["BACA-ZIP.md"] = {"bytes": len(distribution), "sha256": sha256(distribution).hexdigest()}
+    entries = {
+        "schema": "PHVR_W12_REPORT_ARCHIVE_1", "pdf_pages": pdf_pages, "excel_sheets": excel_sheets,
+        "wave13_validation_rows": len(rows), "source_changes": dict(Counter(change["component"] for change in deltas)),
+        "included": archive_files,
+    }
+    serialized = (json.dumps(entries, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    candidate = OUTPUT.with_suffix(".zip.partial")
+    with ZipFile(candidate, "w", ZIP_DEFLATED, compresslevel=5) as archive:
+        for relative in sorted(archive_files.keys() - {"BACA-ZIP.md"}):
+            archive.write(ROOT / relative, relative)
+        archive.writestr("BACA-ZIP.md", distribution)
+        archive.writestr("BUKTI-SHA256.json", serialized)
+    with ZipFile(candidate) as archive:
+        assert archive.testzip() is None and set(archive.namelist()) == {*archive_files, "BUKTI-SHA256.json"}
+        assert archive.read("BUKTI-SHA256.json") == serialized
+        for relative, item in archive_files.items():
+            with archive.open(relative) as handle:
+                assert archive.getinfo(relative).file_size == item["bytes"]
+                assert file_digest(handle, "sha256").hexdigest() == item["sha256"], relative
+    candidate.replace(OUTPUT)
+    print(json.dumps({"path":str(OUTPUT), "archive_entries":len(archive_files)+1, "pdf_pages":pdf_pages,
+                      "excel_sheets":excel_sheets, "validation_rows":len(rows), **pin(OUTPUT)}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()

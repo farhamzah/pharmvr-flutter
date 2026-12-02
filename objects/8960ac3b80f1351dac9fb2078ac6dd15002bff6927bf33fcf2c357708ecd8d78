@@ -1,0 +1,58 @@
+from pathlib import Path
+import hashlib,json,difflib,re
+out=Path(__file__).parent
+root=out.parent.parent/'student-app/web-source'
+sha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
+baseline=json.loads((out/'LEASE-BASELINE.json').read_text(encoding='utf8'))
+drift=[p for p,h in baseline['preserved'].items() if sha(root/p)!=h]
+assert not drift,drift
+fixture=out.parent/'W11-OBE-DRAFT-WIRE-FIXTURE.json'
+assert sha(fixture)=='afc0b8c1873a349739149e9e3df99a1e86f226925dd6badf4fdb55fd6e61e3fd'
+delta={};patch=''
+for p in baseline['new_paths']:
+    dest=out/'frozen'/p;dest.parent.mkdir(parents=True,exist_ok=True)
+    dest.write_bytes((root/p).read_bytes());delta[p]={'before':None,'after':sha(dest)}
+    patch+=''.join(difflib.unified_diff([],(root/p).read_text(encoding='utf8').splitlines(True),fromfile='/dev/null',tofile='b/'+p))
+assert delta['test/rnd_obe_draft/fixtures/wire.json']['after']==sha(fixture)
+(out/'SOURCE.patch').write_text(patch,encoding='utf8')
+manifest={'base_receipt_sha256':sha(out/'LEASE-BASELINE.json'),'preserved':baseline['preserved'],'delta':delta}
+(out/'SOURCE-HASHES.json').write_text(json.dumps(manifest,indent=2),encoding='utf8')
+api={
+ 'model_import':'package:pharmvrpro/features/rnd_obe_draft/domain/models/rnd_obe_draft.dart',
+ 'provider_import':'package:pharmvrpro/features/rnd_obe_draft/presentation/providers/rnd_obe_draft_provider.dart',
+ 'factory':'RndObeDraftDashboard.fromWire(Object?, {required int expectedStudentId})',
+ 'provider':'rndObeDraftProvider: nonfamily FutureProvider.autoDispose<RndObeDraftDashboard>',
+ 'flags':'rndObeDraftEnabledProvider defaults bool.fromEnvironment(PHVR_STUDENT_RND_OBE_DRAFT_ENABLED)=false. No request when disabled. Local QA override only.',
+ 'refresh':'ref.invalidate(rndObeDraftProvider); when(skipLoadingOnReload:false,skipLoadingOnRefresh:false) required; no automatic retries',
+ 'classes':['RndObeDraftDashboard','RndObeDraftScope','RndObeDraftResearch','RndObeDraftAggregate','RndObeDraftModule','RndObeDraftCriterion','RndObeDraftCase','RndObeDraftSource','RndObeSourceEvent','RndObeObservation','RndObeEvidenceValue'],
+ 'status':'RndObeAssessmentStatus: notAssessed,insufficientEvidence,invalidEvidence,technicalFailure,pendingReview,scoredDraft',
+ 'evidence':'RndObeEvidenceStatus: pending,unavailableTechnical,invalid,valid',
+ 'method':'RndObeCriterionMethod: deterministic,hybrid,faculty',
+ 'failure':'RndObeDraftFailure.kind enum RndObeDraftFailureKind: disabled,unauthenticated,denied,unavailable,technical,contract,cancelled; fixed diagnostic only',
+ 'fields':'Public fields exactly match interface agreed with C; raw snake_case maps to camelCase. All lists and source JSON maps immutable, reviewHistory remains opaque immutable JSON (no reviewer schema invented).',
+ 'protocol_scope':'Student own scoped14/72/100, productweights total100 and modulecriteria max100 validated; no server score recomputation. Zero valid only scored_draft; null otherwise. Aggregate scored only when complete. Research candidate/selected lists independent; selected may be any of14.',
+ 'authority':'No write endpoint, local grant, academic grade, role change, assessment START, owner research selection or scientific-validation inference.'
+}
+(out/'PUBLIC-API.json').write_text(json.dumps(api,indent=2),encoding='utf8')
+rec={
+ 'status':'LOCAL_SHARED_DRAFT_FOUNDATION_PASS_NOT_BUILT_NOT_DEPLOYED',
+ 'root':str(root),'scope':'Only6NEW B paths in Wave11 clone; no lib/web_student edits, no Wave10 checkout changes',
+ 'delta':delta,'source_manifest_sha256':sha(out/'SOURCE-HASHES.json'),'patch_sha256':sha(out/'SOURCE.patch'),'public_api_sha256':sha(out/'PUBLIC-API.json'),
+ 'preserved_files':len(baseline['preserved']),'preserved_drift':drift,
+ 'fixture_sha256':sha(fixture),'fixture_qualification':'Root-approved independent SYNTHETIC protocol. Not actual serialized Laravel producer compatibility or MySQL/live E2E proof. Real producer wire compatibility pending.',
+ 'metadata':json.loads((out/'METADATA-RESULT.json').read_text(encoding='utf8')),
+ 'protocol_guards':'Student scope matches current integer UID; full UID/role/generation/token fences, cancellation15s, no retry; no payload/query/extra header; no persistent cache; flag defaults OFF.',
+ 'tests':{},'analyzer':{},'logs':{},
+ 'test_summary':{'distinct_pass':74,'single_74_run':False,'initial_batch':'73 PASS / 1 FAIL exit1, preserved tests-01.log','affected_closure':'foreign-scope case PASS exit0, tests-02-foreign-scope.log','failure_correction':'Test-only consumer subscription added so autoDispose provider remains alive during foreign-response check. Same contract rejection assertion retained; product code unchanged.','no_full_suite_replay':True},
+ 'limits':['No APK/Web build/deploy/live flag/device/login/API/VPS/account or learning write.','No official grade/mastery/validation/psychological improvement or CPOB certification claim.','No native adaptor needed for this read-only shared first tranche; installed APK12 unchanged.'],
+ 'rollback':'Omit exact6new paths; all baseline shared/core/pubspec/lock hashes retained. C presentation is separate ownership and not included in this delta.'
+}
+for p in sorted(out.glob('*.log')):rec['logs'][p.name]=sha(p)
+for p in sorted(out.glob('tests-*.log')):
+    text=p.read_text(encoding='utf-8-sig')
+    rec['tests'][p.name]={'all_pass':'All tests passed!' in text,'tail':text.splitlines()[-1] if text else ''}
+if (out/'analyzer-final.log').exists():
+    text=(out/'analyzer-final.log').read_text(encoding='utf-8-sig')
+    rec['analyzer']={'new5paths_no_issues':'No issues found!' in text,'global_analyzer_not_retested':True}
+(out/'HANDOFF.json').write_text(json.dumps(rec,indent=2),encoding='utf8')
+print(json.dumps({'handoff_sha256':sha(out/'HANDOFF.json'),'manifest_sha256':sha(out/'SOURCE-HASHES.json'),'public_api_sha256':sha(out/'PUBLIC-API.json'),'delta':delta,'tests':rec['tests'],'analyzer':rec['analyzer']},indent=2))

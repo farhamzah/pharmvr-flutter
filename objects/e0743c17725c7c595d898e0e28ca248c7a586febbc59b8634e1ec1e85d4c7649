@@ -1,0 +1,272 @@
+"""Seal release slices and an Owner report from the actual checked outputs."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import subprocess
+from zipfile import ZipFile, ZIP_DEFLATED
+
+
+ROOT = Path(__file__).resolve().parents[1]
+W6 = ROOT.with_name("PharmVR-P1-Wave6-20261129")
+RELEASE = ROOT / "release"
+QA = ROOT / "qa"
+BACKEND = ROOT / "backend-main"
+WORKSPACE = ROOT.parents[1]
+XR_RECEIPT = WORKSPACE / ".artifacts/PHVR-OBE-INTEGRATION-R01/agent-0/gallery-packing-principles-stage-r01/FINAL-XR-BASELINE.json"
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def output(path, data):
+    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return sha256(stream.read()).hexdigest()
+
+
+def describe(path):
+    return {"sha256": digest(path), "bytes": path.stat().st_size}
+
+
+def tree(path):
+    return {file.relative_to(path).as_posix():file for file in path.rglob("*") if file.is_file()}
+
+
+def fingerprint(rows):
+    return sha256("".join(rows[name]["sha256"]+"  "+name+"\n" for name in sorted(rows)).encode()).hexdigest()
+
+
+def zip_checked(path, files):
+    rows = {name:describe(file) for name,file in sorted(files.items())}
+    pending = path.with_suffix(".zip.building")
+    with ZipFile(pending,"w",ZIP_DEFLATED,compresslevel=5) as archive:
+        for name,file in sorted(files.items()):
+            assert not Path(name).is_absolute() and ".." not in Path(name).parts and not file.is_symlink(), name
+            archive.write(file,name)
+        archive.writestr("ZIP-INDEX.json",json.dumps(rows,indent=2,ensure_ascii=False)+"\n")
+    with ZipFile(pending) as archive:
+        assert archive.testzip() is None
+        assert len(archive.namelist()) == len(rows)+1
+        for name,row in rows.items():
+            assert sha256(archive.read(name)).hexdigest() == row["sha256"], name
+    pending.replace(path)
+    return {"name":path.name,"entries":len(rows)+1,**describe(path)}
+
+
+def backend_lineage():
+    parent = load(BACKEND / "PARENT-MAIN.json")
+    receipt_path = WORKSPACE / parent["receipt"]
+    assert digest(receipt_path)==parent["receipt_sha256"]
+    files = {name:item["sha256"] for name,item in parent["files"].items()}
+    assert len(files)==588==parent["matched"]
+    expected = files.copy()
+    manifests = [BACKEND/"MAIN-EVIDENCE-F.json"]+[BACKEND/("WAVE"+str(wave)+"-BACKEND-MANIFEST.json") for wave in (3,4,5,6)]
+    manifests.append(BACKEND/"W7-ASSESSMENT-MANIFEST.json")
+    applied = []
+    for index, manifest in enumerate(manifests):
+        data = load(manifest)
+        if index:
+            assert data["source_parent_manifest_sha256"]==digest(manifests[index-1]), manifest.name
+            rows = data["application_delta"]
+        else:
+            rows = data["changed"]+data["new"]
+        for row in rows:
+            name = row["path"].removeprefix("app/") if index else row["path"]
+            before = row.get("preimage_sha256") if index else row["preimage"]
+            after = row.get("after_sha256") if index else row["after"]
+            assert expected.get(name)==before, (manifest.name,name)
+            if after is None:
+                expected.pop(name)
+            else:
+                expected[name]=after
+        applied.append({"manifest":manifest.name,"sha256":digest(manifest),"changes":len(rows),"file_count":len(expected)})
+    assert len(expected)==602
+    for name,value in expected.items():
+        assert digest(BACKEND/"app"/name)==value, name
+    assert set(files)<=set(expected), "Unexpected removal in backend chain"
+    change = {name:{"preimage_sha256":files.get(name),"after_sha256":value,
+                    "bytes":(BACKEND/"app"/name).stat().st_size}
+              for name,value in expected.items() if files.get(name)!=value}
+    manifest = output(RELEASE/"W7-BACKEND-588-TO-602.json",{
+        "status":"RECONCILED_LOCAL_FROM_LAST_RECORDED_STAGING_SOURCE",
+        "staging_receipt_sha256":parent["receipt_sha256"],
+        "checks":"Actual VPS active source and database must match at authorized operator precheck.",
+        "start_count":len(files),"candidate_count":len(expected),"chain":applied,
+        "added_migrations":[name for name in change if name.startswith("database/migrations/") and name not in files],
+        "payload":change,"expected_source":expected,"official_grade_available":False,
+    })
+    members = {"backend/chain/"+item.name:item for item in [BACKEND/"PARENT-MAIN.json",*manifests,manifest]}
+    members.update({"backend/app/"+name:BACKEND/"app"/name for name in change})
+    return members,manifest
+
+
+def trackers():
+    activity = load(ROOT/"content/activity-physical-coverage.json")
+    assert activity["case_count"]==18 and activity["canonical_module_case_links"]==19
+    by_module = load(ROOT/"baseline-content/module-case-tracker.v1.json")
+    assessment = load(BACKEND/"W7-ASSESSMENT-MANIFEST.json")["evidence_coverage"]
+    handled = set(assessment["live_draft_auto"]+assessment["live_faculty_draft"]+assessment["live_hybrid_evidence_no_grade"])
+    assert len(handled)==5 and assessment["catalog"]==72 and assessment["evidence_definitions"]==80
+    for key,module in by_module["moduleById"].items():
+        cases = [row for row in activity["cases"] if key in row["module_ids"]]
+        criteria = set(item for case in module["casesById"].values() for item in case["criterion_ids"])
+        module["wave7"] = {
+            "status":"PARTIAL",
+            "practice":"18-case compiled-component verification across S01–S14",
+            "practice_cases": [{"id":row["case"],"operations":len(row["operations"]),"room":row["workbench_room"]} for row in cases],
+            "guided_material":"See linked machine and case masters; instructional acceptance open.",
+            "criteria_with_server_draft": sorted(criteria & handled),
+            "criteria_requiring_live_assessment_evidence":sorted(criteria-handled),
+        }
+        assert cases
+    assert len(by_module["moduleById"])==14
+    assert sum(row["product_weight_percent"] for row in by_module["moduleById"].values())==100
+    assert by_module["moduleById"]["S06"]["product_weight_percent"]==8
+    assert by_module["moduleById"]["S06"]["rps_weight_percent"]==7.5
+    assert [key for key,row in by_module["moduleById"].items() if row["dissertation_research_scope"]]==["S05","S06","S07","S10"]
+    by_module["official_score_available"]=False
+    module_path=output(ROOT/"content/W7-TRACKER-14-SUB-CPMK.json",by_module)
+
+    equipment=load(ROOT/"content/W6-TRACKER-41-ALAT.json")
+    cards=load(ROOT/"content/W6-VALIDASI-41-ALAT.json")
+    specs=json.loads(subprocess.check_output(["node",str(QA/"w7-catalogue.cjs")],cwd=ROOT,encoding="utf-8"))
+    assert len(equipment["machinesById"])==len(cards)==41 and equipment["gate_count_per_machine"]==15
+    assert len(specs)==len({row["equipmentId"] for row in specs})==13
+    for station in specs:
+        key=station["equipmentId"]
+        evidence = "qa/W7-LEARNING-RECEIPT.json" if station["id"] in {"fbd","hplc"} else None
+        scope={"status":"PARTIAL","equipment_station":station["id"],"implementation":"Reused working industrial model and process controller",
+               "mode":["Explorer","Training","Practice"],"parts":len(station["parts"]),
+               "browser_focus_operation_evidence":evidence,"physical_devices":"NOT_TESTED"}
+        equipment["machinesById"][key]["wave7"] = scope
+        cards[key]["wave7"]={"room":station["area"],"inspection":station["parts"],"principle":station["principle"],
+                            "operating_check":station["practice"],"safety_check":station["safety"],
+                            "reference_title":station["reference"],"reference_url":station["source"],
+                            "scientific_validation":"PENDING","browser_evidence":evidence}
+    return (module_path,output(ROOT/"content/W7-TRACKER-41-ALAT.json",equipment),
+            output(ROOT/"content/W7-VALIDASI-41-ALAT.json",cards))
+
+
+def main():
+    browser_path=QA/"W7-RELEASE-BROWSER.json"
+    browser=load(browser_path) if browser_path.is_file() else {"status":"NOT_RUN"}
+    learning=load(QA/"W7-LEARNING-RECEIPT.json")
+    live_operation=QA/"W7-STG01-ACTUAL-RECEIPT.json"
+    install_state=QA/"W7-STG01-INSTALL-STATE.json"
+    if live_operation.is_file():
+        learning_deployment=load(live_operation)["status"]
+    elif install_state.is_file():
+        learning_deployment=load(install_state)["status"]
+    else:
+        learning_deployment="AUTHORIZED_DEPLOYMENT_PENDING_VERIFICATION"
+    live=load(QA/"W7-LIVE-PUBLIC-READBACK.json")
+    assert live["receipt_sha256"]==digest(XR_RECEIPT)
+    active=load(XR_RECEIPT)
+    assessed, lineage=backend_lineage()
+    trackers()
+    compiled=[
+        ("01","stg-01-xr","learning",["rnd-learning-assets/","rnd-learning/"]),
+        ("02","stg-02-xr","assessment",["rnd-assessment-assets/"]),
+        ("03","stg-03-student","student",[]),
+    ]
+    zips={}
+    for number,directory,scope,prefixes in compiled:
+        dist=tree(RELEASE/directory/"dist")
+        bytes_by_path={key:describe(file) for key,file in dist.items()}
+        build_fingerprint=fingerprint(bytes_by_path)
+        payload={"index.html":dist["index.html"]}
+        shared={}
+        if prefixes:
+            for key,file in dist.items():
+                row=bytes_by_path[key]
+                if any(key.startswith(prefix) for prefix in prefixes):
+                    assert not key.endswith(".map"), key
+                    payload[key]=file
+                    if file.suffix in {".js",".html",".json"}:
+                        data=file.read_bytes()
+                        assert b"/__phvr/wave5" not in data and b"fixture-login.json" not in data, key
+                        if number=="02":
+                            assert b"PHVR_W6_PRACTICE_COVERAGE_1" not in data and b"Pengujian latihan waktu hancur" not in data, key
+                elif key!="index.html":
+                    assert active["all_files"].get(key)==row, ("Shared path differs from published parent",key)
+                    shared[key]=row
+            assert re.search(fr'src="/{prefixes[0]}[^"]+\.js"',dist["index.html"].read_text(encoding="utf-8"))
+            assert sum(key.startswith("rnd-learning/") for key in payload)==(6 if number=="01" else 0)
+        else:
+            student=load(ROOT/"student-app/STUDENT-WAVE7-BUILD.json")
+            assert student["assessment_review_control_absent"] is True
+            assert b"Buka Assessment R&D" not in dist["main.dart.js"].read_bytes()
+            assert len(dist)==student["count"]
+            payload=dist
+        manifest=output(RELEASE/directory/"MANIFEST.json",{
+            "slice":"STG-"+number,"scope":scope,"deployment":learning_deployment if number=="01" else "HOLD",
+            "browser_candidate_sha_verified":(learning if number=="01" else browser).get("inputs",{}).get(scope)==build_fingerprint,
+            "browser_result":(learning if number=="01" else browser)["status"], "full_dist_fingerprint":build_fingerprint,
+            "parent_xr_receipt_sha256":live["receipt_sha256"],"required_protected_pointer":active["xr_pointer"],
+            "existing_shared_files":shared,"payload":{name:bytes_by_path[name] for name in sorted(payload)},
+            "authorization":"Owner approved STG-01 only" if number=="01" else "Integration and release authorization pending",
+            "source_chains":{"backend":lineage.name} if number=="02" else {},
+        })
+        members={"dist/"+name:file for name,file in payload.items()}
+        members["MANIFEST.json"]=manifest
+        members["OPERATOR.md"]=RELEASE/"d/OPERATOR.md"
+        if number=="01":
+            members["STG01-CONTINUATION.md"]=RELEASE/"d/STG01-CONTINUATION.md"
+            members["STG01-BASIC-AUTH.locations.conf"]=RELEASE/"d/STG01-BASIC-AUTH.locations.conf"
+        if number=="02":
+            members["INGRESS.locations.conf"]=RELEASE/"d/INGRESS.locations.conf"
+            members.update(assessed)
+        if number=="03":
+            members["STUDENT-WAVE7-BUILD.json"]=ROOT/"student-app/STUDENT-WAVE7-BUILD.json"
+        zips["STG-"+number]=zip_checked(RELEASE/("PHARMVR-WAVE7-STG-"+number+"-KANDIDAT.zip"),members)
+    release_manifest=output(RELEASE/"W7-KANDIDAT.json",{
+        "deployment":{"STG-01":learning_deployment,"STG-02":"HOLD","STG-03":"HOLD","production":"HOLD"},
+        "official_grade_available":False,"files":zips})
+    report={}
+    for name in ("00-MULAI-DI-SINI.md","START-WAVE7-REVIEW.ps1"):
+        report[name]=ROOT/name
+    for name,file in tree(ROOT/"content").items():
+        if file.suffix in {".md",".json"}:
+            report["content/"+name]=file
+    for name in ("OPERATOR.md","STG01-CONTINUATION.md","INGRESS.locations.conf","STG01-BASIC-AUTH.locations.conf"):
+        path=RELEASE/"d"/name
+        report[path.relative_to(ROOT).as_posix()]=path
+    for file in QA.iterdir():
+        if file.is_file() and file.suffix in {".json",".md",".png",".webm",".cjs",".ps1",".py"}:
+            if not any(word in file.name.lower() for word in ("-stop","focused","intermediate","package-wave6")):
+                report[file.relative_to(ROOT).as_posix()] = file
+    for file in (BACKEND/"qa").glob("W7-*"):
+        if file.is_file():
+            report[file.relative_to(ROOT).as_posix()]=file
+    for file in [*assessed.values(),release_manifest,*[RELEASE/chunk/"MANIFEST.json" for _,chunk,_,_ in compiled]]:
+        report[file.relative_to(ROOT).as_posix()]=file
+    operator_manifest=RELEASE/"stg-01-xr/STG01-OPERATOR-MANIFEST.json"
+    report[operator_manifest.relative_to(ROOT).as_posix()]=operator_manifest
+    student = load(ROOT/"student-app/STUDENT-WAVE7-BUILD.json")
+    for relative in student["product_delta"]:
+        path=ROOT/"student-app/web-source"/relative
+        report[path.relative_to(ROOT).as_posix()]=path
+    for name in ("STUDENT-WAVE7-BUILD.json","STUDENT-WAVE7-PROGRESS.md","web-source/test/wave7_progress_test.dart"):
+        path=ROOT/"student-app"/name
+        report[path.relative_to(ROOT).as_posix()]=path
+    source = {}
+    for name,file in tree(ROOT/"xr/src").items():
+        parent=W6/"xr/src"/name
+        if not parent.is_file() or digest(parent)!=digest(file):
+            report["xr/src/"+name]=file
+            source["xr/src/"+name]={"before_sha256":digest(parent) if parent.is_file() else None,**describe(file)}
+    source["xr/vite.config.ts"]={"before_sha256":digest(W6/"xr/vite.config.ts"),**describe(ROOT/"xr/vite.config.ts")}
+    report["xr/vite.config.ts"]=ROOT/"xr/vite.config.ts"
+    report["XR-WAVE7-SOURCE-MANIFEST.json"]=output(ROOT/"XR-WAVE7-SOURCE-MANIFEST.json",source)
+    archive=zip_checked(ROOT.parent/"PharmVR-Laporan-Wave7-2026-11-29.zip",report)
+    print(json.dumps({"report":archive,"candidates":zips,"browser":browser["status"]}))
+
+
+if __name__=="__main__":
+    main()

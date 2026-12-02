@@ -1,0 +1,45 @@
+from hashlib import sha256
+import json
+from pathlib import Path
+import shutil
+import sys
+
+root = Path(__file__).resolve().parents[1]
+wave13 = root.with_name('PharmVR-P1-Wave13-20261130')
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+wave = sys.argv[1]
+if wave == 'machine':
+    base = root / 'work-machine'
+    proof = read(base / 'qa/W14-PRIVATE-FBD-CHECK.json')
+    records = {f'xr/{name}': (digest(wave13 / 'xr' / name), after) for name, after in proof['overlay'].items()}
+    source = base
+elif wave == 'batch':
+    base = root / 'work-batch'
+    proof = read(base / 'HANDOFF.json')
+    assert proof['receipts']['W14-BATCH-XR-TYPECHECK.json']['status'].startswith('PASS_')
+    records = {row['path']: (row['wave13_sha256'], row['sha256']) for row in proof['changes']}
+    source = base / 'overlay'
+elif wave == 'assessment':
+    base = root / 'academic'
+    proof = read(base / 'W14-ASSESSMENT-OVERLAY.json')
+    records = {name: (row['before'], row['after']) for name, row in proof['files'].items()}
+    source = base / 'overlay'
+else:
+    raise ValueError(wave)
+
+for name, (before, after) in records.items():
+    assert digest(source / name) == after, name
+    assert digest(root / name) in (before, after), name
+for name, (_, after) in records.items():
+    file = root / name
+    if digest(file) != after:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / name, file)
+    assert digest(file) == after, name
+print(f'{wave}: {len(records)} verified leaves')

@@ -1,0 +1,53 @@
+# PharmVR · Master progress tracker S01–S14
+
+**29 November 2026 · P1 lokal · Product Scope S01–S14**
+
+**Status kerja.** **DRAF** berarti artefak atau materi versi lokal tersedia dan perlu telaah. **REUSE** berarti dasar dari P0 tersedia, dengan integrasi per modul masih perlu dikerjakan. **GLB** berarti blockout aset baru bisa dibaca sebagai model 3D. **SLICE** berarti irisan awal sintetis 5→6. Ketuntasan ilmiah, uji perangkat dan staging dicatat terpisah. **Semua modul masih terbuka** sampai seluruh acceptance per modul terpenuhi. Cakupan khusus disertasi tetap S05, S06, S07, S10. [P1 awal 14 modul](../PharmVR-P1-RnD-20261129/P1_RENCANA_14_MODUL.md)
+
+## Konten, interaksi dan rubrik
+
+| Modul | Materi, referensi dan skenario | Aset dan interaksi | Vira dan Training/Practice/Assessment | Rubrik dan scoring |
+|---|---|---|---|---|
+| S01 · Dasar formulasi | DRAF · klasifikasi API/eksipien, tiga bentuk, salah label | REUSE · bench/neraca/label; klasifikasi belum terpasang | DRAF · tiga mode | DRAF · master tetap, deskriptor perlu review |
+| S02 · Inkompatibilitas | DRAF · tiga jenis pasangan, bukti kurang, HOLD | REUSE · bench/arsip; data kompatibilitas dan kartu studi baru | DRAF · tiga mode | DRAF · justifikasi manusia |
+| S03 · Serbuk dan pencampuran | DRAF · pulvis/pulveres, homogenitas, pembagian | REUSE · mixer dan bench; pembagian/sampling belum terpasang | DRAF · tiga mode | DRAF · perhitungan dan telaah hasil |
+| S04 · Pengecilan ukuran | DRAF · mesin, PSD awal/akhir, screen keliru | REUSE · pengayak; model mill sesuai validasi | DRAF · tiga mode | DRAF · data PSD dan interpretasi |
+| S05 · Granulasi | DRAF · basah, kering, pembanding langsung | SLICE · HSG/pengayak/FBD, kesiapan, lot dan alikuot. Rute kering belum terpasang | SLICE · tiga mode pada kasus basah | SLICE · S05-R04 draf teknis; kriteria lain pending |
+| S06 · Uji serbuk dan granul | DRAF · empat kelompok uji. Slice memakai satu metode sintetis | SLICE · terima label, uji granul/pembanding, HOLD/koreksi. Empat kelompok uji belum lengkap | SLICE · tiga mode pada kasus sambungan | SLICE · S06-R05 tinjauan draf; kriteria lain pending |
+| S07 · Tablet | DRAF · final mixing, kompresi, IPC dan deviasi | REUSE · mixer/press/IPC. Alur Pilot dan data belum terpasang | DRAF · tiga mode | DRAF · riwayat mesin dan hasil IPC |
+| S08 · Kapsul keras | DRAF · semiotomatis, orientasi otomatis, cacat | REUSE · turret; semiotomatis perlu aset/interaksi | DRAF · tiga mode | DRAF · operasi dan hasil uji |
+| S09 · Evaluasi tablet dan kapsul | DRAF · dua bentuk, lima uji sah, invalid/duplikat | REUSE · alat QC; cakupan lengkap belum terpasang | DRAF · tiga mode | DRAF · definisi uji unik dan cap 69 menunggu validasi |
+| S10 · Penyalutan tablet | DRAF · film/gula, cacat dan Koreksi/HOLD | REUSE · pan/komponen film; salut gula perlu konfigurasi | DRAF · tiga mode | DRAF · porsi aktivitas 70/30 dipertahankan |
+| S11 · Mikroenkapsulasi dan penyalutan serbuk | DRAF · fluidisasi, atomisasi, sampel dan deviasi | GLB · fluid-bed coater dan spray dryer; node fokus dan layout awal. Operasi belum terpasang | DRAF · tiga mode | DRAF · dua pendekatan, keputusan dan bukti |
+| S12 · Disolusi | DRAF · tablet/kapsul, granul pembanding, sampling | REUSE · bench disolusi; tiga bentuk perlu metode dan paket data | DRAF · tiga mode | DRAF · uji profil dan kelengkapan |
+| S13 · Suppositoria dan ovula | DRAF · dasar, cetak, pendinginan dan evaluasi kedua bentuk | GLB · bench, mold 10 rongga dan mini chiller. Interaksi dan dua insert tervalidasi masih terbuka | DRAF · tiga mode | DRAF · rekam rongga, hasil, deviasi dan kalkulasi |
+| S14 · QbD | DRAF · QTPP, CQA, risiko, DoE dan konfirmasi | REUSE · meja Design/QbD; model DoE baru | DRAF · tiga mode | DRAF · risiko, model dan strategi kontrol |
+
+[Konten sumber 14 modul dan validasi](content/curriculum-content.v1.json) · [Konten kasus 5→6](content/rnd-s05-s06-copy.v1.json) · [Manifest aset baru](assets-development/models/MODEL_MANIFEST.json) · [Rumusan RPS verbatim](academic/rps-source.v1.json)
+
+## Integrasi, pengujian, validasi dan langkah berikut per modul
+
+| Modul | Backend/database | Dashboard OBE | Validasi ilmiah | Testing dan staging | Blocker / tindakan berikut |
+|---|---|---|---|---|---|
+| S01 | Belum terikat engine | Belum ada readback | Pilih formula, aturan bahan dan dokumen | Runtime P1 belum diuji · staging HOLD | J siapkan dokumen kasus, E buat stasiun keputusan |
+| S02 | Belum terikat engine | Belum ada readback | Sahkan data kompatibilitas dan mitigasi | Runtime P1 belum diuji · staging HOLD | J minta dataset tiga pasangan |
+| S03 | Belum terikat engine | Belum ada readback | Sahkan formulasi, homogenitas dan etiket | Runtime P1 belum diuji · staging HOLD | E/J desain sampling dan pembagian dengan bukti |
+| S04 | Belum terikat engine | Belum ada readback | Identitas mill, screen dan PSD | Runtime P1 belum diuji · staging HOLD | Pilih aset mill sesuai metode dan skala |
+| S05 | SLICE · sesi Laravel, lot, event, penilaian draf | SLICE · baca bukti percobaan dalam panel lokal | Fixture teknis. Model proses dan parameter nyata pending | PASS terbatas · desktop operasi dan serah terima · staging HOLD | Tambah rute kering dan skenario deviasi, sahkan metode |
+| S06 | SLICE · alikuot, data asli, HOLD/koreksi dan review | SLICE · draf dan pending terpisah, hak baca per akun | Satu metode sintetis. Empat kelompok metode pending | PASS terbatas · desktop resume 05 pada lot yang sama dan panel · staging HOLD | Verifikasi ulang pintu 05, tambah kelompok uji dan kalibrasi deskriptor |
+| S07 | Belum terikat engine | Belum ada readback | Sahkan IPC dan hubungan cacat | Runtime P1 belum diuji · staging HOLD | E siapkan jalur Pilot dari press dan IPC existing |
+| S08 | Belum terikat engine | Belum ada readback | Pilih pengisi semiotomatis dan metode IPC | Runtime P1 belum diuji · staging HOLD | Buat aset/urutan pengisian dan pemeriksaan hasil |
+| S09 | Belum terikat engine | Belum ada readback | Sahkan metode, set dan validitas uji | Runtime P1 belum diuji · staging HOLD | Siapkan model uji sah unik dan orakel 4/5 |
+| S10 | Belum terikat engine | Belum ada readback | Sahkan model film/gula dan pustaka cacat | Runtime P1 belum diuji · staging HOLD | Siapkan siklus gula dan variasi parameter berdasar sumber |
+| S11 | Belum terikat engine | Belum ada readback | Pilih OEM, konfigurasi, metode atribut/partikel | Pemeriksaan GLB. Runtime skenario belum diuji · staging HOLD | Review blockout, susun bagian operasional dan respons mesin |
+| S12 | Belum terikat engine | Belum ada readback | Sahkan monografi, metode dan cakupan granul | Runtime P1 belum diuji · staging HOLD | J dan QC buat dataset profil tiga bentuk |
+| S13 | Belum terikat engine | Belum ada readback | Sahkan basis, bentuk, alat dan profil termal | Pemeriksaan GLB. Runtime skenario belum diuji · staging HOLD | Sahkan dua sisipan mold dan respons pendinginan sebelum mengembangkan panel |
+| S14 | Belum terikat engine | Belum ada readback | Sahkan faktor, model respons dan konfirmasi | Runtime P1 belum diuji · staging HOLD | Sediakan 7 run + 1 konfirmasi yang bisa diperiksa |
+
+**Perangkat.** Emulasi Android mencakup Pilot awal dan baca hasil. HP/Meta Quest fisik belum diuji. Pemetaan CPL–CPMK tetap DRAFT, nilai resmi nonaktif dan peserta riset belum dilibatkan. [Bukti penerimaan dan batas uji lokal](LOCAL_HANDOFF.md#bukti-penerimaan-lokal)
+
+## Target yang dipercepat
+
+Target kerja **8 minggu** dari GO lokal, dengan tiap gelombang dimulai sesuai dependency dan kapasitas. Dua minggu pertama untuk menutup bukti slice, mengunci format bukti bersama, menyelesaikan daftar mesin/dataset serta review awal materi 14 modul. Minggu 3–4 gunakan ulang stasiun untuk S01–S04, lengkapi jalur inti 5–8/10 secara paralel, dan mulai operasikan blockout S11/S13. Minggu 5–6 fokus pada asesmen serta readback lintas mode, S09/S12/S14 dan review hasil semua kasus. Minggu 7–8 untuk acceptance 14/14 per modul, regresi, perangkat, dan paket staging bergelombang yang siap ditinjau.
+
+Setiap blok menutup daftar modul atau batas lingkup yang terukur. E/F/J bekerja pada bagian yang terpisah. C/B menyiapkan satu kontrak Student bersama dan D menerima paket per gelombang. Target 8 minggu bergantung pada ketersediaan validator, spesifikasi aset/mesin, dan perangkat. Bila validasi atau alat nyata tertunda, catat status BLOCKED per modul dan jadwalkan ulang pekerjaan terdampak tanpa menurunkan kriteria. [Roadmap induk](../PharmVR-P1-RnD-20261129/P1_MASTER_IMPLEMENTATION_PLAN.md)

@@ -1,0 +1,47 @@
+# Kandidat R&D S05–S06 pada Laravel utama dan MariaDB
+
+## Asesmen HSG Wave 4
+
+Laravel memeriksa sesi Asesmen S05, pemilik sesi, grant teknis, dan konteks RPS sebelum mengembalikan konsol. Respons memuat label bagian, lembar kerja simulasi, alarm keselamatan, dan setpoint yang dimasukkan peserta. Nilai awal setpoint kosong. Konsol menerima perubahan hanya pada tahap granulasi dan menolak perpindahan ke pengambilan sampel selama mesin masih berjalan.
+
+Gunakan `GET /api/v1/rnd-pilot/trials/{id}/hsg-assessment` dan `POST /api/v1/rnd-pilot/trials/{id}/hsg-assessment/events` dengan bearer Sanctum dari fixture yang sama. Setiap perubahan memakai UUID dan revisi terakhir. Bukti konsol tersimpan terpisah dalam tabel event yang sama. Skor tetap mengikuti mekanisme draf sebelumnya tanpa menjadikan event konsol sebagai kriteria baru.
+
+Untuk menguji lokal dengan MariaDB terisolasi, jalankan dari folder ini di PowerShell:
+
+```powershell
+$env:PHARMVR_RND_QA_HSG_ASSESSMENT = '1'
+python qa/run_mariadb.py --port 8791 -- python qa/verify_hsg.py
+```
+
+Jalankan `python qa/run_mariadb.py --port 8791` dengan variabel yang sama untuk membuka preview lokal. Launcher melaporkan nama direktori runtime yang memuat `fixture-auth.json`. HSG dinonaktifkan pada konfigurasi bawaan dan di luar lingkungan pilot lokal. [Bukti MariaDB Wave 4](qa/HSG-ASSESSMENT-MARIA-EVIDENCE.json) · [Respons fixture sintetis](qa/HSG-ASSESSMENT-WIRE-SYNTHETIC.json) · [Manifest perubahan Wave 4](WAVE4-BACKEND-MANIFEST.json)
+
+## Baseline Wave 3
+
+Kandidat di `app/` direkonstruksi dari 588 byte-file backend staging yang cocok dengan receipt sebelumnya. `PARENT-MAIN.json` mengikat SHA-256 setiap sumber dan asalnya. Perubahan dijalankan pada Laravel utama terisolasi dengan kode bootstrap, Sanctum, layanan kelas dan RPS, serta model sesi dan event yang dipakai aplikasi. [Preimage lengkap](PARENT-MAIN.json)
+
+## Jalankan preview lokal
+
+Dari folder ini, jalankan `python qa/run_mariadb.py` untuk preview lokal pada port 8776. Launcher memakai MariaDB 10.4.32 dari instalasi XAMPP dan PHP dari PATH. Setiap peluncuran membuat direktori data baru dalam `runtime/maria-*`, mengunci koneksi ke loopback dan memeriksa identitas basis data sebelum menulis. Migrasi berasal dari Laravel utama. Direktori QA tidak menyalin kredensial atau data dari aplikasi aktif.
+
+Untuk menjalankan browser, gunakan `python qa/run_mariadb.py -- node ../qa/xr-continuous.cjs main-mariadb`. Launcher mewariskan `PHARMVR_RND_API`, `PHARMVR_RND_FIXTURE_AUTH` dan `PHARMVR_RND_SCHEMA_PROOF` kepada proses anak, lalu menghentikan kedua server setelah selesai. Seluruh token dan data fixture tetap lokal. Untuk uji backend terpisah gunakan `python qa/run_mariadb.py --port 8778 -- python qa/verify_http.py`.
+
+- WebXR lama tetap memakai `/api/v1/rnd-pilot/trials` dan aksi versi pertama. Sesi, bukti, dan revisi memakai tabel `vr_sessions` dan `vr_session_events` yang ada. Aktivitas baru ditandai `rnd_technical_draft`. Kelulusan dan skor resmi tetap nonaktif.
+- Student Web/Android membaca sendiri melalui `GET /api/v1/me/learning-results/rnd-pilot/{id}` dengan autentikasi aplikasi yang ada. Endpoint lama `GET /api/v1/me/learning-results` dipertahankan. ID draf datang dari hasil peluncuran berizin.
+- Dosen membuka laporan kelas di `/teaching/cohorts/1/technical-trials/2` untuk fixture ini. Formulir CSRF dan API Sanctum memeriksa hak dosen pada kelas. Ringkasan memuat hasil pengujian, koreksi identitas, interpretasi peserta, nilai draf otomatis yang telah tersedia, dan riwayat revisi. Interpretasi tetap menunggu keputusan dosen. Formula nilai dan bobot tetap sama.
+- OBE mempertahankan snapshot versi WORKING, penugasan, hash dokumen, grant teknis, serta ruang lingkup data pada saat sesi dibuat. Review akses memeriksa ulang grant dan kelas. `LearningActivityAssessmentService` mengevaluasi strategi draf dengan bukti yang terikat pada sesi. Kriteria yang belum punya aturan valid tetap tertunda.
+
+## Status bukti dan nilai
+
+| Field | Arti |
+|---|---|
+| `evidence_status: pending` | Bukti belum cukup atau belum tersedia tahap relevan. |
+| `evidence_status: unavailable_technical` | Tahap selesai tetapi bukti teknis yang dibutuhkan strategi tidak ada. Nilai tetap null. |
+| `evidence_status: invalid` | Ketidakcocokan identitas/HOLD membuat bukti belum sah untuk dinilai. Nilai tetap null. |
+| `evidence_status: valid` | Bukti latihan memenuhi pemeriksaan teknis yang berlaku. Review atau aturan draf masih bisa tertunda. |
+| `grade_status: not_graded` | `points:null`. |
+| `grade_status: draft` | Poin draf terhitung dari bukti server atau disimpan dari review dosen, termasuk 0 yang sah. |
+| `grade_status: final` | Dicadangkan untuk jalur nilai resmi yang terpisah. Tidak tersedia dalam rilis ini. |
+
+Uji lokal memakai MariaDB terisolasi dan 81 migrasi aplikasi utama yang sama. MariaDB uji memakai `explicit_defaults_for_timestamp=ON` agar DDL timestamp mengikuti semantik migrasi dan mode SQL tetap ketat. Pengujian mencakup dua proses Laravel yang mengirim ulang event yang sama, serta penonaktifan flag dan pengaktifan ulang dengan bukti tersimpan. [Bukti dan batas uji](qa/MARIADB-EVIDENCE-WAVE3.json) · [Daftar 81 migrasi](qa/MARIADB-SCHEMA-WAVE3.json) · [Manifest perubahan](WAVE3-BACKEND-MANIFEST.json)
+
+Flag tetap default off dan terbatas pada local/testing. Sebelum calon paket dipasang pada private staging, Root dan operator berwenang perlu mencocokkan baseline aktif, pemeriksaan MariaDB target, cara pembatasan akses, rollback dan bukti lintas perangkat. Bukti MariaDB lokal tidak meliputi TLS staging, perangkat fisik, kursus nyata atau publikasi nilai resmi.

@@ -1,0 +1,55 @@
+@extends('layouts.admin')
+@section('title',app()->getLocale()==='en'?'Test settings · PharmVR Studio':'Pengaturan tes · PharmVR Studio')
+@section('header',app()->getLocale()==='en'?'Assessment settings':'Pengaturan penilaian')
+@section('content')
+@include('admin.assessments.index-style')
+@php
+ $english=app()->getLocale()==='en';$t=fn($id,$en)=>$english?$en:$id;
+ $allAssessments=$modules->flatMap->assessments;
+ $activePretests=$allAssessments->where('type',\App\Enums\AssessmentType::PRETEST)->where('status',\App\Enums\AssessmentStatus::ACTIVE)->count();
+ $activePosttests=$allAssessments->where('type',\App\Enums\AssessmentType::POSTTEST)->where('status',\App\Enums\AssessmentStatus::ACTIVE)->count();
+@endphp
+<div class="asx" data-assessment-index data-locale="{{ $english?'en':'id' }}">
+ <header class="asx-heading"><div><span class="asx-eyebrow">{{ $t('Pembelajaran · Penilaian','Learning · Assessment') }}</span><h2>{{ $t('Pengaturan tes per modul','Test settings by module') }}</h2><p>{{ $t('Pilih modul, kelola soal, lalu atur tes awal dan tes akhir yang digunakan mahasiswa.','Choose a module, manage its questions, then configure student pretests and posttests.') }}</p></div>
+ @can('view-monitoring')
+ @if(\Illuminate\Support\Facades\Route::has('admin.reporting.assessments'))<a class="asx-btn secondary" href="{{ route('admin.reporting.assessments') }}">{{ $t('Lihat hasil mahasiswa','View student results') }} <span aria-hidden="true">↗</span></a>@endif
+ @endcan
+ </header>
+ <div class="asx-purpose"><span class="asx-purpose-icon" aria-hidden="true">i</span><p><strong>{{ $t('Ini pengaturan tes, bukan nilai mahasiswa.','These are test settings, not student scores.') }}</strong> {{ $t('Jumlah soal, batas lulus, dan waktu di bawah berlaku untuk tes pada modul tersebut.','Question count, pass threshold, and time below apply to that module’s tests.') }}</p></div>
+ <dl class="asx-metrics"><div><dt>{{ $t('Modul pembelajaran','Learning modules') }}</dt><dd>{{ $modules->count() }}</dd><small>{{ $t('Tersedia untuk dikelola','Available to manage') }}</small></div><div><dt>{{ $t('Tes awal aktif','Active pretests') }}</dt><dd>{{ $activePretests }}</dd><small>{{ $t('Mengikuti konfigurasi tersimpan','From saved configuration') }}</small></div><div><dt>{{ $t('Tes akhir aktif','Active posttests') }}</dt><dd>{{ $activePosttests }}</dd><small>{{ $t('Mengikuti konfigurasi tersimpan','From saved configuration') }}</small></div></dl>
+ <details class="asx-help"><summary>{{ $t('Cara mengatur tes dan hubungannya dengan kegiatan VR','How test settings relate to VR learning') }}</summary><div><ol><li><strong>{{ $t('Pilih modul','Choose a module') }}</strong> — {{ $t('Buka Kelola soal & tes pada modul yang sesuai.','Open Manage questions & tests on the relevant module.') }}</li><li><strong>{{ $t('Periksa soal dan pengaturan','Review questions and settings') }}</strong> — {{ $t('Tentukan pemakaian soal untuk tes awal, tes akhir, atau keduanya; periksa jumlah, batas lulus, dan waktu.','Choose pretest, posttest, or both for each question; review count, pass threshold, and time.') }}</li><li><strong>{{ $t('Periksa sebelum digunakan','Check before use') }}</strong> — {{ $t('Student Web dan Android menggunakan pengaturan Laravel. Prasyarat VR dan akses kelas tetap diperiksa terpisah.','Student Web and Android use Laravel settings. VR prerequisites and class access remain separate checks.') }}</li></ol><p>{{ $t('Status tes aktif tidak berarti instrumen sudah disahkan secara akademik. Materi RAW/DRAFT dari Koleksi privat juga tidak otomatis menjadi soal tes.','An active test does not prove academic instrument approval. RAW/DRAFT private materials do not automatically become test questions.') }}</p></div></details>
+ <section aria-labelledby="asx-list-heading">
+ <div class="asx-list-heading"><div><h3 id="asx-list-heading">{{ $t('Pilih modul yang ingin dikelola','Choose a module to manage') }}</h3><p>{{ $t('Cari nama modul atau saring berdasarkan konfigurasi tes.','Search by module name or filter test configuration.') }}</p></div><span class="asx-count" data-filter-count aria-live="polite">{{ $modules->count() }} {{ $t('modul','modules') }}</span></div>
+ @if($modules->isNotEmpty())
+ <div class="asx-filter" role="search" aria-label="{{ $t('Cari dan saring modul','Search and filter modules') }}"><div class="asx-field"><label for="asx-search">{{ $t('Nama modul','Module name') }}</label><input id="asx-search" type="search" maxlength="120" placeholder="{{ $t('Cari modul pembelajaran…','Search learning modules…') }}" autocomplete="off" data-module-search disabled></div><div class="asx-field status"><label for="asx-status">{{ $t('Konfigurasi tes','Test configuration') }}</label><select id="asx-status" data-module-status disabled><option value="all">{{ $t('Semua modul','All modules') }}</option><option value="active">{{ $t('Memiliki tes aktif','Has active tests') }}</option><option value="inactive">{{ $t('Memiliki tes nonaktif','Has inactive tests') }}</option><option value="missing">{{ $t('Konfigurasi belum lengkap','Configuration incomplete') }}</option></select></div><button type="button" class="asx-btn secondary" data-reset-filter disabled>{{ $t('Atur ulang','Reset') }}</button></div>
+ <noscript><p class="asx-note">{{ $t('Semua modul ditampilkan. Aktifkan JavaScript untuk pencarian dan penyaringan, atau gunakan pencarian halaman pada browser.','All modules are shown. Enable JavaScript for search and filtering, or use your browser’s page search.') }}</p></noscript>
+ @endif
+ <div class="asx-modules">
+ @forelse($modules as $module)
+ @php
+  $pretest=$module->assessments->where('type',\App\Enums\AssessmentType::PRETEST)->first();
+  $posttest=$module->assessments->where('type',\App\Enums\AssessmentType::POSTTEST)->first();
+  $tests=collect([$pretest,$posttest]);$activeCount=$tests->filter(fn($a)=>$a?->status===\App\Enums\AssessmentStatus::ACTIVE)->count();
+  $hasInactive=$tests->contains(fn($a)=>$a?->status===\App\Enums\AssessmentStatus::INACTIVE);
+ @endphp
+ <article class="asx-module" data-module-card data-name="{{ $module->title }}" data-active="{{ $activeCount?'true':'false' }}" data-inactive="{{ $hasInactive?'true':'false' }}" data-missing="{{ !$pretest||!$posttest?'true':'false' }}" aria-labelledby="asx-module-{{ $module->id }}">
+  <header class="asx-module-heading"><div><span class="asx-eyebrow">{{ $t('Modul pembelajaran','Learning module') }}</span><h4 id="asx-module-{{ $module->id }}">{{ $module->title }}</h4><span class="asx-module-meta">{{ $activeCount }} {{ $t('dari 2 tes aktif','of 2 tests active') }}</span></div><a class="asx-btn" href="{{ route('admin.assessments.show',$module) }}" aria-label="{{ $t('Kelola soal dan tes','Manage questions and tests').' · '.$module->title }}">{{ $t('Kelola soal & tes','Manage questions & tests') }} <span aria-hidden="true">→</span></a></header>
+  <div class="asx-tests">
+  @foreach([['assessment'=>$pretest,'label'=>$t('Tes awal','Pretest'),'hint'=>$t('Sebelum kegiatan belajar','Before learning')],['assessment'=>$posttest,'label'=>$t('Tes akhir','Posttest'),'hint'=>$t('Setelah rangkaian kegiatan','After the learning sequence')]] as $test)
+  @php
+   $assessment=$test['assessment'];$isActive=$assessment?->status===\App\Enums\AssessmentStatus::ACTIVE;$isInactive=$assessment?->status===\App\Enums\AssessmentStatus::INACTIVE;
+  @endphp
+  <section class="asx-test" aria-label="{{ $test['label'] }}"><div class="asx-test-heading"><div><h5>{{ $test['label'] }}</h5><p>{{ $test['hint'] }}</p></div><span class="asx-badge {{ $isActive?'active':(!$assessment?'missing':'') }}">{{ !$assessment?$t('Belum diatur','Not configured'):($isActive?$t('Aktif','Active'):($isInactive?$t('Nonaktif','Inactive'):$t('Periksa status','Check status'))) }}</span></div>
+  @if($assessment)<dl class="asx-settings"><div><dt>{{ $t('Soal per percobaan','Questions per attempt') }}</dt><dd>{{ $assessment->number_of_questions_to_take??$t('Belum tersedia','Unavailable') }}@if($assessment->number_of_questions_to_take!==null)<small>{{ $t('soal','questions') }}</small>@endif</dd></div><div><dt>{{ $t('Batas lulus','Pass threshold') }}</dt><dd>{{ $assessment->passing_score===null?$t('Belum tersedia','Unavailable'):$assessment->passing_score.'%' }}</dd></div><div><dt>{{ $t('Batas waktu','Time limit') }}</dt><dd class="asx-duration">{{ $assessment->time_limit_minutes===null?$t('Tanpa batas waktu','No time limit'):$assessment->time_limit_minutes.' '.$t('menit','minutes') }}</dd></div></dl>
+  @else<p class="asx-missing">{{ $t('Pengaturan belum tersedia. Buka Kelola soal & tes untuk meninjau modul ini.','Settings are not available. Open Manage questions & tests to review this module.') }}</p>@endif
+  </section>@endforeach
+  </div>
+ </article>
+ @empty<section class="asx-empty"><span class="asx-eyebrow">{{ $t('Mulai dari modul pembelajaran','Start with a learning module') }}</span><h4>{{ $t('Belum ada modul untuk ditampilkan','No modules to display') }}</h4><p>{{ $t('Siapkan modul, kemudian kelola bank soal dan pengaturan tesnya.','Create a learning module, then manage its questions and test settings.') }}</p><a class="asx-btn" href="{{ route('admin.education.index') }}">{{ $t('Buka modul pembelajaran','Open learning modules') }}</a></section>@endforelse
+ </div>
+ <div class="asx-empty" data-filter-empty hidden><h4>{{ $t('Tidak ada modul yang cocok','No matching modules') }}</h4><p>{{ $t('Coba nama lain atau atur ulang filter. Data modul tidak diubah.','Try another name or reset the filters. Module data has not changed.') }}</p><button class="asx-btn secondary" type="button" data-reset-filter>{{ $t('Tampilkan semua modul','Show all modules') }}</button></div>
+ </section>
+ <p class="asx-note">{{ $t('Status dan angka mengikuti konfigurasi tersimpan. Kecukupan soal, hak akses, serta prasyarat belajar tetap diperiksa saat digunakan.','Statuses and numbers reflect saved settings. Question availability, access rights, and prerequisites are checked at use.') }}</p>
+ <details class="asx-initialize"><summary>{{ $t('Pengaturan lanjutan: tes yang belum tersedia','Advanced: missing test configurations') }}</summary><div><h3>{{ __('assessments_ux.initialize_title') }}</h3><p>{{ __('assessments_ux.initialize_help') }}</p><p class="asx-note">{{ __('assessments_ux.initialize_defaults') }}</p><form action="{{ route('admin.assessments.initialize') }}" method="POST" data-initialize-form data-confirm="{{ $t('Buat tes awal dan tes akhir yang belum ada untuk semua modul? Pengaturan baru dibuat nonaktif dan pengaturan yang sudah ada dipertahankan.','Create missing pretests and posttests for all modules? New settings are inactive; existing settings are retained.') }}">@csrf<button class="asx-btn secondary" type="submit">{{ __('assessments_ux.initialize_button') }}</button></form></div></details>
+</div>
+@endsection

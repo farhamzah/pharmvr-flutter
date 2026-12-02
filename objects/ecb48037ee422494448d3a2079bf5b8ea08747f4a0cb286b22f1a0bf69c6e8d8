@@ -1,0 +1,60 @@
+import {RoundedBox} from '@react-three/drei';
+import {CanvasSign} from '../../components/lobby/AtriumPrimitives';
+import type {Finding} from './packingPractice';
+
+export function BlisterPracticeSamples({finding}:{finding?:Finding}){
+ const faulty=!!finding,description=finding==='form'?'KANTONG DANGKAL':finding==='seal'?'TEPI SEGEL TIDAK RATA':'12 KANTONG · SEGEL UTUH';
+ return <group position={[-.25,.52,1.10]} name="LGTC.Packing.PracticeSample">
+  <RoundedBox args={[1.04,.11,.53]} radius={.05} smoothness={3}>
+   <meshStandardMaterial color={faulty?'#723540':'#335f56'} metalness={.15} roughness={.53}/>
+  </RoundedBox>
+  {[0,.34,-.34].map((x,index)=><group key={x} position={[x,.087,-.045]} rotation={[0,(index-1)*.11,0]}>
+   <mesh><boxGeometry args={[.26,.016,.31]}/><meshStandardMaterial color="#c8d2d7" metalness={.75} roughness={.31}/></mesh>
+   {Array.from({length:12},(_,cell)=>{
+    const bad=index===0&&cell===7&&finding==='form';
+    return <mesh key={cell} position={[(cell%3-1)*.071,.016,(Math.floor(cell/3)-1.5)*.063]} scale={[1,bad ? .25 : .54,1]}>
+      <sphereGeometry args={[.027,10,8]}/><meshStandardMaterial color={bad?'#ca865f':'#dce4ed'} roughness={.28} metalness={.43}/>
+    </mesh>;
+   })}
+   {finding==='seal'&&index===0&&<mesh position={[0,.031,.141]} rotation={[0,0,.05]}><boxGeometry args={[.19,.010,.019]}/>
+    <meshStandardMaterial color="#cc7c59" roughness={.64}/>
+   </mesh>}
+  </group>)}
+  <CanvasSign text={description} width={1.13} height={.16} position={[0,.016,.282]} bg={faulty?'#743544':'#2c5e55'}/>
+ </group>;
+}
+
+export function CartonPracticeSamples({finding,contents,leaflets,input}:{
+ finding?:Finding;contents:number;leaflets:number;input?:'strip'|'blister';
+}){
+ const description=finding==='leaflet'?'PERIKSA LEAFLET':finding==='contents'?'PERIKSA JUMLAH ISI':'ISI DAN KODE TERPERIKSA';
+ return <group position={[-.20,.49,1.18]} name="LGTC.Packing.PracticeSample">
+  <RoundedBox args={[1.49,.092,.66]} radius={.048} smoothness={4}>
+   <meshStandardMaterial color={finding?'#87464e':'#2c6960'} metalness={.22} roughness={.48}/>
+  </RoundedBox>
+  <group position={[-.32,.080,0]} rotation={[0,-.11,0]}>
+   <mesh><boxGeometry args={[.56,.018,.39]}/><meshStandardMaterial color="#f2ead9" roughness={.66}/></mesh>
+   {[-.187,.187].map(z=><mesh key={z} position={[0,.069,z]}><boxGeometry args={[.56,.15,.020]}/>
+    <meshStandardMaterial color="#e8ddc6" roughness={.64}/></mesh>)}
+   <mesh position={[0,.058,-.282]} rotation={[.48,0,0]}><boxGeometry args={[.56,.017,.22]}/>
+    <meshStandardMaterial color="#e9dec9" roughness={.71}/></mesh>
+   {Array.from({length:contents},(_,i)=><group key={i} position={[-.05,.036+i*.025,-.034]}>
+    <mesh><boxGeometry args={[.39,.010,.214]}/><meshStandardMaterial color={input==='strip'?'#bbc9cf':'#c1dce5'} metalness={.43} roughness={.38}/></mesh>
+    {Array.from({length:6},(_,n)=><mesh key={n} position={[(n%3-1)*.10,.007,(Math.floor(n/3)-.5)*.099]} scale={[1,.30,1]}>
+     <sphereGeometry args={[.027,10,7]}/><meshStandardMaterial color={input==='strip'?'#a5bdc7':'#dfc9a2'} metalness={input==='strip' ? .28 : .04} roughness={.48}/>
+    </mesh>)}
+   </group>)}
+   {Array.from({length:leaflets},(_,i)=><group key={i} position={[.113,.058+.027*i,.10+i*.024]} rotation={[0,-.18,0]}>
+    <mesh><boxGeometry args={[.26,.007,.120]}/><meshStandardMaterial color="#fffdf5" roughness={.86}/></mesh>
+    {[-.032,0,.032].map(z=><mesh key={z} position={[0,.004,z]}>
+     <boxGeometry args={[.185,.002,.008]}/><meshBasicMaterial color="#78929b"/>
+    </mesh>)}
+   </group>)}
+  </group>
+  <group position={[.37,.148,.025]} rotation={[0,.19,0]}>
+   <mesh><boxGeometry args={[.52,.21,.32]}/><meshStandardMaterial color="#eee5d1" roughness={.64}/></mesh>
+   <CanvasSign text="LATIHAN" sub="BETS LAT-062" width={.47} height={.163} position={[0,0,.162]} bg="#245467"/>
+  </group>
+  <CanvasSign text={description} width={1.46} height={.158} position={[0,.002,.338]} bg={finding?'#7d3a4a':'#366b62'}/>
+ </group>;
+}

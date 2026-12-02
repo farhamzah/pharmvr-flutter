@@ -1,0 +1,27 @@
+# Kontrak lokal S05→S06 · 29 November 2026
+
+Paket ini khusus sesi sintetis berizin. Produksi dan staging tetap HOLD untuk perubahan ini. Indikator akademik dan spesifikasi farmasi menunggu validasi. API kandidat dijalankan melalui Laravel dengan penyimpanan lokal terisolasi sesuai implementasi F. Semua request di bawah relatif terhadap base aktivasi lokal, tidak ada akses host staging. Owner draft Factory tetap melewati gate existing. Gunakan satu sumber state hasil pada server.
+
+## API bersama WebXR, Laravel dan QA
+
+- Root API `/api/v1/rnd-pilot/trials`. Semua respons sukses memakai `{"success":true,"data":{...}}`. HTTP 401 bagi tanpa identitas, 403/404 bagi di luar izin, 409 untuk konflik state/replay, 422 untuk masukan invalid. Pesan tampil sebagai penjelas singkat pada UI lokal.
+- `POST /api/v1/rnd-pilot/trials` menerima `{"mode":"training"|"practice"|"assessment"}` dari mahasiswa fixture. `GET /api/v1/rnd-pilot/trials/{id}` mengembalikan satu readback bagi mahasiswa pemilik dan dosen yang ditugasi. Frontend selalu memakai ID. Baca ulang menggunakan endpoint ini. Akses non-fixture tidak diaktifkan pada paket awal.
+- `POST /api/v1/rnd-pilot/trials/{id}/events` menerima `{"event_id":"uuid","sequence":1,"action":"choose_route","input":{"route":"wet"}}`. Hanya aktor mahasiswa pemilik yang boleh menjalankan aksi. `sequence` mulai dari 1 atau `state.sequence+1`. Pengulangan event identik tidak mengulang tindakan atau skor. Konflik payload/urutan ditolak. Pembacaan setelah retry merujuk state terkini.
+- `POST /api/v1/rnd-pilot/trials/{id}/reviews` dari dosen berizin menerima `{"review_id":"uuid","expected_revision":0,"level":0,"note":"..."}` untuk `S06-R05` pada assessment yang telah selesai. Level 0–4; 0 sah. Aksi menambah revisi dan jejak bukti. Nilai draf mahasiswa hanya muncul setelah review tersimpan. Jangan simpan skor/hak dari frontend.
+- Properti state yang diperlukan UI: `id` (UUID), `mode`, `sequence`, `stage`, `hold` (bool), `lot_id`, `sample_id`, `comparison_sample_id`, `label`, `measurements`, `events`, `criteria`, `reviews`, `review_revision`, `viewer_role` (`student` atau `instructor`), `can_review`, `dataset_kind: "SYNTHETIC"`, `official_grade_available: false`. `measurements` memakai kunci `granule` dan `comparison`. Kriteria dikunci berdasarkan ID, dengan status dan `points` nullable, `max_points` dan `evidence_event_ids`. Semua mode tetap draf produk, nol berbeda dari pending. Peran dan hak tinjau menghasilkan state baca terpisah yang ditegakkan di server.
+
+## Aksi vertikal dan tahap
+
+| Tahap sebelum | Aksi | Masukan, hasil serta tahap berikut |
+|---|---|---|
+| route | `choose_route` | `{route:"wet"|"dry"|"direct"}`. Slice menjalankan wet; yang lain tetap pembanding dan rute tidak dijalankan. Wet → readiness. |
+| readiness | `verify_readiness` | `{material:true,equipment:true}` menunjukkan konfirmasi pemeriksaan pola simulasi. Gagal prasyarat menahan tahap dan menyimpan bukti keputusan. Sukses → granulation. |
+| granulation | `operate_wet` | `{}`, server kemudian menerbitkan lot fixture → sample. Jangan terima klaim nilai/hasil dari UI. |
+| sample | `collect_sample` | `{}`, server menghasilkan `sample_id` dan `label` → transfer. |
+| transfer | `transfer_sample` | `{}`, simpan serah terima sampel yang sama → receive di ruang 05. |
+| receive | `receive_sample` | `{label:"..."}`, label cocok → testing. Label berbeda menyebabkan HOLD dan tetap receive. |
+| receive (HOLD) | `correct_label` | `{label:"..."}`, verifikasi ulang label dengan jejak koreksi yang mengacu ke kejadian awal. Label benar → testing dan HOLD selesai. |
+| testing | `run_test` | `{sample:"granule"|"comparison"}`. Catat hasil per sampel dari fixture server, dua peran sampel harus ada → interpretation. |
+| interpretation | `submit_interpretation` | `{reason:"..."}`, simpan bukti alasan dan akhiri trial → complete. Mode assessment dapat memberi nilai draf terencana, Training/Practice memelihara jejak tanpa nilai assessment. |
+
+E dapat menambahkan langkah bermakna lokal sebagai kontrol mesin existing tanpa menciptakan tahap server berbeda. Operasi sintetis tidak memberikan formula, proses nyata atau parameter baku. QA harus menggunakan wire Laravel yang benar untuk smoke integrasi terakhir. Pengujian subset XR dengan fixture diperbolehkan bila jelas dilabeli.

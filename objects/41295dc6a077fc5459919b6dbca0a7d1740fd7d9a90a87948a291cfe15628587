@@ -1,0 +1,15 @@
+import {Blocks,CanvasSign} from '../../components/lobby/AtriumPrimitives';
+import ConnectionDoor from './ConnectionDoor';
+import {rdEntryZ} from './rdConnection';
+
+export default function ConnectionShell({phase,canActivate,onActivate,floor=true,door=true}:{phase:()=>number;canActivate:()=>boolean;onActivate:()=>void;floor?:boolean;door?:boolean}){
+ return <group name="RD-Reception-Connection-3D">
+  {floor&&<mesh position={[0,-.075,8.5]}><boxGeometry args={[4,.15,5]}/><meshStandardMaterial color="#c5d0d3" metalness={.22} roughness={.28}/></mesh>}
+  {floor&&<mesh position={[0,.005,7.5]} rotation={[-Math.PI/2,0,0]}><planeGeometry args={[3.8,3]}/><meshStandardMaterial color="#9db8c6" roughness={.35}/></mesh>}
+  <Blocks items={[{p:[-2,1.99,8.5],s:[.16,3.98,5]},{p:[2,1.99,8.5],s:[.16,3.98,5]},{p:[-1.55,1.6,rdEntryZ],s:[.9,3.2,.2]},{p:[1.55,1.6,rdEntryZ],s:[.9,3.2,.2]},{p:[0,3.55,rdEntryZ],s:[4,.9,.16]},{p:[0,3.97,8.5],s:[4,.16,5]}]} color="#e3e9e8" roughness={.65}/>
+  <Blocks items={[-1,1].map(side=>({p:[side*1.89,3.77,8.5] as [number,number,number],s:[.04,.035,4.9] as [number,number,number]}))} color="#96b5c0" metalness={.4} roughness={.3}/>
+  <mesh position={[0,3.86,8]} rotation={[Math.PI/2,0,0]}><planeGeometry args={[.55,2.5]}/><meshBasicMaterial color="#e6faff" toneMapped={false}/></mesh>
+  <CanvasSign text="RESEARCH & DEVELOPMENT" sub="QbD → EXPERIMENT → REVIEW" width={2.8} height={.3} position={[0,3,4.9]} bg="#143b50"/>
+  {door&&<group position={[0,0,rdEntryZ]}><ConnectionDoor id="rd-connection-door" phase={phase} canActivate={canActivate} onActivate={onActivate}/></group>}
+ </group>;
+}

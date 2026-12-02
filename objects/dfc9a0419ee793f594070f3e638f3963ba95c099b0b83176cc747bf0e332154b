@@ -1,0 +1,30 @@
+<?php
+
+namespace App\Models\Cms;
+
+use App\Services\Cms\CmsException;
+use App\Services\Cms\PayloadValidator;
+use Illuminate\Support\Str;
+
+final class Revision extends AppendOnlyModel
+{
+    protected $table = 'cms_revisions';
+    protected $fillable = ['entry_id', 'locale', 'revision_no', 'parent_revision_id', 'schema_version', 'payload', 'created_by', 'reason_code'];
+    protected $casts = ['payload' => 'array', 'revision_no' => 'integer'];
+
+    protected static function booted(): void
+    {
+        parent::booted();
+        static::creating(function (self $revision) {
+            if (! in_array($revision->locale, ['id', 'en'], true) || $revision->schema_version !== '1.1' || $revision->revision_no < 1) {
+                throw new CmsException('INVALID_REVISION');
+            }
+            $entry = Entry::find($revision->entry_id);
+            if (! $entry) { throw new CmsException('INVALID_REVISION'); }
+            $body = (new PayloadValidator)->validateForKind($entry->kind, $revision->payload);
+            $revision->payload = $body;
+            $revision->payload_sha256 = PayloadValidator::digest($body);
+            $revision->public_id = (string) Str::uuid();
+        });
+    }
+}

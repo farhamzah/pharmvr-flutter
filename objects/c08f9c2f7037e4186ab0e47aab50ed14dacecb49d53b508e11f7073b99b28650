@@ -1,0 +1,57 @@
+const {createHash}=require('node:crypto');
+const {readFileSync,readdirSync,writeFileSync,existsSync}=require('node:fs');
+const path=require('node:path');
+
+const root=path.dirname(__dirname);
+const xr=path.join(root,'xr');
+const prior=path.join(path.dirname(root),'PharmVR-P1-Local-20261129');
+const priorDelta=JSON.parse(readFileSync(path.join(prior,'XR-DELTA.json'),'utf8'));
+const baseManifest='C:/Users/farha/.codex/visualizations/2026/10/08/01a11df4-3ea6-7863-9f04-7a11643de42b/factory-white-r01/gallery-secondary-practice-r02/review-final/SOURCE-MANIFEST.json';
+const base=JSON.parse(readFileSync(baseManifest,'utf8'));
+const sha=source=>createHash('sha256').update(source).digest('hex');
+const pin=(dir,name)=>{
+  const bytes=readFileSync(path.join(dir,name));
+  return {sha256:sha(bytes),bytes:bytes.length};
+};
+function files(dir,current=''){
+  return readdirSync(path.join(dir,current),{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name,'en')).flatMap(entry=>{
+    if(!current&&entry.name==='node_modules')return [];
+    const name=current?current+'/'+entry.name:entry.name;
+    return entry.isDirectory()?files(dir,name):[name];
+  });
+}
+const priorFiles=Object.fromEntries(Object.entries(base.files).map(([name,record])=>[name,record.sha256]));
+for(const record of priorDelta.changed)priorFiles[record.name]=record.after;
+for(const record of priorDelta.added)priorFiles[record.name]=record.sha256;
+for(const [name,hash]of Object.entries(priorFiles)){
+  if(pin(path.join(prior,'xr'),name).sha256!==hash)throw Error('Previous frozen candidate drift: '+name);
+}
+const actual=Object.fromEntries(files(xr).map(name=>[name,pin(xr,name)]));
+const changed=Object.keys(priorFiles).filter(name=>actual[name]&&actual[name].sha256!==priorFiles[name]).map(name=>({
+  name,before:priorFiles[name],...actual[name],
+}));
+const added=Object.keys(actual).filter(name=>!priorFiles[name]).map(name=>({name,...actual[name]}));
+const removed=Object.keys(priorFiles).filter(name=>!actual[name]);
+const pinned={
+  stageAncestor:base.sourceId,
+  priorPilotDeltaSha256:pin(prior,'XR-DELTA.json').sha256,
+  unchangedPriorFiles:Object.keys(priorFiles).length-changed.length-removed.length,
+  changed,added,removed,
+  fileCount:Object.keys(actual).length,
+  sourceId:sha(JSON.stringify(actual)),
+  files:actual,
+};
+writeFileSync(path.join(root,'XR-SOURCE-MANIFEST.json'),JSON.stringify(pinned,null,2)+'\n');
+const build=path.join(root,'xr-normal-build');
+if(existsSync(build)){
+  const buildFiles=Object.fromEntries(files(build).map(name=>[name,pin(build,name)]));
+  const devLeaks=Object.keys(buildFiles).filter(name=>name==='p1-local.html'||name==='p1-equipment.html'||
+    /\.js$/.test(name)&&/\/api\/v1\/rnd-pilot\/trials|data-testid.{0,25}pilot-connect/.test(readFileSync(path.join(build,name),'utf8')));
+  if(devLeaks.length)throw Error('Dev entry leaked into normal Rollup output: '+devLeaks.join(', '));
+  writeFileSync(path.join(root,'XR-BUILD-MANIFEST.json'),JSON.stringify({
+    scope:'NORMAL_STATIC_PREVIEW_ISOLATED_LOCAL_BUILD_NO_DEPLOYMENT',
+    sourceId:pinned.sourceId,buildId:sha(JSON.stringify(buildFiles)),
+    fileCount:Object.keys(buildFiles).length,developmentEntryPointsEmitted:false,files:buildFiles,
+  },null,2)+'\n');
+}
+console.log(JSON.stringify({sourceId:pinned.sourceId,files:pinned.fileCount,changed:changed.length,added:added.length,removed:removed.length}));

@@ -1,0 +1,146 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useFrame } from '@react-three/fiber';
+import type { Group } from 'three';
+import { type CandidateId, type Point, type Run } from './model';
+
+const metal='#bec9ce',dark='#264752',black='#15282e',polymer='#7baeb2',amber='#dbb876';
+export const CANDIDATE_LAYER=12;
+type Props={ id:CandidateId; at:Point; run:Run; part:string|null; onPart:(part:string)=>void; suspended:boolean };
+type Shape={at:Point;color?:string; children?:ReactNode};
+const Body=({at,size,color=metal,children}:Shape&{size:Point})=><mesh position={at}>
+  <boxGeometry args={size}/><meshStandardMaterial color={color} metalness={color===metal?.68:.24} roughness={.32}/>{children}
+</mesh>;
+const Round=({at,top,bottom=top,height,color=metal,turn,glass=false}:Shape&{top:number;bottom?:number;height:number;turn?:Point;glass?:boolean})=><mesh position={at} rotation={turn}>
+  <cylinderGeometry args={[top,bottom,height,24]}/><meshStandardMaterial color={color} metalness={glass?.02:.53} roughness={.3} transparent={glass} opacity={glass?.38:1}/>
+</mesh>;
+const horizontal:Point=[0,0,Math.PI/2], depth:Point=[Math.PI/2,0,0];
+
+export function CandidateMachine({id,at,run,part,onPart,suspended}:Props) {
+  const group=useRef<Group>(null),motion=useRef<Group>(null);
+  const motionClock=useRef(0);
+  const hasReading=run.elapsed>0;
+  useLayoutEffect(()=>{group.current?.traverse(obj=>obj.layers.enable(CANDIDATE_LAYER));},[part,run.phase,hasReading]);
+  useLayoutEffect(()=>{
+    if(run.phase!=='empty')return;
+    motionClock.current=0;
+    const object=motion.current;
+    if(!object)return;
+    if(id==='analytical_sieve'||id==='bulk_tap_density')object.position.y=0;
+    if(id==='sugar_pan')object.rotation.z=0;
+    if(id==='roller_compactor')object.children.forEach(roll=>{roll.rotation.x=0;});
+  },[id,run.phase]);
+  useFrame((_,dt)=>{
+    if(suspended||run.phase!=='running'||!motion.current)return;
+    const object=motion.current;
+    motionClock.current+=Math.min(dt,.05);
+    const seconds=motionClock.current;
+    const values=run.values;
+    if(id==='analytical_sieve')object.position.y=Math.sin(seconds*24)*values.amplitude_mm*.012;
+    if(id==='bulk_tap_density'){
+      const phase=seconds*values.tap_rate_per_min/60%1;
+      object.position.y=Math.sin(Math.PI*phase)*values.stroke_height_mm*.008;
+    }
+    if(id==='roller_compactor')object.children.forEach((roll,index)=>{roll.rotation.x=(index?1:-1)*seconds*values.roll_speed_rpm*Math.PI/30;});
+    if(id==='sugar_pan')object.rotation.z=seconds*values.pan_speed_rpm*Math.PI/30;
+  });
+  const partOf=(name:string,point:Point,children:ReactNode)=><group name={id+'-'+name} userData={{candidatePart:name}}
+    onClick={event=>{event.stopPropagation();onPart(name);}}>
+    <group name={'candidate-anchor-'+name} position={point}/>
+    {children}
+    {part===name&&<mesh position={point} userData={{ignorePick:true}}><sphereGeometry args={[.075,12,10]}/>
+      <meshBasicMaterial color="#38e6d3" wireframe depthTest={false}/></mesh>}
+  </group>;
+  const bench=id!=='roller_compactor'&&id!=='sugar_pan';
+  const deck=bench?.83:0;
+  const loaded=run.phase!=='empty';
+  const orificeOpen=run.elapsed>0&&run.values.outlet_mm>7;
+  const powderHeight=orificeOpen?.11*Math.min(1,run.elapsed*run.values.outlet_mm*.57/run.values.sample_mass_g):0;
+  return <group ref={group} position={at} name={'W5-machine-'+id}>
+    {bench&&<>
+      <Body at={[0,.8,0]} size={[1.25,.08,.8]}/>
+      {[-.52,.52].map(x=><Body key={x} at={[x,.4,0]} size={[.08,.8,.66]} color={dark}/>)}
+      <Body at={[0,.23,0]} size={[1.09,.045,.61]}/>
+    </>}
+    <group position={[0,deck,0]}>
+    {id==='analytical_sieve'&&<>
+      {partOf('drive',[0,.21,.16],<Body at={[0,.16,0]} size={[.77,.28,.61]} color={dark}/>)}
+      <group ref={motion}>
+        {partOf('receiver_pan',[0,.37,.25],<Round at={[0,.37,0]} top={.27} height={.09}/>)}
+        {partOf('sieve_stack',[0,.63,.25],<>{[.46,.55,.65,.75].map(y=><Round key={y} at={[0,y,0]} top={.267} height={.087} color={y===.55?polymer:metal}/>)}</>)}
+      </group>
+      {partOf('lid_clamp',[.31,.84,.15],<>
+        <Round at={[0,.83,0]} top={.28} height={.06}/>
+        {[-.34,.34].map(x=><group key={x}><Round at={[x,.59,0]} top={.027} height={.54} color={dark}/><Body at={[x,.87,0]} size={[.13,.075,.23]}/></group>)}
+      </>)}
+    </>}
+    {id==='roller_compactor'&&<>
+      <Body at={[0,.58,0]} size={[1.15,1.15,.78]}/>
+      <Body at={[0,.57,.398]} size={[.96,.99,.02]} color={dark}/>
+      {[-.42,.42].flatMap(x=>[.15,.99].map(y=><Round key={x+':'+y} at={[x,y,.414]} top={.023} height={.016} turn={depth}/>))}
+      {partOf('hopper',[0,1.85,.08],<Round at={[0,1.77,0]} top={.32} bottom={.11} height={.51}/>)}
+      {partOf('feed_screw',[0,1.43,.33],<><Round at={[0,1.43,.21]} top={.092} height={.36} turn={depth} glass/>
+        <Round at={[0,1.43,.21]} top={.045} height={.38} turn={depth}/>
+        {[.09,.16,.23,.30,.37].map(z=><Round key={z} at={[0,1.43,z]} top={.072} height={.022} turn={[Math.PI/2,.2,.18]}/>)}</>)}
+      {partOf('roll_pair',[0,1.15,.45],<group ref={motion} position={[0,1.13,.31]}>
+        {[-1,1].map(side=><group key={side} position={[0,side*(.112+run.values.roll_gap_mm*.003),0]}>
+          <Round at={[0,0,0]} top={.112} height={.43} turn={horizontal}/>
+          <Round at={[.25,0,0]} top={.066} height={.095} turn={horizontal}/>
+          <Body at={[0,.111,0]} size={[.402,.004,.017]} color={dark}/>
+        </group>)}
+      </group>)}
+      {partOf('roll_gap',[0,1.13,.51],<Body at={[0,1.13,.49]} size={[.37,.019,.055]} color={black}/>)}
+      {partOf('guard',[.42,1.35,.53],<Body at={[.42,1.26,.47]} size={[.11,.46,.13]} color={polymer}/>)}
+      {partOf('ribbon_outlet',[0,.85,.56],<Body at={[0,.79,.46]} size={[.31,.08,.34]} color={loaded?amber:metal}/>)}
+    </>}
+    {id==='powder_flow'&&<>
+      <Body at={[0,.06,0]} size={[.73,.10,.55]} color={dark}/>
+      <Round at={[-.27,.53,-.05]} top={.033} height={.95}/>
+      <Body at={[-.11,.88,0]} size={[.36,.04,.13]} color={dark}/>
+      {partOf('hopper',[.12,.77,.26],<Round at={[.13,.76,0]} top={.25} bottom={.047} height={.37} color={loaded?amber:metal}/>)}
+      {partOf('outlet_insert',[.13,.54,.1],<Round at={[.13,.535,0]} top={.054} height={.072}/>)}
+      {partOf('shutter',[.27,.50,.07],<Body at={[loaded&&run.elapsed>0?.34:.25,.493,0]} size={[.29,.035,.18]} color={dark}/>)}
+      {partOf('receiver',[.13,.22,.16],<>
+        <Round at={[.13,.2,0]} top={.14} bottom={.125} height={.24} glass/>
+        {powderHeight>0&&<Round at={[.13,.10+powderHeight/2,0]} top={.112} height={powderHeight} color={amber}/>}
+      </>)}
+      {partOf('timing_sensor',[-.14,.48,.12],<Body at={[-.14,.48,.08]} size={[.08,.08,.075]} color={polymer}/>)}
+    </>}
+    {id==='bulk_tap_density'&&<>
+      {partOf('tap_drive',[0,.19,.11],<Body at={[0,.15,0]} size={[.73,.26,.60]} color={dark}/>)}
+      <group ref={motion}>
+        {partOf('cylinder_holder',[0,.35,.13],<Round at={[0,.344,0]} top={.17} height={.063}/>)}
+        {partOf('graduated_cylinder',[0,.76,.11],<>
+          <Round at={[0,.67,0]} top={.106} height={.64} color={polymer} glass/>
+          {loaded&&<Round at={[0,.48,0]} top={.086} height={.24/(1+run.elapsed*.028)} color={amber}/>}
+          {[.45,.53,.61,.69,.77,.85].map(y=><Body key={y} at={[.07,y,.083]} size={[.045,.009,.012]} color={dark}/>)}
+        </>)}
+      </group>
+      {partOf('tap_counter',[.25,.30,.19],<Body at={[.25,.30,.16]} size={[.105,.082,.036]} color={polymer}/>)}
+    </>}
+    {id==='moisture_loss'&&<>
+      <Body at={[0,.17,0]} size={[.82,.28,.65]} color={dark}/>
+      {partOf('balance_cell',[0,.30,.26],<Round at={[0,.324,.08]} top={.19} height={.045}/>)}
+      {partOf('sample_pan',[0,.38,.27],<Round at={[0,.373,.08]} top={.24} height={.027} color={loaded?amber:metal}/>)}
+      {partOf('heater',[0,.60,-.03],<Round at={[0,.59,-.06]} top={.23} height={.038} color={run.phase==='running'?'#f0a95a':metal}/>)}
+      {partOf('lid_guard',[0,.70,.19],<Body at={[0,.69,-.035]} size={[.68,.13,.56]} color={metal}/>)}
+    </>}
+    {id==='sugar_pan'&&<>
+      <Body at={[0,.58,0]} size={[1.21,1.15,.85]} color={dark}/>
+      {partOf('drive',[-.49,1.22,-.06],<Round at={[-.54,1.16,-.10]} top={.17} height={.42} turn={horizontal}/>)}
+      {partOf('pan',[0,1.4,.31],<group ref={motion} position={[0,1.32,.21]}>
+        <Round at={[0,0,0]} top={.46} bottom={.36} height={.35} turn={depth}/>
+        <Round at={[0,0,.18]} top={.32} height={.029} turn={depth} color={black}/>
+        {loaded&&[-.15,-.08,0,.08,.15].map(x=><Round key={x} at={[x,-.12,.207]} top={.033} height={.016} color={amber}/>)}
+      </group>)}
+      {partOf('syrup_delivery',[.23,1.62,.41],<Round at={[.26,1.55,.32]} top={.029} height={.31} turn={[.55,0,.5]} color={amber}/>)}
+      {partOf('air_hood',[0,1.80,.15],<Body at={[0,1.82,.01]} size={[.82,.17,.57]}/>)}
+      {partOf('exhaust',[.32,2,.02],<Round at={[.32,2,.02]} top={.108} height={.32}/>)}
+      {partOf('guard',[-.47,1.48,.47],<Body at={[-.47,1.42,.40]} size={[.087,.45,.17]} color={polymer}/>)}
+    </>}
+    {partOf('hmi',[bench?.26:.52,bench?.18:.98,.41],<>
+      <Body at={[bench?.26:.52,bench?.18:.98,.34]} size={[.26,.17,.085]} color={black}/>
+      <Body at={[bench?.26:.52,bench?.18:.98,.39]} size={[.16,.074,.016]} color={run.phase==='running'?'#6fd6ad':polymer}/>
+    </>)}
+    </group>
+  </group>;
+}

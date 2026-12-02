@@ -1,0 +1,215 @@
+<?php
+namespace App\Services;
+
+use App\Models\{User,Cohort,VrSession,VrStepCompletion,LearningActivityResult};
+use App\Services\Obe\{ObeDocument,ObeBuilder,VrLearningContextService};
+use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Exceptions\HttpResponseException;
+
+/** Explicit teacher evaluation of declared completion facts; never client telemetry scoring. */
+final class LearningActivityAssessmentService {
+ public function projectRndDraftEvidence(array $state,array $events,array $reviews):array {
+  return app(\App\Services\RndPilot\EvidenceAssessment::class)->evaluate($state,$events,$reviews);
+ }
+ public function rndFacultyReviewSummary(array $draft):array {
+  $interpretation=null;$corrections=0;
+  foreach($draft['events'] as $event){
+   if($event['action']==='submit_interpretation'&&$event['outcome']==='accepted'){
+    $interpretation=['event_id'=>$event['event_id'],'reason'=>$event['evidence']['reason']??null];
+   }
+   if($event['action']==='correct_label'&&$event['outcome']==='accepted')$corrections++;
+  }
+  $criterion=$draft['criteria']['S06-R05'];
+  $auto=$draft['criteria']['S05-R04'];
+  $status=$criterion['grade_status']==='draft'?'reviewed_draft':
+   ($draft['can_review']?'faculty_judgment_required':'awaiting_valid_evidence');
+  return [
+   'criterion_id'=>'S06-R05',
+   'evidence_status'=>$criterion['evidence_status'],
+   'observations'=>count((array)$draft['measurements']),
+   'corrections'=>$corrections,
+   'interpretation'=>$interpretation,
+   'recommendation'=>['status'=>$status,
+    'points'=>null,'evidence_event_ids'=>$draft['can_review']
+     ?app(\App\Services\RndPilot\EvidenceAssessment::class)->reviewEvidence($draft['events']):[]],
+   'existing_automatic_draft'=>['criterion_id'=>'S05-R04','points'=>$auto['points'],'max_points'=>$auto['max_points']],
+  ];
+ }
+ public function prepareRndDraftReview(array $state,array $events,array $decision):array {
+  abort_unless($state['mode']==='assessment'&&$state['stage']==='complete'&&!$state['hold'],409,'Asesmen draf belum siap ditinjau.');
+  abort_unless(is_int($decision['expected_revision']??null)&&$decision['expected_revision']===$state['review_revision'],409,'Revisi tinjauan sudah berubah.');
+  abort_unless(is_int($decision['level']??null)&&$decision['level']>=0&&$decision['level']<=4
+   &&is_string($decision['review_id']??null)&&\Illuminate\Support\Str::isUuid($decision['review_id'])
+   &&is_string($decision['note']??null)&&trim($decision['note'])!==''&&mb_strlen($decision['note'])<=1000,422);
+  $criterionId='S06-R05';
+  $policy=$state['fixture_snapshot']['criteria'][$criterionId]??null;
+  abort_unless($policy['reviewable']??false,409);
+  $rules=app(\App\Services\RndPilot\EvidenceAssessment::class);
+  $evidence=$rules->reviewEvidence($events);
+  abort_unless(count($evidence)===3,409,'Bukti pengujian dan interpretasi belum lengkap.');
+  return ['review_id'=>$decision['review_id'],'revision'=>$state['review_revision']+1,'criterion_id'=>$criterionId,
+   'level'=>$decision['level'],'points'=>$rules->pointsForLevel($policy['max_points'],$decision['level']),
+   'note'=>trim($decision['note']),'received_at'=>now('UTC')->toISOString(),'evidence_event_ids'=>$evidence];
+ }
+ public const CONTRACT='PHVR_ACTIVITY_RESULTS_1';
+ public const SLUGS=['view_cpob_poster'=>'reading_declaration','watch_safety_video'=>'playback_confirmation',
+  'complete_safety_checklist'=>'self_checklist','sign_attendance'=>'participation_confirmation'];
+ public function __construct(private ObeDocument $documents,private ObeBuilder $builder){}
+ public function enabled():bool{return (bool)config('obe_builder.activity_assessment_enabled',false);}
+ private function requireReady():void {
+  $this->check($this->enabled(),'ACTIVITY_ASSESSMENT_DISABLED',404);
+  $this->check((bool)config('obe_builder.activity_assessment_schema_ready',false),'ACTIVITY_SCHEMA_UNAVAILABLE',503);
+  try{$ready=\Illuminate\Support\Facades\Schema::hasTable('learning_activity_results')&&\Illuminate\Support\Facades\Schema::hasColumns('learning_activity_results',['policy_hash','source_snapshot','revision','request_hash']);}catch(\Throwable $e){$ready=false;}
+  $this->check($ready,'ACTIVITY_SCHEMA_UNAVAILABLE',503);
+ }
+ private function check(bool $yes,string $code,int $status=409):void {
+  if(!$yes)throw new HttpResponseException(response()->json(['success'=>false,'code'=>$code,'meta'=>['contract_version'=>self::CONTRACT]],$status));
+ }
+ public function catalog():array {
+  if(!$this->enabled())return [];
+  return DB::table('scene_steps as st')->join('scenes as s','s.id','=','st.scene_id')->join('training_modules as m','m.id','=','s.training_module_id')
+   ->whereIn('st.slug',array_keys(self::SLUGS))->orderBy('m.title')->orderBy('s.id')->orderBy('st.id')
+   ->get(['st.id as scene_step_id','st.slug as step_slug','s.id as scene_id','s.training_module_id as module_id','m.title as module_title','s.title as scene_title'])
+   ->map(fn($r)=>['scene_step_id'=>(int)$r->scene_step_id,'scene_id'=>(int)$r->scene_id,'module_id'=>(int)$r->module_id,'step_slug'=>$r->step_slug,'module_title'=>$r->module_title,'scene_title'=>$r->scene_title])->all();
+ }
+ /** One order for reads and writes: sorted Users, course, cohort, version, membership, session, completion, results. */
+ private function lockedSource(int $actorId,string $passwordSignature,int $cohortId,int $studentId,int $sessionId):array {
+  $ids=array_unique([$actorId,$studentId]);sort($ids);
+  $users=User::whereIn('id',$ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+  $actor=$users->get($actorId);$student=$users->get($studentId);
+  $signature=$actor?hash_hmac('sha256',$actor->getAuthPassword().':'.$actor->role,(string)config('app.key')):'';
+  $this->check($actor&&$actor->isActive()&&$actor->isInstructor()&&$passwordSignature!==''&&hash_equals($signature,$passwordSignature),'ACTIVITY_TEACHER_FORBIDDEN',403);
+  $this->check($student&&$student->isActive()&&$student->isStudent(),'ACTIVITY_STUDENT_FORBIDDEN',403);
+  // Hints select lock keys only. Every authority fact is checked again on locked rows.
+  $hint=VrSession::find($sessionId);$savedHint=$hint?->summary_json[VrLearningContextService::KEY]['context']??null;
+  $versionId=is_int($savedHint['rps_version']['id']??null)?$savedHint['rps_version']['id']:null;
+  $versionHint=$versionId?DB::table('obe_course_versions')->find($versionId):null;
+  $this->check($hint&&(int)$hint->user_id===$studentId,'ACTIVITY_SOURCE_NOT_OWNED',403);
+  $this->check($versionHint!==null,'ACTIVITY_CONTEXT_UNAVAILABLE');
+  $course=DB::table('obe_courses')->where('id',$versionHint->course_id)->lockForUpdate()->first();
+  $cohort=Cohort::whereKey($cohortId)->lockForUpdate()->first();
+  $version=DB::table('obe_course_versions')->where('id',$versionId)->lockForUpdate()->first();
+  $this->check($course&&$cohort&&$cohort->status==='active','ACTIVITY_CLASS_FORBIDDEN',403);
+  $members=DB::table('cohort_user')->where('cohort_id',$cohortId)->whereIn('user_id',$ids)->orderBy('user_id')->lockForUpdate()->get()->keyBy('user_id');
+  $this->check(($members->get($actorId)?->role_in_cohort)==='instructor'&&($members->get($studentId)?->role_in_cohort)==='student','ACTIVITY_CLASS_FORBIDDEN',403);
+  $session=VrSession::whereKey($sessionId)->lockForUpdate()->first();
+  $this->check($session&&(int)$session->user_id===$studentId,'ACTIVITY_SOURCE_NOT_OWNED',403);
+  $projection=app(VrLearningContextService::class)->projection($session);$c=$projection['learning_context']??null;
+  $hash=$c['rps_version']['document_hash']??null;
+  $this->check(is_array($c)&&($c['cohort']['id']??null)===$cohortId&&($c['rps_version']['id']??null)===$versionId
+   &&($c['course']['id']??null)===(int)$version->course_id&&is_string($hash),'ACTIVITY_CONTEXT_MISMATCH');
+  $purpose=app(LearningDataPurpose::class)->isTechnical($studentId)?'technical_fixture':'ordinary_learning';
+  $this->check(($c['data_purpose']??null)===$purpose,'ACTIVITY_PURPOSE_MISMATCH');
+  try{$document=json_decode($version->document,true,64,JSON_THROW_ON_ERROR);$this->documents->assertDraft($document);$actualHash=$this->documents->hash($document);}
+  catch(\JsonException|\InvalidArgumentException $e){$this->check(false,'ACTIVITY_VERSION_UNAVAILABLE');}
+  $working=$this->builder->workingHash($version);
+  $approved=in_array($version->status,['approved','active','archived'],true)&&$version->approved_by&&$version->approved_at
+   &&is_string($version->approved_hash)&&hash_equals($version->approved_hash,$actualHash);
+  $this->check(hash_equals($hash,$actualHash)&&($working!==null||$approved),'ACTIVITY_VERSION_UNAVAILABLE');
+  // A policy frozen after a session started must not be retroactively attached to that session.
+  $provenance=$working!==null?json_decode($version->provenance,true,64,JSON_THROW_ON_ERROR):null;
+  $published=$working!==null?($provenance['operational_publication']['published_at']??null):$version->approved_at;
+  try{$publishedAt=\Carbon\CarbonImmutable::parse($published,'UTC');$started=\Carbon\CarbonImmutable::parse($session->getRawOriginal('started_at'),'UTC');}
+  catch(\Throwable $e){$this->check(false,'ACTIVITY_TIME_UNAVAILABLE');}
+  $this->check($published!==null&&$session->started_at!==null&&$publishedAt->lessThanOrEqualTo($started),'ACTIVITY_POLICY_POSTDATES_SOURCE');
+  return compact('actor','student','session','cohort','version','document','hash','purpose','c');
+ }
+ private function policies(array $source):array {
+  $rows=[];$s=$source['session'];$rule=$s->completion_rule_snapshot;
+  foreach($source['document']['nodes']['assessment_binding']??[]as$n){
+   if(($n['archived']??false)||!is_array($n['activity_policy']??null))continue;$p=$n['activity_policy'];
+   if(($p['scene_id']??null)!==(int)$s->scene_id||($p['module_id']??null)!==(int)$s->training_module_id)continue;
+   $match=collect($rule['steps']??[])->contains(fn($r)=>($r['id']??null)===($p['scene_step_id']??null)&&($r['slug']??null)===($p['step_slug']??null));
+   if(!$match||!isset(self::SLUGS[$p['step_slug']??'']))continue;
+   $rows[$n['id']]=['node'=>$n,'policy'=>$p,'ready'=>$this->documents->activityPolicyIssues($n,$source['document'],true)===[]];
+  }
+  return $rows;
+ }
+ private function policySnapshot(array $row,array $document):array {
+  $n=$row['node'];$p=$row['policy'];$rubric=null;$evidence=null;
+  foreach($document['nodes']['rubric']??[]as$r)if(($r['id']??null)===($p['rubric_id']??null))$rubric=$r;
+  foreach($document['nodes']['evidence_rule']??[]as$r)if(($r['id']??null)===($p['evidence_rule_id']??null))$evidence=$r;
+  return ['schema_version'=>1,'activity_id'=>$n['id'],'label'=>$n['statement']??null,'policy'=>$p,'weight'=>$n['weight']??null,'rubric'=>$rubric,'evidence_rule'=>$evidence];
+ }
+ private function contextResults(array $source,string $activityId) {
+  return LearningActivityResult::query()->where('learning_activity_results.user_id',$source['student']->id)
+   ->where('learning_activity_results.cohort_id',$source['cohort']->id)
+   ->where('learning_activity_results.obe_version_id',$source['version']->id)
+   ->where('learning_activity_results.version_hash',$source['hash'])
+   ->where('learning_activity_results.data_purpose',$source['purpose'])
+   ->where('learning_activity_results.activity_id',$activityId);
+ }
+ private function resultWire(LearningActivityResult $r):array {
+  return ['id'=>(int)$r->id,'revision'=>(int)$r->revision,'supersedes_id'=>$r->supersedes_id?(int)$r->supersedes_id:null,
+   'evaluation_state'=>'assessed','score'=>(float)$r->score,'max_score'=>(float)$r->max_score,'method'=>$r->method,
+   'policy_hash'=>$r->policy_hash,'data_purpose'=>$r->data_purpose,'assessed_at'=>\Carbon\CarbonImmutable::parse($r->getRawOriginal('assessed_at'),'UTC')->toIso8601String(),
+   'reason'=>$r->reason,'official_grade_available'=>false,'attainment'=>['state'=>'not_assessed','value'=>null]];
+ }
+ public function read(int $actorId,string $signature,int $cohortId,int $studentId,int $sessionId):array {
+  $this->requireReady();return DB::transaction(function()use($actorId,$signature,$cohortId,$studentId,$sessionId){
+   $s=$this->lockedSource($actorId,$signature,$cohortId,$studentId,$sessionId);$rows=[];
+   foreach($this->policies($s)as$id=>$row){
+    $p=$row['policy'];$completion=VrStepCompletion::where('vr_session_id',$sessionId)->where('scene_step_id',$p['scene_step_id'])->whereNotNull('completed_at')->orderBy('id')->first();
+    $latest=$completion?$this->contextResults($s,$id)->where('vr_step_completion_id',$completion->id)->orderByDesc('revision')->first():null;
+    $available=$row['ready']&&$p['method']==='completion_participation'&&$p['evidence_kind']==='completion_record'&&$completion;
+    $latestAttempts=$this->contextResults($s,$id)->join('vr_sessions as source_session','source_session.id','=','learning_activity_results.vr_session_id')
+     ->orderBy('source_session.started_at')->orderBy('source_session.id')->orderBy('learning_activity_results.revision')
+     ->get(['learning_activity_results.*','source_session.started_at as source_started_at'])->groupBy('vr_session_id')->map(fn($r)=>$r->last())->values();
+    $selected=match($p['selection']??null){'first'=>$latestAttempts->first(),'latest'=>$latestAttempts->last(),'highest'=>$latestAttempts->sort(fn($a,$b)=>((float)$b->score<=>(float)$a->score)?:strcmp($a->source_started_at,$b->source_started_at)?:((int)$a->vr_session_id<=>(int)$b->vr_session_id))->first(),default=>null};
+    $canEvaluate=$available&&($latest!==null||$latestAttempts->count()<$p['max_attempts']);
+    $rows[]=['can_evaluate'=>$canEvaluate,'criterion_scores'=>$row['ready']&&$p['method']==='completion_participation'?['met'=>(float)$p['completion_score'],'not_met'=>(float)$p['not_met_score']]:null,'activity_id'=>$id,'label'=>$row['node']['statement']??$p['step_slug'],'source'=>['session_id'=>$sessionId,'completion_id'=>$completion?->id,'scene_step_id'=>$p['scene_step_id'],'evidence_kind'=>self::SLUGS[$p['step_slug']]],
+     'method'=>$p['method']??null,'criterion'=>$p['criterion']??null,'max_score'=>$row['ready']?(float)$p['max_score']:null,
+     'weight'=>$row['node']['weight']??null,'max_attempts'=>$p['max_attempts']??null,'selection'=>$p['selection']??null,
+     'evaluation_state'=>$latest?'assessed':($available?'not_assessed':'unavailable'),
+     'unavailable_reason'=>($available&&!$canEvaluate)?'GRADED_ATTEMPT_LIMIT':($available?null:(!$row['ready']?'POLICY_INCOMPLETE':(($p['method']??null)==='rubric_quality'?'OBSERVED_PERFORMANCE_UNAVAILABLE':'COMPLETION_UNAVAILABLE'))),
+     'score'=>$latest?(float)$latest->score:null,'result'=>$latest?$this->resultWire($latest):null,'selected_result'=>$selected?$this->resultWire($selected):null];
+   }
+   return ['contract_version'=>self::CONTRACT,'session_id'=>$sessionId,'context'=>['cohort_id'=>$cohortId,'rps_version_id'=>(int)$s['version']->id,'rps_document_hash'=>$s['hash']],
+    'data_purpose'=>$s['purpose'],'activities'=>$rows,'official_grade_available'=>false,'attainment'=>['state'=>'not_assessed','value'=>null]];
+  });
+ }
+ public function assess(int $actorId,string $signature,int $cohortId,int $studentId,array $input):array {
+  $this->requireReady();
+  // Service callers receive the same strict contract as HTTP callers; no trusting validated-by-client data.
+  $this->check(is_int($input['expected_revision']??null)&&$input['expected_revision']>=0&&$input['expected_revision']<=999999999
+   &&is_bool($input['criterion_met']??null)&&($input['confirmed']??null)===true&&is_string($input['reason']??null)&&trim($input['reason'])!==''&&mb_strlen($input['reason'])<=2000
+   &&is_string($input['idempotency_key']??null)&&\Illuminate\Support\Str::isUuid($input['idempotency_key'])
+   &&is_string($input['activity_id']??null)&&\Illuminate\Support\Str::isUuid($input['activity_id'])
+   &&is_int($input['source_completion_id']??null)&&$input['source_completion_id']>0,'ACTIVITY_INPUT_INVALID',422);
+  $this->check(array_diff(array_keys($input),['expected_revision','confirmed','criterion_met','reason','idempotency_key','activity_id','source_completion_id'])===[],'ACTIVITY_INPUT_INVALID',422);
+  $hint=VrStepCompletion::find($input['source_completion_id']);$this->check($hint!==null,'ACTIVITY_SOURCE_NOT_OWNED',403);
+  return DB::transaction(function()use($actorId,$signature,$cohortId,$studentId,$input,$hint){
+   $s=$this->lockedSource($actorId,$signature,$cohortId,$studentId,(int)$hint->vr_session_id);
+   $completion=VrStepCompletion::whereKey($input['source_completion_id'])->lockForUpdate()->first();
+   $this->check($completion&&(int)$completion->vr_session_id===(int)$s['session']->id&&$completion->completed_at!==null,'ACTIVITY_SOURCE_NOT_OWNED',403);
+   $row=$this->policies($s)[$input['activity_id']]??null;$this->check($row!==null,'ACTIVITY_POLICY_UNAVAILABLE');
+   $p=$row['policy'];$this->check($row['ready'],'ACTIVITY_POLICY_INCOMPLETE',422);
+   $this->check($p['method']==='completion_participation'&&$p['evidence_kind']==='completion_record','OBSERVED_PERFORMANCE_UNAVAILABLE',422);
+   $this->check((int)$completion->scene_step_id===$p['scene_step_id'],'ACTIVITY_SOURCE_NOT_OWNED',403);
+   $step=DB::table('scene_steps')->where('id',$p['scene_step_id'])->where('scene_id',$s['session']->scene_id)->where('slug',$p['step_slug'])->first();
+   $this->check($step!==null&&DB::table('scenes')->where('id',$s['session']->scene_id)->where('training_module_id',$s['session']->training_module_id)->exists(),'ACTIVITY_STEP_UNAVAILABLE');
+   $canonical=VrStepCompletion::where('vr_session_id',$s['session']->id)->where('scene_step_id',$p['scene_step_id'])->whereNotNull('completed_at')->orderBy('id')->first();
+   $this->check($canonical&&(int)$canonical->id===(int)$completion->id,'ACTIVITY_DUPLICATE_SOURCE');
+   $snapshot=$this->policySnapshot($row,$s['document']);$policyHash=$this->documents->hash($snapshot);$requestHash=$this->documents->hash($input+['cohort_id'=>$cohortId,'student_id'=>$studentId]);
+   $prior=LearningActivityResult::where('assessor_id',$actorId)->where('idempotency_key',$input['idempotency_key'])->lockForUpdate()->first();
+   if($prior){$this->check(hash_equals($prior->request_hash,$requestHash)&&$prior->data_purpose===$s['purpose']&&hash_equals($prior->version_hash,$s['hash']),'ACTIVITY_IDEMPOTENCY_CONFLICT');return $this->resultWire($prior);}
+   $last=LearningActivityResult::where('vr_step_completion_id',$completion->id)->where('activity_id',$input['activity_id'])->orderByDesc('revision')->lockForUpdate()->first();
+   $this->check(!$last||($last->data_purpose===$s['purpose']&&hash_equals($last->version_hash,$s['hash'])),'ACTIVITY_RESULT_CONTEXT_MISMATCH');
+   $this->check(($last?(int)$last->revision:0)===$input['expected_revision'],'ACTIVITY_REVISION_CHANGED');
+   $attempts=$this->contextResults($s,$input['activity_id'])->distinct()->pluck('vr_session_id');
+   $this->check($attempts->contains((int)$s['session']->id)||$attempts->count()<$p['max_attempts'],'ACTIVITY_GRADED_ATTEMPT_LIMIT');
+   $source=['schema_version'=>1,'session_id'=>(int)$s['session']->id,'completion_id'=>(int)$completion->id,'scene_step_id'=>(int)$completion->scene_step_id,
+    'rule_hash'=>$s['session']->completion_rule_hash,'completed_at'=>\Carbon\CarbonImmutable::parse($completion->getRawOriginal('completed_at'),'UTC')->toIso8601String(),'evidence_kind'=>self::SLUGS[$p['step_slug']],
+    'criterion_met'=>$input['criterion_met'],'meaning'=>'declared_completion_not_observed_quality','selection_policy'=>$p['selection']];
+   $result=LearningActivityResult::create(['user_id'=>$studentId,'cohort_id'=>$cohortId,'vr_session_id'=>$s['session']->id,
+    'vr_step_completion_id'=>$completion->id,'scene_step_id'=>$completion->scene_step_id,'obe_version_id'=>$s['version']->id,
+    'activity_id'=>$input['activity_id'],'version_hash'=>$s['hash'],'policy_hash'=>$policyHash,'policy_snapshot'=>$snapshot,'source_snapshot'=>$source,
+    'method'=>$p['method'],'score'=>$input['criterion_met']?$p['completion_score']:$p['not_met_score'],'max_score'=>$p['max_score'],'revision'=>$input['expected_revision']+1,'supersedes_id'=>$last?->id,
+    'assessor_id'=>$actorId,'idempotency_key'=>$input['idempotency_key'],'request_hash'=>$requestHash,'reason'=>trim($input['reason']),'data_purpose'=>$s['purpose'],'assessed_at'=>now('UTC')]);
+   DB::table('audit_logs')->insert(['user_id'=>$actorId,'action'=>'Activity result appended','model_type'=>'learning_activity_result','model_id'=>$result->id,'old_values'=>null,
+    'new_values'=>json_encode(['revision'=>$result->revision,'supersedes_id'=>$result->supersedes_id,'policy_hash'=>$policyHash,'purpose'=>$s['purpose'],'official_grade_available'=>false],JSON_THROW_ON_ERROR),
+    'ip_address'=>null,'user_agent'=>'Teaching activity evaluation','created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
+   return $this->resultWire($result);
+  });
+ }
+}

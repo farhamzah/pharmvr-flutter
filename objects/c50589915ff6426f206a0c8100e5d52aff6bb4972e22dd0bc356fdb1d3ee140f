@@ -1,0 +1,169 @@
+@php
+    $pageTitle = 'OBE draf R&D';
+    $topLabel = 'Penilaian mahasiswa';
+    $activePage = 'report';
+    $rosterUrl = route('teaching.index', ['kelas' => $cohort->id]);
+    $reportUrl = route('teaching.report', ['cohort' => $cohort, 'student' => $student]);
+    $obeUrl = route('teaching.rnd-obe', ['cohort' => $cohort, 'student' => $student]);
+    $statuses = [
+        'not_assessed' => 'Belum dinilai',
+        'insufficient_evidence' => 'Bukti belum cukup',
+        'invalid_evidence' => 'Bukti tidak sah',
+        'technical_failure' => 'Kegagalan teknis',
+        'pending_review' => 'Menunggu tinjauan dosen',
+        'scored_draft' => 'Nilai draf',
+        'scored_final' => 'Nilai final',
+    ];
+    $methods = [
+        'deterministic' => 'Objektif', 'hybrid' => 'Objektif dan tinjauan dosen', 'faculty' => 'Tinjauan dosen',
+    ];
+    $scope = $obe['scope'] ?? null;
+    $aggregate = $obe['aggregate'];
+    $modules = collect($obe['modules'])->keyBy('id');
+    $requested = request()->query('modul');
+    $selected = is_string($requested) ? $modules->get($requested) : null;
+    $selected ??= $modules->first();
+    $researchSelected = $obe['research']['selected_module_ids'] ?? [];
+    $researchCandidates = $obe['research']['candidate_module_ids'] ?? [];
+    $pageSections = ['tw-obe-modules' => '14 Sub-CPMK'];
+    if ($selected) {
+        $pageSections['tw-obe-selected'] = 'Kriteria ' . $selected['id'];
+    }
+    $statusLabel = fn ($status) => $statuses[$status ?? ''] ?? 'Belum dinilai';
+    $showPoints = fn ($points, $max = null) => $points === null ? '—'
+        : number_format((float) $points, 2, ',', '.') . ($max === null ? '' : ' / ' . $max);
+@endphp
+@extends('teaching.layout')
+
+@push('teaching-styles')
+<style>
+    .tw-obe-header { margin-bottom: 1.1rem; }
+    .tw-obe-header h1 { margin-block: .15rem .65rem; }
+    .tw-obe-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: .75rem; margin-top: 1.15rem; }
+    .tw-obe-kpis div { background: var(--tw-mint); padding: .75rem 1rem; border-radius: .75rem; }
+    .tw-obe-kpis dt { color: var(--tw-muted); font-size: .88rem; }
+    .tw-obe-kpis dd { font-weight: 700; }
+    .tw-obe-module-list, .tw-obe-descriptors, .tw-obe-events { padding-left: 1.5rem; margin: .65rem 0; }
+    .tw-obe-module-list { list-style: none; padding-left: 0; }
+    .tw-obe-module-list li { border-top: 1px solid var(--tw-line); }
+    .tw-obe-module-list a { display: grid; grid-template-columns: 3.1rem 1fr minmax(8rem, auto); align-items: center; gap: .65rem; padding: .65rem; text-decoration: none; }
+    .tw-obe-module-list a[aria-current] { background: var(--tw-mint); border-radius: .48rem; font-weight: 650; }
+    .tw-obe-module-list a:hover { text-decoration: underline; }
+    .tw-obe-status { display: inline-block; color: var(--tw-muted); font-size: .88rem; }
+    .tw-obe-criterion, .tw-obe-case { border-top: 1px solid var(--tw-line); margin-top: 1rem; padding-top: .875rem; }
+    .tw-obe-case > summary, .tw-obe-criterion > summary { cursor: pointer; overflow-wrap: anywhere; }
+    .tw-obe-case summary small { display: inline-block; color: var(--tw-muted); }
+    .tw-obe-detail { margin: .7rem 0; }
+    .tw-obe-data { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .65rem; margin-top: .55rem; }
+    .tw-obe-data div, .tw-obe-history li { padding: .55rem; background: var(--tw-bg); border-radius: .5rem; overflow-wrap: anywhere; }
+    .tw-obe-data dt { font-weight: 630; }
+    .tw-obe-data dd { white-space: pre-wrap; }
+    .tw-obe-form { border: 1px solid var(--tw-line); border-radius: .65rem; padding: .85rem; margin-top: 1rem; }
+    .tw-obe-form label, .tw-obe-form textarea, .tw-obe-form select { display: block; margin-bottom: .45rem; }
+    .tw-obe-form textarea { width: 100%; padding: .45rem; border: 1px solid var(--tw-line); border-radius: .35rem; }
+    .tw-obe-form select { max-width: 100%; }
+    .tw-obe-history { list-style: none; padding: 0; display: grid; gap: .45rem; }
+    @media (max-width: 640px) {
+        .tw-obe-module-list a { grid-template-columns: 2.9rem 1fr; }
+        .tw-obe-module-list .tw-obe-status { grid-column: 2; }
+    }
+</style>
+@endpush
+
+@section('content')
+    <nav class="tw-breadcrumb" aria-label="Jejak navigasi">
+        <ol>
+            <li><a href="{{ route('teaching.index') }}">Mata kuliah saya</a></li>
+            <li><a href="{{ $rosterUrl }}">{{ $cohort->name }}</a></li>
+            <li><a href="{{ route('teaching.rnd-obe.class', $cohort) }}">Rekap OBE draf kelas</a></li>
+            <li><a href="{{ $reportUrl }}">{{ $student->name }}</a></li>
+            <li><span aria-current="page">OBE draf R&D</span></li>
+        </ol>
+    </nav>
+    <section class="tw-panel tw-obe-header" aria-labelledby="tw-obe-title">
+        <p class="tw-eyebrow">{{ $cohort->name }} · {{ $student->name }}</p>
+        <h1 id="tw-obe-title">OBE draf R&D</h1>
+        <p>Nilai final belum tersedia. Pemetaan CPL–CPMK masih menunggu pengesahan.</p>
+        <dl class="tw-obe-kpis">
+            <div><dt>Agregat draf produk</dt><dd>{{ $showPoints($aggregate['draft_points'] ?? null, 100) }} <span class="tw-obe-status">{{ $statusLabel($aggregate['status'] ?? null) }}</span></dd></div>
+            <div><dt>Kriteria dinilai</dt><dd>{{ $aggregate['earned_criteria'] ?? 0 }} / {{ $aggregate['required_criteria'] ?? 72 }}</dd></div>
+            <div><dt>Hubungan kriteria–skenario dinilai</dt><dd>{{ $aggregate['scored_pairs'] ?? 0 }} / {{ $aggregate['required_pairs'] ?? 100 }}</dd></div>
+        </dl>
+        @if($scope)
+            <p class="tw-muted tw-obe-detail">RPS versi {{ $scope['rps_version_id'] ?? '—' }} · Revisi penugasan {{ $scope['assignment_revision'] ?? '—' }}</p>
+        @endif
+        @if(($obe['availability'] ?? 'empty') === 'empty')
+            <p class="tw-muted tw-obe-detail">Bukti yang dapat ditinjau dalam konteks penugasan ini belum tersedia.</p>
+        @endif
+        @if(!empty($obe['available_learners']))
+            <details class="tw-obe-detail">
+                <summary>Mahasiswa lain di kelas ini</summary>
+                <ul>
+                    @foreach($obe['available_learners'] as $learner)
+                        @if((int) $learner['student_id'] !== (int) $student->id)
+                            <li><a href="{{ route('teaching.rnd-obe', ['cohort'=>$cohort, 'student'=>$learner['student_id']]) }}">{{ $learner['name'] }}</a></li>
+                        @endif
+                    @endforeach
+                </ul>
+            </details>
+        @endif
+        @if(session('status'))
+            <p role="status">{{ session('status') }}</p>
+        @endif
+        @if($errors->any())
+            <ul role="alert">
+                @foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach
+            </ul>
+        @endif
+    </section>
+
+    <section class="tw-panel" aria-labelledby="tw-obe-modules">
+        <h2 id="tw-obe-modules">14 Sub-CPMK</h2>
+        <p class="tw-muted">Modul penelitian terpilih oleh Owner {{ $researchSelected ? implode(', ', $researchSelected) : 'belum ditetapkan' }}.</p>
+        <ul class="tw-obe-module-list">
+            @foreach($modules as $module)
+                <li>
+                    <a href="{{ $obeUrl . '?modul=' . rawurlencode($module['id']) . '#tw-obe-selected' }}"
+                        @if(($selected['id'] ?? null) === $module['id']) aria-current="true" @endif>
+                        <strong>{{ $module['id'] }}</strong>
+                        <span>{{ $module['title'] ?? $module['id'] }} @if(in_array($module['id'], $researchCandidates, true))<small class="tw-obe-status">· Kandidat awal penelitian</small>@endif</span>
+                        <span class="tw-obe-status">{{ $statusLabel($module['assessment_status'] ?? null) }}
+                            @if(($module['draft_points'] ?? null) !== null) · {{ $showPoints($module['draft_points'], 100) }} @endif
+                        </span>
+                    </a>
+                </li>
+            @endforeach
+        </ul>
+    </section>
+
+    @if($selected)
+        <section class="tw-panel" aria-labelledby="tw-obe-selected">
+            <p class="tw-eyebrow">{{ $selected['id'] }} · {{ implode(', ', $selected['cpmk_ids'] ?? []) }}</p>
+            <h2 id="tw-obe-selected">{{ $selected['title'] ?? $selected['id'] }}</h2>
+            <p class="tw-muted">Bobot produk {{ $selected['product_weight_percent'] }}% · Bobot Sub-CPMK pada RPS {{ $selected['original_rps_weight_percent'] }}%</p>
+            @foreach($selected['criteria'] as $criterion)
+                <details class="tw-obe-criterion">
+                    <summary>
+                        <strong>{{ $criterion['id'] }} · {{ $criterion['label'] }}</strong>
+                        <span class="tw-obe-status">· {{ $statusLabel($criterion['assessment_status'] ?? null) }} · {{ $showPoints($criterion['draft_points'] ?? null, $criterion['max_points']) }}</span>
+                    </summary>
+                    <p class="tw-obe-detail">Indikator {{ $criterion['indicator_id'] }} · {{ $methods[$criterion['method']] ?? $criterion['method'] }} · Maksimum {{ $criterion['max_points'] }} poin</p>
+                    @if(($criterion['method'] ?? null) === 'hybrid')
+                        <p class="tw-muted">Usulan pembagian · Objektif {{ $criterion['objective_share_percent'] ?? '—' }}% · Tinjauan dosen {{ $criterion['review_share_percent'] ?? '—' }}%</p>
+                    @endif
+                    <details>
+                        <summary>Deskriptor level 0–4</summary>
+                        <ol class="tw-obe-descriptors" start="0">
+                            @foreach(range(0, 4) as $level)
+                                <li>{{ data_get($criterion, 'descriptors.' . $level, 'Deskriptor belum tersedia') }}</li>
+                            @endforeach
+                        </ol>
+                    </details>
+                    @foreach($criterion['cases'] as $case)
+                        @include('teaching.rnd-obe-source')
+                    @endforeach
+                </details>
+            @endforeach
+        </section>
+    @endif
+@endsection

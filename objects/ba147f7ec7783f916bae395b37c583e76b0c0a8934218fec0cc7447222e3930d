@@ -1,0 +1,76 @@
+"""Verify private draft OBE staging rules on the isolated fixture only."""
+
+from datetime import datetime, timedelta, timezone
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+import os
+from pathlib import Path
+
+qa = Path(__file__).resolve().parent
+spec = spec_from_file_location("previous_staging", qa / "W10-staging-admission.py")
+stage = module_from_spec(spec)
+spec.loader.exec_module(stage)
+old = stage.old
+own = "/api/v1/me/rnd-obe"
+teacher = "/api/v1/rnd-obe/cohorts/1/learners"
+
+
+def utc(offset):
+    return (datetime.now(timezone.utc) + timedelta(minutes=offset)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def run():
+    assert os.environ["PHARMVR_RND_QA_APP_ENV"] == "staging"
+    assert os.environ["PHARMVR_RND_QA_PRIVATE_DRAFT_OBE"] == "1"
+    assert old.call(own, "student")["availability"] == "empty"
+    old.call(own, None, status=401)
+    old.call(own, "other_student", status=404)
+    old.call(teacher, "other_teacher", status=404)
+    old.call("/api/v1/rnd-obe/cohorts/2/learners", "other_teacher", status=404)
+    assert old.call(teacher, "teacher")["available_learners"][0]["student_id"] == 2
+
+    trial = old.start("S08-CAPSULE", stage.xr_actor("scoped_reviewer"))
+    old.call(own, "reviewer_xr", status=403)
+    old.call(old.http.OWN + trial["id"], "student", status=403)
+    dashboard = old.call(own, "student")
+    capsule = next(row for row in dashboard["modules"] if row["id"] == "S08")
+    assert dashboard["scope"]["data_purpose"] == "technical_fixture"
+    assert capsule["activity_progress"] == {
+        "assignment": "assigned", "case_count": 1, "started_count": 1,
+        "completed_count": 0, "unavailable_count": 0,
+    }
+    assert capsule["draft_points"] is None and dashboard["official_grade_available"] is False
+    assert old.call(teacher + "/2", "teacher")["availability"] == "available"
+    for key, value in (
+        ("PHARMVR_RND_QA_PRIVATE_DRAFT_OBE", "0"),
+        ("PHARMVR_RND_QA_PRIVATE_DRAFT_OBE_COHORT", "2"),
+        ("PHARMVR_RND_QA_PRIVATE_DRAFT_OBE_EXPIRY", utc(-1)),
+        ("PHARMVR_RND_QA_PRIVATE_DRAFT_OBE_EXPIRY", "2026-02-30T00:00:00Z"),
+    ):
+        prior = os.environ[key]
+        os.environ[key] = value
+        try:
+            with old.http.server("staging") as restricted:
+                old.http.call(restricted, own, "student", status=404)
+                old.http.call(restricted, teacher, "teacher", status=404)
+        finally:
+            os.environ[key] = prior
+    with old.http.server("production") as production:
+        old.http.call(production, own, "student", status=404)
+        old.http.call(production, teacher, "teacher", status=404)
+
+    proof = json.loads(Path(os.environ["PHARMVR_RND_SCHEMA_PROOF"]).read_text(encoding="utf-8"))
+    stage.wave.save(qa / "W12-STAGING-OBE-CONTRACT.json", {
+        "status": "PASS_LOCAL_STAGING_CONTRACT",
+        "database_engine": proof["database_engine"],
+        "checks": ["active_expiring_cohort", "own_synthetic_only", "assigned_faculty_only",
+                   "guest_rejected", "other_student_denied", "other_cohort_denied", "derived_token_denied",
+                   "original_trial_route_requires_reviewer", "started_activity_score_null",
+                   "flag_off_denial", "cohort_mismatch_denial", "expired_or_invalid_date_denial", "production_denial"],
+        "official_grade_available": False,
+        "vps_tested": False,
+    })
+
+
+if __name__ == "__main__":
+    run()

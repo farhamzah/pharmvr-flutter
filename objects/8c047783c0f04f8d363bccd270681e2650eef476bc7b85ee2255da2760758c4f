@@ -1,0 +1,19 @@
+<?php
+
+use App\Http\Controllers\Admin\AgentJ\IntakeController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('admin/private-collection')->name('admin.agent-j.')->middleware([
+    'auth', \App\Http\Middleware\RequireAdminMfa::class, 'admin',
+    \App\Http\Middleware\AgentJ\EnsureIntakeAccess::class, 'throttle:admin',
+])->group(function () {
+    Route::get('/', [IntakeController::class, 'index'])->name('index');
+    Route::get('/create', [IntakeController::class, 'create'])->name('create');
+    Route::post('/', [IntakeController::class, 'store'])->name('store');
+    Route::get('/{item}', [IntakeController::class, 'show'])->whereNumber('item')->name('show');
+    Route::put('/{item}', [IntakeController::class, 'update'])->whereNumber('item')->name('update');
+    Route::post('/{item}/archive', [IntakeController::class, 'archive'])->whereNumber('item')->name('archive');
+    Route::post('/{item}/restore', [IntakeController::class, 'restore'])->whereNumber('item')->name('restore');
+    Route::post('/{item}/review/submit', [IntakeController::class, 'submitReview'])->whereNumber('item')->name('review.submit');
+    Route::post('/{item}/review/decide', [IntakeController::class, 'decideReview'])->whereNumber('item')->name('review.decide');
+});

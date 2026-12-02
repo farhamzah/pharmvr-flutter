@@ -1,0 +1,304 @@
+<?php
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use App\Models\TrainingModule;
+use App\Models\AssessmentAttempt;
+use App\Models\UserTrainingProgress;
+use App\Models\VrSession;
+use App\Models\AiUsageLog;
+use Illuminate\Support\Carbon;
+
+class AdvancedReportController extends Controller
+{
+    /**
+     * Reports Hub
+     */
+    public function hub()
+    {
+        return view('admin.advanced-reports.hub');
+    }
+
+    /**
+     * Latest verified final post-test, paired with the latest verified pre-test
+     * completed before that post-test started. Never a Cartesian retake join.
+     */
+    public function pretestPosttest(Request $request)
+    {
+        $attempts = $this->reportAttempts($request)->get();
+        $unavailableRecords = 0;
+        $verified = $attempts->filter(function (AssessmentAttempt $attempt) use (&$unavailableRecords) {
+            if ($attempt->integrityState() !== 'captured_complete'
+                || ! is_numeric($attempt->score)
+                || ! is_finite((float) $attempt->score)
+                || $attempt->score < 0 || $attempt->score > 100) {
+                $unavailableRecords++;
+                return false;
+            }
+            return true;
+        });
+        $results = collect();
+        foreach ($verified->groupBy(fn ($attempt) => $attempt->user_id.':'.$attempt->context_module_id) as $items) {
+            $post = $items->first(fn ($attempt) => $attempt->context_assessment_type === 'posttest');
+            if (! $post) continue;
+            $pre = $post->started_at ? $items->first(fn ($attempt) =>
+                $attempt->context_assessment_type === 'pretest'
+                && $attempt->completed_at->lessThanOrEqualTo($post->started_at)) : null;
+            if (! $pre || ! $post->user) {
+                $unavailableRecords++;
+                continue;
+            }
+            $results->push((object) [
+                'module_id' => $post->context_module_id,
+                'module_title' => $this->savedModuleTitle($post),
+                'user_name' => $post->user->name,
+                'user_email' => $post->user->email,
+                'pretest_score' => (float) $pre->score,
+                'posttest_score' => (float) $post->score,
+                'score_gain' => (float) $post->score - (float) $pre->score,
+            ]);
+        }
+        $moduleStats = $results->groupBy('module_id')->map(fn ($items) => [
+            'module_title' => $items->first()->module_title,
+            'avg_pretest' => round($items->avg('pretest_score'), 2),
+            'avg_posttest' => round($items->avg('posttest_score'), 2),
+            'avg_gain' => round($items->avg('score_gain'), 2),
+        ])->values();
+        $modules = TrainingModule::pluck('title', 'id');
+        $unavailableMessage = $this->reportUnavailable($request, $unavailableRecords);
+        return view('admin.advanced-reports.pretest-posttest', compact('results', 'moduleStats', 'modules', 'unavailableRecords', 'unavailableMessage'));
+    }
+
+    /** Item response analysis from immutable snapshots, never current-bank keys. */
+    public function questionAnalysis(Request $request)
+    {
+        $groups = [];
+        $unavailableRecords = 0;
+        foreach ($this->reportAttempts($request)->get() as $attempt) {
+            if ($attempt->integrityState() !== 'captured_complete'
+                || $attempt->answers->pluck('question_id')->duplicates()->isNotEmpty()) {
+                $unavailableRecords += $attempt->answers->count();
+                continue;
+            }
+            $snapshots = $attempt->questionSnapshots->keyBy('original_question_id');
+            foreach ($attempt->answers as $answer) {
+                $snapshot = $snapshots->get($answer->question_id);
+                $options = collect($snapshot?->options_json ?? []);
+                $valid = $options->isNotEmpty() && $options->every(fn ($option) =>
+                    is_array($option) && isset($option['id'], $option['option_text'])
+                    && is_int($option['id']) && $option['id'] > 0
+                    && array_key_exists('is_correct', $option) && is_bool($option['is_correct']))
+                    && $options->pluck('id')->duplicates()->isEmpty()
+                    && $options->filter(fn ($option) => $option['is_correct'] === true)->count() === 1;
+                $selected = $valid ? $snapshot->option((int) $answer->option_id) : null;
+                if (! $selected) {
+                    $unavailableRecords++;
+                    continue;
+                }
+                // Internal grouping only; never expose a key derived from answer keys.
+                $identity = $options->sortBy('id')->map(fn ($option) => [
+                    'id' => $option['id'], 'text' => $option['option_text'], 'correct' => $option['is_correct'],
+                ])->values()->all();
+                $key = hash('sha256', json_encode([
+                    $attempt->context_module_id, $answer->question_id, $snapshot->question_text, $identity,
+                ], JSON_THROW_ON_ERROR));
+                if (! isset($groups[$key])) {
+                    $groups[$key] = (object) [
+                        'question_id' => $answer->question_id,
+                        'question_text' => $snapshot->question_text,
+                        'module_title' => $this->savedModuleTitle($attempt),
+                        'total_answers' => 0, 'correct_answers' => 0,
+                    ];
+                }
+                $groups[$key]->total_answers++;
+                if ($selected['is_correct'] === true) $groups[$key]->correct_answers++;
+            }
+        }
+        // Every returned row has a known denominator; unknown answers are not zeroes.
+        $results = collect(array_values($groups))->map(function ($item) {
+            $item->correct_rate = round($item->correct_answers / $item->total_answers * 100, 2);
+            return $item;
+        });
+        $chartData = $results->sortBy('correct_rate')->take(20)->values();
+        $modules = TrainingModule::pluck('title', 'id');
+        $unavailableMessage = $this->reportUnavailable($request, $unavailableRecords);
+        return view('admin.advanced-reports.question-analysis', compact('results', 'chartData', 'modules', 'unavailableRecords', 'unavailableMessage'));
+    }
+
+    private function reportAttempts(Request $request)
+    {
+        $actor = $request->user();
+        abort_unless($actor instanceof \App\Models\User && $actor->isActive()
+            && ($actor->isAdmin() || $actor->isInstructor()), 403);
+        $filter = $request->validate(['module_id' => 'nullable|integer|min:1']);
+        $query = AssessmentAttempt::query()->with(['questionSnapshots', 'answers', 'user'])
+            ->whereIn('status', ['completed', 'failed'])->whereNotNull('completed_at')
+            ->whereNull('superseded_at');
+        app(\App\Services\InstructorScopeService::class)->scopeStudentDataForActor($query, $actor, 'assessment_attempts.user_id');
+        app(\App\Services\LearningDataPurpose::class)->exclude($query, 'assessment_attempts.user_id');
+        if (isset($filter['module_id'])) $query->where('context_module_id', $filter['module_id']);
+        return $query->orderByDesc('completed_at')->orderByDesc('id');
+    }
+
+    private function savedModuleTitle(AssessmentAttempt $attempt): string
+    {
+        $title = $attempt->snapshotModuleSummary()['title'] ?? null;
+        return is_string($title) && $title !== '' ? $title : (app()->getLocale() === 'en' ? 'Unavailable' : 'Belum tersedia');
+    }
+
+    private function reportUnavailable(Request $request, int $count): ?string
+    {
+        if ($count === 0) return null;
+        $message = app()->getLocale() === 'en'
+            ? "$count records could not be analysed from complete saved snapshots or paired results. Unavailable data is not treated as zero."
+            : "$count catatan belum dapat dianalisis dari snapshot tersimpan atau pasangan hasil yang lengkap. Data yang belum tersedia tidak dianggap bernilai nol.";
+        // Shared Admin layout renders this escaped alert, without a null-to-zero row.
+        if ($request->hasSession()) $request->session()->now('error', $message);
+        return $message;
+    }
+
+    /**
+     * Report 3: Completion Funnel
+     */
+    public function completionFunnel(Request $request)
+    {
+        $moduleId = $request->get('module_id');
+
+        $query = app(\App\Services\LearningDataPurpose::class)->exclude(UserTrainingProgress::query(),'user_training_progress.user_id');
+        
+        if ($moduleId) {
+            $query->where('training_module_id', $moduleId);
+        }
+
+        $allData = $query->get();
+        $totalUsers = $allData->count();
+
+        $funnelData = [
+            'Total Enrolled' => $totalUsers,
+            'Passed Pre-test' => $allData->where('pre_test_status', 'passed')->count(),
+            'Completed VR Step' => $allData->where('vr_status', 'completed')->count(),
+            'Passed Post-test' => $allData->where('post_test_status', 'passed')->count(),
+            'Certified/Completed' => $allData->where('progress_percentage', 100)->count(),
+        ];
+
+        $modules = TrainingModule::pluck('title', 'id');
+
+        return view('admin.advanced-reports.completion-funnel', compact('funnelData', 'modules', 'allData'));
+    }
+
+    /**
+     * Report 4: VR Performance Dashboard
+     */
+    public function vrPerformance(Request $request)
+    {
+        $moduleId = $request->get('module_id');
+        $query = app(\App\Services\LearningDataPurpose::class)->exclude(VrSession::query(),'vr_sessions.user_id')->with(['analytics', 'trainingModule', 'user'])
+            ->where('session_status', 'completed')
+            ->has('analytics');
+
+        if ($moduleId) {
+            $query->where('training_module_id', $moduleId);
+        }
+
+        $sessions = $query->orderBy('completed_at', 'desc')->take(100)->get();
+
+        $chartData = $sessions->groupBy('training_module_id')->map(function($items) {
+            $mod = $items->first()->trainingModule;
+            return [
+                'module_title' => $mod ? $mod->title : 'Unknown',
+                'avg_total_score' => round($items->avg('analytics.total_score'), 2),
+                'avg_accuracy_score' => round($items->avg('analytics.accuracy_score'), 2),
+                'avg_speed_score' => round($items->avg('analytics.speed_score'), 2),
+                'avg_breaches' => round($items->avg('analytics.breach_count'), 2)
+            ];
+        })->values();
+
+        $modules = TrainingModule::pluck('title', 'id');
+
+        return view('admin.advanced-reports.vr-performance', compact('sessions', 'chartData', 'modules'));
+    }
+
+    /**
+     * Report 5: AI Usage & Cost Monitor
+     */
+    public function aiUsage(Request $request)
+    {
+        $days = (int) $request->get('days', 30);
+        $startDate = Carbon::now()->subDays($days);
+
+        $logs = app(\App\Services\LearningDataPurpose::class)->exclude(DB::table('ai_usage_logs'),'ai_usage_logs.user_id')
+            ->where('created_at', '>=', $startDate)
+            ->get();
+
+        $summary = [
+            'total_interactions' => $logs->count(),
+            'total_tokens' => $logs->sum('total_tokens'),
+            'avg_latency' => round($logs->avg('latency_ms') ?: 0, 2),
+            'flagged_responses' => $logs->where('is_safe_response', 0)->count(),
+        ];
+
+        $typeStats = $logs->groupBy('interaction_type')->map(fn($group) => $group->count());
+        $modelStats = $logs->groupBy('model_name')->map(fn($group) => $group->count());
+
+        $dailyTokens = app(\App\Services\LearningDataPurpose::class)->exclude(DB::table('ai_usage_logs'),'ai_usage_logs.user_id')
+            ->select(DB::raw('DATE(created_at) as date'), DB::raw('SUM(total_tokens) as tokens'))
+            ->where('created_at', '>=', $startDate)
+            ->groupBy(DB::raw('DATE(created_at)'))
+            ->orderBy('date')
+            ->pluck('tokens', 'date');
+
+        return view('admin.advanced-reports.ai-usage', compact('summary', 'typeStats', 'modelStats', 'dailyTokens'));
+    }
+
+    /**
+     * Report 6: Trend Report
+     */
+    public function trends(Request $request)
+    {
+        $days = (int) $request->get('days', 30);
+        $dates = collect();
+        $startDate = Carbon::now()->subDays($days);
+
+        for ($i = $days; $i >= 0; $i--) {
+            $dates->push(Carbon::now()->subDays($i)->format('Y-m-d'));
+        }
+
+        $vrSessions = app(\App\Services\LearningDataPurpose::class)->exclude(VrSession::query(),'vr_sessions.user_id')->select(DB::raw('DATE(started_at) as date'), DB::raw('COUNT(*) as count'))
+            ->where('started_at', '>=', $startDate)
+            ->groupBy('date')
+            ->pluck('count', 'date');
+
+        $aiUsage = app(\App\Services\LearningDataPurpose::class)->exclude(DB::table('ai_usage_logs'),'ai_usage_logs.user_id')
+            ->select(DB::raw('DATE(created_at) as date'), DB::raw('COUNT(*) as count'))
+            ->where('created_at', '>=', $startDate)
+            ->groupBy('date')
+            ->pluck('count', 'date');
+
+        $assessments = app(\App\Services\LearningDataPurpose::class)->exclude(AssessmentAttempt::query(),'assessment_attempts.user_id')->select(DB::raw('DATE(created_at) as date'), DB::raw('COUNT(*) as count'))
+            ->where('created_at', '>=', $startDate)
+            ->groupBy('date')
+            ->pluck('count', 'date');
+
+        $trendData = $dates->map(function ($date) use ($vrSessions, $aiUsage, $assessments) {
+            return [
+                'date' => $date,
+                'vr_sessions' => $vrSessions->get($date, 0),
+                'ai_usage' => $aiUsage->get($date, 0),
+                'assessments' => $assessments->get($date, 0),
+            ];
+        });
+
+        return view('admin.advanced-reports.trends', compact('trendData', 'days'));
+    }
+
+    /**
+     * Export CSV helper for any report
+     */
+    public function exportCsv(Request $request)
+    {
+        abort(501, __('CSV export is planned and is not available yet.'));
+    }
+}

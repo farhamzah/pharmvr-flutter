@@ -1,0 +1,123 @@
+"""Finite Owner-authorized STG01 operation. No application/DB/production edits."""
+import base64,fcntl,getpass,hashlib,json,os,pathlib,pwd,signal,stat,subprocess,sys,tempfile,time,zipfile
+P=pathlib.Path
+ROOT=P('/srv/pharmvr-staging-008'); CONF=ROOT/'nginx.conf'
+RID='w7-learning-cb3c633091ac'; WORK=ROOT/'operations'/RID
+RELEASE=ROOT/'wave7/releases'/RID/'learning'; AUTH=ROOT/'wave7/private'/RID/'owner.htpasswd'
+HOST='xr-staging.pharmvr.cloud'; ENTRY='/scene/rnd-machine-explorer'
+CONF_SHA='d340c930b3b9e6cb8eacf75e47a0ed415918627a4cfa26f3fc9f8706823da4bb'
+ZIP_SHA='cb3c633091acca86e0b86933f38c141634f8292b90fc3494d1db481b8662b8b4'
+MAN_SHA='3f9c0a0c40d35845c84db30082367b72a22967ad8bb335e19ed3e94c16e184cf'
+HERE=P(__file__).resolve().parent
+PROBES=[]
+def need(ok,code):
+ if not ok:raise RuntimeError(code)
+def digest(p):
+ with open(p,'rb') as f:
+  h=hashlib.sha256()
+  for block in iter(lambda:f.read(1024*1024),b''):h.update(block)
+  return h.hexdigest()
+def write(p,b,mode=0o644):
+ fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,mode)
+ with os.fdopen(fd,'wb') as f:f.write(b);f.flush();os.fsync(f.fileno())
+def ancestors(p):
+ for x in [p,*p.parents]:
+  if x.exists():
+   st=x.lstat();need(not x.is_symlink() and stat.S_ISDIR(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022,'UNSAFE_ANCESTOR')
+def pid():
+ r=subprocess.run(['systemctl','show','phvr-staging-008-http','-p','MainPID','--value'],capture_output=True,text=True,check=True)
+ n=int(r.stdout.strip());u=pwd.getpwnam('phvr_staging_008').pw_uid
+ need(n>1 and P('/proc',str(n)).stat().st_uid==u,'PRIVATE_MASTER_IDENTITY')
+ cmd=P('/proc',str(n),'cmdline').read_bytes();need(b'nginx' in cmd and str(CONF).encode() in cmd,'PRIVATE_MASTER_COMMAND');return n
+def guards(g,changed=False):
+ for name,h in g['configs'].items():
+  if changed and name==str(CONF):continue
+  need(digest(name)==h,'PROTECTED_CONFIG_DRIFT')
+ for name,target in g['pointers'].items():need((ROOT/name).is_symlink() and str((ROOT/name).resolve())==target,'PROTECTED_POINTER_DRIFT')
+ need((ROOT/'xr/current').is_symlink() and str((ROOT/'xr/current').resolve())==m['expected_parent'],'XR_PARENT_DRIFT')
+def fetch(path,expected,secret=None,method='GET'):
+ with tempfile.TemporaryDirectory(prefix='w7-smoke-') as td:
+  args=['curl','-q','--noproxy','*','-sS','--max-time','25','--resolve',HOST+':443:127.0.0.1','-D',td+'/headers','-o',td+'/body','-w','%{http_code}','-X',method]
+  inp=None
+  if secret is not None:
+   inp='header = "Authorization: Basic '+base64.b64encode(('owner-learning:'+secret).encode()).decode()+'"\n';args+=['--config','-']
+  r=subprocess.run(args+['https://'+HOST+path],input=inp,capture_output=True,text=True,timeout=30)
+  need(r.returncode==0 and r.stdout==str(expected),'HTTPS_SMOKE_'+str(expected))
+  if expected==401:
+   need('www-authenticate: basic realm="pharmvr private learning wave7"' in (P(td)/'headers').read_text().lower(),'BASIC_REALM')
+  PROBES.append({'path':path,'status':expected,'method':method,'private_gate_supplied':secret is not None})
+  return digest(P(td)/'body')
+def syntax(path):
+ r=subprocess.run(['runuser','-u','phvr_staging_008','--','/usr/sbin/nginx','-t','-c',str(path)],capture_output=True,timeout=20)
+ need(r.returncode==0,'PRIVATE_NGINX_SYNTAX')
+def restore():
+ old=WORK/'nginx.before';need(old.is_file() and digest(old)==CONF_SHA,'ROLLBACK_BACKUP_MISMATCH')
+ current=digest(CONF);state=json.loads((WORK/'CONFIG-PINS.json').read_text());need(current in (CONF_SHA,state['after']),'ROLLBACK_CONCURRENT_CHANGE')
+ if current!=CONF_SHA:
+  temp=WORK/'rollback.tmp';write(temp,old.read_bytes(),state['mode']);os.chown(temp,state['uid'],state['gid']);os.chmod(temp,state['mode']);os.replace(temp,CONF);syntax(CONF);os.kill(pid(),signal.SIGHUP);time.sleep(1)
+ need(digest(CONF)==CONF_SHA,'ROLLBACK_HASH');print(json.dumps({'status':'ROLLED_BACK_STG01_ONLY'}))
+if len(sys.argv)>1 and sys.argv[1]=='rollback':restore();sys.exit(0)
+changed=False;old=None
+try:
+ need(os.geteuid()==0 and os.uname().nodename=='server.pharmvr.cloud','HOST_OR_UID')
+ lock=os.open('/run/phvr-w7-stg01.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600);fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ need(digest(HERE/'STG01-OPERATOR-PAYLOAD.zip')==ZIP_SHA and digest(HERE/'STG01-OPERATOR-MANIFEST.json')==MAN_SHA,'PAYLOAD_PINS')
+ m=json.loads((HERE/'STG01-OPERATOR-MANIFEST.json').read_text());g=json.loads((HERE/'PROTECTED-GUARD.json').read_text())
+ guards(g);master=pid();need(digest(CONF)==CONF_SHA and CONF.resolve()==CONF,'PRIVATE_CONFIG_PIN')
+ original_stat=CONF.stat();old=CONF.read_bytes();marker=b'listen 127.0.0.1:18288; server_name localhost 127.0.0.1;'
+ need(old.count(marker)==1 and old.count(b'root /srv/pharmvr-staging-008/xr/current;')==1,'XR_SERVER_BOUNDARY')
+ need(b'rnd-learning' not in old and b'rnd-assessment' not in old,'NEW_ROUTE_COLLISION')
+ base=P(m['expected_parent'])
+ for name,row in m['shared_protected'].items():need(digest(base/name)==row['sha256'],'SHARED_PARENT_FILE_DRIFT')
+ # Exact full parent tree remains protected, in addition to reusable shared members.
+ parent=json.loads((HERE/'FINAL-XR-BASELINE.json').read_text());need(digest(HERE/'FINAL-XR-BASELINE.json')==m['parent_receipt_sha256'],'PARENT_RECEIPT_PIN')
+ for name,row in parent['all_files'].items():need(digest(base/name)==row['sha256'],'PARENT_FILE_DRIFT')
+ before_gallery=fetch('/learning-gallery?room=gallery&mode=free',200)
+ need(before_gallery=='a111f0fcf5bff7b32e7b12b6914fbf712b18f4b351666ad1c988fb36cb17bf2d','GALLERY_HTTPS_BASELINE')
+ need(not WORK.exists() and not RELEASE.parent.exists() and not AUTH.parent.exists(),'RELEASE_ALREADY_EXISTS')
+ need(WORK.parent.is_dir(),'OPERATIONS_PARENT_MISSING');ancestors(WORK.parent);ancestors(RELEASE.parent);ancestors(AUTH.parent)
+ with zipfile.ZipFile(HERE/'STG01-OPERATOR-PAYLOAD.zip') as z:
+  need(set(z.namelist())=={'dist/'+n for n in m['payload']}|{'MANIFEST.json','ZIP-INDEX.json'},'ZIP_MEMBER_SET')
+  for name,row in m['payload'].items():
+   need(name=='index.html' or name.startswith(('rnd-learning-assets/','rnd-learning/')),'PAYLOAD_SCOPE')
+   need('..' not in P(name).parts and not P(name).is_absolute(),'PAYLOAD_PATH')
+   b=z.read('dist/'+name);need(len(b)==row['bytes'] and hashlib.sha256(b).hexdigest()==row['sha256'],'PAYLOAD_MEMBER_HASH')
+  print('Precheck PASS. Pilih sandi privat Learning (minimal 16 karakter). Sandi ini bukan sandi VPS atau akun mahasiswa.',flush=True)
+  secret=getpass.getpass('Sandi private Learning: ');again=getpass.getpass('Ulangi sandi private Learning: ')
+  need(secret==again and 16<=len(secret)<=128 and not any(ord(c)<32 or ord(c)>126 for c in secret),'PRIVATE_PASSWORD_POLICY')
+  again=None
+  h=subprocess.run(['openssl','passwd','-6','-stdin'],input=secret+'\n',capture_output=True,text=True,check=True).stdout.strip();need(h.startswith('$6$'),'PRIVATE_PASSWORD_HASH')
+  WORK.mkdir(mode=0o700);write(WORK/'nginx.before',old)
+  group=pwd.getpwnam('phvr_staging_008').pw_gid
+  AUTH.parent.mkdir(parents=True,mode=0o750)
+  for p in (ROOT/'wave7',ROOT/'wave7/private',AUTH.parent):os.chown(p,0,group);os.chmod(p,0o750)
+  write(AUTH,('owner-learning:'+h+'\n').encode(),0o640);os.chown(AUTH,0,group);h=None
+  RELEASE.mkdir(parents=True,mode=0o755)
+  for name in m['payload']:
+   target=RELEASE/name;target.parent.mkdir(parents=True,exist_ok=True);write(target,z.read('dist/'+name),0o444)
+  for root,dirs,files in os.walk(RELEASE):os.chmod(root,0o555)
+  need(all(digest(RELEASE/n)==v['sha256'] for n,v in m['payload'].items()),'INSTALLED_HASH')
+ def location(selector,relative):
+  return '\nlocation '+selector+' {\n auth_basic "PharmVR private Learning Wave7";\n auth_basic_user_file '+str(AUTH)+';\n limit_except GET { deny all; }\n if ($arg_access_token != "") { return 400; }\n if ($arg_token != "") { return 400; }\n if ($arg_authorization != "") { return 400; }\n alias '+str(RELEASE/relative)+('/' if relative!='index.html' else '')+';\n autoindex off;\n expires -1;\n}\n'
+ addition=location('= '+ENTRY,'index.html')+location('^~ /rnd-learning-assets/','rnd-learning-assets')+location('^~ /rnd-learning/','rnd-learning')+'\nlocation = /scene/rnd-assessment-review { return 403; }\nlocation ^~ /rnd-assessment-assets/ { return 403; }\n'
+ new=old.replace(marker,marker+addition.encode());write(WORK/'nginx.candidate',new)
+ # Candidate file must be readable by the dedicated service for isolated syntax check.
+ os.chmod(WORK,0o750);os.chown(WORK,0,group);syntax(WORK/'nginx.candidate')
+ write(WORK/'CONFIG-PINS.json',json.dumps({'before':CONF_SHA,'after':hashlib.sha256(new).hexdigest(),'mode':stat.S_IMODE(original_stat.st_mode),'uid':original_stat.st_uid,'gid':original_stat.st_gid}).encode())
+ guards(g);need(pid()==master,'PRIVATE_MASTER_CHANGED');temp=ROOT/('nginx.'+RID+'.tmp');write(temp,new,stat.S_IMODE(original_stat.st_mode));os.chown(temp,original_stat.st_uid,original_stat.st_gid);os.chmod(temp,stat.S_IMODE(original_stat.st_mode));os.replace(temp,CONF);changed=True
+ syntax(CONF);os.kill(master,signal.SIGHUP);time.sleep(2)
+ fetch(ENTRY,401);need(fetch(ENTRY,200,secret)==m['payload']['index.html']['sha256'],'SERVED_INDEX_HASH')
+ asset=next(n for n in m['payload'] if n.startswith('rnd-learning-assets/index-') and n.endswith('.js'))
+ fetch('/'+asset,401);need(fetch('/'+asset,200,secret)==m['payload'][asset]['sha256'],'SERVED_ASSET_HASH')
+ fetch(ENTRY,401,'synthetic-wrong-password');fetch(ENTRY,403,secret,'POST');fetch(ENTRY+'?access_token=synthetic',400,secret)
+ fetch('/rnd-learning-assets/not-present.js',404,secret);fetch('/scene/rnd-assessment-review',403,secret);fetch('/rnd-assessment-assets/not-present.js',403,secret)
+ need(fetch('/learning-gallery?room=gallery&mode=free',200)==before_gallery,'GALLERY_CHANGED');guards(g,True);need(pid()==master,'PRIVATE_MASTER_REPLACED')
+ secret=None
+ receipt={'status':'STG01_PRIVATE_STATIC_ACTIVATED','release':str(RELEASE),'url':'https://'+HOST+ENTRY,'username':'owner-learning','payload_sha256':ZIP_SHA,'parent_preserved':m['expected_parent'],'config_before':CONF_SHA,'config_after':digest(CONF),'reviewer':'403_HOLD','application_login_handoff':'OWNER_BROWSER_CHECK_PENDING','production':'UNCHANGED','probes':PROBES,'protected_pointers':'MATCHED_BEFORE_AFTER','backend_student_config':'UNCHANGED_GUARD_MATCH','global_nginx_config':'UNCHANGED_GUARD_MATCH','rollback':'python3 '+str(HERE/'install_stg01.py')+' rollback'}
+ write(WORK/'RESULT.json',json.dumps(receipt,indent=2).encode());print(json.dumps(receipt),flush=True)
+except Exception as e:
+ code=str(e) if isinstance(e,RuntimeError) else type(e).__name__
+ if changed:
+  try:restore();code+=';ROLLED_BACK'
+  except Exception:code+=';ROLLBACK_FAILED_OPERATOR_REQUIRED'
+ print(json.dumps({'status':'STOP','reason':code,'remote_application_changes':False}),flush=True);sys.exit(1)

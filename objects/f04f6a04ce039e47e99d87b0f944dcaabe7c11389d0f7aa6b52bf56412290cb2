@@ -1,0 +1,36 @@
+param([string]$ApprovedScope='')
+$ErrorActionPreference='Stop';$PSModuleAutoLoadingPreference='None'
+if($ApprovedScope -cne 'W12_STG01_CONFIG_AND_SIX_ANON_GET_ONCE'){throw 'NEW_SPECIFIC_OWNER_CONSENT_AND_AUTOMATIC_REVIEW_REQUIRED'}
+$dir=[IO.Path]::GetDirectoryName($PSCommandPath);$run=[IO.Path]::Combine($dir,'attempt-w12-r01')
+if([IO.Directory]::Exists($run)){throw 'W12_ATTEMPT_ALREADY_EXISTS_NO_RETRY'}
+[void][IO.Directory]::CreateDirectory($run)
+$phase='LOCAL_PREFLIGHT';$exitCode=2;$reason='';$nativeResult=$null;$validationResult=$null
+function FileHash([string]$p){$algorithm=[Security.Cryptography.SHA256]::Create();try{return [BitConverter]::ToString($algorithm.ComputeHash([IO.File]::ReadAllBytes($p))).Replace('-','').ToLowerInvariant()}finally{$algorithm.Dispose()}}
+function Write-Final([string]$value){$stream=[IO.File]::Open([IO.Path]::Combine($run,'FINAL.json'),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read);try{$bytes=[Text.UTF8Encoding]::new($false).GetBytes($value);$stream.Write($bytes,0,$bytes.Length);$stream.Flush($true)}finally{$stream.Dispose()}}
+try{
+ foreach($pair in @(@('transport_core.ps1','2c7a72dc085e81898fbc8fa475edcf87dbe12505ade209d446ae738b884fac87'),@('W12-COLLECTOR.py','b828280bfa78f1e54daf68d227da6d693a1c026d03fbaae0d44642a408b63aae'),@('validate_receipt.py','83eac1146c5968e2d376b78b5987ff90c3722a86f30ae6d14749d421b3265927'))){if((FileHash ([IO.Path]::Combine($dir,$pair[0]))) -cne $pair[1]){throw 'EXACT_OFFLINE_REVIEWED_PIN_MISMATCH'}}
+ . ([IO.Path]::Combine($dir,'transport_core.ps1'))
+ [Console]::Title='PharmVR W12 STG-01 - one read-only diagnosis'
+ [Console]::WriteLine('Satu diagnosis STG-01: konfigurasi dan paling banyak enam GET anonim hanya header. Tidak ada sandi Learning, data nilai, isi log/body, upload atau perubahan server. Sandi VPS hanya pada prompt SSH native. Tidak ada retry otomatis.')
+ $program=[IO.File]::ReadAllText([IO.Path]::Combine($dir,'W12-COLLECTOR.py'));$phase='APPROVED_NATIVE_ATTEMPT'
+ $nativeExecutable='X:/nonexistent-stg01-local-mock.exe'
+ $nativeArguments='-IB "E:\Flutter\pharmvrpro\output\PharmVR-P1-Wave12-20261130\release\d\mock_native.py" missing_executable'
+ $nativeResult=Invoke-Stg01BoundedLocalProcess -Executable $nativeExecutable -Arguments $nativeArguments -Program $program -ReceiptDirectory $run -DeadlineSeconds 180 -OutputCap 262144
+ if($nativeResult.stop_code){$reason=$nativeResult.stop_code;throw 'TRANSPORT_NOT_COMPLETE'}
+ $phase='LOCAL_RECEIPT_VALIDATION';$validationDir=[IO.Path]::Combine($run,'validation');[void][IO.Directory]::CreateDirectory($validationDir)
+ $validationResult=Invoke-Stg01BoundedLocalProcess -Executable 'C:\Python313\python.exe' -Arguments ('-IB "'+[IO.Path]::Combine($dir,'validate_receipt.py')+'"') -Program $nativeResult.stdout -ReceiptDirectory $validationDir -DeadlineSeconds 10 -OutputCap 262144
+ if($validationResult.stop_code){$reason='RECEIPT_REJECTED';throw 'NO_VALIDATED_SAFE_RECEIPT'}
+ $path=[IO.Path]::Combine($run,'SAFE-RESULT.json');$fd=[IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+ try{$safeBytes=[Text.UTF8Encoding]::new($false).GetBytes($validationResult.stdout);$fd.Write($safeBytes,0,$safeBytes.Length);$fd.Flush($true)}finally{$fd.Dispose()}
+ $phase='VALIDATED_SAFE_RECEIPT_RECEIVED';$reason='';$exitCode=0
+}catch{
+ if(-not $reason){$reason=if($phase -eq 'LOCAL_PREFLIGHT'){'LOCAL_PREFLIGHT_FAILED'}else{'LOCAL_RUNTIME_EXCEPTION'}}
+ [Console]::WriteLine('STOP '+$phase+'; '+$reason+'. Tidak ada pengulangan otomatis.')
+}finally{
+ $nativeExit=if($nativeResult -and $null -ne $nativeResult.native_exit){[string]$nativeResult.native_exit}else{'null'}
+ $nativePid=if($nativeResult -and $null -ne $nativeResult.native_pid){[string]$nativeResult.native_pid}else{'null'}
+ $closed=if($nativeResult){$nativeResult.local_client_close_requested.ToString().ToLowerInvariant()}else{'false'}
+ Write-Final ('{"phase":"'+$phase+'","result_exit":'+$exitCode+',"native_pid":'+$nativePid+',"native_exit":'+$nativeExit+',"reason":"'+$reason+'","local_client_close_requested":'+$closed+',"safe_receipt_saved":'+($exitCode -eq 0).ToString().ToLowerInvariant()+',"password_captured":false,"automatic_retry":false}')
+ [Console]::WriteLine('Sesi selesai. Hasil '+$phase+'. Tutup jendela dengan X setelah diperiksa.')
+}
+exit $exitCode

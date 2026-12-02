@@ -1,0 +1,29 @@
+param([Parameter(Mandatory=$true)][ValidateSet('normal','01','02')][string]$Slice)
+
+$ErrorActionPreference='Stop'
+$base=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$dist=Join-Path $base $(if ($Slice -eq 'normal') {'qa/gallery-build-preview'} else {"release/stg-$Slice-xr-r02/dist"})
+if (Test-Path -LiteralPath (Join-Path $dist 'index.html')) { throw 'Kandidat XR sudah memiliki hasil build.' }
+New-Item -Path $dist -ItemType Directory -Force | Out-Null
+$actual=(Resolve-Path -LiteralPath $dist).Path
+if($actual -ne [IO.Path]::GetFullPath($dist) -or (Get-Item -LiteralPath $actual).LinkType){
+  throw 'Direktori hasil build tidak cocok.'
+}
+
+$env:VITE_DEPLOYMENT_PROFILE='AUTHENTICATED_STAGING'
+$env:VITE_API_BASE_URL='https://api-staging.pharmvr.cloud/api/v1'
+$env:VITE_MAIN_APP_BASE_URL='https://student-staging.pharmvr.cloud'
+$env:VITE_RND_P1_LOCAL='false'
+$env:VITE_ALLOW_DEV_RAW_TOKEN='false'
+$env:VITE_ALLOW_LOCAL_FALLBACK='false'
+$env:VITE_RND_EXPLORER_RELEASE= $(if($Slice -eq '01'){'true'}else{'false'})
+$env:VITE_RND_ASSESSMENT_RELEASE= $(if($Slice -eq '02'){'true'}else{'false'})
+$env:VITE_RND_OBJECT_ASSESSMENT_RELEASE= $(if($Slice -eq '02'){'true'}else{'false'})
+$env:VITE_RND_OPERATOR_RECORDS_RELEASE= $(if($Slice -eq '02'){'true'}else{'false'})
+Push-Location -LiteralPath (Join-Path $base 'xr')
+try {
+  & node node_modules/vite/bin/vite.js build --mode staging --outDir $actual --emptyOutDir --logLevel warn
+  if($LASTEXITCODE -ne 0){throw "Build XR Wave 12 gagal pada profil $Slice."}
+} finally {
+  Pop-Location
+}

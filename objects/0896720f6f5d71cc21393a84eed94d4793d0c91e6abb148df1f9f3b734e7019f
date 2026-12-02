@@ -1,0 +1,34 @@
+# PharmVR Wave 7 · Review Owner
+
+29 November 2026. Owner mengizinkan pemasangan STG-01 untuk preview privat. Status operasi dicatat pada manifest paket. STG-02, STG-03, dan produksi tetap **HOLD**. Nilai akademik resmi tetap **OFF**.
+
+## Coba versi lokal
+
+Jalankan **START-WAVE7-REVIEW.ps1** dari direktori kerja Wave 7. Launcher menggunakan akun sintetis dan database MariaDB yang terisolasi. Explorer dibuka melalui Student Web. Gunakan opsi **-Assessment** untuk membuka sesi reviewer lokal. Tutup jendela browser review untuk menghentikan launcher.
+
+Kandidat ZIP berisi berkas untuk pemasangan bertahap. ZIP laporan memuat manifest, cuplikan sumber yang diubah, rekaman, tangkapan layar, hasil uji, tracker per alat dan Sub-CPMK, serta petunjuk perangkat.
+
+## Hasil pembelajaran dan penilaian
+
+| Bagian | Hasil dengan batas bukti |
+| --- | --- |
+| Practice S01–S14 | Delapan belas kasus dan 108 operasi selesai melalui klik langsung pada objek 3D dalam Chrome. Pada emulasi sentuh S13, pengguna mengoreksi HOLD dan mengisi sepuluh rongga. Jeda mempertahankan pengisian pada satu dari sepuluh. [Aktivitas](content/activity-practice-workbench.md) · [Peta tindakan](content/activity-physical-coverage.json) |
+| Machine Explorer | Tiga belas mesin Pilot Plant dan Prototype Testing terhubung ke Explorer, Training, Practice, HMI yang sudah ada, fokus bagian dan rujukan. Mesin memakai model bergerak dari produksi dan Galeri, dimuat saat dipilih. Pengisi kapsul rotary adalah pembanding. Alur semiotomatis berada pada alat dan objek Practice S08. [Tracker 41 alat](content/W7-TRACKER-41-ALAT.json) · [Kartu validasi](content/W7-VALIDASI-41-ALAT.json) |
+| Assessment | Katalog mempertahankan 72 kriteria, 80 definisi bukti dan rancangan 34 deterministik, 32 hibrida, 6 review dosen. Laravel dan MariaDB menguji 100 pasangan kriteria–kasus. Tiga kriteria memiliki nilai draf otomatis dan satu melalui dosen. S05-R05 menyimpan bukti hibrida dan tampil ke dosen dengan poin kosong. Sebanyak 67 kriteria masih membutuhkan jalur bukti Assessment. [Bukti Laravel dan MariaDB](backend-main/qa/W7-assessment-native-result.json) · [Batas penilaian](backend-main/qa/W7-ASSESSMENT-RELEASE.md) |
+| STOP dan HOLD | STOP protektif pada gangguan simulasi mempertahankan draf S05-R04 sebesar 25/25. Kesalahan dosis operator yang dikoreksi menghasilkan 18,75/25. Tingkat nol valid, bukti kosong, dan kegagalan teknis disimpan sebagai keadaan berbeda. |
+| Student Web | Progres modul, riwayat RPS, dan hasil R&D tampil mandiri. Uji Laravel–MariaDB memeriksa akun reguler, RPS, pilot, kombinasi RPS dan pilot, mahasiswa tanpa kelas, dosen terkait, dosen lain, akun nonaktif dan tamu. Catatan reguler 37% terbaca sesuai data yang disimpan. Tombol Assessment tetap tersembunyi pada kandidat Student Web. [Bukti Student](student-app/STUDENT-WAVE7-PROGRESS.md) |
+| Kurikulum | Keempat belas modul tetap berstatus **PARTIAL** sampai seluruh alur, bukti Assessment dan penerimaan akademik selesai. Produk tetap 100%. S06 tetap 8% pada produk dan 7,5% pada RPS asli. Lingkup disertasi tetap S05, S06, S07, S10. [Tracker modul](content/W7-TRACKER-14-SUB-CPMK.json) |
+
+## Kandidat bertahap
+
+Manifest paket memuat status pemasangan terakhir. Bukti pemeriksaan VPS dan status HTTPS dicatat terpisah dari uji browser lokal. [Status operasi STG-01](qa/W7-STG01-INSTALL-STATE.json)
+
+1. **STG-01 · Explorer, Training, Practice.** Entry dan aset materi memakai jalur privat. Rilis Galeri Packing Principles tetap basis HTTPS publik pada pemeriksaan 29 November. [Bukti publik](qa/W7-LIVE-PUBLIC-READBACK.json) · [Uji akses STG-01](qa/W7-NGINX-STG01-BASIC.json) · [Uji browser Explorer](qa/W7-LEARNING-RECEIPT.json) · [Pemasangan dan pemulihan](release/d/STG01-CONTINUATION.md)
+2. **STG-02 · Assessment reviewer.** Ingress nginx HTTPS lokal melayani kedua distribusi bersamaan dengan akar berkas dan akses terpisah. Rantai backend dari receipt staging terakhir diverifikasi dari 588 ke 602 berkas. Paket tidak membawa migrasi baru. Kecocokan skema dan pemulihan tetap diperiksa saat operasi integrasi. [Uji nginx](qa/W7-NGINX-HTTPS.json) · [Rantai backend](release/W7-BACKEND-588-TO-602.json)
+3. **STG-03 · Student dan OBE.** Build Flutter dengan data progres yang diperbaiki dan tombol Explorer aktif. Adopsi Student Web menunggu integrasi yang disetujui. [Build Student](student-app/STUDENT-WAVE7-BUILD.json)
+
+Pengujian browser dengan Laravel dan MariaDB lokal lulus dari login Student hingga tinjauan dosen dan pembacaan ulang hasil oleh mahasiswa. ID percobaan, lot dan alikuot cocok. Pemisahan audiens diuji dengan dua jalur yang hidup bersamaan. Nilai resmi tetap kosong. Akses lokal memakai akun sintetis. Operasi VPS memakai tanda terima terpisah untuk pointer internal dan hash yang dilindungi. [Bukti browser](qa/W7-RELEASE-BROWSER.json) · [Manifest paket](release/W7-KANDIDAT.json)
+
+## Validasi yang masih terbuka
+
+Validator perlu menyetujui model pembanding, parameter ilmiah, prosedur, cakupan bukti dan deskriptor per kriteria. Penerimaan visual akhir, lengkapnya setiap alat yang diprioritaskan, HP Android fisik dan Quest 3 fisik masih terbuka. Gunakan panduan dan formulir setelah alamat HTTPS diasosiasikan dengan akses Owner. [Panduan perangkat](qa/PANDUAN-UJI-OWNER.md)

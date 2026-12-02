@@ -1,0 +1,4166 @@
+{
+  "contractVersion": "pharmvr.rnd.typed-evidence.v1",
+  "dataOrigin": "SYNTHETIC",
+  "sourceAttestation": "Trusted host verifies an authenticated source before validation. Client wire alone cannot claim server derivation.",
+  "validityStates": [
+    "PENDING",
+    "VALID",
+    "INVALID",
+    "TECHNICAL_UNAVAILABLE"
+  ],
+  "gradeStates": {
+    "PENDING": null,
+    "DRAFT": "requires valid assessment and separate scorer authorization",
+    "FINAL": "DISABLED"
+  },
+  "definitionsByKey": {
+    "form_selection": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "formId",
+          "formulaId",
+          "supportingRefs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "formId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "formulaId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "supportingRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Form and formula IDs belong to the selected case revision.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "process_reason": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "statement",
+          "evidenceRefs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "statement": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Rationale references selected formula, materials or process records.",
+      "scoringUse": "REVIEW_ONLY",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "material_checks": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "materialId",
+          "lotId",
+          "documentRef",
+          "matched"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "materialId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "lotId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "documentRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "matched": {
+            "type": "boolean"
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Material identity and lot compare against the pinned document; mismatches are retained.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "function_map": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "materialId",
+          "functionId",
+          "documentRef"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "materialId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "functionId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "documentRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Both material and function are selected from the case catalog.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "mechanism_notes": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "pairId",
+          "mechanismId",
+          "explanation",
+          "studyRefs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "pairId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "mechanismId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "studyRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Mechanism is an authored claim linked to a specific study.",
+      "scoringUse": "REVIEW_ONLY",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "risk_pairs": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "pairId",
+          "riskId",
+          "conditionRef"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "pairId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "riskId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "conditionRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Pair, hazard and comparison context resolve in the approved case.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "study_comparison": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "studyRefs",
+          "comparable",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "studyRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "comparable": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Sources resolve to different study records with known revision and conditions.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "mitigation_options": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "riskRef",
+          "optionId",
+          "decision",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "riskRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "optionId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Selected action relates to the stored pair and its evidence.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "study_record": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "studyRefs",
+          "caseRecordRef",
+          "sourceRevision"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "studyRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "caseRecordRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "sourceRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Archived comparison belongs to the attempt and resolves to source evidence.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "blend_reason": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "blendPlanRef",
+          "rationale",
+          "evidenceRefs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "blendPlanRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "rationale": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Statement names the selected material and method context.",
+      "scoringUse": "REVIEW_ONLY",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "method_choice": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "formId",
+          "methodId",
+          "objectiveId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "formId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "methodId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "objectiveId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Form, method and test objective are selectable in case and safe to compare.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "portion_labels": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "lotId",
+          "unitIds",
+          "labelRevision"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lotId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "unitIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "labelRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Labels derive from one source lot; item identifiers are unique within the run.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "recipe_sequence": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "recipeRevision",
+          "lotId",
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "recipeRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "lotId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operationId",
+                "sequence",
+                "elapsedMs",
+                "eventRef"
+              ],
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eventRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Readback is the actual trace of the pinned technical recipe, not requested order.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "mixer_history": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "runId",
+          "machineId",
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "machineId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operationId",
+                "sequence",
+                "elapsedMs",
+                "eventRef"
+              ],
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eventRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Run trace uses authorized controls and verified state changes.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "homogeneity_decision": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "sampleRefs",
+          "decision",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sampleRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Only case-linked sampling records may justify the decision.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "mechanism_map": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "mechanismId",
+          "effectId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "mechanismId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "effectId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Mechanism and effect choices are restricted to approved case vocabulary; no credit for action count.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "device_choice": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "objectiveId",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "objectiveId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Role of mill or sieve is compared with linked target context.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "config_readback": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "configRevision",
+          "setupValid",
+          "eventRef"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "configRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "setupValid": {
+            "type": "boolean"
+          },
+          "eventRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "A real fixture readback is bound to machine revision and state, not the requested setup.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "operation_log": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "runId",
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "runId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operationId",
+                "sequence",
+                "elapsedMs",
+                "eventRef"
+              ],
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eventRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Only actual authorized simulator operations and their linked run are captured.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "paired_distribution": {
+      "source": "SERVER_DERIVATION",
+      "shape": {
+        "type": "object",
+        "required": [
+          "sampleId",
+          "methodRevision",
+          "before",
+          "after",
+          "resultRefs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sampleId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "methodRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "before": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "format": "synthetic_quantity",
+              "required": [
+                "value",
+                "unit"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "finite": true
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "SIM_INDEX"
+                  ]
+                }
+              }
+            }
+          },
+          "after": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "format": "synthetic_quantity",
+              "required": [
+                "value",
+                "unit"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "finite": true
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "SIM_INDEX"
+                  ]
+                }
+              }
+            }
+          },
+          "resultRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          }
+        }
+      },
+      "unit": "PER_VALUE_REQUIRE_SIM_INDEX_FOR_SYNTHETIC_QUANTITIES",
+      "validityCondition": "Two distributions share comparable method, unit and original/after provenance.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "route_comparison": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "routeId",
+          "operationClassId",
+          "mechanismId",
+          "nextStepId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "routeId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operationClassId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "mechanismId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "nextStepId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Each case route and mechanism is a closed response with evidence; approved alternatives are required before scoring.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "route_reason": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "routeId",
+          "objectiveId",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "routeId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "objectiveId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Route objective and voluntary explanation refer to the same case revision.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "process_design": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "routeId",
+          "proposedSteps",
+          "riskRef",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "routeId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "proposedSteps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "riskRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Ordered controls resolve to the case catalog and are distinguishable from executed operations.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "ready_evidence": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "materialReady",
+          "equipmentReady",
+          "eventRef"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "materialReady": {
+            "type": "boolean"
+          },
+          "equipmentReady": {
+            "type": "boolean"
+          },
+          "eventRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Actual readiness gates and their trace come from the server, including failed checks.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "server_run": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "runId",
+          "lotId",
+          "routeId",
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "lotId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "routeId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operationId",
+                "sequence",
+                "elapsedMs",
+                "eventRef"
+              ],
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eventRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Operation result and lot are generated only after authorized fixture transition.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "traceable_transfer": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "lotId",
+          "sampleId",
+          "fromRoom",
+          "toRoom",
+          "eventRef"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lotId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "sampleId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "fromRoom": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "toRoom": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "eventRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Lot and sample refer to one case attempt; transfer receipt remains identifiable after reroute or correction.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "outcome_review": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "decision",
+          "evidenceRefs",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Justification resolves to the original operation and transfer or deviation record.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "test_principle": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "attributeId",
+          "methodId",
+          "sampleClassId",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "attributeId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "methodId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "sampleClassId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Attribute–method linkage is chosen for a defined sample class; full rationale stays reviewable.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "method_selection": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "methodId",
+          "sampleId",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "methodId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "sampleId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Method belongs to a case-supported fixture and identified sample.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "receipt_trace": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "sampleId",
+          "submittedLabel",
+          "labelMatched",
+          "eventRef"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sampleId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "submittedLabel": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "labelMatched": {
+            "type": "boolean"
+          },
+          "eventRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Original entry, result and expected server label refer to the incoming sample; wrong labels remain stored.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "repeat_trace": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "originalEventRef",
+          "repeatEventRef",
+          "sampleId",
+          "accepted"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "originalEventRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "repeatEventRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "sampleId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "accepted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Correction or repeat points to an earlier event from the same attempt without overwriting it.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "paired_raw_result": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "granuleSampleId",
+          "comparisonSampleId",
+          "observations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "granuleSampleId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "comparisonSampleId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "observations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "observationRef",
+                "sampleId",
+                "methodRevision",
+                "reading",
+                "elapsedMs",
+                "valid"
+              ],
+              "properties": {
+                "observationRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sampleId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "methodRevision": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "reading": {
+                  "type": "object",
+                  "format": "synthetic_quantity",
+                  "required": [
+                    "value",
+                    "unit"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "value": {
+                      "type": "number",
+                      "finite": true
+                    },
+                    "unit": {
+                      "type": "string",
+                      "enum": [
+                        "SIM_INDEX"
+                      ]
+                    }
+                  }
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "valid": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "PER_VALUE_REQUIRE_SIM_INDEX_FOR_SYNTHETIC_QUANTITIES",
+      "validityCondition": "Two roles reference distinct samples, same attempt and compatible synthetic method; preserve raw readings and validity.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "comparison_reason": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "resultRefs",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "resultRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Free interpretation must point to exact sample output; do not infer quality from length or keywords.",
+      "scoringUse": "REVIEW_ONLY",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "compression_principle": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "materialId",
+          "toolingId",
+          "mechanismId",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "materialId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "toolingId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "mechanismId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Material and tooling choices are classifiable; rationale belongs to the same case.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "mix_record": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "lotId",
+          "machineId",
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lotId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "machineId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operationId",
+                "sequence",
+                "elapsedMs",
+                "eventRef"
+              ],
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eventRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Final mix trace belongs to the released batch identity used by the pilot case.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "press_config": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "toolRevision",
+          "setupRef",
+          "readbackRef",
+          "setupValid"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "toolRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "setupRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "readbackRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "setupValid": {
+            "type": "boolean"
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Actual tooling and readback are tied to an authenticated start attempt.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "press_trace": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "runId",
+          "lotId",
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "lotId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operationId",
+                "sequence",
+                "elapsedMs",
+                "eventRef"
+              ],
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eventRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Trace includes the actual machine interlocks and affected units after change in state.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "ipc_review": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "resultRefs",
+          "decision",
+          "rationale"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "resultRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "QC result references must be from this compression run and not overwritten when a repeat is attached.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "capsule_principle": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "machineClassId",
+          "processStepId",
+          "mechanismId",
+          "riskId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineClassId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "processStepId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "mechanismId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "riskId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Machine class, process stage and control role are closed case choices; coverage of both machines needs approval.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "shell_fill_selection": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "shellId",
+          "fillId",
+          "rationale"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "shellId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "fillId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "rationale": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Shell and fill are cases in the same source revision.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "filler_config": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "setupRevision",
+          "readbackRef",
+          "setupValid"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "setupRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "readbackRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "setupValid": {
+            "type": "boolean"
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Actual setup is tied to equipment revision and fixture acknowledgement.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "filler_trace": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "runId",
+          "lotId",
+          "operations",
+          "unitRefs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "runId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "lotId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operationId",
+                "sequence",
+                "elapsedMs",
+                "eventRef"
+              ],
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eventRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              }
+            }
+          },
+          "unitRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Trace is server-observed and identifies the batch and units tested.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "capsule_ipc": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "unitRefs",
+          "resultRefs",
+          "decision",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "unitRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "resultRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Unit observation and QC reading must belong to the tested lot.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "qc_principle": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "formId",
+          "objectiveId",
+          "methodId",
+          "conditionId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "formId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "objectiveId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "methodId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "conditionId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Form, objective, method and applicability selection must come from case items.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "method_panel": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "formId",
+          "methodIds",
+          "justification"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "formId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "methodIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "justification": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Panel is versioned and typed; repeats must not count as distinct method choices.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "unique_valid_tests": {
+      "source": "SERVER_DERIVATION",
+      "shape": {
+        "type": "object",
+        "required": [
+          "testRefs",
+          "formIds",
+          "distinctCount",
+          "testSetRevision"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "testRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "formIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "distinctCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "testSetRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "COUNT_OR_ORDINAL",
+      "validityCondition": "Server counts distinct valid method identities for tablet/capsule; repeats and invalid data do not increase count.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "qc_interpretation": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "resultRefs",
+          "decision",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "resultRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "References preserve both forms and raw result validity.",
+      "scoringUse": "REVIEW_ONLY",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "qc_report": {
+      "source": "SERVER_DERIVATION",
+      "shape": {
+        "type": "object",
+        "required": [
+          "reportRevision",
+          "sampleRefs",
+          "resultRefs",
+          "repeatRefs"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reportRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "sampleRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "resultRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "repeatRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Report traces original and repeat results to the method, sample and report revision.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "coat_principle": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "processId",
+          "phaseId",
+          "objectiveId",
+          "signalId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "processId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "phaseId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "objectiveId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "signalId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Process, phase, purpose and signal choices resolve to one of the two signed scenario profiles.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "coat_method": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "materialId",
+          "methodId",
+          "choiceReason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "materialId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "methodId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "choiceReason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Coating materials and method both belong to the selected form and phase.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "coat_config": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "phaseId",
+          "setupRevision",
+          "readbackRef"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "phaseId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "setupRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "readbackRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Setpoint selection is not evidence without actual pan phase readback.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "coat_trace": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "lotId",
+          "sampleId",
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lotId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "sampleId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operationId",
+                "sequence",
+                "elapsedMs",
+                "eventRef"
+              ],
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eventRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Authorized operations follow their case mode and share a single lot/sample lineage.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "coat_defect_review": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "defectId",
+          "phaseId",
+          "decision",
+          "supportingRefs",
+          "rationale"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "defectId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "phaseId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "supportingRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "rationale": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Defect evidence points to a phase, inspection artifact and retained failed event when present.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "technology_mechanism": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "technologyId",
+          "feedClassId",
+          "mechanismId",
+          "outputClassId",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "technologyId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "feedClassId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "mechanismId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "outputClassId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Technology, stream and component choices have validated alternatives; no real process values.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "material_setup": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "technologyId",
+          "materialRef",
+          "configurationId",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "technologyId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "materialRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "configurationId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Material and equipment selections are in the technology-specific fixture.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "machine_trace": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "machineId",
+          "lotId",
+          "sampleId",
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "machineId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "lotId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "sampleId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operationId",
+                "sequence",
+                "elapsedMs",
+                "eventRef"
+              ],
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eventRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Server trace must belong to FBC or spray dryer instance and refer to recorded run and sample.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "diagnosis": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "incidentRef",
+          "symptomId",
+          "causeCandidateId",
+          "decision",
+          "evidenceRefs",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "incidentRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "symptomId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "causeCandidateId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Action retains symptom, original failed event and recheck link when the case exposes a fault.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "particle_review": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "sampleRefs",
+          "resultRefs",
+          "decision",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sampleRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "resultRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Interpretation compares referenced output and uncertainty; particle facts alone are not a whole grade.",
+      "scoringUse": "REVIEW_ONLY",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "dissolution_principle": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "formId",
+          "conditionId",
+          "effectId",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "formId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "conditionId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "effectId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Choice references approved apparatus context, profile and form; theory remains explainable.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "dissolution_method": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "formId",
+          "methodId",
+          "methodReference",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "formId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "methodId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "methodReference": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Versioned method choice is linked to form and preserved guidance, not an invented tolerance.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "timed_samples": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "sampleId",
+          "methodRevision",
+          "observations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "sampleId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "methodRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "observations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "observationRef",
+                "sampleId",
+                "methodRevision",
+                "reading",
+                "elapsedMs",
+                "valid"
+              ],
+              "properties": {
+                "observationRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sampleId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "methodRevision": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "reading": {
+                  "type": "object",
+                  "format": "synthetic_quantity",
+                  "required": [
+                    "value",
+                    "unit"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "value": {
+                      "type": "number",
+                      "finite": true
+                    },
+                    "unit": {
+                      "type": "string",
+                      "enum": [
+                        "SIM_INDEX"
+                      ]
+                    }
+                  }
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "valid": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "PER_VALUE_REQUIRE_SIM_INDEX_FOR_SYNTHETIC_QUANTITIES",
+      "validityCondition": "Record unique vessel sample identity and actual elapsed times, including invalid or repeated points.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "profile_calculation": {
+      "source": "SERVER_DERIVATION",
+      "shape": {
+        "type": "object",
+        "required": [
+          "methodRevision",
+          "observationRefs",
+          "profileValues"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "methodRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "observationRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "profileValues": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "format": "synthetic_quantity",
+              "required": [
+                "value",
+                "unit"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "finite": true
+                },
+                "unit": {
+                  "type": "string",
+                  "enum": [
+                    "SIM_INDEX"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "PER_VALUE_REQUIRE_SIM_INDEX_FOR_SYNTHETIC_QUANTITIES",
+      "validityCondition": "Calculation links method revision, inputs and ordered observation references; no unvalidated conversion.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "dissolution_record": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "reportRef",
+          "methodRefs",
+          "timesMs",
+          "resultRefs",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "reportRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "methodRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "timesMs": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minItems": 1,
+            "maxItems": 96
+          },
+          "resultRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Report must contain method, raw references and explicit decision for relevant forms.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "basis_preparation": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "formId",
+          "basisId",
+          "moldId",
+          "calculationRef",
+          "rationale"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "formId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "basisId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "moldId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "calculationRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "rationale": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Each form has a matching mold, basis, and sourced or synthetic calculator revision.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "melt_record": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "equipmentId",
+          "phaseRef",
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "equipmentId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "phaseRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operationId",
+                "sequence",
+                "elapsedMs",
+                "eventRef"
+              ],
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eventRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Authorized phase trace keeps case and equipment revision without real thermal limits.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "mixing_record": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "batchId",
+          "phaseRef",
+          "operations"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "phaseRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 96,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "operationId",
+                "sequence",
+                "elapsedMs",
+                "eventRef"
+              ],
+              "properties": {
+                "operationId": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "elapsedMs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "eventRef": {
+                  "type": "string",
+                  "format": "reference",
+                  "minLength": 1,
+                  "maxLength": 96
+                }
+              }
+            }
+          }
+        }
+      },
+      "unit": "RELATIVE_MILLISECONDS",
+      "validityCondition": "Log uses ordered phase operations on the identified batch and mold context.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "cavity_fill": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "moldId",
+          "cavityId",
+          "unitId",
+          "fillStatusId",
+          "eventRef"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "moldId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "cavityId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "unitId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "fillStatusId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "eventRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Cavity identity must be one of the selected 10 mold slots; unit and batch stay immutable.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "cooling_gate": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "chillerId",
+          "batchId",
+          "releaseReady",
+          "eventRef"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "chillerId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "batchId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "releaseReady": {
+            "type": "boolean"
+          },
+          "eventRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Actual release gate is generated from the synthetic cooling state, including blocking reasons.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "unit_evaluation": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "unitRefs",
+          "methodRef",
+          "resultRefs",
+          "decision",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "unitRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "methodRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "resultRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Both forms remain identity-linked, with numeric observations from verified evidence and narrative kept separate.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "shape_diagnosis": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "cavityId",
+          "unitId",
+          "defectId",
+          "decision",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "cavityId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "unitId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "defectId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Symptom and decisions reference the same cavity and affected unit; original HOLD is immutable.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "batch_document": {
+      "source": "SERVER_DERIVATION",
+      "shape": {
+        "type": "object",
+        "required": [
+          "batchId",
+          "formId",
+          "cavityRefs",
+          "resultRefs",
+          "documentRevision"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "batchId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "formId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "cavityRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "resultRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "documentRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Traceability covers selected form, lot and all cavity inspections without cross-form merging.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "qtpp_cqa_map": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "formId",
+          "targetId",
+          "attributeId",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "formId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "targetId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "attributeId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Target and attribute are structured and linked; impact justification stays human.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "risk_factor_register": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "factorIds",
+          "riskIds",
+          "modelRevision",
+          "explanation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "factorIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "riskIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "modelRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "explanation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Factor and risk IDs derive from the versioned case, not a universal score cutoff.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "doe_design": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "factorIds",
+          "factorialRunRefs",
+          "centerRunRefs",
+          "confirmationRef"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "factorIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "factorialRunRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "centerRunRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "confirmationRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Design slots and confirmation run are distinct and mapped to two factors.",
+      "scoringUse": "FACT_CANDIDATE",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "model_analysis": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "modelRevision",
+          "resultRefs",
+          "interpretation"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "modelRevision": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "resultRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "interpretation": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Model outputs and actual evidence references preserve model version and uncertainty context.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "confirmation_control": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "confirmationRef",
+          "controlId",
+          "decision",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "confirmationRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "controlId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Decision links independent confirmation and chosen control path to run design.",
+      "scoringUse": "STRUCTURED_CONTEXT_FOR_REVIEW",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "reflection_transfer": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "formIds",
+          "evidenceRefs",
+          "reflection"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "formIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "evidenceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "reference",
+              "minLength": 1,
+              "maxLength": 96
+            },
+            "minItems": 1,
+            "maxItems": 96,
+            "uniqueItems": true
+          },
+          "reflection": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Reflection compares agreed forms and makes evidence scope explicit.",
+      "scoringUse": "REVIEW_ONLY",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "incident": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "incidentId",
+          "faultCode",
+          "originalEventRef"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "incidentId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "faultCode": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "originalEventRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Fault and original event are append-only under the same attempt.",
+      "scoringUse": "TRACE_ONLY",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "decision": {
+      "source": "ACTOR_RESPONSE",
+      "shape": {
+        "type": "object",
+        "required": [
+          "incidentId",
+          "decision",
+          "rationale"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "incidentId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "HOLD",
+              "RECHECK",
+              "CONTINUE",
+              "REJECT",
+              "REPEAT",
+              "INSUFFICIENT_DATA",
+              "REVIEW"
+            ]
+          },
+          "rationale": {
+            "type": "string",
+            "format": "bounded_text",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Decision points to evidence in the same attempt and recording does not grant credit.",
+      "scoringUse": "TRACE_ONLY",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    },
+    "recheck": {
+      "source": "SERVER_EVENT",
+      "shape": {
+        "type": "object",
+        "required": [
+          "incidentId",
+          "originalEventRef",
+          "newEventRef",
+          "cleared"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "incidentId": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "originalEventRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "newEventRef": {
+            "type": "string",
+            "format": "reference",
+            "minLength": 1,
+            "maxLength": 96
+          },
+          "cleared": {
+            "type": "boolean"
+          }
+        }
+      },
+      "unit": "DIMENSIONLESS",
+      "validityCondition": "Recheck references a retained original incident and distinct check event.",
+      "scoringUse": "TRACE_ONLY",
+      "approvalState": "DRAFT_VALIDATION_REQUIRED",
+      "autoScoreAvailable": false
+    }
+  }
+}

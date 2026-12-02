@@ -1,0 +1,40 @@
+# STG-01 — permohonan satu sesi pemetaan baca-saja
+
+**PENDING persetujuan Owner khusus dan automatic execution review. Belum ada sesi server pada Wave 11 ini.**
+
+Persetujuan yang diminta: satu koneksi SSH native `root@202.10.42.65` oleh Agent D, memakai collector dan wrapper berpinned pada `FOLLOWUP-PINS.json`. Password hanya diketik Owner pada prompt SSH native. Collector masuk melalui `.NET Process stdin` ke `python3 -IB -`, tanpa upload atau helper yang disimpan di VPS. Root mengajukan satu pertanyaan persetujuan untuk keseluruhan lingkup terbatas ini; tidak perlu sesi diagnosis terpisah per rute.
+
+## Tiga rute dan keluaran
+
+Hanya pemetaan metode GET untuk host `xr-staging.pharmvr.cloud` pada:
+
+- `/scene/rnd-machine-explorer`
+- `/rnd-learning-assets/index-BDfMSMD6.js`
+- `/learning-gallery`
+
+Keluaran JSON aman: nomor rute, path konstan di atas, server/listener dan nomor baris lokasi terpilih, klasifikasi `DEFAULT_PRESERVE`, `EXPLICIT_PRESERVE`, `CLEAR`, `CLEAR_BY_REQUEST_HEADERS_OFF`, `REPLACE` atau `UNRESOLVED`, serta tujuan proxy loopback/port18288 dan metadata log yang dirujuk scope itu. Tidak ada nilai atau hash Authorization, Cookie, credential, query, request body atau konfigurasi mentah.
+
+Pemetaan memperhitungkan exact location, longest prefix, `^~`, urutan regex yang didukung, dan pewarisan **seluruh grup** `proxy_set_header`. `proxy_pass_request_headers` diperiksa terpisah. Duplikat, nested location, regex/conditional rewrite/named-handler yang belum terbukti, upstream dinamis, server ambigu, atau include yang tidak dapat dipastikan menghasilkan `UNRESOLVED`. Tidak menyimulasikan hasil HTTP. Empat aturan CLEAR historis bukan bukti sebab sebelum scope-nya terpetakan.
+
+## File yang dibaca, batas, serta log
+
+1. `/etc/nginx/sites-enabled/zzzz-phvr-staging-onepass-008.conf`, harus sama dengan SHA `4914ff75cda0915257937cef0c790404a8a65dad8148e89d0c05ca21b67f75dc`.
+2. `/srv/pharmvr-staging-008/nginx.conf`, harus sama dengan rollback SHA `d340c930b3b9e6cb8eacf75e47a0ed415918627a4cfa26f3fc9f8706823da4bb`.
+3. `/etc/nginx/nginx.conf` hanya untuk ancestry HTTP dan definisi format yang diperlukan. Hash aktual aman dicatat.
+4. Maksimal8 direct static absolute includes yang diperlukan dalam konfigurasi tersebut, hanya regular root-owned nonsecret di `/etc/nginx/` atau `/srv/pharmvr-staging-008/`, bernama `.conf` atau include nginx baku (`mime.types`, `fastcgi_params`, `proxy_params`, `uwsgi_params`, `scgi_params`). Maksimal1MiB tiap file dan4MiB total. Path private/secret/htpasswd/password/credential/env/key/pem/PHP/CNF ditolak. Include glob/variabel/relatif **tidak dienumerasi**; diwariskan sebagai gap `UNRESOLVED`. Tidak memindai `/srv`, vhost lain, journal, cache aplikasi atau database.
+
+Hanya metadata `lstat` untuk path log statis yang benar-benar dipilih oleh scope tiga rute dan berada dalam allowlist lama `/var/log/nginx/` atau `/srv/pharmvr-staging-008/logs/`. Path di luar allowlist cukup dilaporkan `OUTSIDE_PREVIOUS_CONTENT_ALLOWLIST_NO_STAT_OR_READ`. Format diproyeksikan sebagai nama field, bukan baris log. **Tidak ada pembacaan isi log, termasuk log lama yang sudah dibaca Wave10; tidak ada pemindaian current/rotasi/tail baru.**
+
+Timestamp request historis belum tersedia. Karena itu tidak membuat jendela baru berdasarkan perkiraan mtime. Bila kelak perlu pembacaan isi log atau authenticated differential probe, ajukan lingkup dan persetujuan baru berdasarkan gap hasil sesi ini.
+
+## Urutan dan batas izin
+
+1. Root meninjau byte/pin dan hasil synthetic offline.
+2. Owner menyetujui satu sesi baca-saja di atas.
+3. Jalankan fresh automatic execution review atas wrapper dan collector persis yang disetujui. Jika ditolak, berhenti; tidak memakai noVNC atau jalan lain.
+4. Satu native session; password hanya native prompt. Wrapper menolak tanpa argumen scope tepat dan menolak bila sudah ada status attempt. Tidak retry otomatis.
+5. Simpan satu hasil JSON lokal yang sudah difilter dan status koneksi, lalu laporkan gap. `UNRESOLVED` adalah hasil yang sah, bukan alasan memperluas pembacaan otomatis.
+
+Tidak diizinkan: HTTP/TCP probe, login aplikasi, pembacaan sandi Learning, authenticated request, upload/SCP, pembuatan helper/file server, nginx test/reload/restart, perubahan permission/configuration, rollback ulang, cutover, replay installer atau perubahan workstream aplikasi. Tidak ada DDL/DML/GRANT, nilai, assignment, penilaian atau data peserta.
+
+**STG-01 belum aktif; STG-02, STG-03, Production HOLD; official academic score OFF.**

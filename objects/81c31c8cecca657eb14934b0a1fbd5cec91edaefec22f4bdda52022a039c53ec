@@ -1,0 +1,45 @@
+from pathlib import Path
+from zipfile import ZipFile,ZIP_DEFLATED
+import hashlib,json,re
+root=Path(__file__).resolve().parents[1];parent=root.parent/'PharmVR-P1-Wave14-R03-B03-20261201'
+def h(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+files={}
+def add(rel,dest=None):
+ f=root/rel;assert f.is_file(),f;files[dest or f.relative_to(root).as_posix()]=f
+for name in ['BUKA-PREVIEW.cmd','preview.cjs','MULAI.html','Matriks-kapasitas.csv','PharmVR-R03-B04-Review.pdf']:add(name)
+for folder in ['model','ref','review','xr/src/features/capsule-b04']:
+ for f in (root/folder).rglob('*'):
+  if f.is_file():add(f)
+changed=[]
+for f in (root/'xr/src').rglob('*'):
+ if f.is_file():
+  rel=f.relative_to(root);p=parent/rel
+  if not p.exists() or h(p)!=h(f):add(f);changed.append(rel.as_posix())
+for f in ['verify-b04.cjs','b02-contract.cjs','b03-contract.cjs','export-b04.cjs','browser-b04.cjs','upstream-browser.cjs','trace-b04.py','dossier.py','package-b04.py','print-b04.cjs','S08-DOMAIN.json','S08-TRACE.json','CONTOH-JURNAL-B04.json','B04-BROWSER.json','HASIL-IPC-UI.json','B04-UPSTREAM-UI.json','B02-NERACA.json','DOMAIN.json','TRIAL-basah.json','TRIAL-kering.json','TRIAL-langsung.json']:
+ add('qa/'+f)
+for f in ['xr/index.html','xr/.env.production','xr/package.json','xr/package-lock.json','xr/vite.config.ts','xr/tsconfig.b03.json']: 
+ if f!='xr/.env.production':add(f)
+runtime=[]
+for f in (root/'release/candidate').rglob('*'):
+ if f.is_file():
+  name=f.relative_to(root/'release/candidate').as_posix();runtime.append(name)
+  assert h(f)==h(root/'release/final'/name),name
+  add(f,'release/final/'+name)
+index=(root/'release/candidate/index.html').read_text()
+for u in re.findall(r'(?:href|src)="(/[^"]+)"',index):assert u[1:] in runtime
+for name in ['B04-BROWSER','B04-UPSTREAM-UI']:assert json.loads((root/('qa/'+name+'.json')).read_text())['status']=='PASS'
+assert len(json.loads((root/'qa/S08-DOMAIN.json').read_text())['negative'])==25
+assert len(json.loads((root/'model/INDEX.json').read_text()))==3
+manifest={'revision':'R03-B04','date':'2026-12-01','sourceBaseline':'R03-B03 qualified local','baseManifestSHA256':h(parent/'MANIFEST-R03-B03.json'),'candidateScope':'local owner preview and review','preview':'http://127.0.0.1:9004/','runtimeFiles':len(runtime),'runtimeBytes':sum((root/'release/candidate'/n).stat().st_size for n in runtime),'sourceDelta':sorted(changed),'academicCounts':json.loads((root/'qa/S08-TRACE.json').read_text())['counts'],'officialAcademicScore':False,'privateStaging':'HOLD','production':'HOLD','devicePhysical':'NOT RUN','validatorDecision':'PENDING','files':{k:{'bytes':v.stat().st_size,'sha256':h(v)} for k,v in sorted(files.items())}}
+m=root/'MANIFEST-R03-B04.json';m.write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8');add(m)
+archive=root/'PharmVR-R03-B04-Preview-dan-Bukti.zip'
+with ZipFile(archive,'w',ZIP_DEFLATED,compresslevel=4) as z:
+ for name,src in sorted(files.items()):z.write(src,name)
+with ZipFile(archive) as z:
+ assert set(z.namelist())==set(files)
+ assert z.testzip() is None
+ for name,meta in manifest['files'].items():
+  assert z.getinfo(name).file_size==meta['bytes'] and hashlib.sha256(z.read(name)).hexdigest()==meta['sha256'],name
+receipt={'package':archive.name,'sizeBytes':archive.stat().st_size,'files':len(files),'sha256':h(archive),'manifestSha256':h(m),'integrity':'all entries decompressed and matched','runtimeFiles':len(runtime)}
+(root/'RECEIPT-R03-B04.json').write_text(json.dumps(receipt,indent=2),encoding='utf-8');print(receipt)
+

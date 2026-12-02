@@ -1,0 +1,73 @@
+const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
+const base=path.resolve(__dirname,'..'),parent=path.join(base,'../PharmVR-P1-Wave14-R03-B07-20261202');
+const {chromium,observe,settle}=require(path.join(parent,'qa/b07-zones-browser.cjs'));
+const data=JSON.parse(fs.readFileSync(path.join(__dirname,'C-ROOM-ROUTES.json')));
+const out=path.join(base,'review/zona'),root=path.join(parent,'release/owner-closure');
+const old={intake:[4.72,-7.37,-2.99,-.18],prep:[3.82,-7.43,-.58,-.16],powder:[8.60,-8.03,.69,-.16],physical:[4.75,-8.1,-.18,-.14],dissolution:[8.48,-8.10,.13,-.14],analytical:[8.9,-7.45,-1.15,-.14],review:[6.45,-8.15,0,-.12]};
+const overview=[3.55,-6.15,-.98,-.07];
+function serve(){
+  return http.createServer((req,res)=>{
+    const leaf=new URL(req.url,'http://127.0.0.1').pathname,abs=path.resolve(root,'.'+(leaf==='/'?'/index.html':leaf));
+    if(!['HEAD','GET'].includes(req.method)||!abs.startsWith(root+path.sep)||!fs.existsSync(abs)||!fs.statSync(abs).isFile())return res.writeHead(404).end();
+    const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.glb':'model/gltf-binary','.json':'application/json','.woff2':'font/woff2'};
+    res.writeHead(200,{'Content-Type':types[path.extname(abs)]||'application/octet-stream'});if(req.method==='HEAD')return res.end();fs.createReadStream(abs).pipe(res);
+  });
+}
+async function align(page,p){
+  await page.evaluate(([x,z,yaw,pitch])=>{const c=window.zoneWorld().camera;c.position.set(x,1.60,z);c.rotation.set(pitch,yaw,0,'YXZ');c.updateMatrixWorld(true);},p);
+}
+async function metrics(page){return page.evaluate(()=>{
+  const {scene,camera,gl}=window.zoneWorld(),area=scene.getObjectByName('RD-room-testing');
+  let meshes=0;area?.traverse(o=>{if(o.isMesh)meshes++;});
+  const instruments=[];
+  scene.traverse(o=>{if(!o.name.startsWith('C.instrument.'))return;
+    const pos=o.getWorldPosition(camera.position.clone()),anchor=pos.toArray();pos.y+=.22;pos.project(camera);
+    instruments.push({id:o.name.slice('C.instrument.'.length),anchor,centreInFrame:pos.z>-1&&pos.z<1&&Math.abs(pos.x)<1&&Math.abs(pos.y)<1});});
+  return {xyz:camera.position.toArray(),rotation:camera.quaternion.toArray(),fov:camera.fov,countCanvas:document.querySelectorAll('canvas').length,newRoom:!!scene.getObjectByName('R03C.AnalyticalDevelopmentFacility'),roomMeshes:meshes,instruments,calls:gl.info.render.calls,triangles:gl.info.render.triangles};
+});}
+function gallery(before,after){
+  const block=(title,id,description)=>'<section><h2>'+title+'</h2><p>'+description+'</p><div>'+['before','after'].map((ver,i)=>'<figure><a href="'+ver+'-'+id+'.jpg"><img src="'+ver+'-'+id+'.jpg" alt="'+title+' '+ver+'"></a><figcaption>'+(i?'R03-C · ruang 05':'B07 · ruang 05')+'</figcaption></figure>').join('')+'</div></section>';
+  const same='Kamera yang sama, dengan posisi, orientasi, bidang pandang dan ukuran layar yang diperiksa.';
+  const cards=block('Tampak keseluruhan','overview',same)+data.zones.map(z=>block(z.name,z.id,z.id==='intake'?same:'Kiri memperlihatkan ruang 05 lama dari posisi yang dapat dicapai di dalam batasnya. Kanan memperlihatkan zona baru dari titik kerja yang dituju. Posisi kamera berbeda.')).join('');
+  fs.writeFileSync(path.join(out,'PERBANDINGAN-RUANG-05.html'),'<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Perbandingan ruang 05</title><style>body{background:#f0f1e9;color:#1f3a37;max-width:1250px;margin:28px auto;padding:0 20px;font:16px/1.5 Segoe UI,Arial,sans-serif}h1,h2{font-family:Georgia,serif}section{margin:32px 0}section>div{display:grid;grid-template-columns:1fr 1fr;gap:12px}figure{margin:0}img{width:100%;display:block}figcaption{margin-top:.35em}a{color:#225d58}@media(max-width:660px){section>div{grid-template-columns:1fr}}</style><h1>Ruang 05 · Sebelum dan sesudah</h1><p>Ruang asal berukuran 9 × 10 m. Perluasan ke timur menambah meja khusus analitik, evaluasi dan penelaahan hasil. Pilih foto untuk melihat ukuran penuh. <a href="DENAH-RUANG-05.html">Lihat denah berdimensi.</a></p>'+cards+'</html>');
+}
+async function run(){
+  const before=process.argv.includes('--before'),version=before?'before':'after',result={status:'RUNNING',version,records:[],errors:[]};
+  fs.mkdirSync(out,{recursive:true});let server,browser;
+  try{
+    let url='http://127.0.0.1:9008/';
+    if(before){server=serve();await new Promise(r=>server.listen(0,'127.0.0.1',r));url='http://127.0.0.1:'+server.address().port+'/';}
+    browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--disable-renderer-backgrounding']});
+    const ctx=await browser.newContext({viewport:{width:1366,height:800},deviceScaleFactor:1,serviceWorkers:'block'});
+    const page=await ctx.newPage();await observe(page);page.on('pageerror',e=>result.errors.push(e.message));
+    await page.goto(url+(before?'':'?lab=intake'));await page.waitForFunction(()=>!!window.zoneWorld?.().camera);
+    result.script=await page.locator('script[type=module][src]').first().getAttribute('src');
+    if(before)assert.ok(result.script.includes('kGAJClzq'),'Frozen B07 preview entry mismatch');
+    for(const zone of [{id:'overview'},...data.zones]){
+      if(before||zone.id==='overview')await align(page,zone.id==='overview'?overview:old[zone.id]);
+      else{
+        await page.goto(url+'?lab='+zone.id);await page.waitForFunction(()=>!!window.zoneWorld?.().scene.getObjectByName('R03C.AnalyticalDevelopmentFacility'));
+        await page.waitForFunction(x=>Math.abs(window.zoneWorld().camera.position.x-x)<.02,zone.position[0]);
+      }
+      await page.waitForFunction(()=>!!window.zoneWorld().scene.getObjectByName('RD-room-testing'));
+      if(!before)await page.waitForFunction(()=>{let n=0;window.zoneWorld().scene.traverse(o=>{if(o.name.startsWith('C.instrument.'))n++;});return n===13;});
+      if(before&&zone.id==='overview'){await page.waitForLoadState('networkidle');await settle(page,15);}
+      await settle(page,10);
+      const m=await metrics(page);assert.equal(m.countCanvas,1);assert.equal(m.newRoom,!before);assert.ok(m.roomMeshes>15);
+      if(!before){assert.equal(m.instruments.length,13);assert.ok(m.instruments.every(o=>Math.abs(o.anchor[1]-.94)<.001));}
+      const image=version+'-'+zone.id+'.jpg';await page.screenshot({path:path.join(out,image),quality:89});
+      result.records.push({id:zone.id,image,...m});console.log(version,zone.id,m.xyz.join(','));
+    }
+    assert.deepEqual(result.errors,[]);result.status='PASS';
+    if(!before){
+      const orig=JSON.parse(fs.readFileSync(path.join(__dirname,'C-ROOM-BEFORE.json')));
+      for(const id of ['overview','intake']){
+        const a=orig.records.find(r=>r.id===id),b=result.records.find(r=>r.id===id);
+        assert.ok(a.xyz.every((v,i)=>Math.abs(v-b.xyz[i])<.015));assert.ok(Math.abs(a.rotation.reduce((n,v,i)=>n+v*b.rotation[i],0))>.9995);assert.ok(Math.abs(a.fov-b.fov)<.01);
+      }
+      gallery(orig,result);
+    }
+  }catch(e){result.status='STOP';result.error=String(e);throw e;}
+  finally{fs.writeFileSync(path.join(__dirname,'C-ROOM-'+version.toUpperCase()+'.json'),JSON.stringify(result,null,2)+'\n');await browser?.close();server?.close();}
+}
+if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1;});

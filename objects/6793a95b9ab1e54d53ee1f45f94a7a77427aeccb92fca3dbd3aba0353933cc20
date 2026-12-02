@@ -1,0 +1,15 @@
+# Serah terima batch tablet Wave 14
+
+Fitur latihan lokal ini menyimpan hasil rekonsiliasi Secondary Packing sebagai BPR, membuat identitas lot FG yang terikat pada UUID run, kemudian memindahkan lot itu dari serah terima ke karantina Warehouse. Server menurunkan jumlah karton baik dari unit yang diperiksa, menghitung sampel, reject dan sisa per jenis material, serta menolak jumlah penerimaan atau pengiriman yang berbeda. Hitungan fixture Warehouse lama tidak dipakai untuk penerimaan batch terhubung.
+
+Warehouse mencatat penerimaan dan pengiriman. QC menyimpan hasil pemeriksaan dengan rujukan. QA menyimpan HOLD, REJECT atau RELEASE. Pelulusan memerlukan hasil QC lulus. Pengiriman memerlukan status diluluskan QA dan jumlah sesuai BPR. Riwayat BPR dan setiap transaksi terikat revisi serta akun pelaku. Percobaan yang diulang dengan ID dan isi yang sama membaca hasil yang sudah tersimpan. Perubahan isi dengan ID lama dan revisi yang kedaluwarsa ditolak.
+
+## Pengoperasian lokal
+
+1. Terapkan folder `overlay` ke kandidat Wave 14. Tambahan di `backend-main/app/routes/api.php` hanya memasang `require __DIR__ . '/tablet-batch.php';` pada grup API v1 yang sudah memakai middleware akun aktif.
+2. Untuk pengujian lokal, set `PHARMVR_TABLET_BATCH_ENABLED=true` pada Laravel serta tetapkan empat ID akun sintetis berbeda melalui `PHARMVR_TABLET_BATCH_PACKING_USER`, `PHARMVR_TABLET_BATCH_WAREHOUSE_USER`, `PHARMVR_TABLET_BATCH_QC_USER` dan `PHARMVR_TABLET_BATCH_QA_USER`. Akun QC dan QA harus mempunyai peran aplikasi Dosen atau Admin. Jalankan migrasi pada database latihan terisolasi. Fitur menolak peran batch di luar lingkungan local/testing.
+3. Pada build XR normal lokal, aktifkan `VITE_PHVR_TABLET_BATCH=true`. Setelah menyelesaikan Secondary Packing dengan akun Packing, pilih **Kirim BPR ke Warehouse** dari stasiun serah terima atau menu. Jumlah diterbitkan dari rekonsiliasi latihan yang selesai.
+4. Pada Warehouse Finished Goods, buka **BPR & batch terhubung** atau gunakan scanner penerimaan/pengiriman. Periksa identitas lot, BPR, jumlah dan revisi. Akun Warehouse dapat menerima ke karantina. Akun QC dan QA melihat tindakan masing-masing. Muat ulang riwayat untuk membaca keputusan dari akun lain. Akun Warehouse dapat mengonfirmasi pengiriman setelah status diluluskan QA.
+5. Setelah koneksi terputus, klik tindakan yang sama pada tab yang masih terbuka untuk mengulang ID transaksi. Jika versi sudah berubah, muat ulang sebelum bertindak.
+
+Default flag server dan flag build adalah OFF. Bukti bersifat latihan sintetis. Bukti BPR yang diberikan meliputi hasil Secondary Packing dan daftar tindakan yang disaring oleh controller latihan. Server menguji urutan dan merekonsiliasi unit tanpa menjalankan ulang fisika adegan. Sampai bukti Order, PPIC, Purchasing, penerimaan bahan, penimbangan, granulasi, pencampuran, tabletting, coating dan primary packing tersambung ke ledger ini, batch produksi dari hulu sampai FG belum dinyatakan lulus. Hasil pemeriksaan QC merupakan catatan aktor berwenang pada lingkup latihan, dan tidak mengklaim data laboratorium atau persetujuan regulator. Skor akademik resmi tetap OFF.

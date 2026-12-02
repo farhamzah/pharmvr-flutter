@@ -1,0 +1,84 @@
+"""Verify the corrected response lineage on two actual Laravel/MariaDB fixture cases."""
+
+from collections import Counter, defaultdict
+from hashlib import sha256
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+import os
+from pathlib import Path
+import urllib.request
+
+
+QA = Path(__file__).resolve().parent
+spec = spec_from_file_location("w11_native", QA / "W11-native.py")
+w11 = module_from_spec(spec)
+spec.loader.exec_module(w11)
+old = w11.old
+
+
+def validate(row):
+    source = row["source"]
+    events = source["event_types"]
+    ledger = defaultdict(list)
+    aliases = defaultdict(list)
+    for event in events:
+        ledger[event["ledger"]].append(event["sequence"])
+        aliases[event["event_id"]].append((event["ledger"], event["action"]))
+    assert all(sequence == sorted(set(sequence)) for sequence in ledger.values())
+    duplicate_count = 0
+    for uses in aliases.values():
+        if len(uses) > 1:
+            assert row["scenario_id"] == old.WET and uses == [("workbench", "operate_wet"), ("hsg", "discharge")]
+            duplicate_count += 1
+    assert set(source["event_ids"]) <= aliases.keys()
+    for event in events:
+        assert event["correction_ref"] is None or event["correction_ref"] in aliases
+    for reading in source["observations"]:
+        assert set(reading["eventRefs"]) <= aliases.keys()
+    return duplicate_count
+
+
+def exact(actor, path):
+    request = urllib.request.Request(old.BASE + path, headers={
+        "Accept": "application/json", "Authorization": "Bearer " + old.http.TOKENS[actor],
+    })
+    with old.http.HTTP.open(request, timeout=35) as response:
+        raw = response.read()
+        assert response.status == 200 and "no-store" in response.headers["Cache-Control"]
+    data = json.loads(raw)["data"]
+    return raw, data
+
+
+old.authorize_reviewer()
+for case in ("S09-QC-PAIR", old.WET):
+    w11.complete(case)
+teacher = old.call(w11.TEACHER, "teacher")
+scored = w11.pair_rows(teacher)
+target = scored[("S09-R04", "S09-QC-PAIR")]
+revision = old.call(w11.review_path("S09-R04", target), "teacher", w11.reviewer_body(target, 2))
+assert revision["draft_points"] is not None and revision["review_revision"] == 1
+checks = {}
+for actor, route in (("student", w11.OWN), ("teacher", w11.TEACHER)):
+    raw, dashboard = exact(actor, route)
+    cases = {key: row for key, row in w11.pair_rows(dashboard).items() if row["trial_id"]}
+    assert len(cases) == 15 and dashboard["aggregate"]["draft_points"] is None
+    ref = cases[("S09-R04", "S09-QC-PAIR")]
+    assert ref["evidence_sha256"] == revision["evidence_sha256"] == target["evidence_sha256"]
+    assert ref["review_history"] == revision["review_history"]
+    counts = Counter()
+    for (_, case), row in cases.items():
+        counts[case] += validate(row)
+    qc = cases[("S09-R01", "S09-QC-PAIR")]["source"]
+    assert qc["observations"] and set(qc["event_ids"]) < {event["event_id"] for event in qc["event_types"]}
+    assert counts[old.WET] > 0
+    path = QA / f"W11-lineage-http-{actor}.json"
+    path.write_bytes(raw)
+    checks[actor] = {"path": path.name, "sha256": sha256(raw).hexdigest(), "case_pairs": len(cases),
+                     "wet_bridge_projections": counts[old.WET], "saved_review_revision": ref["review_revision"]}
+schema = json.loads(Path(os.environ["PHARMVR_RND_SCHEMA_PROOF"]).read_text(encoding="utf-8"))
+assert "MariaDB" in schema["database_engine"]
+w11.w10.save(QA / "W11-lineage-http-result.json", {
+    "status": "PASS_W11_LINEAGE_NATIVE_HTTP", "database_engine": schema["database_engine"], "receipts": checks,
+    "official_grade_available": False,
+})
+print("PASS Laravel/MariaDB QC observation lineage, wet bridge and stable faculty review digest.", flush=True)

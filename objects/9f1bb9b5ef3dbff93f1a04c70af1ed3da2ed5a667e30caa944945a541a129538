@@ -1,0 +1,206 @@
+"""Render the Owner report from the local Wave 11 receipts."""
+
+from pathlib import Path
+import json
+from xml.sax.saxutils import escape
+
+from PIL import Image as Raster
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+
+BASE = Path(__file__).resolve().parents[1]
+QA = BASE / 'qa'
+PDF = BASE / 'PharmVR-Laporan-Wave11-2026-11-30.pdf'
+INK = colors.HexColor('#193843')
+TEAL = colors.HexColor('#08685F')
+MUTED = colors.HexColor('#4B646C')
+PALE = colors.HexColor('#EAF4F1')
+LINE = colors.HexColor('#D2DEDA')
+AMBER = colors.HexColor('#FAECD0')
+WHITE = colors.white
+FONTS = Path('C:/Windows/Fonts')
+pdfmetrics.registerFont(TTFont('PharmBody', FONTS / 'arial.ttf'))
+pdfmetrics.registerFont(TTFont('PharmBold', FONTS / 'arialbd.ttf'))
+
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+
+def p(text, kind='body'):
+    font, size, leading, tint, after = {
+        'label': ('PharmBold', 9, 12, TEAL, 8),
+        'hero': ('PharmBold', 34, 37, INK, 14),
+        'heading': ('PharmBold', 22, 26, INK, 12),
+        'body': ('PharmBody', 10, 15, INK, 9),
+        'caption': ('PharmBody', 8.6, 12.1, MUTED, 7),
+        'cell': ('PharmBody', 9, 12.5, INK, 0),
+        'first': ('PharmBold', 9, 12.5, INK, 0),
+        'col': ('PharmBold', 8.8, 12, WHITE, 0),
+        'number': ('PharmBold', 20, 23, TEAL, 1),
+    }[kind]
+    return Paragraph(escape(str(text)), ParagraphStyle(kind, fontName=font, fontSize=size,
+                     leading=leading, textColor=tint, spaceAfter=after))
+
+
+def heading(label, title):
+    return [p(label, 'label'), p(title, 'heading')]
+
+
+def table(columns, rows, widths):
+    values = [[p(item, 'col') for item in columns]]
+    values.extend([[p(item, 'first' if i == 0 else 'cell') for i, item in enumerate(row)] for row in rows])
+    out = Table(values, colWidths=widths, hAlign='LEFT', repeatRows=1)
+    out.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), INK),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [WHITE, PALE]),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 9),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 9),
+        ('TOPPADDING', (0, 0), (-1, -1), 7),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+        ('LINEBELOW', (0, -1), (-1, -1), .5, LINE),
+    ]))
+    return out
+
+
+def banner(title, text):
+    return Table([[p(title, 'first')], [p(text, 'cell')]], colWidths=[503], hAlign='LEFT',
+                 style=[('BACKGROUND', (0, 0), (-1, -1), AMBER),
+                        ('LEFTPADDING', (0, 0), (-1, -1), 12), ('RIGHTPADDING', (0, 0), (-1, -1), 12),
+                        ('TOPPADDING', (0, 0), (-1, 0), 9), ('BOTTOMPADDING', (0, -1), (-1, -1), 10)])
+
+
+def picture(name, width, height):
+    path = QA/name
+    with Raster.open(path) as raster:
+        w, h = raster.size
+    scale = min(width / w, height / h)
+    return Image(str(path), width=w*scale, height=h*scale, hAlign='LEFT')
+
+
+def footer(canvas, doc):
+    canvas.setStrokeColor(LINE)
+    canvas.line(46, 43, A4[0]-46, 43)
+    canvas.setFillColor(MUTED)
+    canvas.setFont('PharmBody', 8)
+    canvas.drawString(46, 29, 'PharmVR · R&D Industri · Wave 11')
+    canvas.drawRightString(A4[0]-46, 29, f'30 November 2026  |  {doc.page}')
+
+
+def main():
+    data = read(QA/'W11-report-data.json')
+    measured = read(QA/'W11-XR-BUNDLE-COMPARISON.json')
+    machine = read(BASE/'content/W11-TRACKER-41-ALAT.json')['counts']
+    performance = read(BASE/'backend-main/qa/W11-performance-result.json')
+    learning = read(QA/'W11-COMPILED-LEARNING.json')
+    dashboard = read(QA/'W11-COMPILED-WORKBENCH.json')
+    stage_path = BASE/'release/d/W11-STG01-DISPOSITION.json'
+    stage = read(stage_path) if stage_path.is_file() else {}
+    stage_summary = stage.get('summary',
+        'Rancangan pemeriksaan scope Authorization, jalur proxy dan metadata log telah diuji secara lokal. '
+        'Belum ada hasil yang menjelaskan kegagalan HTTPS.')
+    assert dashboard['status']=='PASS' and learning['status']=='PASS'
+    assert len(data['scoring'])==72 and len(data['pedagogy'])==14
+    assert performance['status']=='PASS_W11_INDEPENDENT_SYNTHETIC_EXPECTATIONS'
+    js_kb = max(row['largest_chunk_after_bytes'] for row in measured['profiles'].values())/1000
+
+    totals = Table([[p('72','number'),p('100','number'),p('14','number')],
+                    [p('Kriteria scoring draf','cell'),p('Hubungan kriteria–skenario','cell'),
+                     p('Sub-CPMK dalam matriks pedagogi','cell')]],
+                   colWidths=[167,169,167],hAlign='LEFT',style=[
+                       ('BACKGROUND',(0,0),(-1,-1),PALE),('LINEAFTER',(0,0),(1,-1),4,WHITE),
+                       ('TOPPADDING',(0,0),(-1,0),11),('BOTTOMPADDING',(0,1),(-1,1),12),
+                       ('LEFTPADDING',(0,0),(-1,-1),12)])
+    story = [
+        p('LAPORAN OWNER  |  30 NOVEMBER 2026','label'),
+        p('PharmVR Wave 11','hero'),
+        p('Penilaian draf dan integrasi pedagogik','heading'),
+        p('Dashboard Student dan Ruang Dosen membaca penilaian draf dari bukti latihan. Penilaian tetap terikat pada '
+          'skenario, revisi, mahasiswa, kelas dan versi RPS. Wave 11 mempertahankan tujuh ruang, 18 skenario, '
+          '19 hubungan modul–skenario, 108 operasi dasar dan 80 definisi bukti.'),
+        totals, Spacer(1,14),
+        banner('Tahap lokal selesai', 'Nilai akademik resmi berstatus OFF. Pemadanan OEM, pemeriksaan ilmiah, '
+               'penelaahan akademik dan uji fisik perangkat masih memerlukan penerimaan.'),
+        Spacer(1,10),
+        table(['Artefak','Isi'],[
+            ['Master Excel','RPS asli, matriks lima landasan, 72 kebijakan skor, tracker alat, perangkat dan roadmap.'],
+            ['Preview','Learning XR, Assessment XR, Student Web dan Ruang Dosen dengan data sintetis pada satu lingkungan lokal.'],
+            ['ZIP bukti','Receipt native dan browser, metodologi, perubahan sumber, paket validator dan diagnosis STG-01.'],
+        ],[123,380]),
+        Spacer(1,11),
+        p('Seluruh S01–S14 merupakan cakupan produk. S05, S06, S07 dan S10 tetap kandidat awal penelitian. '
+          'Owner menetapkan pilihan setelah penelaahan RPS, kesiapan, pembimbing, pengampu dan protokol etik.'),
+        PageBreak(),
+        *heading('ASSESSMENT DAN OBE','Skor draf yang dapat ditelusuri'),
+        p('Mesin penilaian menerapkan 34 kriteria objektif, 32 hibrida dan 6 tinjauan dosen. Poin maksimum serta '
+          'deskriptor 0–4 mengikuti rubrik lama. Usulan porsi komponen hibrida berbeda menurut bukti tiap kriteria. '
+          'Tindakan, catatan operator dan pembacaan ditampilkan menurut sumbernya.'),
+        table(['Uji independen','Perlakuan yang terverifikasi'],[
+            ['Level 0–4','Pada contoh S01-R02, batas 30 poin menghasilkan 0, 7,5, 15, 22,5 dan 30.'],
+            ['Bukti invalid atau hilang','Bukti tidak sah, belum cukup dan kegagalan teknis dipisahkan. Poin tetap kosong.'],
+            ['HOLD dan koreksi','HOLD protektif mengikuti kondisi kasus. Percobaan ulang dan perbaikan tetap dapat ditelusuri.'],
+            ['Tinjauan dan agregasi','Alasan, revisi dan sidik bukti tersimpan. Agregat produk menunggu seluruh 72 skor dan 100 hubungan.'],
+        ],[147,356]),Spacer(1,10),
+        picture('W11-DOSEN-OBE-REVISI.png',503,178),
+        p('Chrome lokal membuktikan dosen meninjau S14 dan dashboard Student membaca kembali nol draf yang sah. '
+          'Agregat contoh tetap kosong karena penilaian belum lengkap. Fixture terpisah dengan seluruh skor menghasilkan 90,31.','caption'),
+        p('Untuk kalibrasi, gunakan contoh lengkap, parsial, kritis, protektif dan invalid untuk penilaian independen '
+          'dua reviewer. Rekonsiliasi perbedaan sebelum pengesahan aturan akademik.','body'),
+        PageBreak(),
+        *heading('MATRIKS 14 SUB-CPMK','Lima landasan pada pengalaman belajar'),
+        p('Subbab 4.2.4 dan Tabel IV.19–IV.22 Bab IV Wave 10 dicocokkan dengan 14 baris. '
+          'Nomor tabel terverifikasi. Petunjuk halaman 19–24 mengikuti rujukan yang diberikan Owner.'),
+        table(['Landasan','Penerapan dan bukti'],[
+            ['RPS–OBE','Rumusan resmi, indikator operasional, aksi dan kriteria ditautkan. Pemetaan CPL–CPMK berstatus draf.'],
+            ['CAMIL','Matriks menelusuri realisme, kendali, imersi, agensi dan regulasi diri melalui fitur. Pengukuran konstruk psikologis menunggu instrumen yang disahkan.'],
+            ['TPACK','Peralatan dan setelan dikaitkan dengan materi farmasetika, strategi pengajaran dan representasi teknologi per modul.'],
+            ['Cognitive Apprenticeship','Modeling, coaching, scaffolding dan fading, artikulasi, refleksi serta eksplorasi dipetakan per tahap belajar.'],
+            ['CPOB','Identitas, kesiapan alat, higiene, sampling dan HOLD dipetakan menurut skala. Acuan BPOM 7/2024 sebagaimana diubah dengan 7/2025.'],
+        ],[144,359]),Spacer(1,9),
+        picture('W11-VIRA-REFLEKSI-S07.png',503,176),
+        p('Uji Chrome pada S07 membuktikan bantuan Vira berubah sesuai langkah, bantuan dapat diminta kembali, progres '
+          'bertahan saat jeda dan catatan refleksi dapat diunduh. Matriks mencatat batas uji per modul.','caption'),
+        PageBreak(),
+        *heading('MESIN DAN MODEL LATIHAN','Mekanisme fisik dan penggunaan lintas perangkat'),
+        p(f'Tracker mencakup {machine["machines"]} alat. Sebanyak {machine["operationalEvidenceTools"]} memiliki bukti '
+          f'operasi pada lingkup uji tertentu dan {machine["operationalNoMatchingReceipt"]} menunggu bukti langsung. '
+          f'Fokus komponen teruji pada {machine["toolsWithWave11DirectFocus"]} alat dalam '
+          f'{machine["exactBrowserConfigurations"]} konfigurasi.'),
+        table(['Fokus','Bukti yang tersedia'],[
+            ['Mekanisme mesin','Tablet press, pengisi kapsul, dua pan salut, Wurster, spray dryer, disolusi dan stasiun cetak dapat diamati pada bagian aktif.'],
+            ['QbD S14','Model latihan membentuk empat titik faktorial, tiga replikasi pusat dan pengukuran konfirmasi independen. Uji 18 kombinasi sintetis lulus.'],
+            ['Perangkat','Desktop dan emulasi sentuh, tatapan Cardboard serta pengendali WebXR lulus sesuai skenario. HP, viewer dan Quest 3 fisik masih terbuka.'],
+            ['Ukuran JavaScript',f'Berkas terbesar {js_kb:.0f} kB pada build lokal. Pengukuran berkas tanpa kompresi, dengan materi pembelajaran terpisah dari bundel Reviewer.'],
+        ],[127,376]),Spacer(1,9),
+        picture('W11-S14-PREDIKSI-DAN-KONFIRMASI.png',503,190),
+        p('Prediksi dan konfirmasi ditampilkan bersama efek faktor, replikasi pusat, ketidakpastian dan keputusan kontrol. '
+          'Koefisien latihan menunggu pemadanan dengan metode, instrumen dan data yang disetujui validator.','caption'),
+        PageBreak(),
+        *heading('STAGING DAN ROADMAP','Batas rilis dan pekerjaan berikutnya'),
+        banner('STG-01 berstatus HOLD', stage_summary),Spacer(1,12),
+        table(['Ruang lingkup','Status'],[
+            ['STG-01','Aktivasi belum dijalankan pada Wave 11. Pemeriksaan lanjutan dibatasi pada konfigurasi dan metadata yang diizinkan.'],
+            ['STG-02, STG-03, produksi','HOLD. Wave 11 menyerahkan build dan hasil uji lokal.'],
+            ['Bobot dan nilai','Master produk 100%. S06 memiliki bobot produk 8% dan bobot RPS asli 7,5%. Nilai resmi OFF.'],
+            ['Akademik dan perangkat','Pemetaan CPL, validasi metode, pemadanan OEM, kalibrasi reviewer dan uji HP/Cardboard/Quest 3 mengikuti paket penelaahan.'],
+        ],[147,356]),Spacer(1,11),
+        table(['Wave','Target'],[
+            ['12','Integrasi produk dan staging bertahap berdasarkan ruang lingkup yang diizinkan.'],
+            ['13','Validasi akademik, ilmiah, OEM dan perangkat fisik.'],
+            ['14','Perbaikan hasil penelaahan, regresi dan Final Release Candidate.'],
+        ],[86,417]),
+        Spacer(1,8),p('Buka 00-MULAI-DI-SINI.md untuk preview lokal dan tautan ke data sumber.','caption'),
+    ]
+    SimpleDocTemplate(str(PDF),pagesize=A4,topMargin=45,bottomMargin=57,leftMargin=40,
+                      rightMargin=40,title='PharmVR Wave 11',author='PharmVR').build(story,onFirstPage=footer,onLaterPages=footer)
+    print(PDF)
+
+
+if __name__=='__main__':
+    main()

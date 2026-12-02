@@ -1,0 +1,106 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const esbuild = require('../xr/node_modules/esbuild');
+
+const built = esbuild.buildSync({
+  stdin: { loader: 'ts', resolveDir: path.join(__dirname, '../xr'), contents: [
+    "export { activityCatalog, caseIdentity } from './src/features/rd-wave6-activities/catalog';",
+    "export { startPractice, performOperation, resolveDeviation, practiceDocument } from './src/features/rd-wave6-activities/practiceRun';",
+    "export { qbdPracticeActivity } from './src/features/rd-wave6-activities/qbdPracticeActivity';",
+    "export { centreKeys, factorialKeys } from './src/features/rd-wave6-activities/industrialReadings';",
+  ].join('\n') },
+  bundle: true, format: 'cjs', platform: 'node', write: false,
+});
+const fixture = new Module(__filename, module);
+fixture._compile(built.outputFiles[0].text, __filename);
+const { activityCatalog, caseIdentity, qbdPracticeActivity, startPractice, performOperation, resolveDeviation, practiceDocument, centreKeys, factorialKeys } = fixture.exports;
+const caseId = 'S14-QBD';
+const canonical = activityCatalog[caseId];
+const version = 'SIM-QBD-PRACTICE-11.1';
+const choices = ['response', 'response_wide', 'granul', 'granul_wide', 'capsule', 'capsule_wide'];
+
+function advance(run, activity, until, inputs = {}) {
+  for (const op of activity.operations.slice(run.progress, until)) {
+    const value = inputs[op.id] ?? '';
+    const next = performOperation(run, op.id, String(value), undefined, activity);
+    assert.equal(next.progress, run.progress + 1, `${run.id} ${op.id}`);
+    run = next;
+  }
+  return run;
+}
+
+assert.deepEqual(qbdPracticeActivity.operations.map(op => [op.id, op.evidence]), canonical.operations.map(op => [op.id, op.evidence]));
+assert.equal(Object.keys(activityCatalog).length, 18);
+assert.equal(Object.values(caseIdentity).reduce((count, item) => count + item.modules.length, 0), 19);
+assert.equal(Object.values(activityCatalog).reduce((count, item) => count + item.operations.length, 0), 108);
+
+const oldDisplay = advance(startPractice(caseId, 'normal', 'assessment-display'), canonical, 8, { target: 'response', confirm: 3 });
+assert.equal(oldDisplay.facts['Versi model DoE'], undefined);
+assert.deepEqual(factorialKeys.map(k => oldDisplay.facts[k]), [32, 49, 48, 72]);
+assert.equal(oldDisplay.facts['Selisih (indeks)'], 1);
+assert.deepEqual(canonical.operations[0].input.options.map(option => option.id), ['response', 'cosmetic', 'response_wide']);
+
+const invalid = performOperation(startPractice(caseId, 'normal', 'bad'), 'target', 'cosmetic', undefined, qbdPracticeActivity);
+assert.equal(invalid.progress, 0);
+assert.deepEqual(invalid.observations[0].evidenceTargets, []);
+
+const cases = [];
+for (const choice of choices) {
+  for (const number of [1, 4, 7]) {
+    const begin = startPractice(caseId, 'normal', `fixture-${choice}`);
+    const fit = advance(begin, qbdPracticeActivity, 6, { target: choice });
+    const one = advance(fit, qbdPracticeActivity, 8, { confirm: number });
+    const repeated = advance(fit, qbdPracticeActivity, 8, { confirm: number });
+    assert.deepEqual(repeated.facts, one.facts);
+    assert.equal(one.facts['Versi model DoE'], version);
+    assert.equal(new Set(Array.from({ length: 7 }, (_, i) => one.facts[`Sampel R${i+1}`]).concat(one.facts.Percobaan)).size, 8);
+    assert.ok(one.facts.Percobaan.endsWith('-C1'));
+    assert.ok(centreKeys.map(key => one.facts[key]).every(Number.isFinite));
+    assert.ok(one.facts['SD sampel tiga titik pusat (indeks)'] >= 0);
+    const prediction = one.facts['Prediksi model (indeks)'];
+    const measured = one.facts['Aktual model (indeks)'];
+    assert.equal(prediction, Math.round((fit.facts['Rata-rata faktorial (indeks)'] + (
+      fit.facts['Selisih rata-rata A (indeks)'] * one.facts['A (kode)'] + fit.facts['Selisih rata-rata B (indeks)'] * one.facts['B (kode)'] +
+      fit.facts['Kontras interaksi A×B (indeks)'] * one.facts['A (kode)'] * one.facts['B (kode)']) / 2) * 100) / 100);
+    assert.equal(one.facts['Selisih (indeks)'], Math.round((measured - prediction) * 100) / 100);
+
+    const changedFit = { ...fit, facts: { ...fit.facts, 'Rata-rata faktorial (indeks)': 9 + fit.facts['Rata-rata faktorial (indeks)'] } };
+    const separate = advance(changedFit, qbdPracticeActivity, 7, { confirm: number });
+    assert.equal(separate.facts['Aktual model (indeks)'], measured);
+    assert.equal(separate.facts.Percobaan, one.facts.Percobaan);
+    assert.ok(Math.abs(separate.facts['Prediksi model (indeks)'] - prediction - 9) < 1e-10);
+    assert.equal(practiceDocument(one).academic_score_available, false);
+    cases.push({ choice, number, actual: measured, prediction, residual: one.facts['Selisih (indeks)'] });
+  }
+}
+
+assert.ok(cases.some(item => item.residual < 0) && cases.some(item => item.residual > 0));
+assert.ok(cases.some(item => item.residual !== 1));
+assert.ok(cases.every(item => item.actual > 0 && item.actual < 100));
+const separatelySeeded = advance(startPractice(caseId, 'normal', 'other-tablet-study'), qbdPracticeActivity, 8, { target: 'response', confirm: 1 });
+assert.notEqual(separatelySeeded.facts['Aktual model (indeks)'], cases[0].actual);
+
+const oldCheckpoint = advance(startPractice(caseId, 'normal', 'old-checkpoint'), canonical, 3, { target: 'response' });
+const restored = advance(oldCheckpoint, qbdPracticeActivity, 8, { confirm: 7 });
+assert.deepEqual(factorialKeys.map(k => restored.facts[k]), [32,49,48,72]);
+assert.match(restored.facts['Telaah konfirmasi'], /revisi berbeda/);
+
+const deviation = advance(startPractice(caseId, 'deviation', 'deviation'), qbdPracticeActivity, 5, { target: 'granul' });
+const held = performOperation(deviation, 'effects', '', undefined, qbdPracticeActivity);
+assert.equal(held.phase, 'held');
+const corrected = resolveDeviation(held, 'correct', undefined, qbdPracticeActivity);
+const done = advance(corrected, qbdPracticeActivity, 8, { confirm: 5 });
+assert.equal(done.phase, 'complete');
+assert.equal(done.observations.filter(item => item.outcome === 'recorded').length, 8);
+
+const receipt = {
+  status: 'PASS_W11_INDEPENDENT_QBD_PRACTICE', version, combinations: cases.length, outcomes: cases,
+  checks: ['practice_only', 'six_form_and_range_choices', 'eight_unique_samples', 'fixed_seed_repeatability',
+    'factorial_only_prediction', 'independent_confirmation_under_altered_fit', 'different_attempt_seed',
+    'canonical_assessment_display_unchanged', 'existing_checkpoint_keeps_historical_observations', 'hold_correct_resume'],
+  synthetic: true, academic_score_available: false,
+};
+fs.writeFileSync(path.join(__dirname, 'W11-QBD-PRACTICE.json'), JSON.stringify(receipt, null, 2) + '\n');
+console.log(`${receipt.status} · ${cases.length} synthetic combinations`);

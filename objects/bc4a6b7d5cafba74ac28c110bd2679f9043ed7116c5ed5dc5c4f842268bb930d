@@ -1,0 +1,8 @@
+@if($review)
+<details class="panel"><summary>{{ __('agent_j.simple.approval_details') }}</summary>
+<dl><dt>{{ __('agent_j.simple.approval_status') }}</dt><dd>{{ $state==='VALIDATED'?__('agent_j.simple.approved'):__('agent_j.simple.not_approved') }}</dd>
+@if(isset($review['validator_name']))<dt>{{ __('agent_j.simple.approved_by') }}</dt><dd>{{ $review['validator_name'] }} · {{ $review['decided_at'] ?? '' }}</dd>@endif
+@if(isset($review['request_note']))<dt>{{ __('agent_j.review.request_note') }}</dt><dd>{{ $review['request_note'] }}</dd>@endif
+@if(isset($review['decision_note']))<dt>{{ __('agent_j.review.decision_note') }}</dt><dd>{{ $review['decision_note'] }}</dd>@endif
+</dl></details>
+@endif

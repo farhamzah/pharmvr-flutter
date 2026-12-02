@@ -1,0 +1,23 @@
+# Uji satu batch tablet PharmVR
+
+Uji controller lokal mengikuti identitas latihan SIM-TAB-001 dari rekonsiliasi Secondary Packing menuju penerimaan FG. Secondary berhasil menghasilkan 24 karton baik, 1 sampel terpisah dan 1 reject tersegregasi. Record serah terima menunjukkan FG Karantina. Warehouse memiliki masukan fixture terpisah yang mengharapkan 20 karton. Penerimaan hasil 24 karton ditolak sebagai ketidaksesuaian penerimaan. Pada kontrol fixture 20 karton, Warehouse menempatkan produk di karantina dan menolak picking untuk pengiriman. Tidak ada status QA release yang diterbitkan.
+
+Sumber antarmuka Warehouse masih menjalankan pengendali lokal. Port server untuk command dan readback belum terpasang pada jalur yang diuji. Penggunaan kode batch yang sama pada dua fixture belum membuktikan keterhubungan lot, BPR dan status QC/QA. Bukti terdapat pada `qa/W13-BATCH-TRACE.json`.
+
+## Syarat uji lintas fasilitas
+
+| Tahap | Bukti yang harus mengikuti batch yang sama |
+| --- | --- |
+| Order, PPIC, pembelian dan bahan datang | Identitas order/batch, rencana, lot penerimaan, PO dan rekonsiliasi. Karantina tetap terpisah dari release. |
+| Higiene, gowning, airlock dan akses produksi | Identitas operator, pelaksanaan tiap tahap, waktu dan status yang berasal dari rekaman sah. |
+| Penimbangan, granulasi dan final mixing | Lot terbit, perpindahan bahan, alikuot, parameter kasus, catatan perubahan, interlock serta HOLD bila relevan. |
+| Tabletting dan coating | Jejak lot induk, keluaran, IPC, tindakan koreksi dan parameter berversi. |
+| Blister dan Secondary Packing | Transfer blister sah, clearance, rekonsiliasi, reject, sampel, jumlah diterima dan BPR dari run yang sama. |
+| QC, QA dan FG | Rujukan sampel dan hasil metode. QA menandatangani keputusan sesuai peran. Warehouse membaca kembali status dan jumlah sebelum putaway/dispatch. |
+
+Uji negatif mencakup data identitas salah, revisi kedaluwarsa, jumlah tidak cocok, pengulangan perintah, kegagalan jaringan, HOLD dan percobaan mengirim tanpa release. Uji ulang dengan run yang berbeda. Catatan lulus memerlukan satu riwayat lintas tahap, bukan kumpulan percobaan independen. Pelaporan penyelesaian 12 scene dan sertifikat pelatihan merupakan jalur tersendiri.
+
+## Koreksi menuju Wave 14
+
+Hubungkan serah terima lewat kontrak batch dan BPR yang sama. Ambil jumlah target penerimaan dari bukti rekonsiliasi yang berwenang. Gudang hanya mencatat penerimaan, QC dan QA membawa peran serta keputusan sesuai kewenangan. Sebelum penerimaan, reviewer menelaah satuan, jumlah, identitas dan status yang siap dijadikan aturan. Jangan menyamakan angka kedua fixture secara manual untuk mendapatkan hasil lulus.
+

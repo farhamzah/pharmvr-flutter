@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="same-origin">
+    <title>{{ $pageTitle }} · PharmVR Studio</title>
+    @include('teaching.workspace-style')
+    @stack('teaching-styles')
+</head>
+<body>
+<a class="tw-skip" href="#tw-main">Lewati ke konten utama</a>
+<div class="tw-app">
+    <header class="tw-top">
+        <div class="tw-top-inner">
+            <a class="tw-brand tw-brand-mobile" href="{{ route('teaching.index') }}">
+                <span class="tw-brand-mark" aria-hidden="true"></span>
+                <span><strong>PharmVR Studio</strong><small>Ruang Dosen</small></span>
+            </a>
+            <p class="tw-top-label">{{ $topLabel }}</p>
+            <div class="tw-account">
+                <a class="tw-account-link" href="{{ route('teaching.profile') }}" aria-label="{{ 'Profil ' . $actor->name }}">
+                    @include('admin.users.avatar', ['photoUser' => $actor, 'large' => false])
+                    <span class="tw-account-name">{{ $actor->name }}</span>
+                </a>
+                <form method="post" action="{{ route('teaching.logout') }}">
+                    @csrf
+                    <button class="tw-btn secondary" type="submit">Keluar</button>
+                </form>
+            </div>
+        </div>
+    </header>
+    <aside class="tw-sidebar">
+        <a class="tw-brand" href="{{ route('teaching.index') }}">
+            <span class="tw-brand-mark" aria-hidden="true"></span>
+            <span><strong>PharmVR Studio</strong><small>Ruang Dosen</small></span>
+        </a>
+        <nav class="tw-navigation" aria-label="Navigasi Ruang Dosen">
+            <a class="tw-nav-link" href="{{ route('teaching.index') }}" @if($activePage === 'courses') aria-current="page" @endif>
+                <span class="tw-icon tw-icon-course" aria-hidden="true"></span>Mata kuliah saya
+            </a>
+            @isset($courseUrl)
+                <a class="tw-nav-link" href="{{ $courseUrl }}" @if($activePage === 'classes') aria-current="page" @endif>
+                    <span class="tw-icon tw-icon-class" aria-hidden="true"></span>Kelas mata kuliah
+                </a>
+            @endisset
+            @isset($rosterUrl)
+                <a class="tw-nav-link" href="{{ $rosterUrl }}" @if($activePage === 'roster') aria-current="page" @endif>
+                    <span class="tw-icon tw-icon-group" aria-hidden="true"></span>Daftar mahasiswa
+                </a>
+            @endisset
+            <a class="tw-nav-link" href="{{ route('teaching.profile') }}" @if($activePage === 'profile') aria-current="page" @endif>
+                <span class="tw-icon tw-icon-person" aria-hidden="true"></span>Profil
+            </a>
+        </nav>
+        @if(!empty($pageSections))
+            <nav class="tw-navigation tw-navigation-local" aria-label="Bagian halaman">
+                <p class="tw-nav-label">Di halaman ini</p>
+                @foreach($pageSections as $anchor => $label)
+                    <a class="tw-nav-link" href="#{{ $anchor }}">{{ $label }}</a>
+                @endforeach
+            </nav>
+        @endif
+    </aside>
+    <main class="tw" id="tw-main" tabindex="-1">
+        @yield('content')
+    </main>
+</div>
+</body>
+</html>

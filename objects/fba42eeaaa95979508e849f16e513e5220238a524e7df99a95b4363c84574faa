@@ -1,0 +1,102 @@
+"""Append reviewed matrices while preserving formulas, native images, links, and history from the supplier workbook."""
+from matrix_d import ROOT,MASTER,EXPECTED,pin,read,save,paths
+from copy import deepcopy
+from pathlib import Path
+from xml.etree import ElementTree as E
+from xml.sax.saxutils import quoteattr,escape
+from zipfile import ZipFile,ZIP_DEFLATED
+from openpyxl.utils import get_column_letter
+import openpyxl,re
+X='http://schemas.openxmlformats.org/spreadsheetml/2006/main';R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';P='http://schemas.openxmlformats.org/package/2006/relationships'
+def t(s):return '{'+X+'}'+s
+E.register_namespace('x',X);E.register_namespace('r',R)
+def serial(e):return E.tostring(e,encoding='utf-8',xml_declaration=True)
+def insert(data,closing,s):
+    marker=closing.encode();assert data.count(marker)==1
+    return data.replace(marker,s.encode('utf-8')+marker)
+def newcell(ref,v,style=82):return f'<x:c r="{ref}" s="{style}" t="inlineStr"><x:is><x:t>{escape(str(v))}</x:t></x:is></x:c>'
+def add_rows(content,start,items):
+    for i,row in enumerate(items,start):
+        c=''.join(newcell(get_column_letter(j)+str(i),v,86 if j==1 else 82) for j,v in enumerate(row,1))
+        content=insert(content,'</x:sheetData>',f'<x:row r="{i}" ht="68" customHeight="1">{c}</x:row>')
+    return content
+w= openpyxl.load_workbook(MASTER,read_only=True)
+assert pin(MASTER)==EXPECTED and len(w.sheetnames)==63
+mat=read(ROOT/'D-MATRIKS.json')['tabs']
+stages=mat[0]['rows'];qas=mat[-1]['rows'];passes=[x for x in qas if 'PASS' in x[1].upper()]
+summary=[['C dan D · perkembangan terbaru','R03-D','Kandidat teknis lokal','D Tahap berisi D01–D04 dan D Regresi mencatat bukti teknis aktual. Riwayat yang terdahulu dipertahankan.'],
+['Koreksi bukti akademik','S06 / S09 / S12','Usulan pengampu','Empat grup × dua bentuk, minimum lima keluarga tablet/kapsul, serta tiga profil disolusi dengan granul pembanding wajib.'],
+['Integritas kurikulum','14 modul / 72 kriteria','108 Practice / 13 Assessment tambahan','100 hubungan kriteria–skenario, 70 hubungan landasan–modul dan 34/32/6 metode. Formula, bobot dan otoritas existing dipertahankan.'],
+['Penerimaan R03-D','Review ahli dan perangkat fisik terbuka','Nilai resmi OFF','Rincian tiap lingkup pada D Validasi dan D Regresi. Produksi HOLD.']]
+road=[[r[0],r[1],r[2],'Kandidat lokal','Lihat lingkup uji aktual di D Regresi dan pertanyaan D Validasi.','GO R03-D / D Tahap','Owner dan pengampu'] for r in stages]
+wb='xl/workbook.xml';rels='xl/_rels/workbook.xml.rels';ct='[Content_Types].xml';result=ROOT/'PharmVR-Master-Wave14-R03-D-2026-12-02.xlsx'
+def add_update_rps(raw):
+    raw=insert(raw,'</x:cols>',''.join(f'<x:col min="{i}" max="{i}" width="{width}" customWidth="1"/>' for i,width in ((22,30),(23,78),(24,76))))
+    x=raw.decode('utf8')
+    def row(match):
+        n=int(match.group(1))
+        if n==4:items=['R03-D · ruang','R03-D · hubungan aktivitas','R03-D · sumber bukti/batas'];style=12
+        elif 5<=n<=18:items=paths[f'S{n-4:02d}'];style=82
+        else:return match.group(0)
+        return match.group(0).replace('</x:row>',''.join(newcell(get_column_letter(i)+str(n),v,style) for i,v in enumerate(items,22))+'</x:row>')
+    return re.sub(r'<x:row r="(\d+)"[^>]*>.*?</x:row>',row,x,flags=re.S).encode()
+with ZipFile(MASTER) as original,ZipFile(ROOT/'work/annex.xlsx') as authored:
+    files={k:original.read(k) for k in (wb,rels,ct)}; additions={}
+    targetparts={w.sheetnames.index(n)+1:n for n in ('Ringkasan','Roadmap R03','RPS ke Pengembangan')}
+    for i,name in targetparts.items():
+        k=f'xl/worksheets/sheet{i}.xml';raw=original.read(k)
+        if name=='Ringkasan': files[k]=add_rows(raw,24,summary)
+        elif name=='Roadmap R03':files[k]=add_rows(raw,18,road)
+        else: files[k]=add_update_rps(raw)
+    ss=list(E.fromstring(authored.read('xl/sharedStrings.xml'))) if 'xl/sharedStrings.xml' in authored.namelist() else []
+    for i,tab in enumerate(mat,1):
+        n=i+63;s=E.fromstring(authored.read(f'xl/worksheets/sheet{i}.xml'))
+        for col in s.iter(t('col')):col.attrib.pop('style',None)
+        for row in s.iter(t('row')):
+            row.attrib.pop('s',None);row.attrib.pop('customFormat',None)
+            for cell in row.findall(t('c')):
+                cell.set('s',str({2:6,3:7,5:12}.get(int(row.get('r')),13)))
+                if cell.get('t')=='s':
+                    vr=cell.find(t('v'));item=ss[int(vr.text)];cell.remove(vr);cell.set('t','inlineStr')
+                    wrap=E.SubElement(cell,t('is'));[wrap.append(deepcopy(c)) for c in item]
+        if tab['name']=='D Acuan':
+            hs=E.Element(t('hyperlinks'));reln=[]
+            for j,item in enumerate(tab['rows'],6):
+                for mult,letter in ((4,'E'),(5,'F')):
+                    if not item[mult]:continue
+                    ref=letter+str(j);rid='rId'+ref
+                    E.SubElement(hs,t('hyperlink'),{'ref':ref,'{'+R+'}id':rid})
+                    reln.append(f'<Relationship Id="{rid}" Type="{R}/hyperlink" TargetMode="External" Target={quoteattr(item[mult])}/>')
+            s.insert(list(s).index(s.find(t('sheetData')))+1,hs)
+            additions[f'xl/worksheets/_rels/sheet{n}.xml.rels']=(f'<Relationships xmlns="{P}">'+''.join(reln)+'</Relationships>').encode()
+        rid='rIdPharmD'+str(n);part=f'xl/worksheets/sheet{n}.xml';additions[part]=serial(s)
+        files[wb]=insert(files[wb],'</x:sheets>',f'<x:sheet name={quoteattr(tab["name"])} sheetId="{n}" xmlns:r="{R}" r:id="{rid}" />')
+        files[rels]=insert(files[rels],'</Relationships>',f'<Relationship Type="{R}/worksheet" Target="/{part}" Id="{rid}" />')
+        files[ct]=insert(files[ct],'</Types>',f'<Override PartName="/{part}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml" />')
+    with ZipFile(result,'w',ZIP_DEFLATED) as dest:
+        for info in original.infolist(): dest.writestr(deepcopy(info),files[info.filename] if info.filename in files else original.read(info.filename))
+        for k,v in additions.items():dest.writestr(k,v)
+    with ZipFile(result) as z:
+        assert z.testzip() is None
+        raw_originals=[n for n in original.namelist() if n not in files];assert all(z.read(n)==original.read(n) for n in raw_originals)
+        f0=f1=0
+        for j in range(1,64):
+            name=f'xl/worksheets/sheet{j}.xml'
+            def original_cells(zfile):
+                return {c.get('r'):E.tostring(c) for c in E.fromstring(zfile.read(name)).iter(t('c'))}
+            def formulas(zfile):
+                return {c.get('r'):c.find(t('f')).text for c in E.fromstring(zfile.read(name)).iter(t('c')) if c.find(t('f')) is not None}
+            if j in targetparts:
+                a,b=original_cells(original),original_cells(z);assert all(b.get(k)==v for k,v in a.items()),j
+            fa,fb=formulas(original),formulas(z);assert fa==fb;f0+=len(fa);f1+=len(fb)
+        assert f0==f1==908
+        media=[n for n in z.namelist() if n.startswith('xl/media/')];assert len(media)==4
+out=openpyxl.load_workbook(result,read_only=True)
+assert out.sheetnames==w.sheetnames+[x['name'] for x in mat]
+assert list(out['Ringkasan'].values)[23][0]==summary[0][0] and list(out['Roadmap R03'].values)[17][:2]==tuple(road[0][:2])
+rps=list(out['RPS ke Pengembangan'].values);assert all(tuple(paths[f'S{i:02d}'])==rps[3+i][21:24] for i in range(1,15))
+for tab in mat:
+    x=list(out[tab['name']].values);assert list(x[4])==tab['headers'] and [list(row) for row in x[5:]]==[[v if v!='' else None for v in row] for row in tab['rows']],tab['name']
+save(ROOT/'D-MASTER-READBACK.json',{'status':'PASS_XLSX','workbook':result.name,'bytes':result.stat().st_size,'sha256':pin(result),'induk':MASTER.name,'induk_sha256':pin(MASTER),'sheets':len(out.sheetnames),'original_sheets_kept':63,'original_sheet_xml_byte_identical':60,'three_extended_without_touching_original_cells':list(targetparts.values()),'original_formulas_retained_at_identical_cell':f1,'original_media_identical':media,'other_original_parts_byte_identical':len(raw_originals),'new_sheets':{x['name']:len(x['rows']) for x in mat},'academic_counts':{'modules':14,'criteria':72,'practice_activities':108,'complementary_assessment_tasks':13,'criterion_cases':100,'foundation_module_links':70,'deterministic':34,'hybrid':32,'faculty_review':6},'server_evidence':'unlinked','academic_score':'OFF','production':'HOLD'})
+print(result.name,pin(result),len(out.sheetnames),f1)
+

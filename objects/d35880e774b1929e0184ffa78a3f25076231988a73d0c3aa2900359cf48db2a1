@@ -1,0 +1,140 @@
+from hashlib import sha256
+import json
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+PREVIOUS = ROOT.parent / "PharmVR-P1-Next-20261129"
+ARCHIVE = ROOT.parent / "PharmVR-Laporan-P1-Wave3-2026-11-29.zip"
+files = {}
+
+
+def include(path, name=None):
+    if not path.is_file():
+        return
+    name = name or path.relative_to(ROOT).as_posix()
+    if name in files and files[name] != path:
+        raise ValueError(f"Duplicate archive name: {name}")
+    files[name] = path
+
+
+def tree(folder, suffixes):
+    for path in folder.rglob("*"):
+        if path.is_file() and path.suffix.lower() in suffixes:
+            include(path)
+
+
+for pattern in ("*.md", "START-PREVIEW.ps1", "*MANIFEST.json"):
+    for path in ROOT.glob(pattern):
+        include(path)
+for pattern in ("*.md", "*.json", "*.py", "case-activities.txt"):
+    for path in (ROOT / "content").glob(pattern):
+        include(path)
+
+for name in ("registry.v1.json", "evidence-definitions.v1.json", "reviewer-method-review.v1.json",
+             "learner-views.v1.json", "CONTRACT_RECEIPT.v1.json"):
+    include(PREVIOUS / "content" / name, "acuan-kontrak/" + name)
+include(ROOT.parent / "PharmVR-P0-RnD-20261128/bukti/04-https-staging-live.json", "acuan-kontrak/HTTPS-2026-11-28.json")
+
+for extension in (".json", ".png", ".webm", ".cjs", ".py"):
+    for path in (ROOT / "qa").glob("*" + extension):
+        if not any(word in path.name.lower() for word in ("auth", "secret", "runtime", "config")):
+            include(path)
+
+backend = ROOT / "backend-main"
+backend_manifest = backend / "WAVE3-BACKEND-MANIFEST.json"
+for name in ("README.md", "PARENT-MAIN.json", "WAVE3-BACKEND-MANIFEST.json"):
+    include(backend / name)
+backend_delta = json.loads(backend_manifest.read_text(encoding="utf-8-sig"))
+for row in backend_delta["application_delta"] + backend_delta["qa_delta"]:
+    path = backend / row["path"]
+    assert sha256(path.read_bytes()).hexdigest() == row["after_sha256"], row["path"]
+    include(path)
+for name in ("server.php", "schema.sql"):
+    include(backend / "qa" / name)
+
+xr = ROOT / "xr"
+for section in ("rd-wave3-machines", "rd-wave3-stations"):
+    tree(xr / "src/features" / section, {".ts", ".tsx", ".json", ".css"})
+for leaf in ("rd-complex-r01/RdSharedHost.tsx", "rd-complex-r01/World.tsx",
+             "rd-complex-r01/store.ts", "rd-complex-r01/rd.css", "rd-p1-local/entry.tsx"):
+    include(xr / "src/features" / leaf)
+for name in ("p1-local.html", "package.json", "package-lock.json"):
+    include(xr / name)
+
+student = ROOT / "student-app"
+for pattern in ("*.md", "*.json", "*.png"):
+    for path in student.glob(pattern):
+        if not any(word in path.name.lower() for word in ("auth", "secret", "runtime", "config")):
+            include(path)
+for name in ("qa", "test"):
+    folder = student / name
+    for path in folder.glob("*"):
+        if path.suffix.lower() in {".md", ".json", ".png", ".dart", ".py", ".cjs"} and not any(
+            word in path.name.lower() for word in ("auth", "secret", "runtime", "config", "fixture-password")
+        ):
+            include(path)
+
+for manifest_name, source_root, items_key in (
+    ("SOURCE-MANIFEST.json", student, "source_delta"),
+    ("ANDROID-SOURCE-WAVE3.json", student / "native-source", "files"),
+):
+    candidate = json.loads((student / manifest_name).read_text(encoding="utf-8-sig"))
+    for row in candidate[items_key]:
+        path = source_root / row["path"]
+        assert sha256(path.read_bytes()).hexdigest() == row["sha256"], row["path"]
+        include(path)
+
+for mode in ("training", "practice", "assessment"):
+    public = ROOT / f"content/station-{mode}.v1.json"
+    exact_runtime = xr / "src/features/rd-wave3-stations" / public.name
+    assert public.read_bytes() == exact_runtime.read_bytes(), public.name
+
+assessment = json.loads((ROOT / "content/station-assessment.v1.json").read_text(encoding="utf-8-sig"))
+blocked_keys = {"hint", "demonstration", "answer", "answer_key", "answer_keys", "correct", "score", "scoring", "reflection"}
+
+
+def all_keys(value):
+    if isinstance(value, dict):
+        return set(value).union(*(all_keys(item) for item in value.values()))
+    if isinstance(value, list):
+        return set().union(*(all_keys(item) for item in value))
+    return set()
+
+
+assert len(assessment["casesById"]) == 18
+assert not all_keys(assessment) & blocked_keys
+required = {
+    "00-MULAI-DI-SINI.md", "MASTER-TRACKER.md", "PRIVATE-STAGING-S05-S06.md",
+    "qa/xr-main-mariadb-result.json", "qa/xr-main-mariadb-row.json", "qa/STAGING-HTTPS-READBACK.json",
+    "qa/XR-REGRESSION-RESULT.json", "qa/XR-WAVE3-PERFORMANCE.json", "qa/XR-WAVE3-PERFORMANCE-NATIVE.json",
+    "qa/xr-wave3-stations-result.json", "XR-SOURCE-MANIFEST.json", "XR-BUILD-MANIFEST.json",
+    "qa/xr-wave3-cycle-S13-SUP.png", "qa/xr-wave3-cycle-S13-OVU.png", "content/CONTENT-QA-RECEIPT.v1.json",
+    "student-app/STUDENT-MARIADB-WEB-OWN-WIRE.json", "student-app/STUDENT-MARIADB-DIAGNOSTIC.png",
+}
+assert required <= files.keys(), required - files.keys()
+
+manifest, sizes = {}, 0
+with ZipFile(ARCHIVE, "w", ZIP_DEFLATED, compresslevel=6) as bundle:
+    for name, path in sorted(files.items()):
+        data = path.read_bytes()
+        bundle.writestr(name, data)
+        manifest[name] = {"bytes": len(data), "sha256": sha256(data).hexdigest()}
+        sizes += len(data)
+    bundle.writestr("BUNDLE-MANIFEST.json", json.dumps({
+        "version": 1,
+        "entries": manifest,
+        "runtime_workspace": str(ROOT),
+        "scope": "Owner internal review. Credentials, live database and installed dependencies excluded.",
+    }, indent=2) + "\n")
+
+with ZipFile(ARCHIVE) as bundle:
+    assert bundle.testzip() is None
+    for name, expected in manifest.items():
+        assert sha256(bundle.read(name)).hexdigest() == expected["sha256"], name
+
+print(json.dumps({
+    "zip": str(ARCHIVE), "files": len(manifest) + 1, "uncompressed_bytes": sizes,
+    "zip_bytes": ARCHIVE.stat().st_size, "sha256": sha256(ARCHIVE.read_bytes()).hexdigest(),
+}))

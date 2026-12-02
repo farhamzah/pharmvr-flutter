@@ -1,0 +1,121 @@
+@php
+    $captured = $rpsMode === 'captured';
+    $activityRows = collect($rpsActivityResults ?? [])->flatMap(fn ($session) => $session['activities'] ?? []);
+    $outcomeKinds = ['indicator' => 'Indikator', 'sub_cpmk' => 'Sub-CPMK', 'cpmk' => 'CPMK', 'cpl' => 'CPL'];
+@endphp
+<div class="tw-rps-map">
+    <div class="tw-map-header">
+        <div><h3>{{ $rpsDocument['course']['name'] }}</h3><p class="tw-muted">RPS versi {{ $rpsDocument['number'] }}</p></div>
+        <span class="tw-badge {{ $statusTone($rpsDocument['status']) }}">{{ $statusName($rpsDocument['status']) }}</span>
+    </div>
+    <ul class="tw-map-counts" aria-label="Ringkasan RPS">
+        @foreach(['cpl' => 'CPL', 'cpmk' => 'CPMK', 'sub_cpmk' => 'Sub-CPMK', 'indicator' => 'Indikator', 'assessment_binding' => 'Rencana penilaian'] as $kind => $label)
+            <li><strong>{{ $rpsDocument['counts'][$kind] ?? 0 }}</strong> {{ $label }}</li>
+        @endforeach
+    </ul>
+    @if($captured)
+        <p class="tw-muted">Nilai ditampilkan sesuai catatan yang tersimpan. Capaian CPL dan CPMK belum dinilai.</p>
+    @elseif($rpsMode === 'trial')
+        <p class="tw-muted">Rencana uji teknis. Hasil kegiatan mahasiswa belum tersedia.</p>
+    @endif
+    <div class="tw-map-list" aria-label="Pemetaan penilaian ke capaian pembelajaran">
+        @forelse($rpsDocument['mapping'] as $row)
+            @php
+                $assessment = $row['assessment'];
+                $result = $captured
+                    ? $activityRows->where('activity_id', $assessment['id'])->pluck('selected_result')
+                        ->first(fn ($score) => is_array($score) && array_key_exists('score', $score) && $score['score'] !== null)
+                    : null;
+            @endphp
+            <details class="tw-map-item">
+                <summary>
+                    <span class="tw-map-summary-text">
+                        @isset($assessment['code'])<span class="tw-eyebrow">{{ $assessment['code'] }}</span>@endisset
+                        <strong>{{ $assessment['statement'] ?? 'Rencana penilaian' }}</strong>
+                        <span class="tw-muted">Indikator, capaian, dan rubrik</span>
+                    </span>
+                    <span class="tw-map-summary-status">
+                        <span class="tw-badge">Bobot {{ isset($assessment['weight']) ? $assessment['weight'].'%' : 'belum ditentukan' }}</span>
+                        @if($result)
+                            <strong class="tw-map-score" title="Nilai kegiatan">{{ $result['score'] }} / {{ $result['max_score'] }}</strong>
+                        @else
+                            <span class="tw-badge">{{ $captured ? 'Belum dinilai' : 'Direncanakan' }}</span>
+                        @endif
+                    </span>
+                </summary>
+                <div class="tw-map-body">
+                    @if($result)
+                        <p class="tw-muted">{{ $result['method'] === 'completion_participation' ? 'Nilai penyelesaian atau partisipasi' : 'Nilai kegiatan' }} · Revisi {{ $result['revision'] }}</p>
+                    @endif
+                    <h4>Capaian yang terkait</h4>
+                    <div class="tw-map-columns">
+                        @foreach($outcomeKinds as $kind => $label)
+                            <section class="tw-map-details" aria-label="{{ $label }}">
+                                <h4>{{ $label }}</h4>
+                                @if($row['links'][$kind])
+                                    <ul class="tw-node-list">
+                                        @foreach($row['links'][$kind] as $node)
+                                            <li><strong>{{ $node['code'] ?? $label }}</strong><p>{{ $node['statement'] ?? 'Belum diisi' }}</p></li>
+                                        @endforeach
+                                    </ul>
+                                @else
+                                    <p class="tw-muted">Belum terhubung</p>
+                                @endif
+                            </section>
+                        @endforeach
+                    </div>
+                    @if($row['branches'])
+                        <div class="tw-link-chain">
+                            <h4>Hubungan indikator hingga CPL</h4>
+                            <ul class="tw-node-list">
+                                @foreach($row['branches'] as $branch)
+                                    <li>
+                                        <strong>{{ $branch['indicator']['code'] ?? 'Indikator' }} → {{ $branch['sub']['code'] ?? 'Sub-CPMK' }}</strong>
+                                        @forelse($branch['cpmk'] as $relationship)
+                                            <p>{{ $relationship['node']['code'] ?? 'CPMK' }} → @forelse($relationship['cpl'] as $cpl){{ $cpl['code'] ?? 'CPL' }}{{ $loop->last ? '' : ', ' }}@empty CPL belum terhubung @endforelse</p>
+                                        @empty
+                                            <p>CPMK belum terhubung</p>
+                                        @endforelse
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+                    <div class="tw-map-support">
+                        @foreach(['rubrics' => 'Rubrik', 'evidence' => 'Ketentuan bukti'] as $kind => $label)
+                            <section class="tw-map-details" aria-label="{{ $label }}">
+                                <h4>{{ $label }}</h4>
+                                @if($row[$kind])
+                                    <ul class="tw-node-list">
+                                        @foreach($row[$kind] as $node)
+                                            <li>
+                                                <strong>{{ $node['code'] ?? $label }}</strong>
+                                                <p>{{ $node['statement'] ?? 'Belum diisi' }}</p>
+                                                @foreach($node['levels'] ?? [] as $level)
+                                                    <p>{{ $level['label'] ?? 'Tingkat belum diberi nama' }} · Skor {{ $level['score'] ?? 'belum ditentukan' }}</p>
+                                                    @if(!empty($level['description']))<p>{{ $level['description'] }}</p>@endif
+                                                @endforeach
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                @else
+                                    <p class="tw-muted">Belum ditentukan</p>
+                                @endif
+                            </section>
+                        @endforeach
+                    </div>
+                </div>
+            </details>
+        @empty
+            <p class="tw-empty">Belum ada rencana penilaian untuk catatan ini.</p>
+        @endforelse
+    </div>
+    @if($rpsDocument['other_assessments'] > 0)
+        <p class="tw-muted">{{ $rpsDocument['other_assessments'] }} rencana penilaian pada mata kuliah ini berada di luar modul yang dipilih.</p>
+    @endif
+    <details class="tw-source">
+        <summary>Rincian versi RPS</summary>
+        <p>ID versi #{{ $rpsDocument['id'] }}</p>
+        <code>{{ $rpsDocument['hash'] }}</code>
+    </details>
+</div>

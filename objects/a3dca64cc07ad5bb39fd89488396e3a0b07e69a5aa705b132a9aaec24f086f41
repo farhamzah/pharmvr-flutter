@@ -1,0 +1,36 @@
+# Wave4 · QA penerimaan D
+
+29 November 2026. **Backend/model dan penerimaan HSG Chrome lokal PASS sesuai receipt; touch lulus sebagai emulasi. Private staging dan production HOLD.** D membaca bukti dan source harness; tidak menjalankan ulang tes, login, permintaan staging, SSH, build, atau deployment.
+
+## Bukti yang dapat dipakai ulang
+
+| Gate | Bukti dan batasnya |
+|---|---|
+| Parent Wave3 | SHA manifest backend `c8dfe8885ec92f82fca417f170da3cdd05837bf294f90b1b09952d74ddb40fc4` cocok. Empat preimage perubahan aplikasi cocok dan satu file baru belum ada pada parent: 5/5 sesuai manifest. Pemeriksaan terbatas ini bukan klaim seluruh workspace dibekukan. |
+| HSG Laravel/MariaDB | [Receipt F](../backend-main/qa/HSG-ASSESSMENT-MARIA-EVIDENCE.json): MariaDB10.4.32, 81 migrasi, trial `f733d736-bede-43ed-841d-bb3a40ab11a9`; empat revisi berurutan `set_parameters`, `set_guard`, `start`, `stop`. Data sintetis lokal. |
+| Batas akses dan kontrak | Receipt F serta `verify_hsg.py` mencakup guest401, foreign Student404, teacher/inactive403; mode/query override, payload salah, aksi salah dan nilai awal kosong; guard/phase, revisi basi, konflik key dan replay bersamaan. Penolakan tidak menambah ledger. |
+| Persistensi/rollback flag | Readback MariaDB mengikat empat event pada pemilik; restart mempertahankan hasil. Flag-off menutup HSG sementara hasil existing tetap terbaca; production menolak. Ini **bukan** uji pemulihan pointer staging. Skor/penyelesaian resmi tetap tidak diterbitkan. |
+| Model lokal | [Model proof](HSG-MODEL-PROOF.json): 10 jangkar mesh, guard, dosis nol, alarm, jeda/lanjut dan discharge. Perubahan kasus menghasilkan binder12→28ml, durasi5→12s, clustering0,2478→0,6795. Angka sintetis menunjukkan respons model, bukan kalibrasi alat. |
+| Konten | [Receipt konten](../content/CONTENT-QA-RECEIPT.v1.json): 14modul/18kasus/19relasi, 72rubrik dan80definisi bukti dipertahankan; 41item inventaris. Pemeriksaan struktur/proyeksi tidak memberi validasi ilmiah atau kemampuan runtime pada seluruh item. |
+
+## Satu alur QA lokal yang efisien
+
+Root memakai harness `wave4-browser.cjs` pada loopback8790 dan Laravel/MariaDB8791 yang telah diisolasi. D tidak menjalankan harness kedua.
+
+1. **Explorer → Training → Practice:** klik mesh HMI nyata; fokus impeller dalam exploded view; tutup/buka tanpa mengganti Canvas atau pose pengguna. Demonstrasi Training bergerak. Practice dosis nol menghasilkan HOLD, bantuan hanya saat diminta, perubahan setpoint mengubah pembacaan; pause membekukan nilai, resume melanjutkan. Simpan screenshot per fase dan page errors.
+2. **Touch emulasi:** portrait390 dan landscape844, tap mesh, panel tidak melampaui viewport, satu Canvas. Nyatakan emulasi; bukan Android/Quest fisik.
+3. **Assessment satu trial sintetis:** resume trial Assessment berizin dari Laravel; tanpa Vira/demonstrasi atau fetch proyeksi teaching. Input peserta → guard → START → STOP. Simpan ID trial tersanitasi, empat respons2xx dan revisi1–4, lalu GET/readback dari **trial browser yang sama**. Cocokkan actor, input dan state terakhir; nilai resmi tetap OFF.
+4. **Coverage akhir:** gabungkan bukti browser dengan negative/concurrency/restart gates F yang sudah PASS. Jangan mengulang seluruh regresi Wave3. Bila satu assertion gagal, periksa bagian tersebut saja dan simpan batas bukti dengan jujur.
+
+**Rekonsiliasi final:** [Checkpoint desktop/touch](W4-BROWSER-LEARNING.json) menutup lima tahap Explorer, fokus/Canvas/pose, Training, Practice HOLD/recovery, serta portrait/landscape. Checkpoint dipertahankan dari run sebelum koreksi modal khusus Assessment; hasil komponen yang tidak berubah tidak diulang.
+
+[Receipt Assessment](W4-BROWSER-assessment-only.json) menutup gap persistensi browser: trial yang sama `6561ba9c-1d2c-44b2-a778-b51366892647` memuat empat request UI dan empat event MariaDB10.4.32, revisi1–4 (`set_parameters`, `set_guard`, `start`, `stop`), readback akhir `stopped`, serta input operator yang tersimpan. Proyeksi own-result existing tetap `official_grade_available=false`; tidak ada proyeksi teaching pada Assessment. Ini bukti trial browser tersendiri, bukan penggunaan trial F sebagai pengganti. Setpoint4kg/160rpm/1200rpm/160ml-min/8s adalah input fixture sintetis, bukan target OEM atau kelulusan. Penerimaan ini tidak mencakup browser Student runtime atau perangkat fisik.
+
+## Sisa gate rilis
+
+- **Staged tuple belum tersedia:** source backend dan flag HSG masih local/testing, XR memakai entry lokal. Perlu satu paket yang terikat ke parent staging aktual, rute/flag reviewer, manifest XR dan build Student yang sesuai. Jangan menyalin launcher fixture atau kredensial QA ke staging.
+- **Akses dan rollback staging:** persetujuan Owner atas jendela/reviewer, parent API/DB/timestamp compatibility serta snapshot pointer/config dan pemulihan aktual belum ditutup. HTTPS yang sudah diperiksa Root tidak perlu diulang; shell200 tidak membuktikan pemasangan HSG atau otorisasi.
+- **Validasi alat/konten:** jenis dan dimensi alat, sensor, satuan/rentang per kasus, interlock, model respons dan hubungannya dengan mutu membutuhkan validator. Jangan mengubah model sintetis menjadi target proses atau skor resmi.
+- **Perangkat:** Android dan Quest fisik, kontrol immersive, kenyamanan dan performa perangkat NOT RUN. Tidak menghambat klaim preview desktop lokal yang dibatasi dengan jelas, tetapi menghalangi klaim penerimaan perangkat.
+
+Penilaian D selesai untuk bukti lokal tersebut. Tidak ada operator atau staging action yang disiapkan/dijalankan dalam tugas QA ini. Wave3 tetap menjadi baseline yang dipertahankan; rollout dan rollback staging menunggu tuple serta jalur berizin. Runtime Student, validasi OEM/ilmiah dan perangkat fisik tetap belum diterima.

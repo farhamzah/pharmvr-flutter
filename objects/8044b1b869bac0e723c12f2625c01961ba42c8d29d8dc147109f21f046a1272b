@@ -1,0 +1,80 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/network/dio_provider.dart';
+import '../../../../core/network/session_task.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../domain/models/rnd_pilot_result.dart';
+
+const rndPilotResultsEnabled = bool.fromEnvironment(
+  'PHVR_RND_PILOT_READBACK_UI',
+);
+
+final rndPilotResultProvider = FutureProvider.autoDispose
+    .family<RndPilotResult, String>((ref, trialId) async {
+      if (!rndPilotResultsEnabled || !isRndPilotTrialId(trialId)) {
+        throw RndPilotReadFailure.unavailable;
+      }
+      final identity = ref.watch(
+        authProvider.select(
+          (state) => (
+            state.isAuthenticated,
+            state.sessionGeneration,
+            state.user?.id,
+            state.user?.role.toLowerCase(),
+            state.token,
+          ),
+        ),
+      );
+      final userId = identity.$3;
+      if (!identity.$1 ||
+          userId is! int ||
+          userId <= 0 ||
+          (identity.$5?.isEmpty ?? true)) {
+        throw RndPilotReadFailure.unauthenticated;
+      }
+      if (identity.$4 != 'student') throw RndPilotReadFailure.denied;
+
+      final task = SessionTask(ref);
+      final cancel = CancelToken();
+      ref.onDispose(cancel.cancel);
+      bool current() {
+        if (!task.isCurrent) return false;
+        final state = ref.read(authProvider);
+        return state.isAuthenticated &&
+            state.user?.id == identity.$3 &&
+            state.user?.role.toLowerCase() == identity.$4 &&
+            state.token == identity.$5;
+      }
+
+      try {
+        final response = await ref
+            .watch(dioProvider)
+            .get<Object?>(
+              '/me/learning-results/rnd-pilot/$trialId',
+              cancelToken: cancel,
+            )
+            .timeout(
+              const Duration(seconds: 15),
+              onTimeout: () {
+                cancel.cancel();
+                throw RndPilotReadFailure.technical;
+              },
+            );
+        if (!current()) throw RndPilotReadFailure.unauthenticated;
+        if (response.statusCode != 200) throw _http(response.statusCode);
+        return RndPilotResult.fromWire(response.data, trialId: trialId);
+      } on DioException catch (error) {
+        if (!current()) throw RndPilotReadFailure.unauthenticated;
+        throw _http(error.response?.statusCode);
+      } on FormatException {
+        throw RndPilotReadFailure.technical;
+      }
+    }, retry: (_, __) => null);
+
+RndPilotReadFailure _http(int? status) => switch (status) {
+  401 => RndPilotReadFailure.unauthenticated,
+  403 => RndPilotReadFailure.denied,
+  404 => RndPilotReadFailure.unavailable,
+  _ => RndPilotReadFailure.technical,
+};

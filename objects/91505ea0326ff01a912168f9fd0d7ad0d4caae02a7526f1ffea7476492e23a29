@@ -1,0 +1,22 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Http\Request;
+
+if (($_SERVER['REMOTE_ADDR'] ?? null) !== '127.0.0.1') {
+    http_response_code(404);
+    exit;
+}
+
+// The local release harness terminates TLS before sending the API request here.
+if (getenv('PHARMVR_RND_QA_RELEASE_ORIGINS') === '1' && in_array($_SERVER['HTTP_HOST'] ?? '', [
+    'api-staging.pharmvr.cloud',
+    'api-staging.pharmvr.cloud:443',
+], true)) {
+    $_SERVER['HTTPS'] = 'on';
+    $_SERVER['SERVER_PORT'] = '443';
+}
+
+$app = require __DIR__ . '/bootstrap.php';
+$app->handleRequest(Request::capture());

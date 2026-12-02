@@ -1,0 +1,73 @@
+"""Bounded continuation of prepared STG01. Retains existing release and private secret."""
+import ast,hashlib,pathlib,json,sys
+origin=pathlib.Path('/root/phvr-w7-9942be526f9615b6/install_stg01.py')
+raw=origin.read_bytes()
+assert hashlib.sha256(raw).hexdigest()=='9bbb2fcea8f99036d05d02165809d1fe10b8076d18835089aad3267525bc59c3'
+tree=ast.parse(raw);body=[]
+for node in tree.body:
+ if isinstance(node,ast.If):break
+ if isinstance(node,(ast.Import,ast.ImportFrom,ast.Assign,ast.FunctionDef)):body.append(node)
+env={'__file__':str(origin)}
+exec(compile(ast.Module(body=body,type_ignores=[]),str(origin),'exec'),env)
+globals().update(env)
+changed=False
+try:
+ need(os.geteuid()==0 and os.uname().nodename=='server.pharmvr.cloud','HOST_OR_UID')
+ lock=os.open('/run/phvr-w7-stg01.lock',os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600);fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ # Existing sealed helper inputs, never rebuild/reseed/replace prepared files.
+ pins={'PROTECTED-GUARD.json':'a8961294bfb03b9f5cbbcf8cf88c455f28c200ad6e7007cc6d530f0802dc9e8d','STG01-OPERATOR-MANIFEST.json':MAN_SHA,'STG01-OPERATOR-PAYLOAD.zip':ZIP_SHA,'FINAL-XR-BASELINE.json':'e8179869e9546b0ba3a09bd79dc9fbbba57b017c4b26da03e32594cdcb9541f7'}
+ for name,h in pins.items():need(digest(HERE/name)==h,'PREPARED_INPUT_PIN')
+ m=json.loads((HERE/'STG01-OPERATOR-MANIFEST.json').read_text());g=json.loads((HERE/'PROTECTED-GUARD.json').read_text())
+ env['m']=m;env['g']=g
+ guards(g);need(digest(CONF)==CONF_SHA and digest(WORK/'nginx.before')==CONF_SHA,'ACTIVE_BACKUP_PIN')
+ need(not (WORK/'RESULT.json').exists() and not (WORK/'CONFIG-PINS.json').exists(),'ALREADY_RESUMED_OR_CHANGED')
+ master=pid();original_stat=CONF.stat();old=CONF.read_bytes();group=pwd.getpwnam('phvr_staging_008').pw_gid
+ st=AUTH.lstat();need(AUTH.resolve()==AUTH and stat.S_ISREG(st.st_mode) and st.st_uid==0 and st.st_gid==group and stat.S_IMODE(st.st_mode)==0o640 and st.st_nlink==1,'EXISTING_CREDENTIAL_CUSTODY')
+ need({p.relative_to(RELEASE).as_posix() for p in RELEASE.rglob('*') if p.is_file()}==set(m['payload']),'PREPARED_TREE_SET')
+ for name,row in m['payload'].items():
+  p=RELEASE/name;need(p.resolve()==p and p.stat().st_uid==0 and not p.stat().st_mode&0o222 and digest(p)==row['sha256'],'PREPARED_PAYLOAD_PIN')
+ parent=json.loads((HERE/'FINAL-XR-BASELINE.json').read_text());base=P(m['expected_parent'])
+ for name,row in parent['all_files'].items():need(digest(base/name)==row['sha256'],'PROTECTED_PARENT_DRIFT')
+ for name,row in m['shared_protected'].items():need(digest(base/name)==row['sha256'],'SHARED_FILE_DRIFT')
+ # Reconstruct exactly the reviewed config insertion from its sealed function and assignment.
+ original_try=next(n for n in tree.body if isinstance(n,ast.Try))
+ selected=[n for n in original_try.body if isinstance(n,ast.FunctionDef) and n.name=='location']
+ selected += [n for n in original_try.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='addition' for t in n.targets)]
+ exec(compile(ast.Module(body=selected,type_ignores=[]),str(origin),'exec'),env)
+ marker=b'listen 127.0.0.1:18288; server_name localhost 127.0.0.1;'
+ need(old.count(marker)==1,'SERVER_MARKER');new=old.replace(marker,marker+env['addition'].encode())
+ need((WORK/'nginx.candidate').read_bytes()==new,'CANDIDATE_BYTE_PIN')
+ command=['runuser','-u','phvr_staging_008','--','/usr/sbin/nginx','-t','-c']
+ original_test=subprocess.run(command+[str(WORK/'nginx.candidate')],capture_output=True,text=True,timeout=20)
+ # Diagnostics contain nginx file paths/error descriptions only, no configuration dump.
+ diagnostic='\n'.join(line for line in original_test.stderr.splitlines() if 'nginx:' in line)[:1800]
+ print(json.dumps({'status':'ORIGINAL_CANDIDATE_DIAGNOSTIC','exit':original_test.returncode,'diagnostic':diagnostic}),flush=True)
+ sibling=ROOT/('nginx.'+RID+'.candidate')
+ need(not os.path.lexists(sibling),'SIBLING_COLLISION');write(sibling,new,stat.S_IMODE(original_stat.st_mode));os.chown(sibling,original_stat.st_uid,original_stat.st_gid);os.chmod(sibling,stat.S_IMODE(original_stat.st_mode))
+ new_test=subprocess.run(command+[str(sibling)],capture_output=True,text=True,timeout=20)
+ if new_test.returncode:
+  print(json.dumps({'status':'SIBLING_CANDIDATE_DIAGNOSTIC','exit':new_test.returncode,'diagnostic':'\n'.join(line for line in new_test.stderr.splitlines() if 'nginx:' in line)[:1800]}),flush=True)
+ need(new_test.returncode==0,'SIBLING_PRIVATE_NGINX_SYNTAX')
+ need(original_test.returncode==0 or any(x in diagnostic for x in ('Permission denied','No such file or directory')),'UNEXPLAINED_ORIGINAL_SYNTAX')
+ need(pid()==master and digest(CONF)==CONF_SHA,'PREACTIVATION_DRIFT');guards(g)
+ before_gallery=fetch('/learning-gallery?room=gallery&mode=free',200);need(before_gallery=='a111f0fcf5bff7b32e7b12b6914fbf712b18f4b351666ad1c988fb36cb17bf2d','GALLERY_BYTES')
+ print('Konfigurasi identik PASS pada direktori nginx yang benar. Masukkan sandi private Learning yang tadi Anda buat; tidak membuat sandi baru.',flush=True)
+ secret=getpass.getpass('Sandi private Learning yang sama: ');need(16<=len(secret)<=128,'EXISTING_PASSWORD_LENGTH')
+ write(WORK/'CONFIG-PINS.json',json.dumps({'before':CONF_SHA,'after':hashlib.sha256(new).hexdigest(),'mode':stat.S_IMODE(original_stat.st_mode),'uid':original_stat.st_uid,'gid':original_stat.st_gid}).encode())
+ guards(g);need(pid()==master and digest(CONF)==CONF_SHA,'CUTOVER_DRIFT');os.replace(sibling,CONF);changed=True
+ syntax(CONF);os.kill(master,signal.SIGHUP);time.sleep(2)
+ fetch(ENTRY,401);need(fetch(ENTRY,200,secret)==m['payload']['index.html']['sha256'],'SERVED_INDEX')
+ asset='rnd-learning-assets/index-BDfMSMD6.js';need(asset.encode() in (RELEASE/'index.html').read_bytes(),'SELECTED_ENTRY')
+ fetch('/'+asset,401);need(fetch('/'+asset,200,secret)==m['payload'][asset]['sha256'],'SERVED_ENTRY_JS')
+ fetch(ENTRY,401,'synthetic-wrong-password');fetch(ENTRY,403,secret,'POST');fetch(ENTRY+'?access_token=synthetic',400,secret)
+ fetch('/rnd-learning-assets/not-present.js',404,secret);fetch('/scene/rnd-assessment-review',403,secret);fetch('/rnd-assessment-assets/not-present.js',403,secret)
+ need(fetch('/learning-gallery?room=gallery&mode=free',200)==before_gallery,'GALLERY_CHANGED');guards(g,True);need(pid()==master,'MASTER_CHANGED')
+ secret=None
+ receipt={'status':'STG01_PRIVATE_STATIC_ACTIVATED','release':str(RELEASE),'url':'https://'+HOST+ENTRY,'username':'owner-learning','payload_sha256':ZIP_SHA,'parent_preserved':m['expected_parent'],'config_before':CONF_SHA,'config_after':digest(CONF),'reviewer':'403_HOLD','application_login_handoff':'OWNER_BROWSER_CHECK_PENDING','production':'UNCHANGED','probes':env['PROBES'],'protected_pointers':'MATCHED_BEFORE_AFTER','backend_student_config':'UNCHANGED_GUARD_MATCH','global_nginx_config':'UNCHANGED_GUARD_MATCH','nginx_resume_diagnostic':diagnostic,'rollback':'python3 '+str(origin)+' rollback'}
+ write(WORK/'RESULT.json',json.dumps(receipt,indent=2).encode());print(json.dumps(receipt),flush=True)
+except Exception as e:
+ code=str(e) if isinstance(e,RuntimeError) else type(e).__name__
+ if changed:
+  try:restore();code+=';ROLLED_BACK'
+  except Exception:code+=';ROLLBACK_FAILED_OPERATOR_REQUIRED'
+ print(json.dumps({'status':'STOP','reason':code,'application_source_changed':False}),flush=True);sys.exit(1)

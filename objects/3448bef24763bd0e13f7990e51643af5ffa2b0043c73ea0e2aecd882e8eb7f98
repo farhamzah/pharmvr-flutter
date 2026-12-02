@@ -1,0 +1,31 @@
+# SOP satu diagnosis dan receipt aman
+
+## Sebelum operasi
+
+Root meninjau MATERIAL/EXECUTION-PINS aktual dan scope STG01-W12-APPROVAL.md. Owner memberi persetujuan khusus scope W12_STG01_CONFIG_AND_SIX_ANON_GET_ONCE; GO umum Wave12 tidak menggantikannya. Agent D meminta fresh automatic execution review untuk entrypoint, collector dan lingkup persis ini. Bila ditolak: catat alasan dan STOP; tidak menggunakan jalur alternatif atau mengubah transport diam-diam. Tidak menjalankan test harness mock sebagai entrypoint produksi.
+
+Entry point yang disiapkan adalah START-APPROVED-ONCE.ps1 dengan argument ApprovedScope tersebut. Wrapper menolak tanpa scope tepat atau bila folder attempt-w12-r01 sudah ada. Sebelum meminta eksekusi, operator memastikan pin disk cocok dan tidak menghapus attempt/lock untuk mengakali no-replay. Collector dikirim melalui stdin; tidak disimpan sebagai helper VPS. Password hanya pada prompt native SSH, tanpa menyalin console, screenshot, transcript atau stderr ke log. Tidak ada Enter/Read-Host yang menerima password.
+
+## Saat dan setelah operasi
+
+Satu child visible, satu native SSH. Parent hanya menunggu attempt yang sama. Collector membaca config/metadata dan maksimal enam GET yang disetujui; invalid pin menghentikan GET. D tidak mengulang koneksi untuk mengisi gap. Timeout menghentikan local SSH client saja. Bila window hilang atau parent deadline tanpa FINAL: tutup diagnosis UNKNOWN, pertahankan semua artefak, tidak menyimpulkan remote belum berjalan.
+
+Parent hanya melaporkan FINAL atau fixed unknown envelope. Native process exit yang diamati dan result_exit adalah dua hal berbeda. Setelah selesai, ambil hasil **attempt yang sama saja**. Tidak ada server verification tambahan. Root menerima hasil dan gap, lalu memutuskan apakah lingkup baru perlu diajukan. Diagnosis ini tidak mengubah HOLD.
+
+## Berkas lokal yang boleh disimpan
+
+| Berkas | Isi aman / arti |
+| --- | --- |
+| ATTEMPT.lock | Lease CreateNew lokal; bukan bukti remote success. |
+| STATUS.json dan JOURNAL.jsonl | Phase, PID lokal, nullable native exit, stdin/stdout enum, panjang keluaran, durasi, exception class tanpa message, stop code dan local-client-close flag. Tidak ada raw stdout/stderr/sandi. |
+| validation/STATUS.json | Proses validator Python **lokal**, bukan koneksi SSH kedua. |
+| SAFE-RESULT.json | Hanya jika strict validator menerima JSON tunggal dalam batas; schema PHVR_STG01_W12_READONLY_DIAG_1. Status diagnosis bukan STAGING_PASS. |
+| FINAL.json | Logical result_exit0 hanya jika SAFE disimpan; lainnya2. Native PID/exit tetap terpisah, reason tetap whitelist. |
+
+Schema SAFE memiliki tiga kelompok utama: metadata config/scope/Auth enum dan log-path/format-field metadata; enam status/header projection atau nol bila pin drift; serta batas dan status HOLD. Unknown keys/duplicate keys, raw Authorization, extra route/layer, body flag, salah tipe, output oversize atau JSON tambahan ditolak. Rejected stdout tidak ditulis. Tidak mengekspor host principal, password realm, cookie, redirect Location, private config values, body, query atau isi log.
+
+Metadata-only UNRESOLVED adalah hasil yang sah. Status headers observed bukan bukti authenticated access, upstream log, historical cause, activation, aplikasi atau nilai. Safe receipt menunjukkan collector mengembalikan format yang diperbolehkan; bukan diagnosis otomatis bahwa staging sehat.
+
+## Disposisi STOP dan rollback
+
+Preflight gagal: tanpa native PID berarti Process.Start belum berhasil; jangan generalisasi ke attempt lama. Native exit/null, validator failure atau parent unknown: remote state UNKNOWN tanpa receipt valid. Pin drift: jangan probe atau rebind otomatis. Ambiguous mapping: jangan relax parser. Request status beda/timeout: catat enum yang ada tanpa retry atau bypass. Tidak ada konfigurasi yang diubah, sehingga tidak ada rollback config dalam diagnosis. Rollback/cutover/activation memerlukan paket dan persetujuan baru.

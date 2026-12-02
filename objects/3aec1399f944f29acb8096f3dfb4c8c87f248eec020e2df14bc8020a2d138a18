@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\Onboarding\{EmailIdentity, IdentityWriter};
+use Closure;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\Response;
+
+class OnboardingActionThrottle
+{
+    public function handle(Request $request, Closure $next, string $mode = 'action'): Response
+    {
+        if ($mode === 'legacy') {
+            if (!IdentityWriter::enabled()) return $next($request);
+            return response()->json(['success' => false, 'message' => __('onboarding.errors.ONBOARDING_CLIENT_REQUIRED'),
+                'data' => null, 'meta' => (object)[], 'errors' => ['code' => 'ONBOARDING_CLIENT_REQUIRED']], 409)->header('Cache-Control', 'no-store');
+        }
+        IdentityWriter::requireReady();
+        $secret = (string)config('app.key');
+        if ($secret === '') IdentityWriter::fail('ONBOARDING_STATE_UNAVAILABLE', 503);
+        // Every route shares the IP budget; request syntax never bypasses it.
+        $budgets = [['ip:'.$request->ip(), 30, 60]];
+        $email = $request->input('email');
+        $malformed = [];
+        if (array_key_exists('email', $request->all()) && !is_string($email)) $malformed[] = 'email';
+        if (is_string($email) && in_array($request->route()?->getName(), ['onboarding.start','onboarding.resend'], true)) {
+            try { $budgets[] = ['send-email:'.EmailIdentity::key($email), 3, 3600]; }
+            catch (\InvalidArgumentException $e) { /* Normal syntax validation follows IP accounting. */ }
+        }
+        $selectors = [];
+        foreach (['selector','setup_selector'] as $field) {
+            if (!array_key_exists($field, $request->all())) continue;
+            $value = $request->input($field);
+            if (!is_string($value)) $malformed[] = $field;
+            else $selectors[$value] = true;
+        }
+        foreach (array_keys($selectors) as $selector) $budgets[] = ['proof-selector:'.$selector, 5, 60];
+        foreach ($budgets as [$identity, $limit, $window]) {
+            $key = 'onboarding:'.hash_hmac('sha256', $identity, $secret);
+            try {
+                $retry = Cache::lock($key.':lock', 5)->block(1, function () use ($key, $limit, $window) {
+                    $now = now()->getTimestamp();
+                    $state = Cache::get($key);
+                    if ($state !== null && (!is_array($state) || !isset($state['count'],$state['until'])
+                        || !is_int($state['count']) || !is_int($state['until']) || $state['count'] < 0)) throw new \RuntimeException('Invalid limiter state.');
+                    if ($state === null || $state['until'] <= $now) $state = ['count' => 0, 'until' => $now + $window];
+                    if ($state['count'] >= $limit) return max(1, $state['until'] - $now);
+                    $state['count']++;
+                    if (Cache::put($key, $state, max(1, $state['until'] - $now)) !== true) throw new \RuntimeException('Limiter persistence failed.');
+                    return 0;
+                });
+            } catch (\Throwable $e) { IdentityWriter::fail('ONBOARDING_STATE_UNAVAILABLE', 503); }
+            if ($retry > 0) IdentityWriter::fail('ACTION_RATE_LIMITED', 429, [], ['Retry-After' => (string)$retry]);
+        }
+        if ($malformed) {
+            $fields = [];
+            foreach ($malformed as $field) $fields[$field] = ['Field must be a string.'];
+            IdentityWriter::fail('VALIDATION_FAILED', 422, ['fields' => $fields]);
+        }
+        if ($request->user()) {
+            $token = $request->user()->currentAccessToken();
+            if ($token instanceof \Laravel\Sanctum\PersonalAccessToken
+                && app(\App\Services\WebxrTokenLineage::class)->isDerived($token)) IdentityWriter::fail('ACCOUNT_UNAVAILABLE', 403);
+        }
+        return $next($request);
+    }
+}

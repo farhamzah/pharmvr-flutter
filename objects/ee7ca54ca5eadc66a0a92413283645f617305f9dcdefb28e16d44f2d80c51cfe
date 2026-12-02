@@ -1,0 +1,126 @@
+import 'package:dio/dio.dart';
+import '../../domain/models/onboarding_status.dart';
+import '../../../../core/network/session_request.dart';
+
+class AuthDataSource {
+  final Dio _dio;
+
+  AuthDataSource(this._dio);
+
+  Future<Map<String, dynamic>> login(String email, String password) async {
+    final response = await _dio.post(
+      '/auth/login',
+      data: {'email': email, 'password': password},
+    );
+    return response.data;
+  }
+
+  Future<Map<String, dynamic>> googleLogin(String idToken) async {
+    final response = await _dio.post(
+      '/auth/google',
+      data: {'id_token': idToken},
+    );
+    return response.data;
+  }
+
+  Future<Map<String, dynamic>> register({
+    required String name,
+    required String email,
+    required String password,
+    required String passwordConfirmation,
+  }) async {
+    final response = await _dio.post(
+      '/auth/register',
+      data: {
+        'full_name': name,
+        'email': email,
+        'password': password,
+        'password_confirmation': passwordConfirmation,
+      },
+    );
+    return response.data;
+  }
+
+  Future<void> logout({String? token, int? sessionGeneration}) async {
+    await _dio.post(
+      '/auth/logout',
+      options: token == null
+          ? null
+          : Options(
+              headers: {'Authorization': 'Bearer $token'},
+              extra: {
+                SessionRequest.logoutKey: true,
+                SessionRequest.extraKey: SessionRequest(
+                  sessionGeneration!,
+                  authenticated: true,
+                ),
+              },
+            ),
+    );
+  }
+
+  Future<void> forgotPassword(String email) async {
+    await _dio.post('/auth/forgot-password', data: {'email': email});
+  }
+
+  Future<Map<String, dynamic>> getMe() async {
+    final response = await _dio.get('/auth/me');
+    return response.data;
+  }
+
+  // Additive, explicit local-candidate API. Legacy authentication is unchanged.
+  Future<OnboardingResult> _onboarding(
+    OnboardingOperation operation, String path, {
+    Map<String, Object?>? data, int? accountId, CancelToken? cancelToken,
+  }) async {
+    Response<dynamic> response;
+    try {
+      response = await _dio.request<dynamic>(path,
+        data: data, cancelToken: cancelToken,
+        options: Options(method: operation == OnboardingOperation.self ? 'GET' : 'POST'));
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel) {
+        throw const OnboardingFailure(OnboardingFailureKind.cancelled);
+      }
+      if (e.response?.statusCode == 401 || e.response?.statusCode == 403 && e.response?.data is! Map) {
+        throw const OnboardingFailure(OnboardingFailureKind.denied);
+      }
+      if (e.type != DioExceptionType.badResponse || e.response == null) {
+        throw const OnboardingFailure(OnboardingFailureKind.unavailable);
+      }
+      response = e.response!;
+    }
+    return decodeOnboarding(operation, response.statusCode ?? -1, response.data,
+      retryAfter: response.headers.value('retry-after'), expectedAccountId: accountId);
+  }
+
+  Future<CheckEmail> startOnboarding(OnboardingRegistration registration, {CancelToken? cancelToken}) async =>
+      await _onboarding(OnboardingOperation.start, '/onboarding/registrations',
+        data: registration.toRequestData(), cancelToken: cancelToken) as CheckEmail;
+  Future<CheckEmail> resendOnboarding(String email, String locale, {CancelToken? cancelToken}) async =>
+      await _onboarding(OnboardingOperation.resend, '/onboarding/email/resend',
+        data: {'email': email, 'locale': locale}, cancelToken: cancelToken) as CheckEmail;
+  Future<SetupTicket> consumeOnboarding(String selector, String verifier, {CancelToken? cancelToken}) async =>
+      await _onboarding(OnboardingOperation.consume, '/onboarding/email/consume',
+        data: {'selector': selector, 'verifier': verifier}, cancelToken: cancelToken) as SetupTicket;
+  Future<AccountPendingAdmin> completeOnboarding(SetupTicket ticket, String password, {CancelToken? cancelToken}) async =>
+      await _onboarding(OnboardingOperation.complete, '/onboarding/registrations/complete',
+        data: {'setup_selector': ticket.selector, 'setup_verifier': ticket.verifier,
+          'password': password}, cancelToken: cancelToken) as AccountPendingAdmin;
+  Future<OnboardingProjection> getOnboarding(int accountId, {CancelToken? cancelToken}) async =>
+      await _onboarding(OnboardingOperation.self, '/onboarding/me',
+        accountId: accountId, cancelToken: cancelToken) as OnboardingProjection;
+  Future<ClassRequestReceipt> requestOnboardingClass(String code, {CancelToken? cancelToken}) async =>
+      await _onboarding(OnboardingOperation.requestClass, '/onboarding/class-requests',
+        data: {'class_code': code}, cancelToken: cancelToken) as ClassRequestReceipt;
+  Future<ClassRequestReceipt> withdrawOnboardingClass(int requestId, int expectedVersion, {CancelToken? cancelToken}) async {
+    if (requestId <= 0 || expectedVersion <= 0) throw const OnboardingFailure(OnboardingFailureKind.contract);
+    final result = await _onboarding(OnboardingOperation.withdraw,
+      '/onboarding/class-requests/$requestId/withdraw',
+      data: {'expected_version': expectedVersion}, cancelToken: cancelToken) as ClassRequestReceipt;
+    if (result.requestId != requestId || result.version != expectedVersion + 1) {
+      throw const OnboardingFailure(OnboardingFailureKind.contract);
+    }
+    return result;
+  }
+}

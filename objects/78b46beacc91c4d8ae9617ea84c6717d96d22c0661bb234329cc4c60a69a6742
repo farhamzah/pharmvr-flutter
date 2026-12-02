@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+final class PilotFixture
+{
+    public const TOKEN_ABILITY = 'rnd-pilot:synthetic';
+    public const TOKEN_NAME = 'rnd-pilot-local';
+    public const REPEAT_POLICY = [
+        'version' => 'SIM-RND-PAIRED-REPEAT-1',
+        'scenario_revision' => 'P1-S05-S06-DRAFT-1',
+        'method_revision' => 'SIM-RND-PARTICLE-COMPARISON-1',
+        'repeat' => 'not_required_for_valid_pair',
+    ];
+
+    public static function snapshot(
+        bool $analytic = false,
+        bool $contextual = false,
+        bool $flowDeviation = false,
+        bool $methodAware = false,
+    ): array {
+        $snapshot = [
+            'scenario_version' => 'P1-S05-S06-DRAFT-1',
+            'rubric_version' => 'PHARMVR-MASTER-20261128-DRAFT',
+            'engine_version' => 'P1-EVIDENCE-DRAFT-1',
+            'dataset_kind' => 'SYNTHETIC',
+            'validation_status' => 'TECHNICAL_ONLY',
+            'method_version' => 'SIM-RND-PARTICLE-COMPARISON-1',
+            'measurements' => [
+                'granule' => ['value' => 62, 'unit' => 'SIM_INDEX'],
+                'comparison' => ['value' => 38, 'unit' => 'SIM_INDEX'],
+            ],
+            'criteria' => [
+                'S05-R01' => ['label' => 'Teori granulasi', 'max_points' => 15],
+                'S05-R02' => ['label' => 'Pemilihan metode', 'max_points' => 20],
+                'S05-R03' => ['label' => 'Rancangan', 'max_points' => 25],
+                'S05-R04' => [
+                    'label' => 'Operasi',
+                    'max_points' => 25,
+                    'automatic_requirements' => [
+                        ['action' => 'choose_route', 'evidence' => ['route' => 'wet', 'supports_granulation' => true]],
+                        ['action' => 'verify_readiness', 'evidence' => [
+                            'material_confirmed' => true,
+                            'equipment_confirmed' => true,
+                            'input_source' => 'PARTICIPANT_CONFIRMATION',
+                            'interlock_open' => true,
+                        ]],
+                        ['action' => 'operate_wet', 'evidence' => [
+                            'run_issued' => true,
+                            'lot_id' => '@lot_id',
+                            'route' => 'wet',
+                            'interlock_open' => true,
+                            'source' => 'SYNTHETIC_SERVER',
+                            'machine_ref' => 'P1-HSG-FIXTURE',
+                            'run_result' => 'SIMULATION_ACCEPTED',
+                        ]],
+                        ['action' => 'collect_sample', 'evidence' => ['lot_id' => '@lot_id', 'sample_id' => '@sample_id']],
+                        ['action' => 'transfer_sample', 'evidence' => ['lot_id' => '@lot_id', 'sample_id' => '@sample_id']],
+                    ],
+                ],
+                'S05-R05' => ['label' => 'Evaluasi', 'max_points' => 15],
+                'S06-R01' => ['label' => 'Prinsip evaluasi', 'max_points' => 15],
+                'S06-R02' => ['label' => 'Pemilihan metode', 'max_points' => 20],
+                'S06-R03' => ['label' => 'Prosedur', 'max_points' => 25],
+                'S06-R04' => ['label' => 'Pengujian', 'max_points' => 25],
+                'S06-R05' => [
+                    'label' => 'Interpretasi',
+                    'max_points' => 15,
+                    'reviewable' => true,
+                ],
+            ],
+        ];
+        if ($analytic) {
+            $snapshot['engine_version'] = $contextual ? AnalyticDraftPolicy::CONTEXTUAL_VERSION : AnalyticDraftPolicy::VERSION;
+            $policy = &$snapshot['criteria'][AnalyticDraftPolicy::CRITERION];
+            $policy['analytic_requirements'] = $policy['automatic_requirements'];
+            // Older readers cannot apply the full-points legacy rule to this capture.
+            $policy['automatic_requirements'] = [];
+            if ($contextual) {
+                $snapshot['criterion_catalog_version'] = CriterionDraftCatalog::VERSION;
+                $snapshot['simulated_flow_deviation'] = $flowDeviation;
+                if ($methodAware) {
+                    $snapshot['engine_version'] = AnalyticDraftPolicy::METHOD_AWARE_VERSION;
+                    $snapshot['pair_repeat_policy'] = self::REPEAT_POLICY;
+                }
+            }
+        }
+
+        return $snapshot;
+    }
+}

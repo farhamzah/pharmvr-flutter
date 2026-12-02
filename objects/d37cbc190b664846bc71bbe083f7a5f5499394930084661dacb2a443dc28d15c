@@ -1,0 +1,220 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs/promises');
+
+function button(panel, name) {
+  return panel.getByRole('button', { name, exact: true });
+}
+
+async function openStation(page, type, id) {
+  await page.locator('button[data-scene-action="menu"]').click();
+  await page.locator('button[data-scene-action="room:wave3-' + type + '-' + id + '"]').click();
+  const panel = page.locator('[data-wave3-' + type + '="' + id + '"]');
+  await panel.waitFor();
+  return panel;
+}
+
+async function capture(page, name) {
+  await page.screenshot({ path: path.join(__dirname, 'xr-wave3-cycle-' + name + '.png'), timeout: 35000 });
+}
+
+async function air(page, id, deviation) {
+  const panel = await openStation(page, 'machine', id);
+  await panel.getByLabel('Mode', { exact: true }).selectOption(deviation ? 'practice' : 'training');
+  if (deviation) await panel.getByLabel('Kasus').selectOption('deviation');
+  await button(panel, 'Mulai percobaan').click();
+  const part = deviation ? 'Distributor udara' : 'Atomizer';
+  await button(panel, part).click();
+  assert.equal(await button(panel, part).getAttribute('aria-pressed'), 'true');
+  await button(panel, 'Konfirmasi inspeksi awal').click();
+  await button(panel, 'START').click();
+  await button(panel, 'Jeda alat').click();
+  assert.match(await panel.locator('.wave3-status').innerText(), /Dijeda/);
+  await button(panel, 'Lanjutkan alat').click();
+  assert.match(await panel.locator('.wave3-status').innerText(), /Berjalan/);
+  await button(panel, 'Amati perubahan bahan').click();
+  if (deviation) {
+    assert.match(await panel.locator('.wave3-status').innerText(), /HOLD/);
+    await button(panel, 'STOP').click();
+    await button(panel, 'Konfirmasi koreksi bagian').click();
+    assert.match(await panel.innerText(), /Koreksi belum diterima/);
+    await button(panel, part).click();
+    await button(panel, 'Konfirmasi koreksi bagian').click();
+    assert.match(await panel.innerText(), /Catatan koreksi terhubung/);
+    await button(panel, 'START').click();
+    await button(panel, 'Amati perubahan bahan').click();
+  }
+  const sample = deviation ? 'Ambil sampel inti tersalut' : 'Ambil serbuk dari penampung';
+  assert.equal(await button(panel, sample).count(), 0);
+  await button(panel, 'STOP').click();
+  await button(panel, sample).click();
+  await panel.getByLabel('Catatan hasil').fill('Sampel model diterima dan dicatat pada penampung.');
+  await button(panel, 'Simpan bukti latihan').click();
+  await button(panel, 'Unduh bukti lokal').waitFor();
+  await capture(page, id);
+  await button(panel, 'Tutup').click();
+}
+
+async function mold(page, id, deviation) {
+  const panel = await openStation(page, 'machine', id);
+  await panel.getByLabel('Mode', { exact: true }).selectOption('assessment');
+  if (deviation) await panel.getByLabel('Kasus').selectOption('deviation');
+  await button(panel, 'Mulai percobaan').click();
+  assert.equal(await button(panel, 'Minta bantuan').count(), 0);
+  await panel.getByRole('button', { name: /^Ambil kartu formula/ }).click();
+  const calculation = panel.getByLabel('Hasil perhitungan basis (SU)', { exact: true });
+  await calculation.fill('99');
+  await button(panel, 'Simpan').click();
+  assert.match(await panel.innerText(), /Catatan belum cocok/);
+  await calculation.fill(deviation ? '21' : '18');
+  await button(panel, 'Simpan').click();
+  await panel.getByLabel('Pembacaan neraca basis (SU)', { exact: true }).fill(deviation ? '21' : '18');
+  await button(panel, 'Simpan').click();
+  await button(panel, 'Lelehkan basis').click();
+  await button(panel, 'Campurkan bahan ke basis').click();
+  await button(panel, 'Cetakan 10 rongga').click();
+  await button(panel, 'Siapkan cetakan').click();
+  assert.ok(await button(panel, 'Mulai pendinginan').isDisabled());
+  for (let index = 1; index <= 10; index++) {
+    await button(panel, index + ' · Isi').click();
+    if (deviation && index === 7) {
+      assert.match(await panel.locator('.wave3-status').innerText(), /HOLD/);
+      await button(panel, 'Cetakan 10 rongga').click();
+      await button(panel, 'Pisahkan isian ragu').click();
+      await button(panel, '7 · Isi').click();
+    }
+  }
+  await panel.getByLabel('Intensitas pendinginan').selectOption('low');
+  await button(panel, 'Mulai pendinginan').click();
+  await button(panel, 'Periksa kesiapan lepas').click();
+  assert.equal(await button(panel, 'Lepas sepuluh unit').count(), 0);
+  await panel.getByLabel('Intensitas pendinginan').selectOption('medium');
+  await button(panel, 'Periksa kesiapan lepas').click();
+  await button(panel, 'Lepas sepuluh unit').click();
+  for (let index = 1; index <= 10; index++) await button(panel, 'Unit ' + index + ' · Periksa').click();
+  await panel.getByLabel('Catatan hasil').fill('Sepuluh unit diperiksa, tiap nomor terlacak.');
+  await button(panel, 'Simpan bukti latihan').click();
+  await button(panel, 'Unduh bukti lokal').waitFor();
+  await capture(page, id);
+  await button(panel, 'Tutup').click();
+}
+
+async function activity(page, id, mode, operationLabels) {
+  const panel = await openStation(page, 'activity', id);
+  await panel.getByLabel('Mode', { exact: true }).selectOption(mode);
+  await button(panel, 'Mulai aktivitas').click();
+  await panel.locator('.wave3-status').waitFor();
+  if (mode === 'practice') {
+    const help = button(panel, 'Minta bantuan');
+    await help.click();
+    assert.match(await panel.innerText(), /Bantuan/);
+  } else {
+    assert.doesNotMatch(await panel.innerText(), /Peragaan|Minta bantuan/);
+  }
+  let operationIndex = 0;
+  for (let step = 0; step < 15; step++) {
+    if (await button(panel, 'Unduh bukti lokal').count()) break;
+    while (operationIndex < operationLabels.length && await button(panel, operationLabels[operationIndex]).count()) {
+      await button(panel, operationLabels[operationIndex]).click();
+      operationIndex++;
+    }
+    const options = panel.locator('fieldset button[aria-pressed]');
+    if (await options.count()) await options.first().click();
+    else await panel.getByRole('textbox', { name: 'Catatan bukti' }).fill('Observasi sintetis dan keputusan dicatat.');
+    await button(panel, 'Simpan langkah').click();
+  }
+  assert.equal(operationIndex, operationLabels.length);
+  await button(panel, 'Unduh bukti lokal').waitFor();
+  assert.match(await panel.innerText(), /Belum dinilai/);
+  await capture(page, id + '-' + mode);
+  await button(panel, 'Tutup').click();
+}
+
+exports.runPilot = async ({ page, checks }) => {
+  await air(page, 'S11-FBC', true);
+  await air(page, 'S11-SD', false);
+  await activity(page, 'S07-PRESS', 'assessment', ['Lakukan line clearance', 'Tutup guard press', 'Jalankan siklus kompresi', 'Ambil sampel IPC']);
+  checks.push('S11 coater and dryer complete through HMI, pause, linked HOLD and correction, STOP interlock and samples');
+  checks.push('S07 Assessment press sequence and completion, without hints or official grades');
+};
+
+exports.run = async ({ page, checks }) => {
+  await mold(page, 'S13-SUP', false);
+  await mold(page, 'S13-OVU', true);
+  await activity(page, 'S03-POWDER', 'practice', ['Timbang dan siapkan bagian awal', 'Masukkan bagian ulang', 'Ambil sampel dari dua posisi']);
+  checks.push('S13 both forms complete mock formula and weighing, ten cavities, readiness gate, release and inspection');
+  checks.push('S03 Practice logged help and actual local actions, no official grade');
+};
+
+async function sampleParticleWork(page) {
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  return page.evaluate(() => new Promise(resolve => {
+    const { scene, gl } = window.rdRuntime;
+    const batch = scene.getObjectByName('S11-FBC-machine').getObjectByName('RD-Wave3-Particle-Batch');
+    const start = performance.now();
+    const before = batch.instanceMatrix.version;
+    let frames = 0;
+    function tick(now) {
+      frames++;
+      if (now - start < 900) requestAnimationFrame(tick);
+      else resolve({
+        frames,
+        elapsedMs: Math.round(now - start),
+        bufferUploads: batch.instanceMatrix.version - before,
+        instances: batch.count,
+        drawCalls: gl.info.render.calls,
+        triangles: gl.info.render.triangles,
+        canvasCount: document.querySelectorAll('canvas').length,
+      });
+    }
+    requestAnimationFrame(tick);
+  }));
+}
+
+exports.runPerformance = async ({ page, checks }) => {
+  const nativeGpu = process.env.P1_WAVE3_GPU_NATIVE === '1';
+  const renderer = await page.evaluate(() => {
+    const gl = window.rdRuntime.gl.getContext();
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : null;
+  });
+  if (nativeGpu) {
+    assert.ok(renderer);
+    assert.doesNotMatch(renderer, /swiftshader|basic render|software|llvmpipe/i);
+  }
+  const panel = await openStation(page, 'machine', 'S11-FBC');
+  await button(panel, 'Mulai percobaan').click();
+  await button(panel, 'Distributor udara').click();
+  const idle = await sampleParticleWork(page);
+  await button(panel, 'Konfirmasi inspeksi awal').click();
+  await button(panel, 'START').click();
+  const running = await sampleParticleWork(page);
+  await button(panel, 'Jeda alat').click();
+  await panel.getByText('Dijeda', { exact: true }).waitFor();
+  const paused = await sampleParticleWork(page);
+  await button(panel, 'Lanjutkan alat').click();
+  const resumed = await sampleParticleWork(page);
+  await button(panel, 'STOP').click();
+  await button(panel, 'Tutup').click();
+  assert.equal(idle.bufferUploads, 0);
+  assert.equal(paused.bufferUploads, 0);
+  assert.ok(running.bufferUploads > 0 && resumed.bufferUploads > 0);
+  for (const sample of [idle, running, paused, resumed]) {
+    assert.equal(sample.canvasCount, 1);
+    assert.equal(sample.instances, 44);
+  }
+  assert.ok(running.bufferUploads <= Math.ceil(running.elapsedMs / 1000 * 30) + 3);
+  assert.ok(resumed.bufferUploads <= Math.ceil(resumed.elapsedMs / 1000 * 30) + 3);
+  await fs.writeFile(path.join(__dirname, nativeGpu ? 'XR-WAVE3-PERFORMANCE-NATIVE.json' : 'XR-WAVE3-PERFORMANCE.json'), JSON.stringify({
+    status: 'PASS',
+    scope: 'Local desktop Chrome, same R&D scene and Canvas, instrumented coater particles. Device acceptance requires dedicated tests.',
+    renderer,
+    viewport: page.viewportSize(),
+    comparison: 'Previous implementation marked the 44-instance buffer dirty every frame even at idle or pause. Current verified desktop idle and paused sample does zero uploads.',
+    idle,
+    running,
+    paused,
+    resumed,
+  }, null, 2) + '\n');
+  checks.push('Wave3 particle animation skips idle and paused buffer uploads and resumes in the same Canvas');
+};

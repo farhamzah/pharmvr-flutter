@@ -1,0 +1,340 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { RoundedBox } from '@react-three/drei';
+import {
+  CatmullRomCurve3, Color, DoubleSide, LatheGeometry, MeshStandardMaterial,
+  Object3D, TubeGeometry, Vector2, Vector3, type Group, type InstancedMesh, type Light,
+} from 'three';
+import SharedTarget from '../../components/navigation/PremiumTouchTarget';
+import UnifiedInteractable from '../../components/navigation/UnifiedInteractable';
+import { useAppStore } from '../../stores/useAppStore';
+import { WorldLabel } from '../factory-room-review-r01/leaf/ppic/WorldUI';
+import { HSG_EXPLODED, HSG_GROUP, HSG_INSPECTION_LAYER, HSG_ORIENTATION, HSG_PARTS,
+  hsgFocusAnchor, hsgResponse, type HsgPartId, type HsgState, type HsgView, type MachinePosition } from './hsgModel';
+
+type Props = {
+  position: MachinePosition;
+  view: HsgView;
+  selectedPart: HsgPartId | null;
+  controls: HsgState;
+  paused: boolean;
+  onSelect: (part: HsgPartId) => void;
+  interactive?: boolean;
+};
+type Material = MeshStandardMaterial;
+
+const makeMetal = (color: string, roughness: number, metalness: number) =>
+  new MeshStandardMaterial({ color, roughness, metalness });
+const steel = makeMetal('#aebdc2', .28, .82);
+const satin = makeMetal('#bdc8c8', .43, .65);
+const polished = makeMetal('#dce8e8', .17, .85);
+const seam = makeMetal('#485c64', .51, .49);
+const gasket = makeMetal('#27363b', .83, .08);
+const blue = makeMetal('#315b67', .41, .47);
+const red = makeMetal('#b73e32', .39, .24);
+const amber = makeMetal('#e1a13b', .36, .32);
+const screen = makeMetal('#0a242c', .30, .18);
+const sightGlass = new MeshStandardMaterial({ color: '#52787e', roughness: .2, metalness: .3, opacity: .36, transparent: true, depthWrite: false });
+const analyticWall = new MeshStandardMaterial({ color: '#9ec6ca', roughness: .35, metalness: .24, opacity: .24, transparent: true, depthWrite: false, side: DoubleSide });
+const cutRim = makeMetal('#bf8a55', .52, .48);
+const selectedSteel = new MeshStandardMaterial({ color: '#a4eeea', roughness: .26, metalness: .65, emissive: '#317275', emissiveIntensity: .40 });
+
+const names: Record<HsgPartId, string> = {
+  mixing_bowl: 'Bejana pencampur', impeller: 'Impeller', chopper: 'Chopper',
+  binder_inlet: 'Inlet cairan pengikat', discharge_valve: 'Katup pelepasan', motor: 'Motor penggerak',
+  hmi: 'Panel kendali HMI', safety_interlock: 'Interlock keselamatan', lid_guard: 'Tutup dan pelindung', load_sensor: 'Sensor beban penggerak',
+};
+const emptyOffset: MachinePosition = [0, 0, 0];
+const slowRotor = [0, Math.PI * 2 / 3, Math.PI * 4 / 3];
+const feet: [number, number][] = [[-.52, -.46], [.52, -.46], [-.52, .46], [.52, .46]];
+
+function Block({ at, size, m = steel, round = 0 }: { at: MachinePosition; size: MachinePosition; m?: Material; round?: number }) {
+  return round > 0
+    ? <RoundedBox position={at} args={size} radius={round} smoothness={2} material={m}/>
+    : <mesh position={at} material={m}><boxGeometry args={size}/></mesh>;
+}
+
+function Cylinder({ at, r, height, m = steel, rotation, lower, faces = 28 }: {
+  at: MachinePosition; r: number; height: number; m?: Material; rotation?: MachinePosition; lower?: number; faces?: number;
+}) {
+  return <mesh position={at} rotation={rotation} material={m}><cylinderGeometry args={[r, lower ?? r, height, faces]}/></mesh>;
+}
+
+function Tube({ points, radius, m = polished }: { points: MachinePosition[]; radius: number; m?: Material }) {
+  const geometry = useMemo(() => new TubeGeometry(
+    new CatmullRomCurve3(points.map(point => new Vector3(...point))), 24, radius, 10, false,
+  ), [points, radius]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return <mesh geometry={geometry} material={m}/>;
+}
+
+function Ring({ at, radius, size, m = polished, vertical = false }: {
+  at: MachinePosition; radius: number; size: number; m?: Material; vertical?: boolean;
+}) {
+  return <mesh position={at} rotation={vertical ? [0, 0, 0] : [Math.PI / 2, 0, 0]} material={m}>
+    <torusGeometry args={[radius, size, 8, 36]}/>
+  </mesh>;
+}
+
+function Part({ id, view, interactive, spatial, onSelect, children, visible = true }: {
+  id: HsgPartId; view: HsgView; interactive: boolean; spatial: boolean; onSelect: (part: HsgPartId) => void; children: ReactNode; visible?: boolean;
+}) {
+  if (!visible) return null;
+  const section = <group name={'PHVR-HSG-PART-' + id} position={view === 'exploded' ? HSG_EXPLODED[id] : emptyOffset}
+    userData={{ hsgPart: id }}>{children}</group>;
+  if (spatial) return <UnifiedInteractable id={'machine-hsg-' + id} label={names[id]}
+    allowedModes={['headset-controller', 'headset-gaze', 'cardboard-gaze']} disabled={!interactive} ui
+    onSelect={() => onSelect(id)}>{section}</UnifiedInteractable>;
+  return <SharedTarget id={'machine-hsg-' + id} label={names[id]} disabled={!interactive} onSelect={() => onSelect(id)}>
+    {section}
+  </SharedTarget>;
+}
+
+function Cabinet({ cut }: { cut: boolean }) {
+  return <group name="HSG-frame">
+    <Block at={[0, .15, 0]} size={[1.51, .11, 1.19]} m={seam} round={.024}/>
+    <Block at={[0, 1.00, 0]} size={[1.58, .11, 1.22]} m={satin} round={.025}/>
+    {feet.map(([x, z]) => <group key={x + ':' + z}>
+      <Cylinder at={[x, .065, z]} r={.060} height={.054} m={gasket} faces={12}/>
+      <Cylinder at={[x, .104, z]} r={.024} height={.074} m={polished} faces={12}/>
+      <Block at={[x, .555, z]} size={[.065, .79, .073]} m={satin} round={.01}/>
+    </group>)}
+    <Block at={[0, .55, -.54]} size={[1.47, .79, .064]} m={satin} round={.025}/>
+    <Block at={[.71, .55, -.02]} size={[.06, .79, 1.04]} m={satin} round={.022}/>
+    <Block at={[-.71, .55, -.02]} size={[.06, .79, 1.04]} m={satin} round={.022}/>
+    {!cut && <>
+      <Block at={[-.36, .558, .55]} size={[.67, .76, .07]} m={satin} round={.02}/>
+      <Block at={[.36, .558, .55]} size={[.67, .76, .07]} m={satin} round={.02}/>
+      <Block at={[-.11, .57, .593]} size={[.033, .16, .024]} m={seam} round={.009}/>
+      <Block at={[.11, .57, .593]} size={[.033, .16, .024]} m={seam} round={.009}/>
+      <WorldLabel lines={['PHVR · PILOT 04', 'HSG · BOTTOM DRIVE']} width={.33} height={.095} at={[-.43, .78, .595]} align="center"/>
+    </>}
+  </group>;
+}
+
+const vesselProfile = [
+  [.22, 1.04], [.36, 1.045], [.48, 1.10], [.55, 1.19], [.60, 1.33],
+  [.655, 1.57], [.685, 1.64], [.71, 1.663], [.71, 1.69], [.635, 1.69],
+  [.620, 1.58], [.56, 1.34], [.51, 1.22], [.43, 1.15], [.32, 1.125], [.22, 1.125], [.22, 1.04],
+].map(([radius, elevation]) => new Vector2(radius, elevation));
+
+function Vessel({ cut, transparent, emphasis }: { cut: boolean; transparent: boolean; emphasis: boolean }) {
+  const geometry = useMemo(() => new LatheGeometry(vesselProfile, 52, cut ? 1.06 : 0, cut ? Math.PI * 2 - 2.12 : Math.PI * 2), [cut]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  const rim = emphasis ? selectedSteel : polished;
+  return <>
+    <mesh geometry={geometry} material={transparent ? analyticWall : emphasis ? selectedSteel : steel} userData={{ hsgPassThrough: transparent }}/>
+    <Ring at={[0, 1.684, 0]} radius={.681} size={.024} m={rim}/>
+    <Ring at={[0, 1.645, 0]} radius={.675} size={.012} m={cut ? cutRim : gasket}/>
+    <Cylinder at={[0, 1.064, 0]} r={.285} height={.055} m={seam}/>
+    <Ring at={[0, 1.092, 0]} radius={.284} size={.013} m={rim}/>
+    <Block at={[-.18, 1.56, .658]} size={[.19, .058, .02]} m={seam} round={.01}/>
+    <WorldLabel lines={['PRODUCT VESSEL']} width={.177} height={.04} at={[-.18, 1.56, .67]} align="center"/>
+  </>;
+}
+
+const binderTube: MachinePosition[] = [[-.57, 2.04, -.30], [-.55, 2.09, -.12], [-.40, 2.09, .13], [-.38, 1.99, .13], [-.38, 1.76, .13]];
+const outletTube: MachinePosition[] = [[-.50, 1.17, .14], [-.68, 1.17, .14], [-.86, 1.14, .20], [-.94, 1.03, .27], [-.94, .91, .27]];
+const exhaustTube: MachinePosition[] = [[.32, 1.77, -.32], [.32, 1.96, -.32], [.38, 2.04, -.44], [.61, 2.04, -.52]];
+const verticalGear: MachinePosition = [0, 0, Math.PI / 2];
+const axialGear: MachinePosition = [Math.PI / 2, 0, 0];
+
+function MaterialBed({ controls, paused }: { controls: HsgState; paused: boolean }) {
+  const batch = useRef<InstancedMesh>(null);
+  const clock = useRef(0);
+  const lastUpload = useRef(-Infinity);
+  const previous = useRef('');
+  const scratch = useMemo(() => new Object3D(), []);
+  const colors = useMemo(() => [new Color('#efe3c9'), new Color('#b38252'), new Color('#7bc3d6')], []);
+  const color = useMemo(() => new Color(), []);
+  const response = hsgResponse(controls);
+  useFrame((_, delta) => {
+    if (!batch.current) return;
+    const { active, dosing, visual, dischargeOpen } = response;
+    const key = [dosing, visual.loading, visual.clustering.toFixed(2), visual.wetness.toFixed(2), dischargeOpen].join('/');
+    if (active && !paused) clock.current += Math.min(delta, .05);
+    if (key === previous.current && (!active || paused || clock.current - lastUpload.current < 1 / 30)) return;
+    previous.current = key;
+    lastUpload.current = clock.current;
+    const t = clock.current;
+    for (let index = 0; index < 62; index++) {
+      const seed = (index * .437) % 1;
+      const angle = index * 2.399 + t * (2.1 + visual.impeller * 3.5) * (.7 + seed * .4);
+      if (index >= 54) {
+        const fall = (t * (1.6 + visual.binderFlow * 2) + index * .27) % 1;
+        scratch.position.set(-.38 + (seed - .5) * fall * .12, 1.73 - fall * .41, .13 + Math.sin(index) * fall * .065);
+        scratch.scale.setScalar(dosing ? .010 + visual.binderFlow * .008 : 0);
+        color.copy(colors[2]);
+      } else {
+        const radius = (.075 + Math.sqrt(seed) * .45) * (.78 + visual.loading * .22);
+        if (dischargeOpen) scratch.position.set(-.94 + Math.sin(angle) * radius * .23, .47 + seed * .10, .27 + Math.cos(angle) * radius * .24);
+        else scratch.position.set(Math.sin(angle) * radius, 1.16 + visual.loading * .16 + Math.sin(angle * 1.9) * (.025 + visual.impeller * .054), Math.cos(angle) * radius);
+        scratch.scale.setScalar(.020 + seed * .013 + visual.clustering * (.015 + seed * .027));
+        color.copy(colors[0]).lerp(colors[1], visual.wetness * (.7 + seed * .3));
+      }
+      scratch.updateMatrix();
+      batch.current.setMatrixAt(index, scratch.matrix);
+      batch.current.setColorAt(index, color);
+    }
+    batch.current.instanceMatrix.needsUpdate = true;
+    if (batch.current.instanceColor) batch.current.instanceColor.needsUpdate = true;
+  });
+  return <instancedMesh ref={batch} args={[undefined, undefined, 62]} frustumCulled={false} userData={{ hsgPassThrough: true }}>
+    <icosahedronGeometry args={[1, 0]}/><meshStandardMaterial color="white" roughness={.72}/>
+  </instancedMesh>;
+}
+
+function FlowPath({ active }: { active: boolean }) {
+  const material = useMemo(() => new MeshStandardMaterial({
+    color: '#3ebbc4', emissive: '#327c80', emissiveIntensity: active ? .45 : .17, roughness: .42,
+  }), [active]);
+  useEffect(() => () => material.dispose(), [material]);
+  return <group name="HSG-educational-flow" userData={{ hsgPassThrough: true }}>
+    {Array.from({ length: 6 }, (_, index) => {
+      const angle = index * Math.PI / 3;
+      const at: MachinePosition = [Math.sin(angle) * .39, 1.43 + (index % 2) * .046, Math.cos(angle) * .39];
+      return <group key={index} position={at} rotation={[0, angle, -Math.PI / 2]}>
+        <Cylinder at={[0, -.055, 0]} r={.012} height={.095} m={material} faces={8}/>
+        <Cylinder at={[0, .025, 0]} r={0} lower={.038} height={.072} m={material} faces={8}/>
+      </group>;
+    })}
+    <Cylinder at={[-.38, 1.57, .13]} r={.036} lower={0} height={.108} m={material} faces={8}/>
+  </group>;
+}
+
+export function HsgMachine({ position, view, selectedPart, controls, paused, onSelect, interactive = true }: Props) {
+  const root = useRef<Group>(null);
+  const impeller = useRef<Group>(null);
+  const chopper = useRef<Group>(null);
+  const spatial = useAppStore(state => state.isVRActive || state.platform === 'cardboard');
+  const response = hsgResponse(controls);
+  const internal = view !== 'exterior';
+  const cut = view === 'cutaway' || view === 'flow';
+  const transparent = view === 'transparent';
+  const style = (part: HsgPartId, fallback = steel) => selectedPart === part ? selectedSteel : fallback;
+  const partProps = { view, interactive: interactive && !paused, spatial, onSelect };
+
+  useLayoutEffect(() => {
+    root.current?.traverse(child => {
+      if ((child as Light).isLight) child.layers.set(HSG_INSPECTION_LAYER);
+      else child.layers.enable(HSG_INSPECTION_LAYER);
+    });
+  }, [view, response.dischargeOpen, spatial]);
+
+  useFrame((_, delta) => {
+    if (paused || !response.active || !internal) return;
+    const step = Math.min(delta, .05);
+    if (impeller.current) impeller.current.rotation.y -= step * (1.2 + response.visual.impeller * 7.4);
+    if (chopper.current) chopper.current.rotation.x += step * (3 + response.visual.chopper * 12);
+  });
+
+  return <group ref={root} position={position} rotation={[0, HSG_ORIENTATION, 0]} name={HSG_GROUP} userData={{ machineId: 'hsg' }}>
+    <ambientLight intensity={1.02} color="#eff7f9"/>
+    <directionalLight position={[1.6, 3.3, 2.5]} intensity={2.15} color="#ebf8ff"/>
+    <directionalLight position={[-2.4, 2.8, -.8]} intensity={1.7} color="#9de0db"/>
+    <Cabinet cut={internal}/>
+    <Part id="mixing_bowl" {...partProps}>
+      <Vessel cut={cut} transparent={transparent} emphasis={selectedPart === 'mixing_bowl'}/>
+    </Part>
+    <Part id="lid_guard" {...partProps}>
+      <group position={[0, 1.72, -.54]} rotation={[controls.guardClosed ? 0 : -1.10, 0, 0]}>
+        <Cylinder at={[0, .031, .54]} r={.704} height={.070} m={style('lid_guard', satin)}/>
+        <Cylinder at={[0, .073, .54]} r={.621} lower={.672} height={.056} m={style('lid_guard', steel)}/>
+        <Ring at={[0, .014, .54]} radius={.665} size={.015} m={gasket}/>
+        <Ring at={[.18, .109, .72]} radius={.112} size={.014}/>
+        <Cylinder at={[.18, .104, .72]} r={.103} height={.018} m={sightGlass}/>
+        <Block at={[.02, .137, 1.05]} size={[.25, .055, .033]} m={style('lid_guard', polished)} round={.012}/>
+        <group name="PHVR-HSG-ANCHOR-lid_guard" position={[.02, .09, 1.04]}/>
+      </group>
+      <Cylinder at={[0, 1.73, -.57]} r={.055} height={.37} m={polished} rotation={verticalGear}/>
+      <Tube points={exhaustTube} radius={.043}/>
+      <Cylinder at={[.61, 2.04, -.52]} r={.067} height={.12} m={satin}/>
+    </Part>
+    <Part id="impeller" {...partProps} visible={internal}>
+      <group position={[0, 1.19, 0]} ref={impeller}>
+        <Cylinder at={[0, -.010, 0]} r={.093} height={.150} m={style('impeller', polished)}/>
+        {slowRotor.map(angle => <group key={angle} rotation={[0, angle, 0]}>
+          <mesh position={[.225, .012, .024]} rotation={[-.26, -.32, -.05]} material={style('impeller', polished)}>
+            <boxGeometry args={[.37, .037, .102]}/>
+          </mesh>
+          <mesh position={[.409, .035, .040]} rotation={[-.29, -.54, .18]} material={style('impeller', steel)}>
+            <boxGeometry args={[.145, .034, .098]}/>
+          </mesh>
+        </group>)}
+        <Cylinder at={[0, .078, 0]} r={.047} height={.028} m={seam} faces={6}/>
+      </group>
+    </Part>
+    <Part id="chopper" {...partProps}>
+      <Cylinder at={[.651, 1.42, -.11]} r={.144} height={.085} rotation={verticalGear} m={style('chopper', polished)}/>
+      <Cylinder at={[.8, 1.42, -.11]} r={.116} height={.25} rotation={verticalGear} m={style('chopper', blue)}/>
+      {[.74, .80, .86].map(x => <Cylinder key={x} at={[x, 1.42, -.11]} r={.124} height={.017} rotation={verticalGear} m={seam}/>)}
+      <Cylinder at={[.924, 1.42, -.11]} r={.079} height={.045} rotation={verticalGear} m={satin}/>
+      {internal && <group position={[.39, 1.42, -.11]} ref={chopper}>
+        <Cylinder at={[.075, 0, 0]} r={.035} height={.24} rotation={verticalGear} m={style('chopper', polished)}/>
+        {[0, Math.PI / 2].map(angle => <group key={angle} rotation={[angle, 0, 0]}>
+          <Block at={[-.055, 0, 0]} size={[.052, .247, .032]} m={style('chopper', polished)} round={.01}/>
+          {[-1, 1].map(side => <Block key={side} at={[-.105, side * .109, 0]} size={[.119, .032, .048]} m={style('chopper', polished)} round={.009}/>)}
+        </group>)}
+      </group>}
+    </Part>
+    <Part id="binder_inlet" {...partProps}>
+      <Tube points={binderTube} radius={.023} m={style('binder_inlet', polished)}/>
+      <Cylinder at={[-.38, 1.805, .13]} r={.064} height={.049} m={style('binder_inlet', satin)}/>
+      <Cylinder at={[-.38, 1.758, .13]} r={.028} lower={.037} height={.075} m={style('binder_inlet', polished)}/>
+      <Cylinder at={[-.566, 2.04, -.32]} r={.043} height={.055} m={seam} faces={6}/>
+    </Part>
+    <Part id="discharge_valve" {...partProps}>
+      <Tube points={outletTube} radius={.077} m={style('discharge_valve', polished)}/>
+      <Cylinder at={[-.66, 1.17, .14]} r={.116} height={.049} rotation={verticalGear} m={style('discharge_valve', satin)}/>
+      <Block at={[-.78, 1.285, .23]} size={[.108, .19, .127]} m={seam} round={.025}/>
+      <Cylinder at={[-.78, response.dischargeOpen ? 1.42 : 1.35, .23]} r={.071} height={.031} m={response.dischargeOpen ? selectedSteel : amber}/>
+      <Cylinder at={[-.94, .908, .27]} r={.092} height={.031} m={style('discharge_valve', polished)}/>
+    </Part>
+    {internal && <Part id="motor" {...partProps}>
+      <Cylinder at={[0, .53, -.08]} r={.226} height={.46} m={style('motor', blue)}/>
+      {[.34, .40, .46, .52, .58, .64, .70].map(y =>
+        <Cylinder key={y} at={[0, y, -.08]} r={.245} height={.020} m={style('motor', seam)}/>)}
+      <Cylinder at={[0, .79, -.08]} r={.179} height={.075} m={satin}/>
+      <Cylinder at={[0, .90, -.08]} r={.075} height={.151} m={polished}/>
+      <Block at={[.18, .56, .08]} size={[.19, .21, .12]} m={gasket} round={.019}/>
+    </Part>}
+    <Part id="load_sensor" {...partProps}>
+      <Cylinder at={[.10, .945, -.08]} r={.168} height={.045} m={style('load_sensor', satin)}/>
+      <Block at={[.285, .956, .502]} size={[.19, .071, .040]} m={style('load_sensor', blue)} round={.012}/>
+      <WorldLabel lines={['LOAD · TQ']} width={.158} height={.040} at={[.285, .956, .526]} align="center"/>
+    </Part>
+    <Part id="safety_interlock" {...partProps}>
+      <Block at={[.59, 1.65, .381]} size={[.18, .098, .116]} m={style('safety_interlock', seam)} round={.02}/>
+      <Block at={[.59, 1.74, .40]} size={[.11, .075, .105]} m={style('safety_interlock', polished)} round={.013}/>
+      <Cylinder at={[.59, 1.665, .45]} r={.020} height={.018} rotation={axialGear}
+        m={response.guardLocked ? amber : controls.guardClosed ? selectedSteel : red} faces={12}/>
+    </Part>
+    <Part id="hmi" {...partProps}>
+      <Cylinder at={[.92, .68, .36]} r={.045} height={1.22} m={polished}/>
+      <Cylinder at={[.96, 1.279, .41]} r={.063} height={.17} m={satin}/>
+      <group position={[1.03, 1.54, .435]} rotation={[-.12, -.14, 0]}>
+        <Block at={[0, 0, 0]} size={[.53, .405, .120]} m={style('hmi', satin)} round={.034}/>
+        <Block at={[0, .05, .064]} size={[.45, .23, .027]} m={screen} round={.016}/>
+        <WorldLabel lines={[
+          (controls.paused || paused ? 'JEDA' : controls.phase.toUpperCase()) + '  |  SIMULASI',
+          'IMP ' + response.actual.impeller_rpm + ' rpm   CHP ' + response.actual.chopper_rpm + ' rpm',
+          'AKTUAL · BINDER ' + Math.round(response.actual.binder_added_ml) + ' mL',
+        ]} width={.416} height={.185} at={[0, .05, .079]} bg="#0b252b" color="#9ef4e9"/>
+        <Cylinder at={[.153, -.121, .077]} r={.049} height={.039} rotation={axialGear} m={amber}/>
+        <Cylinder at={[.153, -.121, .105]} r={.060} height={.037} rotation={axialGear} m={red}/>
+        <Cylinder at={[-.132, -.117, .077]} r={.023} height={.022} rotation={axialGear} m={selectedSteel}/>
+        <Cylinder at={[-.078, -.117, .077]} r={.023} height={.022} rotation={axialGear} m={gasket}/>
+      </group>
+    </Part>
+    <group position={[-.94, 0, .27]} userData={{ hsgPassThrough: true }}>
+      <Cylinder at={[0, .30, 0]} r={.237} lower={.210} height={.47} m={satin}/>
+      <Ring at={[0, .535, 0]} radius={.237} size={.016}/>
+      <Block at={[0, .27, .232]} size={[.21, .077, .023]} m={seam} round={.01}/>
+      <WorldLabel lines={['PENERIMA']} width={.183} height={.047} at={[0, .27, .25]} align="center"/>
+    </group>
+    {(internal || response.dischargeOpen) && <MaterialBed controls={controls} paused={paused}/>}
+    {view === 'flow' && <FlowPath active={response.active && !paused}/>}
+    {HSG_PARTS.filter(part => part !== 'lid_guard').map(part =>
+      <group key={part} name={'PHVR-HSG-ANCHOR-' + part} position={hsgFocusAnchor(part, view)}/>)}
+  </group>;
+}

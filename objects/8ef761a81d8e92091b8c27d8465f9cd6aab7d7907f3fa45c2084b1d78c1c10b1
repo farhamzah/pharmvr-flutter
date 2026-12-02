@@ -1,0 +1,15 @@
+import 'dart:js_interop';
+import 'student_onboarding_browser.dart';
+
+@JS('window.location.href')
+external JSString get _href;
+@JS('window.history.replaceState')
+external void _replace(JSAny? state, JSString title, JSString url);
+StudentOnboardingBrowser createBrowser() => _WebBrowser();
+
+class _WebBrowser implements StudentOnboardingBrowser {
+  @override
+  Uri get location => Uri.parse(_href.toDart);
+  @override
+  void replace(Uri uri) => _replace(null, ''.toJS, uri.toString().toJS);
+}

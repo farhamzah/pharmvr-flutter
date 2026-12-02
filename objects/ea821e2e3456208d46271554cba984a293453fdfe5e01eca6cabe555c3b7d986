@@ -1,0 +1,27 @@
+# PHVR_RND_OBE_DRAFT_1 · Bukti wire Laravel W11
+
+Produsen lokal telah membekukan manifest Laravel/MariaDB dengan 13 pin sumber dan 17 pin QA yang cocok. Kontrak menggunakan GET /api/v1/me/rnd-obe tanpa query, token mahasiswa langsung, serta HTTP 200 dengan `{success:true,data}` dan `Cache-Control: private, no-store`. Rute W11 tetap dibatasi pada pengujian lokal. [Manifest produsen](../../backend-main/W11-BACKEND-MANIFEST.json) · [Bukti Laravel/MariaDB](../../backend-main/qa/W11-native-result.json)
+
+| Fixture aktual | Isi dan batas bukti | SHA-256 |
+|---|---|---|
+| [Mahasiswa, penilaian sebagian](../../backend-main/qa/W11-wire-live-student.json) | Respons HTTP dari server lokal. Dua pasangan dinilai, satu menunggu review, 97 belum dinilai. Agregat null. | `d526511bb658720677f4a42487ef728f6e0e63e5867e641199d71c6f67a08dcf` |
+| [Mahasiswa tanpa percobaan](../../backend-main/qa/W11-own-empty-raw.json) | Respons run MariaDB dengan grant sintetis. Empat belas modul tetap dikirim. Semua `evidence_status` dan poin draf null. | `74c6252d754980ba821dbf93a3de61096a2500a748186ac92389c99dd46dcfe2` |
+| [Mahasiswa lengkap](../../backend-main/qa/W11-own-student-raw.json) | Respons run MariaDB. Evaluasi seluruh 72 kriteria dan 100 pasangan. Agregat draf 90,31. | `e99d1853d80ed9713688f37e1ea791ed839bc49b5f0374d24eef7511df6616d4` |
+| [Dosen lengkap](../../backend-main/qa/W11-own-teacher-raw.json) | Bukti untuk Ruang Dosen. `viewer_role=instructor` harus ditolak oleh decoder milik mahasiswa. | `7c6e4fbb34d74a55d9f27b0ba8a9d043b6150c2f0fe5452066b0d085944551f7` |
+
+## Ketentuan untuk klien
+
+- `availability` berupa `empty` atau `available`. Grant aktif tanpa percobaan menghasilkan `empty` dengan scope tetap ada. Proyeksi tanpa grant menghasilkan `empty` dan `scope:null`. Periksa identitas mahasiswa pada setiap scope yang ada. Kedua bentuk kosong memiliki 14 modul dengan hasil belum dinilai.
+- Enum `assessment_status` menggunakan `not_assessed`, `insufficient_evidence`, `invalid_evidence`, `technical_failure`, `pending_review` dan `scored_draft`. Pada kasus, `evidence_status` melaporkan kondisi bukti tersendiri. Nilainya dapat null, termasuk bila gagal sebelum evaluasi bukti. Kegagalan aturan kritis dapat menghasilkan `invalid_evidence` setelah bukti berstatus valid. Skor draf numerik memakai batas 0 sampai maksimum pada konteksnya. Nilai belum tersedia tetap null. Skor nol dibuktikan oleh pengujian level 0 produsen, sementara dua fixture HTTP mahasiswa berisi skor positif dan/atau null. [Pengujian level 0–4](../../backend-main/qa/W11-performance-result.json)
+- Modul S01–S14 memiliki maksimum 100 poin per modul. Bobot produk berjumlah 100%, dengan S06 8% dan bobot RPS asli 7,5%. `aggregate` memakai `earned_criteria/required_criteria` dan `scored_pairs/required_pairs`. Poin agregat baru tersedia setelah semua kriteria dan kasus terkait selesai dinilai. Bobot, poin, status, dan `case_combination` berasal dari server. `official_grade_available=false`, `official_points=null`, dan `attainment` tetap `not_assessed/null`.
+- `research.candidate_module_ids` berisi S05, S06, S07 dan S10. `selected_module_ids` berasal dari konfigurasi tersendiri yang menyaring ID terhadap 14 modul dan berawal kosong. Pemilihan tampilan mahasiswa tetap seluruh modul.
+
+## Bukti sumber
+
+`event_ids` adalah daftar referensi bukti kriteria. `event_types` memproyeksikan tindakan berikut ledger `workbench`, `operator_record`, atau `hsg`. Urutan workbench memakai sequence. Dua ledger lain memakai revisi masing-masing. Seluruh fixture yang diperiksa mempertahankan keunikan ID dan urutan dalam ledger. Run lengkap mengulang urutan global pada 67 kasus dan ID global pada 7 kasus. Produsen hanya mengizinkan penggunaan ulang ID untuk pasangan `workbench:operate_wet` dan `hsg:discharge` di skenario S05-S06-WET-COMPARISON. Pertahankan kedua catatan serta referensinya agar bukti mesin tetap terlihat. [Sumber scoring yang dibekukan](../../backend-main/app/app/Services/RndPilot/DraftObeScoring.php)
+
+`source.observations` berisi hasil uji terstruktur. Bentuk yang terbukti membawa `resultRef`, `sampleId`, `methodRevision`, `source`, `datasetKind`, `raw` dan `results` berbentuk objek, `formula`, `eventRefs` berbentuk daftar, `valid` boolean, serta `invalidReason` nullable. `formId`, `methodId` dan `originalRef` muncul pada sebagian varian. Daftar `worksheet_observations` adalah catatan tersendiri dengan `id`, `kind`, `label` dan `value`. Bentuk label/value/unit/method_version pada seed UI sintetis memiliki cakupan fixture saja.
+
+## Kesesuaian decoder
+
+Model B berpin `644314a4b620640035a316d8b7a3343673e2c624dabb20c9d344409cbb593679` dijalankan langsung terhadap fixture tanpa build. Respons mahasiswa lengkap dan sebagian ditolak pada pemeriksaan keunikan global dalam event lineage. Respons mahasiswa kosong ditolak karena evidence_status null. Jalur decoder itu juga masih mewajibkan availability available dan scope non-null. Perbaikan berada pada kontrak baca dan tampilan kosong. Pemeriksaan actor, rujukan bukti, sumber yang tidak berubah, skor maksimum dan pemisahan nilai resmi tetap berlaku.

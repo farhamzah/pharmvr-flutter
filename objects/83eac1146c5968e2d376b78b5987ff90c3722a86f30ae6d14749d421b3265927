@@ -1,0 +1,93 @@
+"""Strict local JSON/schema/privacy validation; never connects to any service."""
+import datetime,json,re,sys
+ROUTES=('/scene/rnd-machine-explorer','/rnd-learning-assets/index-BDfMSMD6.js','/learning-gallery')
+class Invalid(Exception):pass
+def need(b):
+    if not b:raise Invalid()
+def keys(row,required,optional=()):need(type(row)is dict and set(required)<=set(row)<=set(required)|set(optional))
+def integer(v,lo=0,hi=2147483647):need(type(v)is int and lo<=v<=hi)
+def flag(v):need(type(v)is bool)
+def enum(v,items):need(v in items and type(v)is str)
+def code(v):need(type(v)is str and re.fullmatch('[A-Z0-9_]{1,160}',v)is not None)
+def utc(v):
+    need(type(v)is str and len(v)<=48);d=datetime.datetime.fromisoformat(v);need(d.tzinfo is not None and d.utcoffset().total_seconds()==0)
+def path(v):need(type(v)is str and len(v)<=256 and re.fullmatch('/[A-Za-z0-9_./-]+',v)is not None and'..'not in v.split('/')and not re.search(r'password|passwd|secret|credential|[.]env|[.](key|pem|cnf|php)$',v,re.I))
+def location(v):
+    keys(v,['file','line','location_kind','selector_value_exported']);path(v['file']);integer(v['line'],1,200000);enum(v['location_kind'],['EXACT','REGEX','PREFIX']);need(v['selector_value_exported']is False)
+def logrow(v):
+    keys(v,['kind','classification'],['file','line','path','content_read','format_name','format','path_scope','metadata']);enum(v['kind'],['access_log','error_log']);code(v['classification'])
+    if'file'in v:path(v['file']);integer(v['line'],1,200000)
+    if'path'in v and v['path']is not None:path(v['path'])
+    if'content_read'in v:need(v['content_read']is False)
+    if'path_scope'in v:code(v['path_scope'])
+    if'format_name'in v:need(type(v['format_name'])is str and re.fullmatch('[A-Za-z0-9_]{1,80}',v['format_name'])is not None)
+    if'format'in v:
+        f=v['format'];keys(f,[],['classification','fields','source','line','unsafe_credential_fields'])
+        if'classification'in f:code(f['classification'])
+        if'fields'in f:need(type(f['fields'])is list and len(f['fields'])<=128 and all(type(x)is str and re.fullmatch('[A-Za-z0-9_]{1,80}',x)for x in f['fields']))
+        if'source'in f:
+            if f['source']!='BUILTIN':path(f['source'])
+        if'line'in f:integer(f['line'],1,200000)
+        if'unsafe_credential_fields'in f:flag(f['unsafe_credential_fields'])
+    if'metadata'in v:
+        m=v['metadata']
+        if set(m)=={'status'}:enum(m['status'],['MISSING_OR_UNREADABLE'])
+        else:
+            keys(m,['regular','symlink','uid','gid','mode','bytes','mtime_utc']);flag(m['regular']);flag(m['symlink']);integer(m['uid']);integer(m['gid']);integer(m['bytes'],0,2**63-1);need(re.fullmatch('0o[0-7]{1,4}',m['mode'])is not None);utc(m['mtime_utc'])
+def metadata(m):
+    keys(m,['status','observed_utc','scope','routes','configs','gaps','network_probes','remote_writes','log_content_bytes_read','credentials_read','nginx_test_reload_or_cutover','STG02','STG03','production','official_score','historical_request_status','root_cause'])
+    enum(m['status'],['STG01_FOLLOWUP_UNRESOLVED','STG01_STRUCTURAL_MAPPING_COMPLETE_NOT_HTTP_OR_CAUSE_PROOF']);utc(m['observed_utc']);need(m['scope']=='THREE_GET_ROUTES_AUTH_PROXY_AND_LOG_METADATA_ONLY')
+    for k in ['network_probes','remote_writes','log_content_bytes_read','credentials_read','nginx_test_reload_or_cutover']:need(type(m[k])is int and m[k]==0)
+    for k in ['STG02','STG03','production']:need(m[k]=='HOLD')
+    need(m['official_score']=='OFF'and m['historical_request_status']=='NOT_READ_NO_PROVEN_ATTEMPT_TIMESTAMP'and m['root_cause']=='NOT_ESTABLISHED_BY_METADATA_ALONE')
+    need(type(m['gaps'])is list and len(m['gaps'])<=64)
+    for x in m['gaps']:code(x)
+    need(type(m['configs'])is list and len(m['configs'])<=11)
+    for c in m['configs']:
+        keys(c,['path','sha256','bytes','uid','mode','symlink']);path(c['path']);need(re.fullmatch('[0-9a-f]{64}',c['sha256'])is not None);integer(c['bytes'],1,1048576);need(c['uid']==0);need(re.fullmatch('0o[0-7]{1,4}',c['mode'])is not None);flag(c['symlink'])
+    need(type(m['routes'])is list and len(m['routes'])in (0,3))
+    for index,r in enumerate(m['routes'],1):
+        keys(r,['route_id','method','path','status','runtime_request_sent','gaps'],['edge_scope','effective_authorization','logs','rewrite_or_return_controls','proxy','private_scope','private_logs','private_rewrite_or_return_controls'])
+        need(r['route_id']==index and r['path']==ROUTES[index-1]and r['method']=='GET'and r['runtime_request_sent']is False);enum(r['status'],['UNRESOLVED','STRUCTURAL_SCOPE_MAPPED_NOT_HTTP_PROOF']);need(type(r['gaps'])is list and len(r['gaps'])<=16)
+        for x in r['gaps']:code(x)
+        for k in ['edge_scope','private_scope']:
+            if k in r:
+                v=r[k];keys(v,['listen_port','location'],['server_name']);need(v['listen_port']==(443 if k=='edge_scope'else 18288));location(v['location'])
+                if'server_name'in v:need(v['server_name']=='xr-staging.pharmvr.cloud')
+        if'effective_authorization'in r:
+            a=r['effective_authorization'];keys(a,['classification','proxy_set_header_group_count','request_headers','rule_source','header_values_or_hashes_exported']);enum(a['classification'],['CLEAR','CLEAR_BY_REQUEST_HEADERS_OFF','DEFAULT_PRESERVE','EXPLICIT_PRESERVE','REPLACE']);integer(a['proxy_set_header_group_count'],0,1000);enum(a['request_headers'],['ON','OFF']);need(a['header_values_or_hashes_exported']is False)
+            if a['rule_source']is not None:keys(a['rule_source'],['file','line']);path(a['rule_source']['file']);integer(a['rule_source']['line'],1,200000)
+        for k in ['logs','private_logs']:
+            if k in r:
+                need(type(r[k])is list and len(r[k])<=16)
+                for item in r[k]:logrow(item)
+        for k in ['rewrite_or_return_controls','private_rewrite_or_return_controls']:
+            if k in r:
+                need(type(r[k])is list and len(r[k])<=128)
+                for item in r[k]:keys(item,['directive','file','line']);enum(item['directive'],['if','rewrite','return','try_files','error_page','__unresolved_include__']);path(item['file']);integer(item['line'],1,200000)
+        if'proxy'in r:
+            p=r['proxy'];keys(p,['port','address','forwarded_host_kind','destination_path_kind','destination_path']);integer(p['port'],1,65535);need(p['address']=='LOOPBACK');enum(p['forwarded_host_kind'],['XR_HOST','LOOPBACK_HOST']);enum(p['destination_path_kind'],['UNCHANGED','PREFIX_REPLACED']);need(p['destination_path']in ROUTES+('OUTSIDE_THREE_ROUTES_REDACTED',))
+def validate(row):
+    keys(row,['schema','status','observed_utc','config_pins_match','metadata','http_receipts','limits','historical_authenticated_failure']);need(row['schema']=='PHVR_STG01_W12_READONLY_DIAG_1');enum(row['status'],['W12_DIAGNOSIS_OBSERVED_UNPROVEN_CAUSE','W12_DIAGNOSIS_STOP_CONFIG_PINS']);utc(row['observed_utc']);flag(row['config_pins_match']);metadata(row['metadata'])
+    limits={'max_requests':6,'connect_timeout_seconds':3,'request_deadline_seconds':7,'log_content_bytes_read':0,'request_or_response_body_read':False,'auth_credentials_sent':False,'redirects_followed':False,'remote_config_writes':0,'STG01_activation':'HOLD','STG02':'HOLD','STG03':'HOLD','production':'HOLD','official_score':'OFF'}
+    need(row['limits']==limits and all(type(row['limits'][k])is type(v)for k,v in limits.items()));need(row['historical_authenticated_failure']=='NOT_RECONSTRUCTED_CURRENT_ROLLBACK_ANONYMOUS_ONLY')
+    need(type(row['http_receipts'])is list and len(row['http_receipts'])==(6 if row['config_pins_match']else 0))
+    cfg={c['path']:c['sha256']for c in row['metadata']['configs']};need(len(cfg)==len(row['metadata']['configs']))
+    pins={'/etc/nginx/sites-enabled/zzzz-phvr-staging-onepass-008.conf':'4914ff75cda0915257937cef0c790404a8a65dad8148e89d0c05ca21b67f75dc','/srv/pharmvr-staging-008/nginx.conf':'d340c930b3b9e6cb8eacf75e47a0ed415918627a4cfa26f3fc9f8706823da4bb'}
+    if row['config_pins_match']:need(all(cfg.get(p)==h for p,h in pins.items())and row['status']=='W12_DIAGNOSIS_OBSERVED_UNPROVEN_CAUSE')
+    else:need(row['status']=='W12_DIAGNOSIS_STOP_CONFIG_PINS')
+    for i,r in enumerate(row['http_receipts']):
+        keys(r,['route_id','method','path','layer','expected_status','expected_status_meaning','status','status_matches_desired_policy','challenge','content_type_class','request_sent','result','error_class','elapsed_ms','body_read','credentials_cookie_query_or_redirect','upstream_status_from_log']);need(r['route_id']==i//2+1 and r['path']==ROUTES[i//2]and r['method']=='GET'and r['layer']==('EDGE_HTTPS_443'if i%2==0 else'DIRECT_LOOPBACK_18288'));need(r['expected_status']==(200 if i//2==2 else 401)and r['expected_status_meaning']=='DESIRED_POLICY_ONLY_NOT_PROOF_OF_ROLLED_BACK_BASELINE');need(r['body_read']is False and r['credentials_cookie_query_or_redirect']is False and r['upstream_status_from_log']=='UNAVAILABLE_NOT_READ');flag(r['request_sent']);integer(r['elapsed_ms'],0,15000)
+        enum(r['challenge'],['UNAVAILABLE','ABSENT','BASIC','OTHER_REDACTED']);enum(r['content_type_class'],['UNAVAILABLE','ABSENT','HTML','JAVASCRIPT','OTHER_REDACTED']);enum(r['result'],['UNRESOLVED','HTTP_HEADERS_OBSERVED_NOT_AUTHENTICATED_PROOF'])
+        if r['status']is not None:integer(r['status'],100,599);need(r['status_matches_desired_policy']is(r['status']==r['expected_status']))
+        else:need(r['status_matches_desired_policy']is None)
+        if r['error_class']is not None:enum(r['error_class'],['TimeoutError','ConnectionRefusedError','ConnectionResetError','SSLCertVerificationError','SSLError','RemoteDisconnected','BadStatusLine','IncompleteRead','OSError','ValueError','OTHER_REDACTED'])
+    return row
+def no_duplicates(pairs):
+    result={}
+    for k,v in pairs:need(k not in result);result[k]=v
+    return result
+if __name__=='__main__':
+    try:
+        raw=sys.stdin.buffer.read(262145);need(0<len(raw)<=262144);row=json.loads(raw,object_pairs_hook=no_duplicates);validate(row);print(json.dumps(row,separators=(',',':')))
+    except Exception:print('{"validator_status":"REJECTED_NO_RAW_OUTPUT"}');sys.exit(2)

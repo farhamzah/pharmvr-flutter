@@ -1,0 +1,69 @@
+@php
+    $pageTitle = 'Rekap OBE draf R&D';
+    $topLabel = 'Ruang Dosen';
+    $activePage = 'roster';
+    $rosterUrl = route('teaching.index', ['kelas' => $cohort->id]);
+    $statuses = [
+        'not_assessed' => 'Belum dinilai', 'insufficient_evidence' => 'Bukti belum cukup',
+        'invalid_evidence' => 'Bukti tidak sah', 'technical_failure' => 'Kegagalan teknis',
+        'pending_review' => 'Menunggu tinjauan dosen', 'scored_draft' => 'Nilai draf',
+    ];
+@endphp
+@extends('teaching.layout')
+
+@push('teaching-styles')
+<style>
+    .tw-obe-class-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .85rem; margin-top: 1rem; }
+    .tw-obe-class-module { padding: .9rem; border: 1px solid var(--tw-line); border-radius: .65rem; min-width: 0; overflow-wrap: anywhere; }
+    .tw-obe-class-module span, .tw-obe-class-module a { display: block; margin-bottom: .35rem; }
+    .tw-obe-class-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .85rem; align-items: start; }
+</style>
+@endpush
+
+@section('content')
+    <nav class="tw-breadcrumb" aria-label="Jejak navigasi">
+        <ol><li><a href="{{ $rosterUrl }}">{{ $cohort->name }}</a></li><li aria-current="page">Rekap OBE draf</li></ol>
+    </nav>
+    <section class="tw-panel tw-obe-class-title">
+        <div>
+            <h1>Rekap OBE draf R&D</h1>
+            <p>{{ $cohort->name }} · {{ count($classroom['modules']) }} Sub-CPMK</p>
+            <p class="tw-muted">Kelas latihan teknis. Nilai akademik resmi belum tersedia.</p>
+        </div>
+        @if($classroom['learners'])
+            <a class="tw-btn secondary" href="{{ route('teaching.rnd-obe.export', $cohort) }}">Unduh rekap CSV</a>
+        @endif
+    </section>
+    @forelse($classroom['learners'] as $learner)
+        <section class="tw-panel" aria-labelledby="tw-obe-learner-{{ $learner['student_id'] }}">
+            <h2 id="tw-obe-learner-{{ $learner['student_id'] }}">{{ $learner['name'] }}</h2>
+            <p>Penugasan aktif · RPS versi ID {{ $learner['scope']['rps_version_id'] }} · Revisi {{ $learner['scope']['assignment_revision'] }}</p>
+            <p>
+                {{ $learner['aggregate']['earned_criteria'] }}/{{ $learner['aggregate']['required_criteria'] }} kriteria sudah memiliki nilai draf.
+                @if($learner['aggregate']['draft_points'] === null) Agregat produk belum lengkap.
+                @else Agregat draf {{ number_format($learner['aggregate']['draft_points'], 2, ',', '.') }}/100.
+                @endif
+            </p>
+            <div class="tw-obe-class-grid" aria-label="Progres aktivitas dan nilai draf per Sub-CPMK">
+                @foreach($learner['modules'] as $module)
+                    @php($progress = $module['activity_progress'])
+                    <article class="tw-obe-class-module">
+                        <a href="{{ route('teaching.rnd-obe', ['cohort' => $cohort, 'student' => $learner['student_id'], 'modul' => $module['id']]) }}#tw-obe-selected">
+                            <strong>{{ $module['id'] }}</strong> {{ $module['title'] }}
+                        </a>
+                        <span>{{ $progress['completed_count'] }}/{{ $progress['case_count'] }} kasus aktivitas selesai</span>
+                        @if($progress['unavailable_count'] > 0)
+                            <span>{{ $progress['unavailable_count'] }} progres kasus belum dapat dibaca</span>
+                        @endif
+                        <span>{{ $statuses[$module['assessment_status']] }}</span>
+                        @if($module['draft_points'] !== null)
+                            <span>{{ number_format($module['draft_points'], 2, ',', '.') }}/100 poin draf</span>
+                        @endif
+                    </article>
+                @endforeach
+            </div>
+        </section>
+    @empty
+        <section class="tw-panel"><p>Belum ada mahasiswa dengan izin latihan teknis yang aktif di kelas ini.</p></section>
+    @endforelse
+@endsection

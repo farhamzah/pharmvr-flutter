@@ -1,0 +1,155 @@
+"""Seal candidate bytes, exact verification receipts, and the source delta."""
+
+from hashlib import file_digest, sha256
+import json
+from pathlib import Path
+import re
+import zipfile
+
+qa = Path(__file__).resolve().parent
+root = qa.parent
+w11 = root.parent / "PharmVR-P1-Wave11-20261130"
+w9_android = root.parent / "PharmVR-P1-Wave9-20261130" / "student-app" / "android-source"
+release = root / "release"
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def pin(path):
+    return {"path": path.relative_to(root).as_posix(), "sha256": digest(path), "bytes": path.stat().st_size}
+
+
+def write(path, data):
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def files(base, included=None):
+    ignored = {"node_modules", "vendor", ".dart_tool", ".gradle", ".git", "runtime", "build", ".kotlin",
+               "storage", ".flutter-plugins-dependencies", "local.properties", "key.properties", "google-services.json",
+               ".env", ".env.local"}
+    entries = {}
+    items = base.iterdir() if included is None else (base / item for item in included)
+    for item in items:
+        candidates = item.rglob("*") if item.is_dir() else [item]
+        for file in candidates:
+            parts = file.relative_to(base).parts
+            if not file.is_file() or set(parts) & ignored or file.suffix in (".jks", ".keystore", ".apk", ".aab", ".pyc"):
+                continue
+            entries[file.relative_to(base).as_posix()] = {"sha256": digest(file), "bytes": file.stat().st_size}
+    return dict(sorted(entries.items()))
+
+
+def aggregate(mapping):
+    return sha256("".join(f"{item['sha256']}  {name}\n" for name, item in sorted(mapping.items())).encode()).hexdigest()
+
+
+component_roots = {"normal": "release/normal-r02/dist", "learning": "release/stg-01-xr-r02/dist",
+                   "assessment": "release/stg-02-xr-r02/dist", "student": "release/stg-03-student/dist"}
+builds = {}
+manifest_dir = release / "manifests"
+manifest_dir.mkdir(exist_ok=True)
+for name, relative in component_roots.items():
+    dist = root / relative
+    table = files(dist)
+    assert "index.html" in table
+    artifact = manifest_dir / (name + ".json")
+    write(artifact, table)
+    if name != "student":
+        match = re.search(r'<script type="module"[^>]*src="/([^"]+\.js)"', (dist / "index.html").read_text(encoding="utf-8"))
+        assert match and match[1] in table
+        entry = match[1]
+    else:
+        entry = "main.dart.js"
+    scripts = [row["bytes"] for key, row in table.items() if key.endswith(".js")]
+    builds[name] = {"root": relative, "files": len(table), "aggregate": aggregate(table), "index": table["index.html"],
+                    "entry": entry, "entry_pin": table[entry], "max_js_chunk_bytes": max(scripts), "inventory": pin(artifact)}
+
+apk = root / "student-app" / "PharmVR-Student-Android-Wave12-Staging-build14.apk"
+with zipfile.ZipFile(apk) as opened:
+    assert opened.testzip() is None
+    blob = opened.read("assets/flutter_assets/kernel_blob.bin")
+    markers = ["PHVR_RND_OBE_DRAFT_1", "Lihat OBE draf R&D", "/scene/rnd-machine-explorer",
+               "https://api-staging.pharmvr.cloud/api/v1", "https://xr-staging.pharmvr.cloud"]
+    assert all(value.encode() in blob for value in markers)
+    abis = [name.split("/")[1] for name in opened.namelist() if name.endswith("/libflutter.so")]
+
+sources = {}
+deltas = []
+roots = [
+    ("xr", root / "xr", w11 / "xr", ["src", "public", "assets-source", "package.json", "package-lock.json",
+                                     "vite.config.ts", "tsconfig.json", "tsconfig.node.json", "index.html"]),
+    ("laravel", root / "backend-main/app", w11 / "backend-main/app", None),
+    ("student_web", root / "student-app/web-source", w11 / "student-app/web-source", ["lib","web","assets","pubspec.yaml","pubspec.lock"]),
+    ("student_android", root / "student-app/android-source", w9_android, ["lib","android","assets","pubspec.yaml","pubspec.lock"]),
+    ("academic", root / "content", w11 / "content", None),
+]
+for label, candidate, parent, filter_items in roots:
+    current, previous = files(candidate, filter_items), files(parent, filter_items)
+    tree = manifest_dir / f"source-{label}.json"
+    write(tree, current)
+    sources[label] = {"root": candidate.relative_to(root).as_posix(), "parent": str(parent), "files": len(current),
+                      "aggregate": aggregate(current), "parent_aggregate": aggregate(previous), "inventory": pin(tree)}
+    for name in sorted(current.keys() | previous.keys()):
+        if current.get(name) != previous.get(name):
+            deltas.append({"component":label,"path":(candidate / name).relative_to(root).as_posix(),
+                           "before":previous.get(name),"after":current.get(name)})
+write(root / "W12-SOURCE-DELTA.json", deltas)
+
+schema = files(root / "backend-main/app/database/migrations")
+write(manifest_dir / "mariadb-schema.json", schema)
+lineage = Path("backend-main/app/app/Services/RndPilot/DraftObeScoring.php")
+assert digest(root / lineage) == digest(w11 / lineage), "Latest Wave 11 scoring lineage was changed."
+review = qa / "W12-INTEGRATED-RELEASE.json"
+review_result = load(review) if review.is_file() else {}
+matched = review_result.get("inputs") == {name:build["aggregate"] for name, build in builds.items()}
+if review_result.get("status") == "PASS" and not matched:
+    raise RuntimeError("Integrated PASS receipt belongs to another build.")
+verification = {}
+for relative in [
+    "qa/W12-INTEGRATED-RELEASE.json", "qa/W12-EQUIPMENT-CONTROLS.json", "qa/W12-PEDAGOGICAL-ACCEPTANCE.json",
+    "qa/W12-TRACKER-41-ALAT.json", "qa/W11-XR-DEVICE-MECHANISMS.json",
+    "backend-main/qa/W12-SCORING-QUALITY.json", "backend-main/qa/W11-native-result.json", "backend-main/qa/W12-STAGING-OBE-CONTRACT.json",
+    "release/d/PACKAGE-RECEIPT.json",
+]:
+    path = root / relative
+    if path.is_file():
+        verification[relative] = pin(path)
+
+result = {
+    "schema": "PHVR_WAVE12_INTEGRATED_RELEASE_1",
+    "status": "PASS_SCOPED_INTEGRATED_BROWSER" if review_result.get("status") == "PASS" and matched else "LOCAL_CANDIDATE_VERIFICATION_INCOMPLETE",
+    "baseline": "Wave 11 qualified local; Android platform sources from previously verified build 13",
+    "compiled": builds,
+    "android": pin(apk) | {"version_code":14, "package":"com.pharmvr.app.staging","debug":True,"abis":abis,
+                           "verified_markers":markers,"physical_tested":False,
+                           "signer_sha256":"28e270c62ce7a791dbaaf648cd3837cbcbda383c0e1bfb16b3c770e950d9c7f7"},
+    "sources": sources,
+    "source_delta": pin(root / "W12-SOURCE-DELTA.json"),
+    "mariadb_schema": pin(manifest_dir / "mariadb-schema.json") | {"migrations":len(schema), "aggregate":aggregate(schema), "new_migrations":False},
+    "retained_lineage": pin(root / lineage),
+    "academic_registry": [pin(root / file) for file in [
+        "content/PHVR-PEDAGOGICAL-TRACEABILITY-R01.json",
+        "xr/src/features/rd-wave6-activities/caseIdentity.ts",
+        "backend-main/app/resources/obe/rnd-draft-criteria.v1.json",
+        "backend-main/app/resources/obe/rnd-draft-scoring.v1.php",
+        "backend-main/app/resources/obe/PHVR-SYNTHETIC-SCIENTIFIC-MODELS.json",
+    ]],
+    "preview_ingress": [pin(root / file) for file in ["qa/release-host.cjs", "release/INGRESS-WAVE12.md"]],
+    "build_recipes": [pin(root / file) for file in ["qa/build-wave6-xr.ps1","qa/W12-build-student.ps1","START-WAVE12-REVIEW.ps1"]],
+    "flags": {"xr_profile":"AUTHENTICATED_STAGING","learning_reviewer_artifacts_separated":True,
+              "student_internal_draft_enabled":True,"student_default_draft_enabled":False,
+              "private_staging_service_default":False,"official_academic_score":False,
+              "research_candidates":["S05","S06","S07","S10"],"research_selected":[]},
+    "stage": {"STG-01":"HOLD_PENDING_DIAGNOSTIC_AND_ACTIVATION_APPROVAL","STG-02":"HOLD","STG-03":"HOLD","Production":"HOLD"},
+    "compiled_browser_input_match": matched,
+    "receipts": verification,
+}
+write(release / "RELEASE-MANIFEST.json", result)
+print(result["status"], [(key, value["files"]) for key, value in builds.items()])

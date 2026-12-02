@@ -1,0 +1,102 @@
+/// Local synthetic read model shared by future Student Web and Android UIs.
+/// The consumer must use the app's authenticated client and session boundaries.
+final class RndPilotOwnResult {
+  const RndPilotOwnResult._({
+    required this.id,
+    required this.mode,
+    required this.stage,
+    required this.onHold,
+    required this.criteria,
+    this.lotId,
+    this.granuleSampleId,
+    this.comparisonSampleId,
+  });
+
+  final String id;
+  final String mode;
+  final String stage;
+  final bool onHold;
+  final String? lotId;
+  final String? granuleSampleId;
+  final String? comparisonSampleId;
+  final Map<String, RndPilotCriterion> criteria;
+
+  factory RndPilotOwnResult.fromResponse(
+    Object? body, {
+    required String requestedTrial,
+  }) {
+    final envelope = _map(body);
+    final data = _map(envelope['data']);
+    if (envelope['success'] != true ||
+        data['id']?.toString() != requestedTrial ||
+        data['dataset_kind'] != 'SYNTHETIC' ||
+        data['official_grade_available'] != false ||
+        data['viewer_role'] != 'student' ||
+        data['hold'] is! bool) {
+      throw const FormatException('Hasil latihan tidak sesuai dengan sesi.');
+    }
+    final mode = _text(data['mode']);
+    if (!const {'training', 'practice', 'assessment'}.contains(mode)) {
+      throw const FormatException('Mode latihan tidak dikenali.');
+    }
+    final raw = _map(data['criteria']);
+    final known = <String, RndPilotCriterion>{};
+    for (final entry in raw.entries) {
+      final id = entry.key;
+      if (!RegExp(r'^S0[56]-R0[1-5]$').hasMatch(id)) {
+        throw const FormatException('ID kriteria latihan tidak dikenali.');
+      }
+      known[id] = RndPilotCriterion._parse(_map(entry.value));
+    }
+    if (known.length != 10 ||
+        mode != 'assessment' && known.values.any((item) => item.points != null)) {
+      throw const FormatException('Cakupan penilaian latihan tidak sesuai.');
+    }
+    return RndPilotOwnResult._(
+      id: requestedTrial,
+      mode: mode,
+      stage: _text(data['stage']),
+      onHold: data['hold'] as bool,
+      lotId: _optionalText(data['lot_id']),
+      granuleSampleId: _optionalText(data['sample_id']),
+      comparisonSampleId: _optionalText(data['comparison_sample_id']),
+      criteria: Map.unmodifiable(known),
+    );
+  }
+}
+
+final class RndPilotCriterion {
+  const RndPilotCriterion._(this.label, this.maxPoints, this.status, this.points);
+
+  final String label;
+  final num maxPoints;
+  final String status;
+  final num? points;
+
+  static RndPilotCriterion _parse(Map<String, Object?> row) {
+    final max = row['max_points'];
+    final points = row['points'];
+    final status = _text(row['status']);
+    if (max is! num ||
+        !max.isFinite ||
+        max <= 0 ||
+        !const {'pending', 'draft_auto', 'draft_reviewed'}.contains(status) ||
+        (status == 'pending') != (points == null) ||
+        (points != null && (points is! num || !points.isFinite || points < 0 || points > max))) {
+      throw const FormatException('Nilai kriteria latihan tidak valid.');
+    }
+    return RndPilotCriterion._(_text(row['label']), max, status, points as num?);
+  }
+}
+
+Map<String, Object?> _map(Object? value) {
+  if (value is Map<String, Object?>) return value;
+  throw const FormatException('Format hasil latihan tidak dikenali.');
+}
+
+String _text(Object? value) {
+  if (value is String && value.isNotEmpty) return value;
+  throw const FormatException('Informasi latihan tidak lengkap.');
+}
+
+String? _optionalText(Object? value) => value == null ? null : _text(value);

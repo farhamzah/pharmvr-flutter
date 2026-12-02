@@ -1,0 +1,166 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+/** Reproducible models for invented teaching samples. Their values are not acceptance limits. */
+final class Wave10Models
+{
+    public const DOE_REVISION = 'S14-TWO-FACTOR-SIM-1';
+
+    public static function reading(string $ref, string $sample, string $method, string $source, array $raw,
+        array $results, ?string $formula, array $refs, ?string $invalidReason = null): array
+    {
+        return [
+            'resultRef' => $ref,
+            'sampleId' => $sample,
+            'methodRevision' => $method,
+            'source' => $source,
+            'datasetKind' => 'SYNTHETIC',
+            'raw' => $raw,
+            'results' => $results,
+            'formula' => $formula,
+            'eventRefs' => array_values(array_unique($refs)),
+            'valid' => $invalidReason === null,
+            'invalidReason' => $invalidReason,
+        ];
+    }
+
+    public static function quantity(int|float $value, string $unit = 'SIM_INDEX'): array
+    {
+        return ['value' => $value, 'unit' => $unit];
+    }
+
+    public static function qc(array $run, array $view, string $id, bool $confirmed, ?array $prior): array
+    {
+        [$form, $method, $anchor] = $run;
+        $row = $view['rows'][$anchor];
+        $sample = $view['lot'] . '-' . strtoupper($form);
+        [$revision, $raw, $results, $formula] = match ($method) {
+            'visual' => ['VISUAL', ['inspected' => self::quantity(6, 'count'), 'marks' => self::quantity($form === 'tablet' ? 1 : 2, 'count')],
+                ['marked' => self::quantity(round(($form === 'tablet' ? 1 : 2) / 6 * 100, 2), '%')], '100 × marks / inspected'],
+            'mass' => self::mass($form),
+            'hardness' => ['FORCE', ['recordedPeak' => self::quantity($row['input']->value, 'N')],
+                ['breakingForce' => self::quantity($row['input']->value, 'N')], 'breakingForce = recordedPeak'],
+            'thickness' => ['THICKNESS', ['gapClosed' => self::quantity(0.14, 'mm'),
+                'gapAtSample' => self::quantity(round(3.1 + $row['input']->value / 100, 2), 'mm')],
+                ['thickness' => self::quantity(round(3.1 + $row['input']->value / 100 - 0.14, 2), 'mm')],
+                'thickness = gapAtSample − gapClosed'],
+            'friability' => ['FRIABILITY', ['initialMass' => self::quantity(20, 'g'), 'finalMass' => self::quantity($row['input']->value, 'g')],
+                ['massLoss' => self::quantity(round(100 * (20 - $row['input']->value) / 20, 2), '%')],
+                '100 × (initialMass − finalMass) / initialMass'],
+            'disintegration' => ['DISINT', ['start' => self::quantity(0, 's'), 'endpoint' => self::quantity($form === 'tablet' ? 305 : 342, 's')],
+                ['elapsed' => self::quantity($form === 'tablet' ? 305 : 342, 's')], 'elapsed = endpoint − start'],
+        };
+        $reading = self::reading($id, $sample, 'S09-SIM-' . $revision . '-1', 'INSTRUMENT_OBSERVATION', $raw,
+            $results, $formula, [$row['event_id'], $id], $confirmed ? null : 'METHOD_CONDITIONS_UNCONFIRMED');
+        return $reading + ['formId' => $form, 'methodId' => $method, 'originalRef' => $prior['resultRef'] ?? null];
+    }
+
+    private static function mass(string $form): array
+    {
+        $tablet = $form === 'tablet';
+        $gross = $tablet ? [201, 198, 204] : [309, 313, 307];
+        $tare = $tablet ? [0, 0, 0] : [78, 79, 78];
+        $mean = round((array_sum($gross) - array_sum($tare)) / count($gross), 2);
+
+        return [
+            $tablet ? 'TABLET-MASS' : 'CAPSULE-NET-FILL',
+            ['unitGrossMg' => $gross, 'unitTareMg' => $tare],
+            ['meanNetMass' => self::quantity($mean, 'mg')],
+            'Σ(unitGrossMg − unitTareMg) / number of units',
+        ];
+    }
+
+    public static function dissolution(string $form, array $values, array $view, string $id, ?array $prior): array
+    {
+        $rows = $view['rows'];
+        $times = [$rows['first']['input']->value, $rows['second']['input']->value];
+        $method = 'S12-SIM-' . strtoupper($form) . '-' . strtoupper($values['methodId']) . '-1';
+        $sample = $view['lot'] . '-' . strtoupper($form);
+        $gain = ['tablet' => 11.0, 'capsule' => 12.5, 'granule' => 15.0][$form]
+            + ($values['methodId'] === 'paddle' ? 0.6 : 0);
+        $invalid = match (true) {
+            !$values['conditionsConfirmed'] => 'METHOD_CONDITIONS_UNCONFIRMED',
+            $times[1] <= $times[0] => 'SAMPLE_TIMES_NOT_INCREASING',
+            default => null,
+        };
+        $raw = ['apparatus' => $values['methodId'], 'form' => $form, 'blankSignal' => self::quantity(0.03, 'AU'),
+            'referenceSignal' => self::quantity(1.03, 'AU'), 'fixtureGain' => self::quantity($gain)];
+        $points = [];
+        foreach (['first', 'second'] as $index => $anchor) {
+            $min = $times[$index];
+            $signal = round(0.03 + 1 - exp(-$gain * $min / 100), 4);
+            $profile = round(100 * ($signal - 0.03) / (1.03 - 0.03), 2);
+            $points[] = [
+                'resultRef' => $id . '-' . ($index + 1), 'elapsedMs' => $rows[$anchor]['evidence']['elapsed_ms'],
+                'scheduledTime' => self::quantity($min, 'min'), 'signal' => self::quantity($signal, 'AU'),
+                'profile' => self::quantity($profile), 'eventRef' => $rows[$anchor]['event_id'],
+            ];
+        }
+
+        return self::reading($id, $sample, $method, 'INSTRUMENT_OBSERVATION', $raw, ['points' => $points],
+            'Signal = blank + 1 − exp(−fixtureGain × minute / 100). SIM_INDEX = 100 × (signal − blank) / (reference − blank).',
+            [$rows['method']['event_id'], $rows['load']['event_id'], ...array_column($points, 'eventRef'), $id], $invalid)
+            + ['formId' => $form, 'originalRef' => $prior['resultRef'] ?? null];
+    }
+
+    public static function doeRun(string $slot, array $design, array $view, string $id): array
+    {
+        [, $x, $y, $anchor] = Wave10OperatorForms::DOE_SLOTS[$slot];
+        if ($slot === 'confirm_1') {
+            $preset = (int) $view['rows']['confirm']['input']->value;
+            $x = ($preset - 4) / 4 + 0.125;
+            $y = -$x / 2;
+        }
+        [$first, $second] = array_map(static fn (string $factor): float => [
+            'blend' => 4.5, 'compression' => -6.0, 'feed' => 3.0,
+        ][$factor], $design['values']['factorIds']);
+        $perturbation = ['centre_1' => -0.8, 'centre_2' => 0, 'centre_3' => 0.8, 'confirm_1' => 0.45][$slot] ?? 0;
+        $observed = round(55 + $first * $x + $second * $y + 1.25 * $x * $y + $perturbation, 4);
+
+        return self::reading($id, $view['lot'] . '-' . strtoupper($slot), self::DOE_REVISION, 'INSTRUMENT_OBSERVATION',
+            ['slot' => $slot, 'factorIds' => $design['values']['factorIds'], 'codedA' => $x, 'codedB' => $y],
+            ['response' => self::quantity($observed)],
+            'Synthetic response model uses coded factors, their interaction, and an independent fixture perturbation.',
+            [$design['event_id'], $view['rows'][$anchor]['event_id'], $id]);
+    }
+
+    public static function doeFit(array $runs, array $view): array
+    {
+        $factorial = [];
+        foreach (['factorial_ll', 'factorial_lh', 'factorial_hl', 'factorial_hh'] as $slot) {
+            $factorial[] = $runs[$slot]['results']['response']['value'];
+        }
+        [$ll, $lh, $hl, $hh] = $factorial;
+        $intercept = array_sum($factorial) / 4;
+        $a = (-$ll - $lh + $hl + $hh) / 4;
+        $b = (-$ll + $lh - $hl + $hh) / 4;
+        $ab = ($ll - $lh - $hl + $hh) / 4;
+        $center = [];
+        foreach (['centre_1', 'centre_2', 'centre_3'] as $slot) {
+            $center[] = $runs[$slot]['results']['response']['value'];
+        }
+        $mean = array_sum($center) / 3;
+        $sd = sqrt(array_sum(array_map(static fn (float $value): float => ($value - $mean) ** 2, $center)) / 2);
+        $results = [
+            'factorAEffect' => self::quantity(2 * $a), 'factorBEffect' => self::quantity(2 * $b),
+            'interactionEffect' => self::quantity(2 * $ab), 'centerMean' => self::quantity(round($mean, 4)),
+            'centerSampleSd' => self::quantity(round($sd, 4)),
+        ];
+        $formula = 'Effects = mean(response at +1) − mean(response at −1). Center SD = sqrt(sum((yi − centerMean)^2) / (3 − 1)).';
+        if (isset($runs['confirm_1'])) {
+            $confirmation = $runs['confirm_1'];
+            ['codedA' => $x, 'codedB' => $y] = $confirmation['raw'];
+            $prediction = round($intercept + $a * $x + $b * $y + $ab * $x * $y, 4);
+            $results += ['confirmationPrediction' => self::quantity($prediction),
+                'confirmationResidual' => self::quantity(round($confirmation['results']['response']['value'] - $prediction, 4))];
+            $formula .= ' Prediction = intercept + a×x + b×y + ab×x×y. Residual = observed − prediction.';
+        }
+
+        return self::reading($view['rows']['effects']['event_id'], $view['lot'], self::DOE_REVISION, 'SERVER_DERIVATION',
+            ['runRefs' => array_column($runs, 'resultRef')], $results, $formula,
+            [$view['rows']['effects']['event_id'], ...array_column($runs, 'resultRef')]);
+    }
+}

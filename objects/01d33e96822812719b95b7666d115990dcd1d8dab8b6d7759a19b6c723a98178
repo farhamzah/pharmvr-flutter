@@ -1,0 +1,31 @@
+const assert=require('node:assert/strict');
+module.exports=async function checkIdle({browser,host,principal,browserContext,enterXr,showPoint,origins,pagePaths,captureBayCadence,readPose,checkpoint,inputs,write}){
+  const measurements=[];
+  for(const revision of ['AWAL','AKHIR']){
+    host.compareIdle(revision==='AWAL');
+    const context=await browserContext(browser);
+    try{
+      await context.addCookies([host.cookie('learning')]);
+      const page=await context.newPage();
+      const observer=require('./b01-react-idle.cjs');
+      await observer.install(page);
+      await enterXr(page,'learning',principal);
+      await showPoint(page,origins.xr+pagePaths.learning,'panorama');
+      await page.bringToFront();
+      await page.evaluate(()=>new Promise(resolve=>{
+        let count=0;
+        function warm(){if(++count>=30)resolve();else requestAnimationFrame(warm);}
+        requestAnimationFrame(warm);
+      }));
+      const pose=await readPose(page);
+      const idle=await observer.measure(page,()=>captureBayCadence(page,'B01-TEMPO-DIAM-'+revision,'Panorama Ruang 04'));
+      assert.deepEqual(await readPose(page),pose);
+      await page.keyboard.down('ArrowRight');
+      try{await page.waitForFunction(y=>Math.abs(Number(document.querySelector('[data-rd-host]').dataset.rdPose.split(',')[2])-y)>.16,pose[2],{timeout:6500});}
+      finally{await page.keyboard.up('ArrowRight');}
+      measurements.push({revision,pose,after_turn:await readPose(page),...idle});
+      checkpoint('panorama_idle_and_live_camera_turn_'+revision.toLowerCase());
+    }finally{await context.close();}
+  }
+  write('B01-CADENCE-COMPARISON',{status:'PASS',inputs,measurements,scope:'Dua build Ruang 04 diputar bergantian dalam Chrome lokal pada sudut sama. Interval layar mencakup beban komputer.'});
+};

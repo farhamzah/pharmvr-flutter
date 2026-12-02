@@ -1,0 +1,7 @@
+$ErrorActionPreference='Stop'
+$PSModuleAutoLoadingPreference='None'
+$dir=[IO.Path]::GetDirectoryName($PSCommandPath)
+$tokens=$null;$errors=$null
+[void][Management.Automation.Language.Parser]::ParseFile([IO.Path]::Combine($dir,'OWNER-FOLLOWUP-READONLY.ps1'),[ref]$tokens,[ref]$errors)
+if($errors.Count -ne 0){throw 'FOLLOWUP_WRAPPER_PARSE_FAILED'}
+[Console]::WriteLine('LOCAL_WRAPPER_PARSE_PASS_NO_EXECUTION')

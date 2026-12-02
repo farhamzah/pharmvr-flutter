@@ -1,0 +1,143 @@
+from pathlib import Path
+from hashlib import sha256
+from collections import Counter
+import json
+import openpyxl
+from reference_d import refs,columns
+ROOT=Path(__file__).resolve().parent
+PARENT=ROOT.parent
+MASTER=Path('C:/Users/farha/Downloads/PharmVR-Master-Wave14-R03-C-2026-12-02.xlsx')
+EXPECTED='ab2f5feff3b7d6608e22f86436cbc4a6d674033ee99472c58b81f1e79c8d4564'
+def pin(p): return sha256(p.read_bytes()).hexdigest()
+def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))
+def save(p,v):p.write_text(json.dumps(v,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+def rows(w,n):return list(w[n].values)
+def approved_status(j):
+    return str(j.get('status',j.get('result','Status belum dinyatakan')))
+stage=[
+ ['D01','01 · Formulation Design & QbD','S01, S14','Catat brief, target pasien/produk dalam skenario, QTPP dan CQA. Pilih bahan, CMA dan CPP. Tentukan dua faktor, model dan hipotesis respons sebelum eksperimen.','Empat titik faktorial, tiga ulangan titik tengah; bandingkan efek dan estimasi variasi. Simpan prediksi sebelum run konfirmasi terpisah. Keputusan kembali ke ELN dengan alasan dan versi formula.','Model sintetis. Komposisi, inferensi proses dan desain ruang memerlukan penelaahan masing-masing.'],
+ ['D02','02 · Preformulation & Characterization','S01, S02, S04, S06','Terima dan identifikasi dua lot pada setiap hubungan API–API, API–eksipien dan produk–kemasan. Dokumentasikan preparasi dan paparan.','Masing-masing pasangan mempunyai blanko, komponen A/B, campuran awal dan terpapar. Bandingkan DSC dan ATR-FTIR di dalam dataset D-COMP-SYN/1. Catat hipotesis alternatif dan pengujian lanjutan.','Satu pergeseran transisi atau pita belum membuktikan inkompatibilitas. Pemeriksaan ortogonal dan kestabilan berbasis bahan aktual memerlukan studi.'],
+ ['D03','03 · Formulation Laboratory','S03, S13','Timbang, campurkan, ambil sampel dan bagi pulvis/pulveres. Bandingkan konsistensi bagian dengan mempertimbangkan lokasi sampel dan cara pembagian. Pilih basis untuk suppositoria/ovula.','Rekam penimbangan dan kehilangan, urutan leleh/campur, pengisian dan identitas 10 rongga, pendinginan dan evaluasi hasil per unit. Lacak versi data dan kondisi penyimpangan.','Kapasitas massa mold bergantung basis, bentuk dan displacement. Parameter latihan dan bahan model tidak menetapkan prosedur atau batas mutu nyata.'],
+ ['D04','Review pengembangan lintas ruang','Modul sesuai proyek, terutama S01, S02, S03, S05, S06, S09, S12, S13, S14','Tentukan keputusan desain dengan pilihan bukti yang cocok. Rujuk formula, lot Pilot, alikuot LIMS, pengujian dan hasil yang dihasilkan pada lot yang sama.','Simpan alasan mempertahankan/mengubah formula serta ID hasil dan keputusan. Bedakan latihan modular, eksperimen sintetik dan catatan observasi Pilot lokal.','Keputusan ilmiah dalam ELN lokal. Validasi ahli, penelitian, rilis QA dan penulisan nilai resmi punya otoritas tersendiri.']]
+paths={
+'S01':('D01/D02','Dari tujuan produk ke atribut mutu dan pemilihan bahan; jelaskan fungsi setiap bahan pada versi formula.','Brief, formula-version, QTPP, CQA, lot bahan dan alasan.'),
+'S02':('D02','Uji tiga kelompok pasangan lengkap dengan blanko, komponen, sebelum/sesudah paparan dan penjelasan lanjutan.','ID studi dan kedua lot, kurva dan spektrum, kontrol serta alasan.'),
+'S03':('D03','Bandingkan pulvis/pulveres, urutan pencampuran, lokasi sampel dan pembagian dosis.','Formula, massa, selisih, posisi sampling dan catatan pembagian.'),
+'S04':('D02 ↔ Pilot','Gunakan karakter ukuran bahan sebagai data awal untuk percobaan reduksi ukuran bila skenario menuntutnya.','Rujukan metode/lot. Kompetensi operasi mill tetap pada modul Pilot.'),
+'S05':('D04 ↔ Pilot','Hubungkan trial granulasi yang relevan dengan formula, lot dan perubahan produk.','Buku Pilot dan alokasi sampel terkait proyek; bukti operasi tetap pada modul S05.'),
+'S06':('D02/D04 ↔ Ruang 05','Ukur tiap pasangan serbuk–granul pada empat kelompok dan cocokkan metode, satuan dan interpretasi.','R03-D-C-MEASUREMENT/1; kandidat S06-R04/R05.'),
+'S07':('D04 ↔ Pilot','Gunakan lot tablet yang relevan pada review desain dan dokumentasikan asalnya.','Rujukan hasil B07/C; D tidak mengganti bukti pembuatan tablet.'),
+'S08':('D04 ↔ Pilot','Hubungkan lot kapsul dan hasil pengukuran yang sesuai pada review bila diperlukan.','Rujukan hasil B07/C; bukti operasi kapsul berada pada modul S08.'),
+'S09':('D04 ↔ Ruang 05','Inspeksi visual per unit dan ukur dengan sedikitnya lima keluarga metode berbeda secara keseluruhan, mencakup tablet serta kapsul.','Temuan per unit, pola variasi dan alasan. Metode berulang dihitung satu keluarga.'),
+'S10':('D04 ↔ Pilot','Bila CQA terkait salut, pertimbangkan catatan proses dan hasil pengukuran pada inti atau produk salut.','Rujukan lot dan metode B07/C. Tidak ada tambahan bobot atau syarat wajib.'),
+'S11':('D02/D04 ↔ Pilot','Bila studi menyangkut partikel, telaah asal fraksi, pengamatan dan hasil sesuai metodenya.','Rujukan Pilot dan Ruang 05; operasi pembuatan tetap di modul sendiri.'),
+'S12':('D04 ↔ Ruang 05','Gunakan tablet dan kapsul sebagai praktik utama serta granul sebagai pembanding wajib.','Tiga profil sah, kondisi, volume dan alikuot terkoreksi.'),
+'S13':('D03','Bandingkan dua bentuk dan basis. Hubungkan kebutuhan bahan, pengisian 10 rongga, pendinginan serta hasil.','ID trial, model normal/deviasi, hasil per rongga dan alasan ilmiah.'),
+'S14':('D01/D04','Bangun hubungan QTPP–CQA–CMA/CPP, susun risiko, efek percobaan, konfirmasi independen dan strategi kontrol.','Kode model, versi, prediksi, confirmation run terpisah dari fitting dan refleksi.') }
+foundations=[
+['RPS–OBE','Pilih modul dan indikator sesuai brief; rumuskan argumen dari tindakan mahasiswa.','Periksa ID kriteria, bukti dan otoritas, serta versi data pada S06/S09/S12.','Master memuat 14×5 hubungan existing. Pemetaan D menambah lokasi bukti usulan, tanpa perubahan skor.'],
+['CAMIL','Garis pandang ke pan, kristal dan cetakan; pilih urutan pemeriksaan di meja yang relevan.','Periksa keterbacaan, kontrol, orientasi dan beban pada satu tugas setiap kali.','Kehadiran fitur berbeda dari hasil validasi immersion, beban kognitif dan kenyamanan.'],
+['TPACK','Pakai kurva sintetik untuk perbandingan terkontrol dan DoE untuk berpikir kausal; tiap alat melayani pertanyaan formulasi.','Periksa argumen alternatif, kontrol, model dan batas data tiap trial.','Pengampu menilai kesesuaian representasi, aktivitas dan keterukuran kompetensi.'],
+['Cognitive Apprenticeship','Modeling dan coaching di Training, scaffolding lalu fading di Practice, articulation saat justifikasi, reflection lewat ELN, exploration di Explorer.','Saat Assessment, periksa bahwa Vira/HUD hanya mengarahkan kemampuan kontrol dan tidak memberi jawaban tugas.','Rekaman interaksi teknis berbeda dari keberhasilan belajar, transfer dan efektivitas model.'],
+['CPOB/GMP','Hubungkan identitas, status bahan/alat, kebersihan, sampling, penyimpangan dan review ke tujuan trial R&D.','Periksa log versi, alikuot dan keterlacakan keputusan. Hindari menggabungkan lot yang tak serasi.','GMP sebagai prinsip dokumentasi dan kendali riset. Sertifikasi, kelulusan produk dan keputusan QA belum dibuktikan.']]
+stages_dec=[
+('D01','Ahli formulasi/pengampu','Kelayakan dua faktor, respons sintetis, interpretasi risiko dan konfirmasi untuk S14.','Menunggu penilaian dan keputusan tertulis.'),
+('D02','Ahli analitik/pengampu','Kelayakan blanko, komponen dan pasangan terpapar, serta argumen alternatif pada DSC/ATR-FTIR.','Menunggu penelaahan ilmiah dan batas interpretasi.'),
+('D03','Ahli formulasi/Owner visual','Geometri cetakan dua bentuk, penggunaan basis dan kondisi pendinginan, ergonomi bench dan representasi pencampur.','Menunggu penilaian bentuk dan kecocokan prosedur.'),
+('D04','Pengampu/pengelola data','Pemetaan pengukuran, identitas versi, kelengkapan 3 bentuk S12 dan pemisahan otoritas.','Menunggu persetujuan koneksi server serta kriteria akademik.'),
+('D01–D04','Owner/validator perangkat','Kenyamanan pada Android fisik, Cardboard fisik dan Meta Quest 3, serta persetujuan visual.','Keputusan fisik/visual belum diberikan.'),
+('D01–D04','Validator penelitian','Efektivitas, validitas dan kesiapan penelitian; empat fokus disertasi S05/S06/S07/S10.','Tidak ada keputusan validator aktual dalam mandat ini. Produksi HOLD, nilai resmi OFF.')]
+def collect():
+    files=[]
+    for p in sorted((PARENT/'qa').rglob('*.json')):
+        if any(s in ('node_modules','history','archive') for s in p.relative_to(PARENT).parts):continue
+        j=read(p)
+        if not isinstance(j,dict) or 'status' not in j:continue
+        label=approved_status(j);rel=p.relative_to(PARENT).as_posix()
+        if len(label)>70:continue
+        detail=str(j.get('scope',j.get('note','Cakupan dan entry aktual pada receipt.')))[:220]
+        if 'entry' in j:detail+=' · '+str(j['entry'])[:110]
+        if isinstance(j.get('cases'),list):detail+=f" · {len(j['cases'])} kasus tercatat"
+        files.append([rel,label,detail,pin(p)])
+    return files
+def trials():
+    current=PARENT/'qa/D-BROWSER-OPERATIONS.json'
+    if not current.is_file():
+        return {s[0]:['Belum ada receipt peramban.', 'NOT RUN'] for s in stage}
+    proof=read(current);result={}
+    for s in stage:
+        batch=[row for row in proof.get('cases',[]) if row.get('name','').startswith(s[0])]
+        facts=[]
+        for row in batch:
+            title=row['name'].split(' · ',1)[-1]
+            if 'prediction' in row:
+                facts.append(f"{row['method']}: prediksi {row['prediction']}, respons konfirmasi {row['observed']}, residual {row['residual']} pada skala model.")
+            elif 'series' in row:facts.append(f"{title}: {len(row['series'])} seri, mode {row['mode']}.")
+            elif 'g1' in row:facts.append(f"{title}: {row['basis']}, rongga 1 = {row['g1']} g, rongga 10 = {row['g10']} g.")
+            elif 'facts' in row and 'Massa serbuk (g)' in row['facts']:
+                fs=row['facts'];facts.append(f"Massa {fs['Massa serbuk (g)']} g, selisih relatif dua titik pada indeks tracer {fs.get('Selisih relatif dua titik (%)')}%.")
+                if 'portions' in row:
+                    portions=row['portions'];units=portions['containers'];measurements=[u['g'] for u in units]
+                    assert len(units)==10 and len({u['id'] for u in units})==10 and abs(sum(measurements)+portions['unallocatedG']-fs['Massa serbuk (g)'])<0.00001
+                    facts.append('Penimbangan '+portions['method']+' P01–P10 (g) = '+', '.join(f'{n:.2f}' for n in measurements)+f". Terbagi {sum(measurements):.2f} g, sisa {portions['unallocatedG']:.2f} g. Riwayat contoh dua kelompok pada protokol lama dicatat tersendiri.")
+            elif 'link' in row and 'decision' in row:
+                ref=row['link'];dec=row['decision']
+                vals=', '.join(f"{v['value']} {v['unit']}" for v in ref['values'][:1])
+                facts.append(f"{ref['projectFormula']} → {ref['lot']} → {ref['aliquot']} → {ref['test']} ({ref['method']}, {vals}). Putusan ELN: {dec['decision']}. Satu unit placebo, otoritas {ref['authority']}.")
+            else:facts.append(title)
+        result[s[0]]=[' '.join(facts) if facts else 'Tidak ada kasus tahap ini yang tercatat pada receipt.',f"{len(batch)} kasus tahap; status sesi {approved_status(proof)}; qa/D-BROWSER-OPERATIONS.json"]
+    return result
+def tab(name,title,headers,row):return {'name':name,'title':title,'headers':headers,'rows':[list(r) for r in row]}
+def build():
+    assert pin(MASTER)==EXPECTED
+    w=openpyxl.load_workbook(MASTER,read_only=True);assert len(w.sheetnames)==63
+    base=rows(w,'RPS ke Pengembangan')[4:18]; rub={x[0]:x for x in rows(w,'Rubrik 72')[4:]};relations=rows(w,'Kaitan 100')[4:];five=rows(w,'Penerimaan 70')[4:]
+    assert len(rub)==72 and len(relations)==100 and len(five)==70 and len({r[0] for r in five})==70
+    assert all(sum(r[1]==b[0] for r in five)==5 for b in base)
+    assert len(rows(w,'Aktivitas 108')[4:])==108 and len(rows(w,'Tugas Assessment 13')[4:])==13
+    assert Counter(x[5] for x in rub.values())=={'DETERMINISTIC_CANDIDATE':34,'HYBRID_CANDIDATE':32,'HUMAN_REVIEW':6}
+    modules=[[x[0],x[1],x[3],x[4],x[5],x[7],*paths[x[0]],', '.join(k for k in rub if k.startswith(x[0]+'-'))] for x in base]
+    rr=read(PARENT/'qa/science/D-CORRECTIONS-DOMAIN.json')
+    for name,sourcehash in rr['sourceHashes'].items():
+        assert pin(PARENT/'xr/src/features/analytical-c'/name)==sourcehash,name
+    groupnotes={'flow':'Hubungkan massa dan waktu dengan geometri kerucut.','density':'Bedakan densitas curah dan ketuk. Carr dan Hausner diturunkan dari pasangan yang sama.','sieve':'Bandingkan fraksi pada setiap mesh dan pan terhadap massa awal; sertakan perolehan kembali.','lod':'Bandingkan kehilangan massa pada kondisi yang sama. Bahan volatil lain dapat ikut hilang.'}
+    data=[]
+    def val(vs):return ' · '.join(v['label']+' '+format(v['value'],'.5g')+' '+v['unit'] for v in vs)
+    for p in rr['paired']:
+        for form in ('powder','granule'):
+            k=p[form];data.append([p['station'],form,p['method'],k['datasetId'],json.dumps(k['raw'],ensure_ascii=False),val(k['values']),groupnotes[p['station']],'Sintetis; bukan batas mutu.'])
+    assert len(data)==8
+    for a in rr['visual']:
+        data.append(['visual',a['form'],'C-VISUAL-SIM/1','D-ANALYTICAL-COMPARISON/2/'+a['form']+'/visual',a['raw']['appearance'],val(a['values']),'Temuan per unit dan proporsinya menggambarkan keragaman contoh. Gunakan identitas dan pencahayaan yang sama untuk perbandingan.','Sintetis; tidak menetapkan lulus/gagal lot.'])
+    handoff=PARENT/'qa/science/D-CORRECTIONS-HANDOFF.json'
+    if handoff.is_file():
+        h=read(handoff);f=PARENT/h['browserReceipt'];assert pin(f)==h['browserSHA256']
+        proof=read(f)
+        for a in proof.get('cases',[]):
+            if a.get('station')!='dissolution':continue
+            raw=json.dumps(a['raw'],ensure_ascii=False);series=' · '.join(f"{v['x']} min = {v['y']}% acuan" for v in a['series'])
+            data.append(['disolusi',a['form'],a['methodVersion'],a['datasetId'],raw,series,'Uji peramban. Profil mengoreksi massa analit dalam alikuot terdahulu dan volume medium. Granul wajib sebagai pembanding.','Sintetis. Profil dan pembacaan berasal dari '+h['entry']+'.'])
+    rubricrows=[]
+    groups=['flow','density','sieve','lod']; selected={'S06':['S06-R04','S06-R05'],'S09':['S09-R03','S09-R04'],'S12':['S12-R02','S12-R05']}
+    extra={'S06-R01':'Minta prinsip untuk membandingkan empat sifat fisik.','S06-R02':'Minta justifikasi metode dan kondisi; tidak otomatis tersedia dari nilai pengukuran.','S06-R03':'Periksa identitas, penerimaan, pengulangan dan koreksi.','S06-R04':'Periksa kedua bentuk, raw dan hasil dengan satuan serta versi metode.','S06-R05':'Periksa alasan atas kemiripan/perbedaan hasil dan ketidakpastian; pengampu menilai argumen.',
+           'S09-R01':'Tinjau prinsip tiap keluarga metode.','S09-R02':'Tinjau pemilihan panel sesuai bentuk.','S09-R03':'Hitung keluarga unik, valid per unit dan cakupan tablet/kapsul.','S09-R04':'Minta interpretasi per unit, variasi, potensi bias dan tindak lanjut.','S09-R05':'Periksa laporan yang dapat ditelusuri kembali ke unit dan metode.',
+           'S12-R01':'Minta landasan teori, batas inferensi dan kontrol.','S12-R02':'Periksa bentuk, kondisi medium, alat dan metode yang digunakan.','S12-R03':'Periksa seluruh waktu, alikuot dan sumber konsentrasi tiap bentuk.','S12-R04':'Rekonstruksi massa terlarut terambil, sisa media, dan % dosis acuan.','S12-R05':'Simpan metode/profil, asal konsentrasi dan kondisi koreksi.'}
+    for mod,gs in [('S06',groups),('S09',['visual + mass/thickness/hardness/friability/disintegration']),('S12',['tablet + kapsul + granul'])]:
+        for g in gs:
+            for rid,rec in rub.items():
+                if not rid.startswith(mod+'-'):continue
+                wire=[x for x in relations if x[0]==rid]
+                authority='Kandidat tertulis dalam proyeksi lokal; penelaahan kesesuaian masih diperlukan.' if rid in selected[mod] else 'Bukti akademik pelengkap perlu dikumpulkan dari aktivitas yang sesuai.'
+                rubricrows.append([mod,g,rid,rec[2],rec[3],rec[4],rec[5],wire[0][7],extra[rid],authority])
+    evidence=collect();stage_facts=trials()
+    tabs=[tab('D Tahap','Empat tahap pengembangan dan telaah', ['Tahap','Ruang/aktivitas','Modul terkait','Apa yang dilakukan','Bukti yang diharapkan','Batas penerimaan','Hasil operasi yang tercatat','Tanda terima sesi'],[s+stage_facts[s[0]] for s in stage]),tab('D Peta 14','RPS ke pengembangan untuk 14 modul',['Sub-CPMK','Topik resmi','CPMK','Bobot RPS (%)','Bobot produk (%)','Indikator VR','Ruang','Aktivitas terkait','Bukti dan batas','Kriteria existing'],modules),
+      tab('D Ukur 05','S06, S09 dan S12 · pengukuran dan percobaan peramban',['Kelompok','Bentuk','Versi metode','Versi dan asal data','Bacaan mentah','Ringkasan hasil bersatuan','Pertanyaan penelaahan','Otoritas'],data),
+      tab('D Kaitan Rubrik','Pemetaan kandidat R03-D-C-MEASUREMENT/1',['Modul','Keluarga / bentuk','ID kriteria','Indikator','Kriteria existing','Pagu kriteria','Metode existing','Kunci bukti existing','Apa yang ditelaah','Kewenangan dan kelengkapan'],rubricrows),
+      tab('D Lima Landasan','Penerapan pedagogi dan dokumentasi industri',['Landasan','Tindakan belajar','Perilaku atau rekaman yang diamati','Keputusan'],foundations),
+      tab('D Acuan','Fasilitas dan peralatan pembanding',columns,refs),
+      tab('D Validasi','Keputusan penelaahan yang masih diperlukan',['Tahap','Pemilik keputusan','Pertanyaan penelaahan','Status keputusan'],stages_dec),
+      tab('D Regresi','Pemeriksaan lokal yang tercatat',['Berkas receipt','Status dari receipt','Lingkup yang diperiksa','SHA-256'],evidence)]
+    save(ROOT/'D-MATRIKS.json',{'scope':'D, kandidat teknis lokal. Pagu merupakan acuan per kriteria existing; baris kelompok berulang bukan poin tambahan.','tabs':tabs})
+    return tabs
+if __name__=='__main__':build()
+

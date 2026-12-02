@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+use App\Models\User;
+use App\Services\WebxrTokenLineage;
+use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
+
+/** Explicit feature and route scope for the existing technical-review grant. */
+final class RndPilotAdmission
+{
+    public const PRIVATE_OBJECT_ABILITY = 'rnd:assessment-review';
+    public const PRIVATE_SNAPSHOT_KEY = 'private_staging_object_draft';
+
+    public static function enabled(): bool
+    {
+        return config('rnd_pilot.enabled') === true
+            && (app()->environment('local', 'testing')
+                || (app()->environment('staging')
+                    && config('rnd_pilot.authorized_staging_reviewer') === true));
+    }
+
+    public static function allowsDerivedRoute(Request $request): bool
+    {
+        if (!self::enabled() || config('rnd_pilot.xr_reviewer_enabled') !== true) {
+            return false;
+        }
+
+        $route = $request->route()?->uri();
+        if ($route === 'api/v1/rnd-pilot/trials/{id}/operator-records') {
+            return OperatorCapture::enabled() && in_array($request->method(), ['GET', 'HEAD', 'POST'], true);
+        }
+        if (in_array($request->method(), ['GET', 'HEAD'], true)) {
+            return in_array($route, [
+                'api/v1/rnd-pilot/trials/{id}',
+                'api/v1/rnd-pilot/trials/{id}/hsg-assessment',
+            ], true);
+        }
+        if (!$request->isMethod('POST')) {
+            return false;
+        }
+        if ($route === 'api/v1/rnd-pilot/trials') {
+            return $request->input('mode') === 'assessment';
+        }
+
+        return in_array($route, [
+            'api/v1/rnd-pilot/trials/{id}/events',
+            'api/v1/rnd-pilot/trials/{id}/hsg-assessment/events',
+        ], true);
+    }
+
+    public static function objectEnvironment(): bool
+    {
+        return app()->environment('local', 'testing') || self::privateObjectStaging();
+    }
+
+    public static function privateObjectStaging(): bool
+    {
+        return app()->environment('staging') && self::enabled()
+            && config('rnd_pilot.private_staging_object_enabled') === true
+            && config('app.debug') === false;
+    }
+
+    public static function assertPrivateObjectReviewer(User $actor): void
+    {
+        abort_unless(self::privateObjectStaging(), 404);
+        $token = $actor->currentAccessToken();
+        abort_unless($token instanceof PersonalAccessToken, 403);
+        $lineage = app(WebxrTokenLineage::class);
+        $parent = $lineage->isDerived($token)
+            ? PersonalAccessToken::find($token->parent_token_id)
+            : $token->fresh();
+        abort_unless($lineage->validParent($parent, $actor)
+            && $parent->abilities === [self::PRIVATE_OBJECT_ABILITY]
+            && $parent->expires_at !== null
+            && $parent->expires_at->lte($parent->created_at->copy()->addHours(8)), 403);
+    }
+}

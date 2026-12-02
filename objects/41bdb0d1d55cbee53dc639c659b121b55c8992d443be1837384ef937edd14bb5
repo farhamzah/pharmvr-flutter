@@ -1,0 +1,111 @@
+"""Reference-only contract exercise using anonymous, invented fixtures held in memory."""
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+
+HERE=Path(__file__).resolve().parent
+def save(name,value):
+    (HERE/name).write_text(json.dumps(value,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+def require(value,reason):
+    if not value:raise ValueError(reason)
+def digest(data):
+    return sha256(json.dumps(data,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+
+contract={
+ 'status':'USULAN OFFLINE', 'version':'B07-REVIEW/1',
+ 'current_source':[
+  {'file':'xr/src/features/tablet-b03/trial.ts','source':'Log v1. Origin merekam rute, lot, gram, densitas dan penanda independen. Event memiliki ID, cabang dan request. Metadata mode lokal dapat tidak ada pada histori lama.'},
+  {'file':'xr/src/features/pilot-b07/projects.ts','source':'ELN v1 mencatat ID catatan, waktu, proyek, tujuan, asal dan snapshot opsional. Penguncian browser menjaga penulisan bersamaan pada penyimpanan lokal.'}
+ ],
+ 'design':[
+  ['Identitas','Server mengambil subjek dan cakupan kelas dari sesi. Cegah klien memilih pemilik atau memberi status penelitian. Proyek dan sumber bahan direkam dengan ID stabil.'],
+  ['Versi','Ikat versi skema transfer, versi log asal, model, build XR, skenario dan revisi. Penerima menentukan versi yang diizinkan. Simpan log v1 asli beserta digest dan catatan ELN terpisah.'],
+  ['Provenance','Untuk bahan yang diturunkan, simpan ID lot induk, bukti ketersediaan dan debit dari sumber. Untuk bahan independen, simpan lot baru serta asal tertulis. Checkpoint ELN boleh kosong sebelum trial pertama.'],
+  ['Event','Simpan ID event dan nomor urut stabil, waktu klien dengan zona waktu dan saat penerimaan server, mode aktual, input semula dengan satuan, serta versi normalisasi. Catatan lama tanpa mode tetap unknown.'],
+  ['Atomisitas','Satu transaksi mengikat event ke subjek, kelas dan trial. Kunci gabungan mencegah penggandaan. Digest yang sama berarti kirim ulang. Revisi sumber atau digest yang berbeda menghasilkan konflik untuk review, tanpa menimpa histori.'],
+  ['Bahan dan pengujian','Gunakan unit dasar sesuai domain, simpan unit asli. Debit lot dan alokasi sampel mengikuti proses, termasuk hold-up/kehilangan yang dijelaskan. Alokasi dan konsumsi tidak boleh menghasilkan angka uji. Hasil memerlukan identitas sampel, versi metode, data observasi, satuan dan otoritas sumber.'],
+  ['Koreksi','Gunakan event lanjutan yang mencatat referensi ke event terdahulu, pelaku dan alasan. Simpan kedua keadaan. Penerima memeriksa pendahulu dan scope sebelum menerima.'],
+  ['Wewenang','Tanda terima proses hanya mengonfirmasi status penerimaan. Server akademik menilai kecukupan bukti secara terpisah. Nilai resmi OFF. Penelitian menunggu persetujuan dan tata kelola.'],
+  ['Tindak lanjut','Sebelum integrasi, tetapkan pemetaan setiap jenis event lama dan baru, kanonisasi numerik lintas bahasa, kebijakan versi/retensi, autentikasi, privasi ELN serta rollback. Uji atomisitas lintas klien dan penolakan akses pada server terisolasi dengan persetujuan.']
+ ],
+ 'event_fields_demo':['id','seq','kind','material fields for each stage','sample reference','reason / prior event'],
+ 'exercise_scope':'Pengujian berikut memakai profil kecil untuk ilustrasi persyaratan. Profil tersebut tidak mengurai seluruh event historis, tidak menghubungi server dan tidak mencatat nilai.'
+}
+save('B07-KONTRAK-TRIAL.json',contract)
+
+session=('tester-sintetis','kelas-sintetis')
+review_catalog=('build-contoh','model-contoh','skenario-contoh',1)
+envelope={'schema':1,'trial':'contoh','revision':0,'model':list(review_catalog),
+          'origin':{'lot':'LOT-A','kind':'independent','source':'bahan placebo contoh'},
+          'events':[{'id':'E1','seq':1,'kind':'allocation','sample':'A1','input_mg':100,'sample_mg':30,'loss_mg':10,'remaining_mg':60}]}
+def apply_demo(store,body,actor):
+    require(len(actor)==2 and all(actor),'scope')
+    require(set(body)==set(envelope),'protected_fields')
+    require(body['schema']==1 and tuple(body['model'])==review_catalog,'version')
+    require(isinstance(body['trial'],str) and body['trial'],'trial')
+    key=(*actor,body['trial'])
+    origin=body['origin']
+    require(origin.get('lot') and origin.get('source') and origin.get('kind') in ('independent','derived'),'origin')
+    require(('parent' in origin and origin['parent']!=origin['lot'] and bool(origin['parent'])) if origin['kind']=='derived' else 'parent' not in origin,'parent')
+    require(isinstance(body['events'],list) and body['events'],'events')
+    prior=deepcopy(store.get(key,{'origin':digest(origin),'rows':{},'samples':{},'revisions':{}}))
+    require(prior['origin']==digest(origin),'changed_origin')
+    signatures=prior['rows']
+    fingerprint=digest(body)
+    if prior['revisions'].get(body['revision'])==fingerprint:return 'duplicate'
+    require(type(body['revision']) is int and body['revision']==len(prior['revisions']),'stale_revision')
+    for e in body['events']:
+        require(isinstance(e.get('id'),str) and e['id'] and e['id'] not in signatures,'event_id_conflict')
+        require(type(e.get('seq')) is int and e['seq']==len(signatures)+1,'sequence')
+        kind=e.get('kind')
+        common={'kind','id','seq'}
+        if kind=='allocation':
+            require(set(e)==common|{'input_mg','sample_mg','loss_mg','remaining_mg','sample'},'allocation_fields')
+            amounts=[e[k] for k in ('input_mg','sample_mg','loss_mg','remaining_mg')]
+            require(all(type(x) is int and x>=0 for x in amounts) and amounts[1]>0 and amounts[0]==sum(amounts[1:]),'mass_balance')
+            require(e['sample'] and e['sample'] not in prior['samples'],'sample')
+            prior['samples'][e['sample']]=e['id']
+        elif kind=='measurement':
+            require(set(e)==common|{'sample','method_version','observation_ref','unit','provenance'},'measurement_fields')
+            require(e['sample'] in prior['samples'] and all(e.get(k) for k in ('method_version','observation_ref','unit','provenance')),'measurement_reference')
+        elif kind=='correction':
+            require(set(e)==common|{'prior','reason'} and e.get('prior') in signatures and bool(e.get('reason','').strip()),'correction_reference')
+        else:raise ValueError('unsupported_kind')
+        signatures[e['id']]=digest(e)
+    prior['revisions'][body['revision']]=fingerprint
+    store[key]=prior
+    return 'accepted_local_demo'
+
+tests=[]
+def test(label,store,payload,expected,actor=session):
+    before=deepcopy(store)
+    try:result=apply_demo(store,payload,actor)
+    except ValueError as exc:result=str(exc)
+    require(result==expected,label+': '+result)
+    require(result=='accepted_local_demo' or before==store,'non-atomic: '+label)
+    tests.append({'case':label,'observed':result,'store_changed':before!=store})
+def changed(data,**kw):return {**deepcopy(data),**kw}
+def nextrow(e):return changed(envelope,revision=1,events=[e])
+store={}; test('Sumber independen',store,envelope,'accepted_local_demo')
+test('Pengiriman ulang identik',store,envelope,'duplicate')
+test('Penerimaan lot turunan',{},changed(envelope,origin={'lot':'LOT-B','kind':'derived','source':'transfer placebo','parent':'LOT-A'}),'accepted_local_demo')
+test('Lot turunan tanpa induk',{},changed(envelope,origin={'lot':'B','source':'transfer','kind':'derived'}),'parent')
+test('Sumber independen dengan induk rekaan',{},changed(envelope,origin={**envelope['origin'],'parent':'X'}),'parent')
+test('Versi model berbeda',{},changed(envelope,model=['build-baru','model','skenario',3]),'version')
+test('Revisi lama dengan muatan berubah',store,changed(envelope,events=[changed(envelope['events'][0],remaining_mg=22)]),'stale_revision')
+test('ID peristiwa dipakai ulang',store,nextrow(changed(envelope['events'][0],seq=2)),'event_id_conflict')
+test('Satuan dasar atau neraca massa tidak sesuai',{},changed(envelope,events=[changed(envelope['events'][0],loss_mg=5)]),'mass_balance')
+test('Percobaan menetapkan nilai resmi',{},changed(envelope,official_grade=100),'protected_fields')
+test('Percobaan memilih pemilik',{},changed(envelope,actor='actor-lain'),'protected_fields')
+test('Konteks kelas kosong',{},envelope,'scope',('tester-sintetis',''))
+reading={'kind':'measurement','id':'E2','seq':2,'sample':'A1','method_version':'contoh-m1','unit':'g','provenance':'simulasi','observation_ref':'obs-contoh'}
+test('Hasil tanpa referensi observasi',store,nextrow(changed(reading,observation_ref='')),'measurement_reference')
+test('Hasil tanpa alokasi sampel ini',store,nextrow(changed(reading,sample='sampel-lain')),'measurement_reference')
+test('Referensi pengukuran sintetis lengkap',store,nextrow(reading),'accepted_local_demo')
+correction={'id':'E3','seq':3,'kind':'correction','prior':'E2','reason':'Koreksi catatan satuan'}
+test('Koreksi tanpa alasan',store,changed(envelope,revision=2,events=[changed(correction,reason='')]),'correction_reference')
+test('Koreksi dengan referensi dan alasan',store,changed(envelope,revision=2,events=[correction]),'accepted_local_demo')
+test('Penolakan peristiwa kedua membatalkan seluruh kelompok',{},changed(envelope,events=[envelope['events'][0],changed(reading,kind='grade')]),'unsupported_kind')
+save('B07-KONTRAK-UJI.json',{'status':'PASS_OFFLINE_REVIEW_FIXTURES','cases':tests,'count':len(tests),'scope':contract['exercise_scope'],'server_requests':0})
+print('Kontrak offline:',len(tests),'kasus.')

@@ -1,0 +1,82 @@
+from pathlib import Path
+import json,html,sys
+from reportlab.pdfgen import canvas
+from reportlab.lib.pagesizes import A4,landscape
+from reportlab.lib.colors import HexColor
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Paragraph
+from reportlab.lib.styles import ParagraphStyle
+from PIL import Image
+P=Path(__file__).resolve().parents[1];Q=P/'qa';Z=P/'review/zona';O=P/'review/operations';A=P/'academic'
+def load(p):return json.loads(p.read_text(encoding='utf-8-sig'))
+r=load(Q/'C-BROWSER-OPERATIONS.json');dom=load(Q/'science/R03C-DOMAIN-RECEIPT.json')
+rooms=load(Q/'C-ROOM-AFTER.json');wb=load(A/'C-MASTER-READBACK.json')
+for nm,file,fallback in [('Reg','segoeui.ttf','arial.ttf'),('Bold','segoeuib.ttf','arialbd.ttf'),('Head','georgia.ttf','times.ttf')]:
+    f=Path('C:/Windows/Fonts')/file
+    pdfmetrics.registerFont(TTFont(nm,str(f if f.exists() else Path('C:/Windows/Fonts')/fallback)))
+W,H=landscape(A4);c=canvas.Canvas(str(P/'LAPORAN-R03-C.pdf'),pagesize=(W,H));c.setTitle('PharmVR · Ruang 05 | Laporan R03-C');c.setAuthor('PharmVR · Pengembangan R&D')
+ink='#233a46';muted='#4e656e';accent='#1c6373';paper='#f7f7f3'
+def tx(x,y,s,f='Reg',sz=12,col=ink):
+    c.setFillColor(HexColor(col));c.setFont(f,sz);c.drawString(x,y,s)
+def p(x,y,width,s,size=12,color=ink,face='Reg',leading=None):
+    obj=Paragraph(html.escape(s),ParagraphStyle('body',fontName=face,fontSize=size,leading=leading or size*1.46,textColor=HexColor(color),spaceAfter=0))
+    _,h=obj.wrap(width,999);obj.drawOn(c,x,y-h);return y-h
+def photo(file,x,top,width,height,cap):
+    file=Path(file);im=Image.open(file);sw,sh=im.size;scale=min(width/sw,height/sh);w,h=sw*scale,sh*scale
+    c.setFillColor(HexColor('#e4e8e5'));c.roundRect(x,top-height,width,height,3,fill=1,stroke=0)
+    c.drawImage(str(file),x+(width-w)/2,top-height+(height-h)/2,width=w,height=h)
+    return p(x,top-height-5,width,cap,9,muted)
+def frame(ch,title,sub,num):
+    c.setFillColor(HexColor(paper));c.rect(0,0,W,H,fill=1,stroke=0)
+    tx(34,H-36,'PHARMVR   /   WAVE 14 R03-C', 'Bold',10,accent)
+    tx(500,H-36,ch,'Bold',10,accent)
+    tx(34,H-86,title,'Head',29);p(35,H-101,W-70,sub,12,muted)
+    c.setStrokeColor(HexColor('#c9d2d0'));c.line(34,33,W-34,33)
+    tx(34,18,'Prototype Testing & Analytical Development   ·   Kandidat lokal untuk penelaahan Owner   ·   2 Desember 2026','Reg',8,muted);tx(W-50,17,str(num),'Bold',10,accent)
+def start(s):return p(467,s,335,'',12)
+def notes(segments,x=467,y=446,width=335):
+    for title,body in segments:
+        y=p(x,y,width,title,13,accent,'Bold')-3
+        y=p(x,y,width,body,11.15)-17
+    assert y>23,y
+def case(st,form=None):
+    return next((x for x in r['cases'] if x['station']==st and (form is None or x['form']==form)),None)
+def values(st,form=None):
+    row=case(st,form)
+    return 'Bukti browser belum selesai untuk metode ini.' if not row else ' · '.join(str(v['label'])+' '+('{:.3f}'.format(v['value']).rstrip('0').rstrip('.')).replace('.',',')+' '+v['unit'] for v in row['values'][:2])
+def dual(z1,z2,capt1,capt2):
+    photo(z1,34,449,406,172,capt1);photo(z2,34,244,406,172,capt2)
+frame('LABORATORIUM PENGEMBANGAN','Dari alikuot ke keputusan formulasi','Ruang 05 menghubungkan meja sampling Pilot Plant, pengukuran prototipe, dan telaah antarpercobaan.',1)
+photo(Z/'after-overview.jpg',34,449,510,300,'Tangkapan layar kandidat pada ruang pengujian. Ukuran visual dan instalasi masih memerlukan telaah ahli.')
+notes([('24 × 10 meter','Tujuh zona memisahkan penerimaan, preparasi, serbuk dan granul, evaluasi fisik, disintegrasi dan disolusi, analitik, serta telaah.'),('13 instrumen','Tiap instrumen dapat dipilih, dibuka tampilan internalnya dan dioperasikan melalui sampel serta kontrol yang sesuai.'),('18 percobaan direncanakan',str(len(r['cases']))+' percobaan lengkap tercatat pada uji browser yang dirujuk dalam paket ini. Status pengoperasian: '+r['status']+'.')],563,444,245)
+tx(35,105,'Mulai dari meja penerimaan', 'Bold',13,accent);link='http://127.0.0.1:9008/?lab=intake';tx(35,85,link,sz=11);c.linkURL(link,(34,79,315,102),relative=0);c.showPage()
+frame('C01   /   PENERIMAAN','Satu wadah, satu asal yang dapat ditelusuri','Pintu dari Pilot Plant tetap berfungsi. Alikuot yang diterbitkan di meja sampling dibaca dari jurnal trial lokal.',2)
+dual(Z/'before-overview.jpg',Z/'after-intake.jpg','Sebelum. Ruang 05 pada kandidat B07.','Sesudah. Penerimaan dan pemisahan area kerja pada kandidat C.')
+notes([('Verifikasi penerimaan','Petugas memeriksa ID wadah, lot induk dan lot asal trial, kondisi, jumlah unit atau massa, tujuan pengujian serta revisi metode. Ketidaksesuaian menahan sampel.'),('Rantai penguasaan','Dialokasikan → diterima → digunakan → selesai diuji → ditinjau. Validasi memerlukan otoritas tersendiri. Pemberian alikuot ke alat menghasilkan catatan pemakaian.'),('Jalur fisik','Rute berjalan yang diuji sepanjang 32,58 m melewati pintu 04 dan 05. Pintu tertutup menahan gerakan. Denah dan kedelapan sudut pandang berpasangan tersedia di portal.'),('Batas bukti','Jurnal lokal dan data latihan sintetis memiliki asal yang berbeda. Catatan hasil mencantumkan sumber observasi serta identitas metode.')]);c.showPage()
+frame('C02   /   SUB-CPMK 6','Empat metode pada dua bentuk bahan','Serbuk dan granul dinilai sebagai dua bentuk terpisah dalam profil pembelajaran setempat.',3)
+dual(Z/'after-powder.jpg',Z/'after-prep.jpg','Zona karakterisasi. Corong, mekanisme ketuk dan ayakan berlapis.','Preparasi. Neraca serta moisture analyzer ditempatkan di meja lain.')
+notes([('Aliran melalui orifis','Massa dan waktu memberikan laju alir. Tinggi serta jari-jari kerucut menjadi dasar sudut diam. '+values('flow')),('Densitas dan pemampatan','Catat massa, volume curah dan volume ketuk. Selisih kedua volume mendasari indeks Carr dan rasio Hausner.'),('Pengayakan','Setiap fraksi, termasuk pan, ditimbang. Distribusi dihitung terhadap massa awal. Massa pulih dan kehilangan ditampilkan terpisah.'),('Susut pengeringan','Gunakan tara, massa awal dan residu setelah pengeringan serta dasar endpoint. Kadar air model FBD tetap mempunyai riwayat tersendiri.')]);c.showPage()
+frame('C03   /   SUB-CPMK 9','Tangkap variasi per unit','Satu keluarga metode tetap dihitung satu kali meskipun mahasiswa mengulang percobaan.',4)
+dual(Z/'after-physical.jpg',Z/'after-prep.jpg','Meja fisik. Perlengkapan dimensi, gaya pecah, friabilitas dan kapsul.','Neraca analitik memakai meja preparasi. Nomor unit mengikuti pengukuran.')
+notes([('Tablet','Ukur massa, dimensi, gaya saat tablet pecah (N), friabilitas serta waktu hancur sesuai metode. Hasil gaya pecah terikat orientasi dan cara pembebanan.'),('Kapsul','Pertahankan pasangan massa utuh dan tara cangkang untuk memperoleh massa isi masing-masing unit. Pengulangan penimbangan tidak menambah jumlah metode.'),('Contoh pembacaan sintetis',values('breaking')+'. Identitas alikuot dan pembacaan per unit dapat ditelusuri di LIMS.'),('Alokasi sampel','Pengujian destruktif mengurangi stok. Pada pengukuran nondestruktif, unit kembali sesuai aturan metode setelah pengamatan dicatat.')]);c.showPage()
+frame('C04   /   SUB-CPMK 9 DAN 12','Waktu hancur dan pelepasan terlarut','Keranjang tabung bergerak naik-turun pada uji waktu hancur. Spindle dan sistem pengaduk berputar pada uji disolusi.',5)
+curve=O/'dissolution-tablet-hasil.jpg'
+dual(Z/'after-dissolution.jpg',curve if curve.exists() else Z/'before-dissolution.jpg','Dua alat berbeda di zona disintegrasi dan disolusi.','Tampilan kurva hasil tablet sintetis.' if curve.exists() else 'Lokasi perbandingan pada baseline B07.')
+notes([('Pengaturan berbasis metode','Pilih paddle atau basket dan masukkan media, suhu, rpm, volume kerja, alikuot serta penggantian media. Posisi pengambilan dan identitas bejana menyertai pembacaan.'),('Perhitungan','Konsentrasi terkoreksi pengenceran dipakai untuk menghitung massa terlarut. Perhitungan mengikutkan zat yang sudah terambil serta perubahan volume bila media tidak diganti.'),('Dua bentuk wajib di laboratorium','Tablet dan kapsul menghasilkan seri tersendiri. Granul atau mikropartikel dapat menjadi pembanding. Pemenuhan aturan S12 server saat ini memerlukan tiga bentuk.'),('Interpretasi','Kurva latihan memerlukan dataset analitik berversi. Proses penyalutan dan sampling placebo sendiri tidak membuktikan kadar atau profil sustained release.')]);c.showPage()
+frame('C05   /   INSTRUMENTASI','Dari preparasi standar ke hasil analitik','HPLC dan UV-Vis memakai mekanisme, blanko, satuan dan jenis respons yang dapat diperiksa kembali.',6)
+uv=O/'uv-dispersion-hasil.jpg';dual(Z/'after-analytical.jpg',uv if uv.exists() else Z/'before-analytical.jpg','Zona analitik dengan meja HPLC dan jalur optik UV-Vis.','Kurva respons pada dataset latihan UV-Vis.' if uv.exists() else 'Lokasi analitik sebelum pembaruan.')
+notes([('Kromatografi cair','Ikuti reservoir dan pompa, injeksi, kolom, detektor dan limbah. Berkas data menyimpan waktu retensi, respons area, seri standar dan identitas preparasi.'),('Spektrofotometri','Pilih panjang gelombang, periksa blanko, tempatkan kuvet, baca absorbansi dan cocokkan rentang standar. Data latihan memisahkan respons dari hasil perhitungan.'),('Kalibrasi','Deret standar, identitas stok dan pengenceran mendasari perhitungan. Nilai yang berada di luar rentang kalibrasi memerlukan penanganan.'),('Acuan alat','Papan acuan menyediakan halaman produk, foto atau manual pabrikan untuk 13 stasiun serta aksesori sampling. Bentuk 3D adalah interpretasi untuk penelaahan.')]);c.showPage()
+frame('C06   /   LIMS DAN PEMBELAJARAN','Telaah hasil dan asal bukti','C06 dipakai untuk integrasi LIMS dan telaah karena mandat Owner menguraikan instrumen sampai C05.',7)
+dual(Z/'after-review.jpg',Z/'after-analytical.jpg','Tempat scientist membandingkan trial dengan metode dan revisi yang sama.','Area instrumen dipisahkan dari meja telaah.')
+notes([('Empat cara belajar','Explorer untuk eksplorasi, Training untuk demonstrasi Vira, Practice untuk pengoperasian dan refleksi, Assessment untuk observasi serta interpretasi mandiri.'),('Mode pengujian','Mode dicatat saat alikuot dikeluarkan dan terkunci hingga hasil dicatat. Riwayat lama tanpa mode dipertahankan sebagai tidak tercatat.'),('Keterlacakan akademik','Master mempertahankan 14 Sub-CPMK, 72 kriteria, 108 aktivitas, 13 tugas Assessment dan 100 relasi. Pembagian tetap 34 deterministik, 32 hibrida dan 6 review dosen.'),('Pemilik keputusan','RPS–OBE, CAMIL, TPACK, Cognitive Apprenticeship serta CPOB/GMP dipetakan dalam Master. Efektivitas pendidikan, validitas ilmiah dan keputusan penelitian menunggu bukti masing-masing.')]);c.showPage()
+frame('PENERIMAAN DAN BATAS BUKTI','Apa yang sudah diperiksa','Status teknis lokal, validasi ahli, penelitian, staging dan produksi dilaporkan terpisah.',8)
+def resultlist(folder):
+    out=[]
+    for name,title in [('PILOT','Sampel Pilot'),('ASSESSMENT','Assessment mandiri'),('TOUCH','Sentuh emulasi'),('STEREO','Stereo emulasi')]:
+        f=folder/('C-'+name+'.json');out.append(title+' · '+(load(f)['status'] if f.exists() else 'NOT RUN'))
+    return '; '.join(out)
+notes([('Perhitungan dan alokasi',str(len(dom['passed']))+' kelompok uji fungsi mencakup penghitungan, asal sampel, stok, konsistensi unit dan mode pembelajaran. Rincian penolakan ada dalam receipt pengujian.'),('Pengoperasian di browser',str(len(r['cases']))+' percobaan lengkap; '+str(len(set(v['station'] for v in r['cases'])))+' instrumen berbeda. '+resultlist(Q)+'.'),('Regresi dan performa','Satu Canvas dipertahankan. Jumlah geometri dan panggilan gambar dicatat per zona; kelancaran serta kenyamanan pada perangkat fisik belum diterima.')],34,445,359)
+notes([('Master dan dokumen primer','48 sheet induk + 7 sheet B07 + 8 sheet R03-C = 63 sheet. Sebanyak 908 formula dan 4 objek media induk dipertahankan. Rekonsiliasi menyimpan perbedaan total RPS dan bobot produk.'),('Staging','Antrean B07 diperiksa terhadap 93 berkas privat dan 75 aset bersama. B02 adalah paket terpisah pada Agent D. Kompatibilitas endpoint R&D pada backend aktif masih menunggu pengujian.'),('Keputusan terbuka','Penerimaan visual dan ilmiah, metode serta spesifikasi setiap produk, kontrak bukti server dan perangkat Android/Cardboard/Quest fisik belum disahkan. Production HOLD. Official academic score OFF.')],432,445,371)
+c.showPage();c.save()
+

@@ -1,0 +1,3885 @@
+{
+  "schema_version": 1,
+  "state": "METHOD_APPROVAL_PENDING",
+  "intended_audience": "AUTHORIZED_ACADEMIC_AND_SCIENTIFIC_REVIEW_ONLY",
+  "official_grade_available": false,
+  "method_counts": {
+    "HYBRID_CANDIDATE": 32,
+    "DETERMINISTIC_CANDIDATE": 34,
+    "HUMAN_REVIEW": 6
+  },
+  "locked_module_maxima": {
+    "S01": 100,
+    "S02": 100,
+    "S03": 100,
+    "S04": 100,
+    "S05": 100,
+    "S06": 100,
+    "S07": 100,
+    "S08": 100,
+    "S09": 100,
+    "S10": 100,
+    "S11": 100,
+    "S12": 100,
+    "S13": 100,
+    "S14": 100
+  },
+  "display_states": {
+    "PENDING": null,
+    "TECHNICAL_UNAVAILABLE": null,
+    "DRAFT_APPROVED_EVIDENCE_REVIEW": "allow zero only after authorized reviewed decision",
+    "OFFICIAL_FINAL": "DISABLED"
+  },
+  "evidence_integrity": "Resolve original typed evidence and actor, case revision, attempt, source authenticity, operation/data revision and latest non-superseded decision; retain original records when corrected.",
+  "dashboard_review_projection": "Show evidence references and provenance, valid/missing/superseded state, concise decision history and descriptor anchors. Restrict scoring proposals and reviewer input to assigned reviewers. Pin actor, rationale and previous/new values for correction.",
+  "s09_cap": {
+    "state": "ACADEMIC_APPROVAL_PENDING",
+    "applied": false,
+    "original_draft": {
+      "requiredUniqueValidTests": 5,
+      "capWhenInsufficient": 69,
+      "approval": null
+    }
+  },
+  "criteria_by_id": {
+    "S01-R01": {
+      "criterion_id": "S01-R01",
+      "module_id": "S01",
+      "indicator_id": "OP01.2",
+      "label": "Prinsip formulasi",
+      "maximum_points_locked": 30,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menyebut bentuk tanpa prinsip.",
+        "2": "Menjelaskan satu bentuk.",
+        "3": "Menjelaskan prinsip ketiga bentuk.",
+        "4": "Menjelaskan ketiga bentuk, asumsi bahan dan keterbatasan data."
+      },
+      "linked_case_revisions": {
+        "S01-FORM": "S01-FORM-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "form_selection",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "formId",
+            "formulaId",
+            "supportingRefs"
+          ],
+          "validity_condition": "Form and formula IDs belong to the selected case revision."
+        },
+        {
+          "evidence_key": "process_reason",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "statement",
+            "evidenceRefs"
+          ],
+          "validity_condition": "Rationale references selected formula, materials or process records."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Check selected form–purpose and documented material-function links for the three forms.",
+        "input_evidence_keys": [
+          "form_selection",
+          "process_reason"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge assumptions and how the formula explains intended performance.",
+        "input_evidence_keys": [
+          "form_selection",
+          "process_reason"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 30,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Form applicability and acceptable alternatives."
+      }
+    },
+    "S01-R02": {
+      "criterion_id": "S01-R02",
+      "module_id": "S01",
+      "indicator_id": "OP01.1",
+      "label": "Identifikasi bahan dan fungsi",
+      "maximum_points_locked": 30,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Mencocokkan sebagian identitas.",
+        "2": "Mengidentifikasi API dan sebagian fungsi.",
+        "3": "Identitas dan fungsi mengikuti dokumen sah.",
+        "4": "Semua identitas, lot dan fungsi cocok dengan sumber; selisih tertelusur bila terjadi."
+      },
+      "linked_case_revisions": {
+        "S01-FORM": "S01-FORM-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "material_checks",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "materialId",
+            "lotId",
+            "documentRef",
+            "matched"
+          ],
+          "validity_condition": "Material identity and lot compare against the pinned document; mismatches are retained."
+        },
+        {
+          "evidence_key": "function_map",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "materialId",
+            "functionId",
+            "documentRef"
+          ],
+          "validity_condition": "Both material and function are selected from the case catalog."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "LABEL_AND_FUNCTION_LINK",
+        "specification": "Join label checks and the selected material–function pairs to the same case revision. Accept only approved function aliases and alternatives.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S01-R03": {
+      "criterion_id": "S01-R03",
+      "module_id": "S01",
+      "indicator_id": "OP01.2",
+      "label": "Hubungan formula dengan proses",
+      "maximum_points_locked": 40,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menyebut proses tanpa kaitan bahan.",
+        "2": "Menautkan satu fungsi ke tahap.",
+        "3": "Menautkan bahan ke tahap ketiga bentuk.",
+        "4": "Membandingkan alternatif dan membenarkan proses ketiga bentuk dengan bukti."
+      },
+      "linked_case_revisions": {
+        "S01-FORM": "S01-FORM-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "function_map",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "materialId",
+            "functionId",
+            "documentRef"
+          ],
+          "validity_condition": "Both material and function are selected from the case catalog."
+        },
+        {
+          "evidence_key": "process_reason",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "statement",
+            "evidenceRefs"
+          ],
+          "validity_condition": "Rationale references selected formula, materials or process records."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Validate selected material → function → process-stage links against signed case alternatives.",
+        "input_evidence_keys": [
+          "function_map",
+          "process_reason"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge why the participant selected that route and when alternatives are appropriate.",
+        "input_evidence_keys": [
+          "function_map",
+          "process_reason"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 40,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Process rationale errors and acceptable alternative chains."
+      }
+    },
+    "S02-R01": {
+      "criterion_id": "S02-R01",
+      "module_id": "S02",
+      "indicator_id": "OP02.1",
+      "label": "Mekanisme inkompatibilitas",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menyebut gejala tanpa mekanisme.",
+        "2": "Menjelaskan satu pasangan.",
+        "3": "Menjelaskan mekanisme dengan rujukan.",
+        "4": "Menelaah mekanisme dan ketidakpastian ketiga pasangan."
+      },
+      "linked_case_revisions": {
+        "S02-COMPAT": "S02-COMPAT-draft.1"
+      },
+      "method": "HUMAN_REVIEW",
+      "evidence_projection": [
+        {
+          "evidence_key": "mechanism_notes",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "pairId",
+            "mechanismId",
+            "explanation",
+            "studyRefs"
+          ],
+          "validity_condition": "Mechanism is an authored claim linked to a specific study."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "review_only": {
+        "display_preflight": "Check that the cited study and material pair exist for the attempt.",
+        "reviewer_judgment": "Interpret proposed mechanisms, competing explanations and uncertainty.",
+        "approval_dependency": "Adequacy of study evidence and reviewer exemplars for conflicting results.",
+        "automatic_points": null
+      }
+    },
+    "S02-R02": {
+      "criterion_id": "S02-R02",
+      "module_id": "S02",
+      "indicator_id": "OP02.1",
+      "label": "Identifikasi risiko",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menamai bahan tanpa pasangan.",
+        "2": "Menandai sebagian pasangan.",
+        "3": "Mengidentifikasi risiko pada tiga pasangan.",
+        "4": "Menautkan masing-masing risiko, akibat dan bukti."
+      },
+      "linked_case_revisions": {
+        "S02-COMPAT": "S02-COMPAT-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "risk_pairs",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "pairId",
+            "riskId",
+            "conditionRef"
+          ],
+          "validity_condition": "Pair, hazard and comparison context resolve in the approved case."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "PAIR_RISK_EFFECT_SET",
+        "specification": "Compare the complete set of pair, risk and effect triples with approved study-card alternatives.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Approved finite pair and risk mapping, accepted alternates and ambiguity handling."
+      }
+    },
+    "S02-R03": {
+      "criterion_id": "S02-R03",
+      "module_id": "S02",
+      "indicator_id": "OP02.2",
+      "label": "Analisis bukti",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menyalin hasil tanpa konteks.",
+        "2": "Membandingkan sebagian kondisi.",
+        "3": "Menilai relevansi kondisi dan hasil.",
+        "4": "Memisahkan bukti yang sebanding, meragukan dan belum tersedia."
+      },
+      "linked_case_revisions": {
+        "S02-COMPAT": "S02-COMPAT-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "study_comparison",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "studyRefs",
+            "comparable",
+            "reason"
+          ],
+          "validity_condition": "Sources resolve to different study records with known revision and conditions."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Check comparability of the selected study conditions and provenance, plus the cited result identifier.",
+        "input_evidence_keys": [
+          "study_comparison"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge evidence sufficiency and how comparability changes the conclusion.",
+        "input_evidence_keys": [
+          "study_comparison"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 25,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Study comparator fields and intentionally inconclusive results."
+      }
+    },
+    "S02-R04": {
+      "criterion_id": "S02-R04",
+      "module_id": "S02",
+      "indicator_id": "OP02.2",
+      "label": "Mitigasi",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Tindakan tanpa alasan.",
+        "2": "Mitigasi sesuai pada sebagian risiko.",
+        "3": "Mitigasi cocok terhadap risiko.",
+        "4": "Membandingkan tindakan dan memberi kriteria verifikasi atau HOLD."
+      },
+      "linked_case_revisions": {
+        "S02-COMPAT": "S02-COMPAT-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "mitigation_options",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "riskRef",
+            "optionId",
+            "decision",
+            "explanation"
+          ],
+          "validity_condition": "Selected action relates to the stored pair and its evidence."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Validate option choice, HOLD or follow-up decision against the case conditions and retained evidence.",
+        "input_evidence_keys": [
+          "mitigation_options"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge reasoning and proposed verification plan.",
+        "input_evidence_keys": [
+          "mitigation_options"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Decision matrix, evidence requirements and competing options."
+      }
+    },
+    "S02-R05": {
+      "criterion_id": "S02-R05",
+      "module_id": "S02",
+      "indicator_id": "OP02.2",
+      "label": "Dokumentasi",
+      "maximum_points_locked": 10,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Satu data tanpa asal.",
+        "2": "Beberapa data bertaut sumber.",
+        "3": "Pasangan, sumber dan keputusan tertelusur.",
+        "4": "Seluruh kondisi, versi dan revisi keputusan tertelusur."
+      },
+      "linked_case_revisions": {
+        "S02-COMPAT": "S02-COMPAT-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "study_record",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "studyRefs",
+            "caseRecordRef",
+            "sourceRevision"
+          ],
+          "validity_condition": "Archived comparison belongs to the attempt and resolves to source evidence."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "STUDY_CHAIN",
+        "specification": "Verify unique sample, condition and observation references; require an independently referenced baseline and control according to the signed protocol.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S03-R01": {
+      "criterion_id": "S03-R01",
+      "module_id": "S03",
+      "indicator_id": "OP03.1",
+      "label": "Prinsip pencampuran",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menyebut mixer tanpa prinsip.",
+        "2": "Mengaitkan satu faktor.",
+        "3": "Menjelaskan faktor yang relevan.",
+        "4": "Mengaitkan sifat bahan, skala, sampling dan keterbatasan."
+      },
+      "linked_case_revisions": {
+        "S03-POWDER": "S03-POWDER-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "blend_reason",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "blendPlanRef",
+            "rationale",
+            "evidenceRefs"
+          ],
+          "validity_condition": "Statement names the selected material and method context."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Match characteristics and mixing/segregation mechanisms to the case and sample plan.",
+        "input_evidence_keys": [
+          "blend_reason"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge why those factors affect the actual result and where the evidence is weak.",
+        "input_evidence_keys": [
+          "blend_reason"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Material categories, sampling scope and plausible factor combinations."
+      }
+    },
+    "S03-R02": {
+      "criterion_id": "S03-R02",
+      "module_id": "S03",
+      "indicator_id": "OP03.1",
+      "label": "Pemilihan metode",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Metode tanpa kaitan bentuk.",
+        "2": "Pemilihan sesuai satu bentuk.",
+        "3": "Metode tepat bagi dua bentuk.",
+        "4": "Membandingkan alternatif dan kebutuhan pembagian/etiket."
+      },
+      "linked_case_revisions": {
+        "S03-POWDER": "S03-POWDER-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "method_choice",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "formId",
+            "methodId",
+            "objectiveId"
+          ],
+          "validity_condition": "Form, method and test objective are selectable in case and safe to compare."
+        },
+        {
+          "evidence_key": "portion_labels",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "lotId",
+            "unitIds",
+            "labelRevision"
+          ],
+          "validity_condition": "Labels derive from one source lot; item identifiers are unique within the run."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "PREPARATION_BRANCH_MATCH",
+        "specification": "Compare method class, form, expected portions and valid labeling branch against the versioned case choices.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Accepted workflow for pulvis/pulveres, alternative equipment and exact label checks."
+      }
+    },
+    "S03-R03": {
+      "criterion_id": "S03-R03",
+      "module_id": "S03",
+      "indicator_id": "OP03.1",
+      "label": "Urutan dan parameter",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Sebagian langkah tercatat di luar urutan.",
+        "2": "Urutan awal sah.",
+        "3": "Urutan, kalkulasi dan profil sah.",
+        "4": "Urutan, kalkulasi, versi profil dan selisih tertelusur."
+      },
+      "linked_case_revisions": {
+        "S03-POWDER": "S03-POWDER-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "recipe_sequence",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "recipeRevision",
+            "lotId",
+            "operations"
+          ],
+          "validity_condition": "Readback is the actual trace of the pinned technical recipe, not requested order."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "ORDERED_RECIPE_GRAPH",
+        "specification": "Validate the signed operation graph, causal order and mutually exclusive steps, with versioned alternatives.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S03-R04": {
+      "criterion_id": "S03-R04",
+      "module_id": "S03",
+      "indicator_id": "OP03.2",
+      "label": "Operasi",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Satu aksi tanpa verifikasi.",
+        "2": "Sebagian operasi sah.",
+        "3": "Operasi serta etiket dua bentuk sah.",
+        "4": "Alat, batch, data proses dan hasil pembagian tertaut."
+      },
+      "linked_case_revisions": {
+        "S03-POWDER": "S03-POWDER-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "mixer_history",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "runId",
+            "machineId",
+            "operations"
+          ],
+          "validity_condition": "Run trace uses authorized controls and verified state changes."
+        },
+        {
+          "evidence_key": "portion_labels",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "lotId",
+            "unitIds",
+            "labelRevision"
+          ],
+          "validity_condition": "Labels derive from one source lot; item identifiers are unique within the run."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "MIXER_AND_LABEL_TRACE",
+        "specification": "Join each portion to the same mixer run, then require the applicable configure, start, stop and sample transitions.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S03-R05": {
+      "criterion_id": "S03-R05",
+      "module_id": "S03",
+      "indicator_id": "OP03.2",
+      "label": "Evaluasi",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menyalin hasil tanpa interpretasi.",
+        "2": "Membaca sebagian pola.",
+        "3": "Menilai homogenitas dengan alasan.",
+        "4": "Membandingkan lokasi, menjelaskan selisih dan menentukan tindak lanjut."
+      },
+      "linked_case_revisions": {
+        "S03-POWDER": "S03-POWDER-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "homogeneity_decision",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "sampleRefs",
+            "decision",
+            "reason"
+          ],
+          "validity_condition": "Only case-linked sampling records may justify the decision."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Compare reported sampling results to actual outcomes and match a bounded repeat/HOLD decision.",
+        "input_evidence_keys": [
+          "homogeneity_decision"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge sampling adequacy and interpretation of heterogeneity.",
+        "input_evidence_keys": [
+          "homogeneity_decision"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Sampling design, oracle for validity/comparability and alternate corrective decisions."
+      }
+    },
+    "S04-R01": {
+      "criterion_id": "S04-R01",
+      "module_id": "S04",
+      "indicator_id": "OP04.1",
+      "label": "Prinsip pengecilan",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Nama alat saja.",
+        "2": "Satu mekanisme terjelaskan.",
+        "3": "Dua mekanisme dibedakan.",
+        "4": "Dua mekanisme ditautkan ke distribusi dan risiko salah pilih."
+      },
+      "linked_case_revisions": {
+        "S04-PSD": "S04-PSD-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "mechanism_map",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "machineId",
+            "mechanismId",
+            "effectId"
+          ],
+          "validity_condition": "Mechanism and effect choices are restricted to approved case vocabulary; no credit for action count."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "MECHANISM_EFFECT_MATCH",
+        "specification": "Compare selected device–mechanism pairs and predicted qualitative effects for both milling and sieving to signed case mappings.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Schema for mechanism/effect equivalences and particle distribution ambiguity."
+      }
+    },
+    "S04-R02": {
+      "criterion_id": "S04-R02",
+      "module_id": "S04",
+      "indicator_id": "OP04.1",
+      "label": "Pemilihan teknologi",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Alat dipilih tanpa alasan.",
+        "2": "Satu sifat bahan dikaitkan.",
+        "3": "Alat sesuai bahan dan target.",
+        "4": "Teknologi alternatif dan batas pemakaian dipertimbangkan."
+      },
+      "linked_case_revisions": {
+        "S04-PSD": "S04-PSD-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "device_choice",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "machineId",
+            "objectiveId",
+            "reason"
+          ],
+          "validity_condition": "Role of mill or sieve is compared with linked target context."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Compare selected equipment and screen configuration with case material and PSD objective.",
+        "input_evidence_keys": [
+          "device_choice"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge selection rationale, alternative methods and constraints.",
+        "input_evidence_keys": [
+          "device_choice"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Machine scope, expected setup variants and evidence of feasibility."
+      }
+    },
+    "S04-R03": {
+      "criterion_id": "S04-R03",
+      "module_id": "S04",
+      "indicator_id": "OP04.1",
+      "label": "Parameter",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Setup parsial tanpa identitas.",
+        "2": "Sebagian setup tertaut.",
+        "3": "Setelan sah bertaut alat.",
+        "4": "Versi, screen, unit dan readback memenuhi oracle kasus."
+      },
+      "linked_case_revisions": {
+        "S04-PSD": "S04-PSD-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "config_readback",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "machineId",
+            "configRevision",
+            "setupValid",
+            "eventRef"
+          ],
+          "validity_condition": "A real fixture readback is bound to machine revision and state, not the requested setup."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "CONFIG_READBACK_MATCH",
+        "specification": "Confirm selected screen, configuration version, guard and readiness readback relate to the active device and method.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S04-R04": {
+      "criterion_id": "S04-R04",
+      "module_id": "S04",
+      "indicator_id": "OP04.2",
+      "label": "Operasi",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Aksi tanpa kesiapan.",
+        "2": "Sebagian siklus sah.",
+        "3": "Siklus lengkap setelah kesiapan.",
+        "4": "Kedua operasi dan kondisi penguncian/hasil dapat ditelusuri."
+      },
+      "linked_case_revisions": {
+        "S04-PSD": "S04-PSD-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "operation_log",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "machineId",
+            "runId",
+            "operations"
+          ],
+          "validity_condition": "Only actual authorized simulator operations and their linked run are captured."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "OPERATION_SEQUENCE",
+        "specification": "Verify actor-linked operate/stop/sample events, material continuity and blocking interlocks from the authorized host.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S04-R05": {
+      "criterion_id": "S04-R05",
+      "module_id": "S04",
+      "indicator_id": "OP04.2",
+      "label": "Evaluasi",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menyebut perbedaan tanpa bukti.",
+        "2": "Membaca sebagian data.",
+        "3": "Membandingkan data dalam konteks metode.",
+        "4": "Menjelaskan distribusi dan membenarkan koreksi dengan data dan riwayat alat."
+      },
+      "linked_case_revisions": {
+        "S04-PSD": "S04-PSD-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "paired_distribution",
+          "source": "SERVER_DERIVATION",
+          "required_fields": [
+            "sampleId",
+            "methodRevision",
+            "before",
+            "after",
+            "resultRefs"
+          ],
+          "validity_condition": "Two distributions share comparable method, unit and original/after provenance."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Recompute versioned before/after distribution comparison and verify that the action cites both measurements.",
+        "input_evidence_keys": [
+          "paired_distribution"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge whether the chosen correction and interpretation are justified.",
+        "input_evidence_keys": [
+          "paired_distribution"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "PSD metrics, rounding, paired comparison conditions and corrective outcomes."
+      }
+    },
+    "S05-R01": {
+      "criterion_id": "S05-R01",
+      "module_id": "S05",
+      "indicator_id": "OP05.1",
+      "label": "Teori granulasi",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menyebut satu rute tanpa mekanisme.",
+        "2": "Membedakan dua rute secara umum.",
+        "3": "Membedakan ketiga pilihan dan kempa langsung.",
+        "4": "Menjelaskan mekanisme, tahapan dan batas penerapan ketiganya."
+      },
+      "linked_case_revisions": {
+        "S05-S06-WET-COMPARISON": "P1-S05-S06-DRAFT-1",
+        "S05-DRY-DIRECT": "S05-DRY-DIRECT-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "route_comparison",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "routeId",
+            "operationClassId",
+            "mechanismId",
+            "nextStepId"
+          ],
+          "validity_condition": "Each case route and mechanism is a closed response with evidence; approved alternatives are required before scoring."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "ROUTE_CLASSIFICATION",
+        "specification": "Match wet, dry and direct-compression route choices to approved phase and next-stage mappings.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "One case-specific route matrix including direct compression as a non-granulation comparator."
+      }
+    },
+    "S05-R02": {
+      "criterion_id": "S05-R02",
+      "module_id": "S05",
+      "indicator_id": "OP05.1",
+      "label": "Pemilihan metode",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Rute dipilih tanpa alasan.",
+        "2": "Rute dikaitkan dengan satu kondisi.",
+        "3": "Rute dijustifikasi dengan kondisi dan target kasus.",
+        "4": "Alternatif dan batas penerapan juga ditimbang."
+      },
+      "linked_case_revisions": {
+        "S05-S06-WET-COMPARISON": "P1-S05-S06-DRAFT-1",
+        "S05-DRY-DIRECT": "S05-DRY-DIRECT-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "route_reason",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "routeId",
+            "objectiveId",
+            "reason"
+          ],
+          "validity_condition": "Route objective and voluntary explanation refer to the same case revision."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Match selected route/objective and case readiness with accepted alternatives.",
+        "input_evidence_keys": [
+          "route_reason"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge scientific rationale, constraints and comparison to alternative routes.",
+        "input_evidence_keys": [
+          "route_reason"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Contextual route options and conditions for rejection or equivalence."
+      }
+    },
+    "S05-R03": {
+      "criterion_id": "S05-R03",
+      "module_id": "S05",
+      "indicator_id": "OP05.2",
+      "label": "Rancangan",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Alat tanpa urutan.",
+        "2": "Sebagian alur layak.",
+        "3": "Alat, pemeriksaan dan urutan sesuai.",
+        "4": "Rancangan mempertimbangkan prasyarat, titik kontrol dan konsekuensi kegagalan."
+      },
+      "linked_case_revisions": {
+        "S05-S06-WET-COMPARISON": "P1-S05-S06-DRAFT-1",
+        "S05-DRY-DIRECT": "S05-DRY-DIRECT-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "process_design",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "routeId",
+            "proposedSteps",
+            "riskRef",
+            "reason"
+          ],
+          "validity_condition": "Ordered controls resolve to the case catalog and are distinguishable from executed operations."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Validate ordered draft stages, equipment roles and control checkpoints against actual process context.",
+        "input_evidence_keys": [
+          "process_design"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge design and the consequences of changing conditions or controls.",
+        "input_evidence_keys": [
+          "process_design"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 25,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Process design graph, accepted fault response paths and scale applicability."
+      }
+    },
+    "S05-R04": {
+      "criterion_id": "S05-R04",
+      "module_id": "S05",
+      "indicator_id": "OP05.2",
+      "label": "Operasi",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Sebagian langkah sah tanpa lot.",
+        "2": "Kesiapan dan sebagian operasi terverifikasi.",
+        "3": "Operasi sah menghasilkan lot yang terikat.",
+        "4": "Urutan sah terverifikasi dan alikuot bertaut lot serta serah terima."
+      },
+      "linked_case_revisions": {
+        "S05-S06-WET-COMPARISON": "P1-S05-S06-DRAFT-1",
+        "S05-DRY-DIRECT": "S05-DRY-DIRECT-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "ready_evidence",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "materialReady",
+            "equipmentReady",
+            "eventRef"
+          ],
+          "validity_condition": "Actual readiness gates and their trace come from the server, including failed checks."
+        },
+        {
+          "evidence_key": "server_run",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "runId",
+            "lotId",
+            "routeId",
+            "operations"
+          ],
+          "validity_condition": "Operation result and lot are generated only after authorized fixture transition."
+        },
+        {
+          "evidence_key": "traceable_transfer",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "lotId",
+            "sampleId",
+            "fromRoom",
+            "toRoom",
+            "eventRef"
+          ],
+          "validity_condition": "Lot and sample refer to one case attempt; transfer receipt remains identifiable after reroute or correction."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "READY_RUN_TRANSFER_CHAIN",
+        "specification": "Verify readiness before actuation and exact lot, samples and distinct transfer references after the run in the same attempt.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S05-R05": {
+      "criterion_id": "S05-R05",
+      "module_id": "S05",
+      "indicator_id": "OP05.2",
+      "label": "Evaluasi",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Mengaku selesai tanpa bukti.",
+        "2": "Meninjau sebagian kondisi.",
+        "3": "Mengevaluasi operasi dan hasil dengan alasan.",
+        "4": "Mengevaluasi bukti operasi, deviasi dan hasil serta batas implikasinya."
+      },
+      "linked_case_revisions": {
+        "S05-S06-WET-COMPARISON": "P1-S05-S06-DRAFT-1",
+        "S05-DRY-DIRECT": "S05-DRY-DIRECT-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "outcome_review",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "decision",
+            "evidenceRefs",
+            "reason"
+          ],
+          "validity_condition": "Justification resolves to the original operation and transfer or deviation record."
+        },
+        {
+          "evidence_key": "traceable_transfer",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "lotId",
+            "sampleId",
+            "fromRoom",
+            "toRoom",
+            "eventRef"
+          ],
+          "validity_condition": "Lot and sample refer to one case attempt; transfer receipt remains identifiable after reroute or correction."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Verify original lot, process outcome, sampling and transfer events and match condition-appropriate decision.",
+        "input_evidence_keys": [
+          "outcome_review",
+          "traceable_transfer"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge what the outcome means and what cannot be concluded.",
+        "input_evidence_keys": [
+          "outcome_review",
+          "traceable_transfer"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Acceptable lab decisions and objective traceability requirements."
+      }
+    },
+    "S06-R01": {
+      "criterion_id": "S06-R01",
+      "module_id": "S06",
+      "indicator_id": "OP06.1",
+      "label": "Prinsip evaluasi",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menyebut uji tanpa prinsip.",
+        "2": "Menjelaskan satu kelompok metode.",
+        "3": "Menghubungkan kelompok dengan atribut dan sampel.",
+        "4": "Menjelaskan prinsip, keterbatasan dan penerapan ke sampel serta pembanding."
+      },
+      "linked_case_revisions": {
+        "S05-S06-WET-COMPARISON": "P1-S05-S06-DRAFT-1",
+        "S06-FOUR-METHODS": "S06-FOUR-METHODS-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "test_principle",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "attributeId",
+            "methodId",
+            "sampleClassId",
+            "explanation"
+          ],
+          "validity_condition": "Attribute–method linkage is chosen for a defined sample class; full rationale stays reviewable."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Match four attribute-method-material class selections and check recorded limitations selected from the case.",
+        "input_evidence_keys": [
+          "test_principle"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge how the explanation links principle, sample and limitation.",
+        "input_evidence_keys": [
+          "test_principle"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Method classes, attribute boundaries and alternate sample applicability."
+      }
+    },
+    "S06-R02": {
+      "criterion_id": "S06-R02",
+      "module_id": "S06",
+      "indicator_id": "OP06.1",
+      "label": "Pemilihan metode",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Metode tanpa konteks.",
+        "2": "Metode relevan untuk satu atribut.",
+        "3": "Metode dan basis perbandingan sesuai kasus.",
+        "4": "Alternatif, skala dan keterbatasan pilihan dijelaskan."
+      },
+      "linked_case_revisions": {
+        "S05-S06-WET-COMPARISON": "P1-S05-S06-DRAFT-1",
+        "S06-FOUR-METHODS": "S06-FOUR-METHODS-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "method_selection",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "methodId",
+            "sampleId",
+            "reason"
+          ],
+          "validity_condition": "Method belongs to a case-supported fixture and identified sample."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Check whether the selected method is possible for each paired sample under the same signed revision.",
+        "input_evidence_keys": [
+          "method_selection"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge comparison quality, limits and method-choice rationale.",
+        "input_evidence_keys": [
+          "method_selection"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Valid test equipment, sample classes, restrictions and accepted alternatives."
+      }
+    },
+    "S06-R03": {
+      "criterion_id": "S06-R03",
+      "module_id": "S06",
+      "indicator_id": "OP06.2",
+      "label": "Prosedur",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Identitas sebagian tercatat.",
+        "2": "Sampel dikenali dengan prosedur belum lengkap.",
+        "3": "Identitas dan urutan terverifikasi.",
+        "4": "Pemeriksaan sah dan HOLD/koreksi tertaut bila relevan; riwayat awal dipertahankan."
+      },
+      "linked_case_revisions": {
+        "S05-S06-WET-COMPARISON": "P1-S05-S06-DRAFT-1",
+        "S06-FOUR-METHODS": "S06-FOUR-METHODS-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "receipt_trace",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "sampleId",
+            "submittedLabel",
+            "labelMatched",
+            "eventRef"
+          ],
+          "validity_condition": "Original entry, result and expected server label refer to the incoming sample; wrong labels remain stored."
+        },
+        {
+          "evidence_key": "repeat_trace",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "originalEventRef",
+            "repeatEventRef",
+            "sampleId",
+            "accepted"
+          ],
+          "validity_condition": "Correction or repeat points to an earlier event from the same attempt without overwriting it."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "RECEIPT_AND_REPEAT_CHAIN",
+        "specification": "Link receipt to S05 transfer where applicable; preserve original, distinctly identified repeat, and the authorized repeat reason.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S06-R04": {
+      "criterion_id": "S06-R04",
+      "module_id": "S06",
+      "indicator_id": "OP06.2",
+      "label": "Pengujian",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Bacaan parsial tanpa pasangan.",
+        "2": "Satu peran sampel menghasilkan bukti sah.",
+        "3": "Dua peran menghasilkan bukti sah bertaut metode.",
+        "4": "Data asli dua peran, metode, unit dan pengulangan relevan tertelusur."
+      },
+      "linked_case_revisions": {
+        "S05-S06-WET-COMPARISON": "P1-S05-S06-DRAFT-1",
+        "S06-FOUR-METHODS": "S06-FOUR-METHODS-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "paired_raw_result",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "granuleSampleId",
+            "comparisonSampleId",
+            "observations"
+          ],
+          "validity_condition": "Two roles reference distinct samples, same attempt and compatible synthetic method; preserve raw readings and validity."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "PAIRED_VALID_RAW_RESULTS",
+        "specification": "Check both sample identifiers and method versions, preserve raw readings, validate units and accepted replication according to protocol.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S06-R05": {
+      "criterion_id": "S06-R05",
+      "module_id": "S06",
+      "indicator_id": "OP06.2",
+      "label": "Interpretasi",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Klaim tanpa rujukan hasil.",
+        "2": "Mendukung sebagian tafsir dengan hasil.",
+        "3": "Menggunakan kedua hasil untuk tafsir beralasan.",
+        "4": "Membandingkan kedua hasil, memisahkan observasi dan simpulan, serta menyatakan batas bukti."
+      },
+      "linked_case_revisions": {
+        "S05-S06-WET-COMPARISON": "P1-S05-S06-DRAFT-1",
+        "S06-FOUR-METHODS": "S06-FOUR-METHODS-draft.1"
+      },
+      "method": "HUMAN_REVIEW",
+      "evidence_projection": [
+        {
+          "evidence_key": "paired_raw_result",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "granuleSampleId",
+            "comparisonSampleId",
+            "observations"
+          ],
+          "validity_condition": "Two roles reference distinct samples, same attempt and compatible synthetic method; preserve raw readings and validity."
+        },
+        {
+          "evidence_key": "comparison_reason",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "resultRefs",
+            "explanation"
+          ],
+          "validity_condition": "Free interpretation must point to exact sample output; do not infer quality from length or keywords."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "review_only": {
+        "display_preflight": "Check references to both valid measurement records and record HOLD or corrective facts for reviewer display.",
+        "reviewer_judgment": "Judge scientific interpretation, limits and support from the two actual results.",
+        "approval_dependency": "Exemplars for levels 0–4 and calibrated human review. Keep current reviewer flow.",
+        "automatic_points": null
+      }
+    },
+    "S07-R01": {
+      "criterion_id": "S07-R01",
+      "module_id": "S07",
+      "indicator_id": "OP07.1",
+      "label": "Prinsip pembuatan",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Nama proses tanpa prinsip.",
+        "2": "Menjelaskan satu tahap.",
+        "3": "Menjelaskan final mix dan kompresi.",
+        "4": "Mengaitkan mekanisme, sifat bahan dan risiko ke hasil."
+      },
+      "linked_case_revisions": {
+        "S07-PRESS": "S07-PRESS-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "compression_principle",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "materialId",
+            "toolingId",
+            "mechanismId",
+            "explanation"
+          ],
+          "validity_condition": "Material and tooling choices are classifiable; rationale belongs to the same case."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Check structured associations of final mix, tooling and mechanism with observed press conditions.",
+        "input_evidence_keys": [
+          "compression_principle"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge systems explanation of material, compression and effect.",
+        "input_evidence_keys": [
+          "compression_principle"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Contrastive examples and case-specific definitions of effect and risk."
+      }
+    },
+    "S07-R02": {
+      "criterion_id": "S07-R02",
+      "module_id": "S07",
+      "indicator_id": "OP07.1",
+      "label": "Final mixing",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Catatan pencampuran parsial.",
+        "2": "Rangkaian awal tanpa verifikasi.",
+        "3": "Final mixing lengkap dan terikat label.",
+        "4": "Identitas batch, tahapan, pemeriksaan dan serah terima sah."
+      },
+      "linked_case_revisions": {
+        "S07-PRESS": "S07-PRESS-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "mix_record",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "lotId",
+            "machineId",
+            "operations"
+          ],
+          "validity_condition": "Final mix trace belongs to the released batch identity used by the pilot case."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "BLEND_LINEAGE",
+        "specification": "Require composition-source references and batch identity through the logged final mix and press intake event.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S07-R03": {
+      "criterion_id": "S07-R03",
+      "module_id": "S07",
+      "indicator_id": "OP07.1",
+      "label": "Parameter kompresi",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Satu setelan tanpa readback.",
+        "2": "Setup parsial bertaut alat.",
+        "3": "Setelan yang diperlukan terverifikasi.",
+        "4": "Tooling, versi setelan dan data kesiapan terikat ke run."
+      },
+      "linked_case_revisions": {
+        "S07-PRESS": "S07-PRESS-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "press_config",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "toolRevision",
+            "setupRef",
+            "readbackRef",
+            "setupValid"
+          ],
+          "validity_condition": "Actual tooling and readback are tied to an authenticated start attempt."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "PRESS_CONFIG_READBACK",
+        "specification": "Check approved tooling and readback identifiers, operator identity, configuration revision, and required interlock evidence.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S07-R04": {
+      "criterion_id": "S07-R04",
+      "module_id": "S07",
+      "indicator_id": "OP07.1",
+      "label": "Operasi press",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Aksi tanpa siklus.",
+        "2": "Sebagian operasi sah.",
+        "3": "Siklus selesai setelah kesiapan.",
+        "4": "Siklus, interlock dan STOP/HOLD tertaut bila relevan."
+      },
+      "linked_case_revisions": {
+        "S07-PRESS": "S07-PRESS-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "press_trace",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "runId",
+            "lotId",
+            "operations"
+          ],
+          "validity_condition": "Trace includes the actual machine interlocks and affected units after change in state."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "PRESS_STATE_TRANSITIONS",
+        "specification": "Verify the signed press state machine and sampled output trace, preserving interrupted or held conditions.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S07-R05": {
+      "criterion_id": "S07-R05",
+      "module_id": "S07",
+      "indicator_id": "OP07.2",
+      "label": "IPC",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menyebut data tanpa implikasi.",
+        "2": "Mengenali hasil menyimpang.",
+        "3": "Mengambil keputusan beralasan.",
+        "4": "Menjelaskan gejala, hipotesis, keputusan dan kualitas verifikasi koreksi."
+      },
+      "linked_case_revisions": {
+        "S07-PRESS": "S07-PRESS-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "ipc_review",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "resultRefs",
+            "decision",
+            "rationale"
+          ],
+          "validity_condition": "QC result references must be from this compression run and not overwritten when a repeat is attached."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Recompute comparison from authentic IPC data and verify held units and recheck links.",
+        "input_evidence_keys": [
+          "ipc_review"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge diagnosis, correction and remaining uncertainty after recheck.",
+        "input_evidence_keys": [
+          "ipc_review"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "IPC methods, limits, approved defect causes and alternate actions."
+      }
+    },
+    "S08-R01": {
+      "criterion_id": "S08-R01",
+      "module_id": "S08",
+      "indicator_id": "OP08.1",
+      "label": "Prinsip kapsul",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Nama bentuk tanpa mekanisme.",
+        "2": "Sebagian alur terjelaskan.",
+        "3": "Alur semiotomatis dan otomatis berbeda jelas.",
+        "4": "Kedua mekanisme terkait sifat isi, cangkang, kontrol dan risiko."
+      },
+      "linked_case_revisions": {
+        "S08-CAPSULE": "S08-CAPSULE-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "capsule_principle",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "machineClassId",
+            "processStepId",
+            "mechanismId",
+            "riskId"
+          ],
+          "validity_condition": "Machine class, process stage and control role are closed case choices; coverage of both machines needs approval."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "FILL_STAGE_CLASSIFICATION",
+        "specification": "Match the stages, operator roles, mechanisms and risk classes for semiautomatic and automatic reference models.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Device model, permitted alternative sequence and matching risk categories."
+      }
+    },
+    "S08-R02": {
+      "criterion_id": "S08-R02",
+      "module_id": "S08",
+      "indicator_id": "OP08.1",
+      "label": "Cangkang dan isi",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Pilihan tanpa alasan.",
+        "2": "Satu pertimbangan relevan.",
+        "3": "Pilihan sesuai dan dijustifikasi.",
+        "4": "Alternatif dan risiko pengisian/penutupan ditimbang."
+      },
+      "linked_case_revisions": {
+        "S08-CAPSULE": "S08-CAPSULE-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "shell_fill_selection",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "shellId",
+            "fillId",
+            "rationale"
+          ],
+          "validity_condition": "Shell and fill are cases in the same source revision."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Match selected shell and fill IDs to compatible choices in the case profile.",
+        "input_evidence_keys": [
+          "shell_fill_selection"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge trade-offs, expected handling issues and risks.",
+        "input_evidence_keys": [
+          "shell_fill_selection"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Shell and fill compatibility matrix and exceptions."
+      }
+    },
+    "S08-R03": {
+      "criterion_id": "S08-R03",
+      "module_id": "S08",
+      "indicator_id": "OP08.1",
+      "label": "Parameter",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Setup parsial tanpa pemeriksaan.",
+        "2": "Sebagian konfigurasi sesuai.",
+        "3": "Setup dan readback sah.",
+        "4": "Konfigurasi, cek kesiapan dan identitas bahan/cangkang tertaut."
+      },
+      "linked_case_revisions": {
+        "S08-CAPSULE": "S08-CAPSULE-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "filler_config",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "machineId",
+            "setupRevision",
+            "readbackRef",
+            "setupValid"
+          ],
+          "validity_condition": "Actual setup is tied to equipment revision and fixture acknowledgement."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "FILLER_CONFIG_READBACK",
+        "specification": "Verify shell/filler configuration readback and station readiness against the same active version.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S08-R04": {
+      "criterion_id": "S08-R04",
+      "module_id": "S08",
+      "indicator_id": "OP08.1",
+      "label": "Operasi filler",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Aksi tunggal tanpa siklus.",
+        "2": "Sebagian urutan sah.",
+        "3": "Siklus semiotomatis sah.",
+        "4": "Siklus, interlock, identitas hasil dan pemisahan tercatat."
+      },
+      "linked_case_revisions": {
+        "S08-CAPSULE": "S08-CAPSULE-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "filler_trace",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "runId",
+            "lotId",
+            "operations",
+            "unitRefs"
+          ],
+          "validity_condition": "Trace is server-observed and identifies the batch and units tested."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "FILLER_STATE_TRANSITIONS",
+        "specification": "Verify open, fill, close and sample events, with a consistent material and output lineage.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S08-R05": {
+      "criterion_id": "S08-R05",
+      "module_id": "S08",
+      "indicator_id": "OP08.2",
+      "label": "IPC",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Data tanpa penjelasan.",
+        "2": "Mengenali unit bermasalah.",
+        "3": "Mengambil keputusan dari data sah.",
+        "4": "Mengaitkan data, cacat, sebab dan hasil pemeriksaan ulang."
+      },
+      "linked_case_revisions": {
+        "S08-CAPSULE": "S08-CAPSULE-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "capsule_ipc",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "unitRefs",
+            "resultRefs",
+            "decision",
+            "reason"
+          ],
+          "validity_condition": "Unit observation and QC reading must belong to the tested lot."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Check labeled units, IPC data and stable retest reference and match outcome categories.",
+        "input_evidence_keys": [
+          "capsule_ipc"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge diagnosis and suitability of correction.",
+        "input_evidence_keys": [
+          "capsule_ipc"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Unit and sample rules, permissible corrective paths and rejection logic."
+      }
+    },
+    "S09-R01": {
+      "criterion_id": "S09-R01",
+      "module_id": "S09",
+      "indicator_id": "OP09.1",
+      "label": "Prinsip evaluasi",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Nama uji tanpa tujuan.",
+        "2": "Tujuan satu uji terjelaskan.",
+        "3": "Prinsip uji dua bentuk terjelaskan.",
+        "4": "Prinsip, indikasi dan batas metode dua bentuk dipertimbangkan."
+      },
+      "linked_case_revisions": {
+        "S09-QC-PAIR": "S09-QC-PAIR-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "qc_principle",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "formId",
+            "objectiveId",
+            "methodId",
+            "conditionId"
+          ],
+          "validity_condition": "Form, objective, method and applicability selection must come from case items."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "QC_METHOD_APPLICABILITY",
+        "specification": "Match method purpose, expected reading and dosage form against versioned, accepted method choices.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Sufficient breadth of approved method/concept pairs for both forms."
+      }
+    },
+    "S09-R02": {
+      "criterion_id": "S09-R02",
+      "module_id": "S09",
+      "indicator_id": "OP09.1",
+      "label": "Metode",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Metode tanpa identitas bentuk.",
+        "2": "Sebagian metode tepat.",
+        "3": "Set sesuai tablet dan kapsul.",
+        "4": "Membedakan kondisi invalid dan kebutuhan ulangan dari set metode wajib."
+      },
+      "linked_case_revisions": {
+        "S09-QC-PAIR": "S09-QC-PAIR-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "method_panel",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "formId",
+            "methodIds",
+            "justification"
+          ],
+          "validity_condition": "Panel is versioned and typed; repeats must not count as distinct method choices."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Validate method panel prerequisites for each form and flag duplicated or invalid test identities.",
+        "input_evidence_keys": [
+          "method_panel"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge justification and alternative methods under study conditions.",
+        "input_evidence_keys": [
+          "method_panel"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 25,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Approved panel, unique valid method identity and cap policy."
+      }
+    },
+    "S09-R03": {
+      "criterion_id": "S09-R03",
+      "module_id": "S09",
+      "indicator_id": "OP09.1",
+      "label": "Pengujian",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Catatan belum sah.",
+        "2": "Sebagian uji sah dengan cakupan terbatas.",
+        "3": "Hasil sah kedua bentuk tertelusur.",
+        "4": "Minimal lima uji sah unik dan setiap syarat wajib terpenuhi sesuai kebijakan yang disahkan."
+      },
+      "linked_case_revisions": {
+        "S09-QC-PAIR": "S09-QC-PAIR-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "unique_valid_tests",
+          "source": "SERVER_DERIVATION",
+          "required_fields": [
+            "testRefs",
+            "formIds",
+            "distinctCount",
+            "testSetRevision"
+          ],
+          "validity_condition": "Server counts distinct valid method identities for tablet/capsule; repeats and invalid data do not increase count."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "DEDUPLICATED_VALID_METHODS",
+        "specification": "Count distinct valid method identities in the signed tablet/capsule test set. Preserve form, sample and repeat provenance without counting more samples or repeats as additional methods.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S09-R04": {
+      "criterion_id": "S09-R04",
+      "module_id": "S09",
+      "indicator_id": "OP09.2",
+      "label": "Interpretasi",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Menyalin hasil.",
+        "2": "Membaca sebagian data.",
+        "3": "Alasan keputusan mencakup dua bentuk.",
+        "4": "Menangani data invalid dan batas metode serta tindak lanjut."
+      },
+      "linked_case_revisions": {
+        "S09-QC-PAIR": "S09-QC-PAIR-draft.1"
+      },
+      "method": "HUMAN_REVIEW",
+      "evidence_projection": [
+        {
+          "evidence_key": "qc_interpretation",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "resultRefs",
+            "decision",
+            "explanation"
+          ],
+          "validity_condition": "References preserve both forms and raw result validity."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "review_only": {
+        "display_preflight": "Provide deduplicated original and repeat result references and structured decision as review context.",
+        "reviewer_judgment": "Judge interpretation across two forms and decisions under conflicting or incomplete results.",
+        "approval_dependency": "Example interpretations and treatment of invalid/repeat evidence.",
+        "automatic_points": null
+      }
+    },
+    "S09-R05": {
+      "criterion_id": "S09-R05",
+      "module_id": "S09",
+      "indicator_id": "OP09.2",
+      "label": "Laporan",
+      "maximum_points_locked": 10,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Laporan tanpa data sumber.",
+        "2": "Sebagian metode tertaut.",
+        "3": "Sampel, metode dan hasil tertaut.",
+        "4": "Ulangan, kalkulasi, data, revisi dan keputusan tertelusur."
+      },
+      "linked_case_revisions": {
+        "S09-QC-PAIR": "S09-QC-PAIR-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "qc_report",
+          "source": "SERVER_DERIVATION",
+          "required_fields": [
+            "reportRevision",
+            "sampleRefs",
+            "resultRefs",
+            "repeatRefs"
+          ],
+          "validity_condition": "Report traces original and repeat results to the method, sample and report revision."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "REPORT_PROVENANCE",
+        "specification": "Recompute report provenance from validated raw result references, method version and retained corrections.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S10-R01": {
+      "criterion_id": "S10-R01",
+      "module_id": "S10",
+      "indicator_id": "OP10.1",
+      "label": "Prinsip coating",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Nama proses tanpa penjelasan.",
+        "2": "Menjelaskan satu metode.",
+        "3": "Membedakan mekanisme dan fase keduanya.",
+        "4": "Membedakan tujuan, mekanisme, fase dan batas metode."
+      },
+      "linked_case_revisions": {
+        "S10-FILM": "S10-FILM-draft.1",
+        "S10-SUGAR": "S10-SUGAR-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "coat_principle",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "processId",
+            "phaseId",
+            "objectiveId",
+            "signalId"
+          ],
+          "validity_condition": "Process, phase, purpose and signal choices resolve to one of the two signed scenario profiles."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "COATING_PHASE_CLASSIFICATION",
+        "specification": "Match the two coating methods, their phases and permitted qualitative effects in the signed task revision.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Two signed mechanism/phase maps. Retain 70/30 as activity mix, not rubric weight."
+      }
+    },
+    "S10-R02": {
+      "criterion_id": "S10-R02",
+      "module_id": "S10",
+      "indicator_id": "OP10.1",
+      "label": "Bahan dan metode",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Bahan tanpa tujuan.",
+        "2": "Hubungan bahan/fungsi sebagian jelas.",
+        "3": "Bahan dan metode kedua kasus beralasan.",
+        "4": "Alternatif, risiko dan kedudukan bahan dalam fase dapat dijelaskan."
+      },
+      "linked_case_revisions": {
+        "S10-FILM": "S10-FILM-draft.1",
+        "S10-SUGAR": "S10-SUGAR-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "coat_method",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "materialId",
+            "methodId",
+            "choiceReason"
+          ],
+          "validity_condition": "Coating materials and method both belong to the selected form and phase."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Validate material-method-phase links from both case profiles and alternatives.",
+        "input_evidence_keys": [
+          "coat_method"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge choice rationale and compatibility constraints.",
+        "input_evidence_keys": [
+          "coat_method"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Permitted materials, formulations and phase alternatives for film and sugar."
+      }
+    },
+    "S10-R03": {
+      "criterion_id": "S10-R03",
+      "module_id": "S10",
+      "indicator_id": "OP10.1",
+      "label": "Parameter",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Setelan parsial tanpa identitas fase.",
+        "2": "Sebagian kondisi sah.",
+        "3": "Konfigurasi kedua metode sah.",
+        "4": "Versi, fase dan readback dua metode tertaut ke run."
+      },
+      "linked_case_revisions": {
+        "S10-FILM": "S10-FILM-draft.1",
+        "S10-SUGAR": "S10-SUGAR-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "coat_config",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "machineId",
+            "phaseId",
+            "setupRevision",
+            "readbackRef"
+          ],
+          "validity_condition": "Setpoint selection is not evidence without actual pan phase readback."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "COATING_CONFIG_READBACK",
+        "specification": "Verify configured and read back state, pan identity, method revision, equipment status, and phase alignment.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S10-R04": {
+      "criterion_id": "S10-R04",
+      "module_id": "S10",
+      "indicator_id": "OP10.1",
+      "label": "Operasi",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Aksi tanpa kesiapan.",
+        "2": "Satu siklus sah.",
+        "3": "Dua siklus menghasilkan sampel.",
+        "4": "Kesiapan, fase, interlock dan hasil dua kasus tertelusur."
+      },
+      "linked_case_revisions": {
+        "S10-FILM": "S10-FILM-draft.1",
+        "S10-SUGAR": "S10-SUGAR-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "coat_trace",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "lotId",
+            "sampleId",
+            "operations"
+          ],
+          "validity_condition": "Authorized operations follow their case mode and share a single lot/sample lineage."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "COATING_PHASE_TRACE",
+        "specification": "Validate ordered state transitions with interruption/hold records, phase timing, and linked output samples.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S10-R05": {
+      "criterion_id": "S10-R05",
+      "module_id": "S10",
+      "indicator_id": "OP10.2",
+      "label": "Evaluasi cacat",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Cacat tanpa data.",
+        "2": "Mengenali gejala.",
+        "3": "Menautkan gejala ke fase dan tindakan.",
+        "4": "Menguji penyebab dari sinyal proses dan inspeksi serta menetapkan keputusan."
+      },
+      "linked_case_revisions": {
+        "S10-FILM": "S10-FILM-draft.1",
+        "S10-SUGAR": "S10-SUGAR-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "coat_defect_review",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "defectId",
+            "phaseId",
+            "decision",
+            "supportingRefs",
+            "rationale"
+          ],
+          "validity_condition": "Defect evidence points to a phase, inspection artifact and retained failed event when present."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Match observed defect, actual phase and run evidence to fault and recheck catalog.",
+        "input_evidence_keys": [
+          "coat_defect_review"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge competing causes and whether the intervention addresses actual evidence.",
+        "input_evidence_keys": [
+          "coat_defect_review"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Defect taxonomy, false positives and decision mapping."
+      }
+    },
+    "S11-R01": {
+      "criterion_id": "S11-R01",
+      "module_id": "S11",
+      "indicator_id": "OP11.1",
+      "label": "Teori",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Nama alat tanpa mekanisme.",
+        "2": "Satu mekanisme terjelaskan.",
+        "3": "Dua mekanisme dan hasil dibedakan.",
+        "4": "Bahan, udara, pembentukan partikel dan keluaran dikaitkan pada kedua teknologi."
+      },
+      "linked_case_revisions": {
+        "S11-FBC": "S11-FBC-draft.1",
+        "S11-SD": "S11-SD-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "technology_mechanism",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "technologyId",
+            "feedClassId",
+            "mechanismId",
+            "outputClassId",
+            "explanation"
+          ],
+          "validity_condition": "Technology, stream and component choices have validated alternatives; no real process values."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Match the two technologies to their stream direction, mechanism and expected output classes.",
+        "input_evidence_keys": [
+          "technology_mechanism"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge explanation of when each technology fits and what the observation cannot support.",
+        "input_evidence_keys": [
+          "technology_mechanism"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Verified diagrams, alternative stream configurations and equipment scope."
+      }
+    },
+    "S11-R02": {
+      "criterion_id": "S11-R02",
+      "module_id": "S11",
+      "indicator_id": "OP11.1",
+      "label": "Bahan dan teknologi",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Teknologi tanpa alasan bahan.",
+        "2": "Alasan terbatas pada satu kasus.",
+        "3": "Teknologi dan bahan sesuai dua kasus.",
+        "4": "Pilihan, alternatif, risiko dan batas penggunaan dijustifikasi."
+      },
+      "linked_case_revisions": {
+        "S11-FBC": "S11-FBC-draft.1",
+        "S11-SD": "S11-SD-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "material_setup",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "technologyId",
+            "materialRef",
+            "configurationId",
+            "explanation"
+          ],
+          "validity_condition": "Material and equipment selections are in the technology-specific fixture."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Match technology-specific material and configuration choices to the signed fixture catalog.",
+        "input_evidence_keys": [
+          "material_setup"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge material rationale, assumptions and risks in both cases.",
+        "input_evidence_keys": [
+          "material_setup"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Signed material, nozzle/configuration, collector and sample impact profiles."
+      }
+    },
+    "S11-R03": {
+      "criterion_id": "S11-R03",
+      "module_id": "S11",
+      "indicator_id": "OP11.1",
+      "label": "Operasi",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Aksi tanpa bukti kesiapan.",
+        "2": "Satu siklus sah.",
+        "3": "Dua siklus dan hasil bertaut.",
+        "4": "Kesiapan, konfigurasi, fase, interlock dan sampel dua alat tertelusur."
+      },
+      "linked_case_revisions": {
+        "S11-FBC": "S11-FBC-draft.1",
+        "S11-SD": "S11-SD-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "machine_trace",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "machineId",
+            "lotId",
+            "sampleId",
+            "operations"
+          ],
+          "validity_condition": "Server trace must belong to FBC or spray dryer instance and refer to recorded run and sample."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "EQUIPMENT_SPECIFIC_STATE_TRACE",
+        "specification": "Apply distinct signed state graphs keyed by FBC versus spray dryer, preserving readiness, active interlocks and sampling.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S11-R04": {
+      "criterion_id": "S11-R04",
+      "module_id": "S11",
+      "indicator_id": "OP11.2",
+      "label": "Troubleshooting",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Gejala tanpa tindak lanjut.",
+        "2": "Gejala dan tindakan awal tercatat.",
+        "3": "HOLD/koreksi didukung bukti.",
+        "4": "Sebab kandidat, batas kesimpulan dan verifikasi koreksi jelas."
+      },
+      "linked_case_revisions": {
+        "S11-FBC": "S11-FBC-draft.1",
+        "S11-SD": "S11-SD-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "diagnosis",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "incidentRef",
+            "symptomId",
+            "causeCandidateId",
+            "decision",
+            "evidenceRefs",
+            "explanation"
+          ],
+          "validity_condition": "Action retains symptom, original failed event and recheck link when the case exposes a fault."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Check original fault, HOLD or recovery choice and corrective event linkage for each machine.",
+        "input_evidence_keys": [
+          "diagnosis"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge fault hypothesis and correction rationale where multiple causes remain plausible.",
+        "input_evidence_keys": [
+          "diagnosis"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Qualified fluidization/atomization symptoms, recovery paths and acceptance gate."
+      }
+    },
+    "S11-R05": {
+      "criterion_id": "S11-R05",
+      "module_id": "S11",
+      "indicator_id": "OP11.2",
+      "label": "Evaluasi",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Rangkuman tanpa ID sampel.",
+        "2": "Satu hasil ditelaah.",
+        "3": "Dua hasil tertelusur dibandingkan.",
+        "4": "Atribut, batas metode dan keputusan tiap sampel terjelaskan."
+      },
+      "linked_case_revisions": {
+        "S11-FBC": "S11-FBC-draft.1",
+        "S11-SD": "S11-SD-draft.1"
+      },
+      "method": "HUMAN_REVIEW",
+      "evidence_projection": [
+        {
+          "evidence_key": "particle_review",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "sampleRefs",
+            "resultRefs",
+            "decision",
+            "explanation"
+          ],
+          "validity_condition": "Interpretation compares referenced output and uncertainty; particle facts alone are not a whole grade."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "review_only": {
+        "display_preflight": "Provide source-verified sample IDs and result references for both cases as evidence.",
+        "reviewer_judgment": "Judge mechanistic comparison, uncertainty and decision from particle evidence.",
+        "approval_dependency": "Method and attribute limits and calibrated sample-comparison examples.",
+        "automatic_points": null
+      }
+    },
+    "S12-R01": {
+      "criterion_id": "S12-R01",
+      "module_id": "S12",
+      "indicator_id": "OP12.1",
+      "label": "Teori",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Nama uji tanpa makna profil.",
+        "2": "Satu kondisi dikaitkan dengan hasil.",
+        "3": "Prinsip kurva dan kondisi terjelaskan.",
+        "4": "Syarat perbandingan, keterbatasan dan peran pembanding terjelaskan."
+      },
+      "linked_case_revisions": {
+        "S12-PROFILE": "S12-PROFILE-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "dissolution_principle",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "formId",
+            "conditionId",
+            "effectId",
+            "explanation"
+          ],
+          "validity_condition": "Choice references approved apparatus context, profile and form; theory remains explainable."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Check structured condition and qualitative effect selection for each form/profile.",
+        "input_evidence_keys": [
+          "dissolution_principle"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge applicability and limitations of comparing profiles.",
+        "input_evidence_keys": [
+          "dissolution_principle"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Form-specific valid appraisal and signed profiles."
+      }
+    },
+    "S12-R02": {
+      "criterion_id": "S12-R02",
+      "module_id": "S12",
+      "indicator_id": "OP12.1",
+      "label": "Metode",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Metode tanpa konteks bentuk.",
+        "2": "Sebagian kondisi sesuai.",
+        "3": "Dua bentuk memilih metode yang relevan.",
+        "4": "Metode/monografi, kondisi dan batas tiap bentuk tertaut."
+      },
+      "linked_case_revisions": {
+        "S12-PROFILE": "S12-PROFILE-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "dissolution_method",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "formId",
+            "methodId",
+            "methodReference",
+            "reason"
+          ],
+          "validity_condition": "Versioned method choice is linked to form and preserved guidance, not an invented tolerance."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Validate apparatus and method reference for each form and the allowed comparison scope.",
+        "input_evidence_keys": [
+          "dissolution_method"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge method rationale and relevant exceptions.",
+        "input_evidence_keys": [
+          "dissolution_method"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Applicable monographs or source method with version, equipment and case restrictions."
+      }
+    },
+    "S12-R03": {
+      "criterion_id": "S12-R03",
+      "module_id": "S12",
+      "indicator_id": "OP12.1",
+      "label": "Pengujian",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Data tanpa identitas dan waktu.",
+        "2": "Sebagian titik waktu sah.",
+        "3": "Data dua bentuk bertaut sampel.",
+        "4": "Data sesuai cakupan, titik invalid dan ulangan tertelusur."
+      },
+      "linked_case_revisions": {
+        "S12-PROFILE": "S12-PROFILE-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "timed_samples",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "sampleId",
+            "methodRevision",
+            "observations"
+          ],
+          "validity_condition": "Record unique vessel sample identity and actual elapsed times, including invalid or repeated points."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "TIMEPOINT_TRACE",
+        "specification": "Verify increasing approved sample intervals, matching sample identity and collection state while retaining missing or invalid readings.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S12-R04": {
+      "criterion_id": "S12-R04",
+      "module_id": "S12",
+      "indicator_id": "OP12.2",
+      "label": "Perhitungan",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Angka tanpa sumber.",
+        "2": "Sebagian input tertaut.",
+        "3": "Derivasi dan profil mengikuti kasus.",
+        "4": "Derivasi dapat direproduksi dari bacaan, unit, waktu dan metode."
+      },
+      "linked_case_revisions": {
+        "S12-PROFILE": "S12-PROFILE-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "profile_calculation",
+          "source": "SERVER_DERIVATION",
+          "required_fields": [
+            "methodRevision",
+            "observationRefs",
+            "profileValues"
+          ],
+          "validity_condition": "Calculation links method revision, inputs and ordered observation references; no unvalidated conversion."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "PROFILE_DERIVATION",
+        "specification": "Recompute a candidate profile from approved method metadata and raw results; compare unrounded output before any signed display rounding.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S12-R05": {
+      "criterion_id": "S12-R05",
+      "module_id": "S12",
+      "indicator_id": "OP12.2",
+      "label": "Dokumentasi",
+      "maximum_points_locked": 10,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Laporan tanpa profil sumber.",
+        "2": "Merangkum satu bentuk.",
+        "3": "Kondisi, dua profil dan keputusan terdokumentasi.",
+        "4": "Menyatakan bukti valid/invalid serta batas penggunaan pembanding."
+      },
+      "linked_case_revisions": {
+        "S12-PROFILE": "S12-PROFILE-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "dissolution_record",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "reportRef",
+            "methodRefs",
+            "timesMs",
+            "resultRefs",
+            "reason"
+          ],
+          "validity_condition": "Report must contain method, raw references and explicit decision for relevant forms."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Check that report fields link actual times, paired observations, method, calculations and decision references.",
+        "input_evidence_keys": [
+          "dissolution_record"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge clarity, reporting of invalid conditions and limits of comparison.",
+        "input_evidence_keys": [
+          "dissolution_record"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 10,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Report oracle, edge cases, invalidity handling and expected comparison wording."
+      }
+    },
+    "S13-R01": {
+      "criterion_id": "S13-R01",
+      "module_id": "S13",
+      "indicator_id": "OP13.1",
+      "label": "Persiapan",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Basis tanpa perhitungan.",
+        "2": "Kebutuhan satu bentuk diperiksa.",
+        "3": "Basis dan kalkulasi dua bentuk dijustifikasi.",
+        "4": "Termasuk asumsi dan implikasi kalibrasi mold dua bentuk."
+      },
+      "linked_case_revisions": {
+        "S13-SUP": "S13-SUP-draft.1",
+        "S13-OVU": "S13-OVU-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "basis_preparation",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "formId",
+            "basisId",
+            "moldId",
+            "calculationRef",
+            "rationale"
+          ],
+          "validity_condition": "Each form has a matching mold, basis, and sourced or synthetic calculator revision."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Check form–mold–basis identity and reproduce approved preparation calculation versions for both forms.",
+        "input_evidence_keys": [
+          "basis_preparation"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge basis choice and assumptions, especially deviations and mold suitability.",
+        "input_evidence_keys": [
+          "basis_preparation"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Verified basis system, calibration, calculation template and acceptable alternatives."
+      }
+    },
+    "S13-R02": {
+      "criterion_id": "S13-R02",
+      "module_id": "S13",
+      "indicator_id": "OP13.1",
+      "label": "Peleburan",
+      "maximum_points_locked": 10,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Fase dimulai tanpa kesiapan.",
+        "2": "Sebagian fase tercatat.",
+        "3": "Fase sah menurut profil kasus.",
+        "4": "Kesiapan, versi profil, urutan dan keluaran fase dua bentuk tertaut."
+      },
+      "linked_case_revisions": {
+        "S13-SUP": "S13-SUP-draft.1",
+        "S13-OVU": "S13-OVU-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "melt_record",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "equipmentId",
+            "phaseRef",
+            "operations"
+          ],
+          "validity_condition": "Authorized phase trace keeps case and equipment revision without real thermal limits."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "MELT_WEIGH_AND_STATE_TRACE",
+        "specification": "Validate material, measured mass source and phase events tied to a documented preparation and configured apparatus.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S13-R03": {
+      "criterion_id": "S13-R03",
+      "module_id": "S13",
+      "indicator_id": "OP13.1",
+      "label": "Pencampuran",
+      "maximum_points_locked": 10,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Satu aksi tanpa urutan.",
+        "2": "Sebagian urutan sah.",
+        "3": "Penambahan dan pencampuran sesuai kasus.",
+        "4": "Metode, fase dan jejak pencampuran kedua bentuk tertaut."
+      },
+      "linked_case_revisions": {
+        "S13-SUP": "S13-SUP-draft.1",
+        "S13-OVU": "S13-OVU-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "mixing_record",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "batchId",
+            "phaseRef",
+            "operations"
+          ],
+          "validity_condition": "Log uses ordered phase operations on the identified batch and mold context."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "MIXING_ORDER_AND_READBACK",
+        "specification": "Verify component order, configured versus observed mixing state, and link to the approved preparation.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S13-R04": {
+      "criterion_id": "S13-R04",
+      "module_id": "S13",
+      "indicator_id": "OP13.1",
+      "label": "Pencetakan",
+      "maximum_points_locked": 10,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Unit tanpa ID rongga.",
+        "2": "Sebagian rongga tertelusur.",
+        "3": "Dua batch memiliki catatan semua rongga.",
+        "4": "Sepuluh rongga per batch bertaut mold, unit dan status pengisian/inspeksi."
+      },
+      "linked_case_revisions": {
+        "S13-SUP": "S13-SUP-draft.1",
+        "S13-OVU": "S13-OVU-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "cavity_fill",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "moldId",
+            "cavityId",
+            "unitId",
+            "fillStatusId",
+            "eventRef"
+          ],
+          "validity_condition": "Cavity identity must be one of the selected 10 mold slots; unit and batch stay immutable."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "CAVITY_ID_AND_FILL_SEQUENCE",
+        "specification": "Validate the unique ten expected cavity identifiers, their recorded states, and that unresolved fill exceptions are retained.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S13-R05": {
+      "criterion_id": "S13-R05",
+      "module_id": "S13",
+      "indicator_id": "OP13.1",
+      "label": "Pendinginan",
+      "maximum_points_locked": 10,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Pendinginan tanpa kontrol pelepasan.",
+        "2": "Sebagian profil sah.",
+        "3": "Profil dan izin pelepas sah.",
+        "4": "Kondisi, urutan, hasil pendinginan dan pelepasan kedua bentuk tertaut."
+      },
+      "linked_case_revisions": {
+        "S13-SUP": "S13-SUP-draft.1",
+        "S13-OVU": "S13-OVU-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "cooling_gate",
+          "source": "SERVER_EVENT",
+          "required_fields": [
+            "chillerId",
+            "batchId",
+            "releaseReady",
+            "eventRef"
+          ],
+          "validity_condition": "Actual release gate is generated from the synthetic cooling state, including blocking reasons."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "COOLING_RELEASE_GATE",
+        "specification": "Check cooling readiness before release and link every release event to a distinct cavity and unit record.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S13-R06": {
+      "criterion_id": "S13-R06",
+      "module_id": "S13",
+      "indicator_id": "OP13.2",
+      "label": "Evaluasi",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Hasil tanpa identitas unit.",
+        "2": "Sebagian unit dinilai.",
+        "3": "Evaluasi kedua bentuk terhubung ke unit.",
+        "4": "Metode, bukti, keterbatasan dan keputusan per bentuk dijelaskan."
+      },
+      "linked_case_revisions": {
+        "S13-SUP": "S13-SUP-draft.1",
+        "S13-OVU": "S13-OVU-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "unit_evaluation",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "unitRefs",
+            "methodRef",
+            "resultRefs",
+            "decision",
+            "reason"
+          ],
+          "validity_condition": "Both forms remain identity-linked, with numeric observations from verified evidence and narrative kept separate."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Match affected units to cavity, batch and form, and check method and recorded results.",
+        "input_evidence_keys": [
+          "unit_evaluation"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge adequacy of evaluation and decisions when methods differ by form.",
+        "input_evidence_keys": [
+          "unit_evaluation"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 20,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Form-specific evaluation methods, applicability and decision tolerances."
+      }
+    },
+    "S13-R07": {
+      "criterion_id": "S13-R07",
+      "module_id": "S13",
+      "indicator_id": "OP13.2",
+      "label": "Troubleshooting",
+      "maximum_points_locked": 10,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Gejala tanpa tindakan.",
+        "2": "Tindakan awal untuk sebagian unit.",
+        "3": "HOLD atau koreksi tertaut unit.",
+        "4": "Sebab, perlindungan unit dan hasil verifikasi koreksi dijelaskan."
+      },
+      "linked_case_revisions": {
+        "S13-SUP": "S13-SUP-draft.1",
+        "S13-OVU": "S13-OVU-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "shape_diagnosis",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "cavityId",
+            "unitId",
+            "defectId",
+            "decision",
+            "reason"
+          ],
+          "validity_condition": "Symptom and decisions reference the same cavity and affected unit; original HOLD is immutable."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Validate observed defect, affected cavity ID, HOLD action and linked recheck evidence.",
+        "input_evidence_keys": [
+          "shape_diagnosis"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge cause reasoning and decision to release or retain units.",
+        "input_evidence_keys": [
+          "shape_diagnosis"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 10,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Validated defects, recovery paths and recheck decision rules."
+      }
+    },
+    "S13-R08": {
+      "criterion_id": "S13-R08",
+      "module_id": "S13",
+      "indicator_id": "OP13.2",
+      "label": "Dokumentasi",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Data tanpa lot.",
+        "2": "Sebagian unit dan hasil tertaut.",
+        "3": "Lot, unit dan keputusan tertaut.",
+        "4": "Catatan dua bentuk mencakup lot, rongga, metode, hasil, keputusan dan revisi."
+      },
+      "linked_case_revisions": {
+        "S13-SUP": "S13-SUP-draft.1",
+        "S13-OVU": "S13-OVU-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "batch_document",
+          "source": "SERVER_DERIVATION",
+          "required_fields": [
+            "batchId",
+            "formId",
+            "cavityRefs",
+            "resultRefs",
+            "documentRevision"
+          ],
+          "validity_condition": "Traceability covers selected form, lot and all cavity inspections without cross-form merging."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "BATCH_RECORD_DERIVATION",
+        "specification": "Reconcile batch document referents across raw materials, weighing, process events, cavities, evaluation and corrections.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S14-R01": {
+      "criterion_id": "S14-R01",
+      "module_id": "S14",
+      "indicator_id": "OP14.1",
+      "label": "QTPP/CQA",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Tujuan dan atribut tanpa tautan.",
+        "2": "Sebagian atribut tertaut.",
+        "3": "Atribut prioritas bertaut tujuan.",
+        "4": "Alasan, konteks dan implikasi setiap tautan dapat diperiksa."
+      },
+      "linked_case_revisions": {
+        "S14-QBD": "S14-QBD-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "qtpp_cqa_map",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "formId",
+            "targetId",
+            "attributeId",
+            "reason"
+          ],
+          "validity_condition": "Target and attribute are structured and linked; impact justification stays human."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Validate structured QTPP→CQA associations and fixture context.",
+        "input_evidence_keys": [
+          "qtpp_cqa_map"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge prioritization rationale, uncertainty and implications per form.",
+        "input_evidence_keys": [
+          "qtpp_cqa_map"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Approved attribute mappings and plausible alternatives."
+      }
+    },
+    "S14-R02": {
+      "criterion_id": "S14-R02",
+      "module_id": "S14",
+      "indicator_id": "OP14.1",
+      "label": "Risiko dan faktor",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Faktor tanpa risiko.",
+        "2": "Satu faktor tertaut risiko.",
+        "3": "Dua faktor dan prioritas dijustifikasi.",
+        "4": "Dua faktor, asumsi, ketidakpastian dan prioritas dijelaskan."
+      },
+      "linked_case_revisions": {
+        "S14-QBD": "S14-QBD-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "risk_factor_register",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "factorIds",
+            "riskIds",
+            "modelRevision",
+            "explanation"
+          ],
+          "validity_condition": "Factor and risk IDs derive from the versioned case, not a universal score cutoff."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Check two factor selections and hazard links against the approved case matrix.",
+        "input_evidence_keys": [
+          "risk_factor_register"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge risk prioritization, assumptions and why these factors were selected.",
+        "input_evidence_keys": [
+          "risk_factor_register"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Two-factor case profiles, risk examples and alternate relationships."
+      }
+    },
+    "S14-R03": {
+      "criterion_id": "S14-R03",
+      "module_id": "S14",
+      "indicator_id": "OP14.2",
+      "label": "DoE",
+      "maximum_points_locked": 25,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Sebagian run di posisi keliru.",
+        "2": "Sebagian desain sesuai.",
+        "3": "Empat faktorial dan tiga pusat tertelusur.",
+        "4": "Dua faktor, empat faktorial, tiga pusat dan konfirmasi terpisah tertaut versi."
+      },
+      "linked_case_revisions": {
+        "S14-QBD": "S14-QBD-draft.1"
+      },
+      "method": "DETERMINISTIC_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "doe_design",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "factorIds",
+            "factorialRunRefs",
+            "centerRunRefs",
+            "confirmationRef"
+          ],
+          "validity_condition": "Design slots and confirmation run are distinct and mapped to two factors."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "candidate_rule": {
+        "type": "DESIGN_MATRIX_CONSTRAINTS",
+        "specification": "Validate factor and level references, signed coverage and replication constraints, and separation of confirmation runs.",
+        "source_version_and_fixture_binding": null,
+        "signed_acceptable_alternatives": null,
+        "acceptance_tolerances": null,
+        "approval_dependency": "Signed method, expected behavior, counterexamples and adjudication of exceptions."
+      }
+    },
+    "S14-R04": {
+      "criterion_id": "S14-R04",
+      "module_id": "S14",
+      "indicator_id": "OP14.2",
+      "label": "Analisis",
+      "maximum_points_locked": 20,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Tren tanpa sumber.",
+        "2": "Sebagian keluaran ditelaah.",
+        "3": "Efek dan keterbatasan dijelaskan.",
+        "4": "Bukti, asumsi, ketidakpastian dan konsekuensi keputusan jelas."
+      },
+      "linked_case_revisions": {
+        "S14-QBD": "S14-QBD-draft.1"
+      },
+      "method": "HUMAN_REVIEW",
+      "evidence_projection": [
+        {
+          "evidence_key": "model_analysis",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "modelRevision",
+            "resultRefs",
+            "interpretation"
+          ],
+          "validity_condition": "Model outputs and actual evidence references preserve model version and uncertainty context."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "review_only": {
+        "display_preflight": "Show source-linked model outputs, version and run references as reviewer evidence.",
+        "reviewer_judgment": "Judge effects and uncertainty, validity of the model and implications of the conclusion.",
+        "approval_dependency": "Case model and exemplars of incomplete, contradictory and credible interpretations.",
+        "automatic_points": null
+      }
+    },
+    "S14-R05": {
+      "criterion_id": "S14-R05",
+      "module_id": "S14",
+      "indicator_id": "OP14.2",
+      "label": "Konfirmasi dan kontrol",
+      "maximum_points_locked": 15,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Kontrol tanpa rujukan konfirmasi.",
+        "2": "Hasil konfirmasi disebut.",
+        "3": "Hasil konfirmasi ditautkan ke kontrol.",
+        "4": "Kontrol, batas klaim dan kajian lanjut menanggapi hasil konfirmasi."
+      },
+      "linked_case_revisions": {
+        "S14-QBD": "S14-QBD-draft.1"
+      },
+      "method": "HYBRID_CANDIDATE",
+      "evidence_projection": [
+        {
+          "evidence_key": "confirmation_control",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "confirmationRef",
+            "controlId",
+            "decision",
+            "reason"
+          ],
+          "validity_condition": "Decision links independent confirmation and chosen control path to run design."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "automatic_component": {
+        "role": "STRUCTURED_EVIDENCE_CHECK",
+        "specification": "Check independent confirmation and a linked decision, and compare against the signed fixture response.",
+        "input_evidence_keys": [
+          "confirmation_control"
+        ],
+        "result_range": "A in [0,1] after method approval",
+        "result": null
+      },
+      "human_component": {
+        "role": "ASSESS_REASONING_AND_ALTERNATIVES",
+        "specification": "Judge appropriateness of controls and follow-up when confirmation diverges.",
+        "input_evidence_keys": [
+          "confirmation_control"
+        ],
+        "result_range": "H in [0,1] after descriptor conversion approval",
+        "result": null
+      },
+      "proposed_combination": {
+        "expression": "M × (w_auto × A + w_human × H)",
+        "maximum_points_M": 15,
+        "w_auto": null,
+        "w_human": null,
+        "constraint": "w_auto + w_human = 1; both shares and normalization pending per criterion",
+        "rounding_policy": null,
+        "missing_component_policy": "PENDING, never coerce to zero",
+        "approval_dependency": "Valid confirmation comparisons and permitted adjustments."
+      }
+    },
+    "S14-R06": {
+      "criterion_id": "S14-R06",
+      "module_id": "S14",
+      "indicator_id": "OP14.2",
+      "label": "Refleksi",
+      "maximum_points_locked": 10,
+      "descriptor_levels_draft": {
+        "0": "Pada evaluasi yang telah ditutup, bukti sah kosong atau tidak menunjukkan unjuk kerja ini.",
+        "1": "Refleksi umum.",
+        "2": "Implikasi untuk satu bentuk.",
+        "3": "Kasus tablet dihubungkan ke granul dan kapsul.",
+        "4": "Transfer proses/risiko ketiga bentuk dibahas sesuai batas bukti."
+      },
+      "linked_case_revisions": {
+        "S14-QBD": "S14-QBD-draft.1"
+      },
+      "method": "HUMAN_REVIEW",
+      "evidence_projection": [
+        {
+          "evidence_key": "reflection_transfer",
+          "source": "ACTOR_RESPONSE",
+          "required_fields": [
+            "formIds",
+            "evidenceRefs",
+            "reflection"
+          ],
+          "validity_condition": "Reflection compares agreed forms and makes evidence scope explicit."
+        }
+      ],
+      "state": "METHOD_APPROVAL_PENDING",
+      "approved_rule_ref": null,
+      "executable": false,
+      "official_score": null,
+      "review_only": {
+        "display_preflight": "Verify that the reflection references the relevant three forms and original run evidence.",
+        "reviewer_judgment": "Judge transfer justification, scope limits and independent reflection.",
+        "approval_dependency": "Reviewer calibration examples and evidence sufficiency for transfer claims.",
+        "automatic_points": null
+      }
+    }
+  }
+}

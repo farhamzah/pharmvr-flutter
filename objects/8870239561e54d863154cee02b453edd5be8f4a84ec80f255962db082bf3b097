@@ -1,0 +1,3925 @@
+{
+  "schema": "PHVR_W8_DEVICE_COMPATIBILITY_1",
+  "status": "COVERAGE_MATRIX_BASELINE_RECONCILED",
+  "counts": {
+    "deviceModes": 4,
+    "cases": 18,
+    "caseDeviceCells": 72,
+    "equipment": 41,
+    "equipmentDeviceCells": 164,
+    "wave8LocalScopedCells": 7,
+    "wave8PhysicalPassedCells": 0
+  },
+  "statusPolicy": "Hasil lokal, emulasi dan uji perangkat fisik memiliki catatan yang dapat dilacak. Rekam perangkat atau lingkungan sebenarnya, ruang lingkup, dan bukti sebelum menaikkan status.",
+  "learningModes": [
+    "Explorer",
+    "Training",
+    "Practice",
+    "Assessment"
+  ],
+  "compatibilityModes": {
+    "desktop": {
+      "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+      "scope": "REQUIRES_BROWSER_RUN",
+      "operations": [
+        "WASD",
+        "pointer",
+        "keyboard",
+        "orbit/fokus",
+        "zoom",
+        "HMI"
+      ]
+    },
+    "android_touch": {
+      "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+      "scope": "REQUIRES_PHYSICAL_DEVICE",
+      "operations": [
+        "joystick virtual",
+        "tap/drag yang didukung",
+        "pilih objek lalu target",
+        "HMI tersentuh",
+        "rotasi layar"
+      ]
+    },
+    "android_cardboard": {
+      "fixture": "HP Android fisik dengan perangkat Cardboard",
+      "scope": "REQUIRES_PHYSICAL_DEVICE",
+      "operations": [
+        "dua proyeksi mata",
+        "head tracking",
+        "reticle/dwell",
+        "pilih objek lalu target",
+        "HMI gaze",
+        "jalan/teleport yang tersedia",
+        "keluar ke touchscreen"
+      ]
+    },
+    "webxr_immersive": {
+      "fixture": "Meta Quest 3 fisik, browser WebXR",
+      "scope": "REQUIRES_PHYSICAL_DEVICE",
+      "operations": [
+        "controller/ray",
+        "grab/release yang tersedia",
+        "teleport",
+        "panel spatial",
+        "HMI",
+        "jeda/lanjut",
+        "akhiri immersive"
+      ]
+    }
+  },
+  "resultFields": [
+    "buildHash",
+    "caseRevision",
+    "deviceModel",
+    "OS",
+    "browserVersion",
+    "orientation",
+    "inputMode",
+    "renderer",
+    "userGesture",
+    "headTracking",
+    "eyeSeparationObserved",
+    "peakMemoryBytes",
+    "memoryMethod",
+    "interactiveReadyMs",
+    "p50FrameMs",
+    "p95FrameMs",
+    "sampleFrames",
+    "comfortUserReport",
+    "resumeCheck",
+    "receipt"
+  ],
+  "latestWave8LocalDeviceFixture": {
+    "status": "PASS_LOCAL_DEVICE_ADAPTERS",
+    "receipt": {
+      "wave": 8,
+      "path": "qa/W8-XR-DEVICE-RESULT.json",
+      "sha256": "50c8631022f2c49ef810bfe2e457b6d808d9b5372114984776b772fd2a7b0e7a"
+    }
+  },
+  "inputs": [
+    {
+      "wave": 8,
+      "path": "content/W8-CASE-ACTION-BINDINGS.json",
+      "sha256": "e58dcaffda7ca090b7bc41042c2d9ec6a1f39cc745a883fa167416e784084461"
+    },
+    {
+      "wave": 8,
+      "path": "content/W8-TRACKER-41-ALAT.json",
+      "sha256": "7447aed280a0542b0cd5d37363de5a4e06c6b3c4dade74c60608c0eca3ac4ab9"
+    },
+    {
+      "wave": 7,
+      "path": "qa/activity-object-browser-result.json",
+      "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+    },
+    {
+      "wave": 7,
+      "path": "qa/W7-LEARNING-RECEIPT.json",
+      "sha256": "38cbd8a253cd00b0d30d6ea83d41685e9f06e17ce564d4a979256c254ae2145d"
+    },
+    {
+      "wave": 8,
+      "path": "qa/W8-XR-DEVICE-RESULT.json",
+      "sha256": "50c8631022f2c49ef810bfe2e457b6d808d9b5372114984776b772fd2a7b0e7a"
+    },
+    {
+      "wave": 8,
+      "path": "qa/W8-XR-DEVICE-RESULT-HPLC.json",
+      "sha256": "e16eca9d8669cf0bd38b05812389b1e86b396ec219dee139b13cb4b8d6d2d072"
+    },
+    {
+      "wave": 8,
+      "path": "qa/W8-COMPILED-OBJECT-ASSESSMENT.json",
+      "sha256": "0605cfb148887f02a932ec4d0d77b3e1c0cef1901f7110c8319273183fa3cbd3"
+    }
+  ],
+  "scenarios": {
+    "S01-FORM": {
+      "revision": "S01-FORM-draft.1",
+      "modules": [
+        "S01"
+      ],
+      "equipment": [
+        "receiving",
+        "balance_precision",
+        "balance_analytical"
+      ],
+      "operations": [
+        "form",
+        "scan",
+        "function",
+        "tare",
+        "weigh",
+        "route"
+      ],
+      "holdOperation": "function",
+      "highestContactOperation": {
+        "sequence": 6,
+        "id": "route",
+        "label": "Susun kartu proses",
+        "sourceTool": "formula",
+        "destinationTool": "coa",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "inputKind": "choice",
+        "localEvidenceKey": "process_reason"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "6 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [
+            {
+              "state": "W8_LOCAL_DEVICE_ADAPTER_SCOPED_PASS",
+              "receipt": {
+                "wave": 8,
+                "path": "qa/W8-XR-DEVICE-RESULT.json",
+                "sha256": "50c8631022f2c49ef810bfe2e457b6d808d9b5372114984776b772fd2a7b0e7a"
+              },
+              "executedChecks": [
+                "landscape_split_keeps_canvas_targets_visible",
+                "drag_dispatches_source_and_destination"
+              ],
+              "observations": {
+                "fixtureReadyMs": 612.6999999880791,
+                "sampleFrames": 36,
+                "medianFrameTimeMs": 7,
+                "p95FrameTimeMs": 7.100000000000136,
+                "usedJsHeapMiB": 14
+              },
+              "environment": "Fixture peramban lokal. Perangkat fisik belum diuji."
+            }
+          ],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [
+            {
+              "state": "W8_LOCAL_DEVICE_ADAPTER_SCOPED_PASS",
+              "receipt": {
+                "wave": 8,
+                "path": "qa/W8-XR-DEVICE-RESULT.json",
+                "sha256": "50c8631022f2c49ef810bfe2e457b6d808d9b5372114984776b772fd2a7b0e7a"
+              },
+              "executedChecks": [
+                "XR5_real_intersection_path_with_emulated_controller",
+                "ray_panel",
+                "grip_proxy_appears",
+                "grip_release_commits_object_pair",
+                "same_workbench_progress_returns_to_screen"
+              ],
+              "observations": {
+                "fixtureReadyMs": 572.8000000119209,
+                "sampleFrames": 36,
+                "medianFrameTimeMs": 6.900000000000091,
+                "p95FrameTimeMs": 7.099999999999909,
+                "usedJsHeapMiB": 14
+              },
+              "environment": "XR5 controller target ray events. No native XR compositor or physical tracking."
+            }
+          ],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S02-COMPAT": {
+      "revision": "S02-COMPAT-draft.1",
+      "modules": [
+        "S02"
+      ],
+      "equipment": [
+        "stability_chamber",
+        "hplc",
+        "uvvis",
+        "lims"
+      ],
+      "operations": [
+        "register",
+        "storage",
+        "hold",
+        "read",
+        "interpret"
+      ],
+      "holdOperation": "read",
+      "highestContactOperation": {
+        "sequence": 5,
+        "id": "interpret",
+        "label": "Catat usulan tindak lanjut",
+        "sourceTool": "detector",
+        "destinationTool": "record",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "inputKind": "choice",
+        "localEvidenceKey": "mitigation_options"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "5 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [
+            {
+              "state": "W8_LOCAL_DEVICE_ADAPTER_SCOPED_PASS",
+              "receipt": {
+                "wave": 8,
+                "path": "qa/W8-COMPILED-OBJECT-ASSESSMENT.json",
+                "sha256": "0605cfb148887f02a932ec4d0d77b3e1c0cef1901f7110c8319273183fa3cbd3"
+              },
+              "executedChecks": [
+                "Handoff Student, Assessment pada build lengkap, kemajuan yang divalidasi Laravel"
+              ],
+              "observations": {
+                "operations": 5,
+                "typedCriteria": []
+              },
+              "environment": "Chrome lokal pada build lengkap dengan MariaDB sintetis"
+            }
+          ],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S03-POWDER": {
+      "revision": "S03-POWDER-draft.1",
+      "modules": [
+        "S03"
+      ],
+      "equipment": [
+        "balance_precision",
+        "mixer_ibc",
+        "mixer_drum",
+        "mixer_v"
+      ],
+      "operations": [
+        "method",
+        "measure",
+        "load",
+        "mix",
+        "pair",
+        "report"
+      ],
+      "holdOperation": "mix",
+      "highestContactOperation": {
+        "sequence": 5,
+        "id": "pair",
+        "label": "Ambil dua sampel dari lokasi berbeda",
+        "sourceTool": "spatula",
+        "destinationTool": "mixer",
+        "localResponse": "sample",
+        "distinctContactCount": 2,
+        "inputKind": null,
+        "localEvidenceKey": "portion_labels"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "6 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S04-PSD": {
+      "revision": "S04-PSD-draft.1",
+      "modules": [
+        "S04"
+      ],
+      "equipment": [
+        "mill",
+        "wet_screen",
+        "analytical_sieve"
+      ],
+      "operations": [
+        "sample",
+        "screen",
+        "guard",
+        "grind",
+        "classify",
+        "reconcile"
+      ],
+      "holdOperation": "grind",
+      "highestContactOperation": {
+        "sequence": 6,
+        "id": "reconcile",
+        "label": "Cocokkan neraca massa dan arsipkan",
+        "sourceTool": "screen",
+        "destinationTool": "record",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "inputKind": null,
+        "localEvidenceKey": "paired_distribution"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "6 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S05-S06-WET-COMPARISON": {
+      "revision": "P1-S05-S06-DRAFT-1",
+      "modules": [
+        "S05",
+        "S06"
+      ],
+      "equipment": [
+        "hsg",
+        "wet_screen",
+        "fluid_bed_dryer",
+        "receiving",
+        "analytical_sieve",
+        "powder_flow",
+        "bulk_tap_density",
+        "moisture_loss"
+      ],
+      "operations": [
+        "route",
+        "check",
+        "observe",
+        "take",
+        "receive",
+        "compare"
+      ],
+      "holdOperation": "receive",
+      "highestContactOperation": {
+        "sequence": 6,
+        "id": "compare",
+        "label": "Rekam ukuran fraksi granul dan pembanding",
+        "sourceTool": "aliquot",
+        "destinationTool": "sieve",
+        "localResponse": "flow",
+        "distinctContactCount": 0,
+        "inputKind": null,
+        "localEvidenceKey": "paired_raw_result"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "6 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S05-DRY-DIRECT": {
+      "revision": "S05-DRY-DIRECT-draft.1",
+      "modules": [
+        "S05"
+      ],
+      "equipment": [
+        "roller_compactor",
+        "mill",
+        "tablet_press"
+      ],
+      "operations": [
+        "split",
+        "lock",
+        "compact",
+        "mill",
+        "transfer"
+      ],
+      "holdOperation": "compact",
+      "highestContactOperation": {
+        "sequence": 5,
+        "id": "transfer",
+        "label": "Arsipkan kedua cabang",
+        "sourceTool": "split",
+        "destinationTool": "record",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "inputKind": "choice",
+        "localEvidenceKey": "traceable_transfer"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "5 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S06-FOUR-METHODS": {
+      "revision": "S06-FOUR-METHODS-draft.1",
+      "modules": [
+        "S06"
+      ],
+      "equipment": [
+        "analytical_sieve",
+        "powder_flow",
+        "bulk_tap_density",
+        "moisture_loss"
+      ],
+      "operations": [
+        "receive",
+        "sieve",
+        "flow",
+        "tap",
+        "dry",
+        "compare"
+      ],
+      "holdOperation": "tap",
+      "highestContactOperation": {
+        "sequence": 6,
+        "id": "compare",
+        "label": "Hitung densitas dan susut massa dari hasil mentah",
+        "sourceTool": "tap",
+        "destinationTool": "record",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "inputKind": null,
+        "localEvidenceKey": "comparison_reason"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "6 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S07-PRESS": {
+      "revision": "S07-PRESS-draft.1",
+      "modules": [
+        "S07"
+      ],
+      "equipment": [
+        "mixer_ibc",
+        "tablet_press",
+        "hardness",
+        "balance_analytical"
+      ],
+      "operations": [
+        "mix",
+        "clear",
+        "guard",
+        "compress",
+        "ipc",
+        "record"
+      ],
+      "holdOperation": "compress",
+      "highestContactOperation": {
+        "sequence": 6,
+        "id": "record",
+        "label": "Arsipkan hasil bersama setelan siklus",
+        "sourceTool": "sample",
+        "destinationTool": "paper",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "inputKind": null,
+        "localEvidenceKey": "ipc_review"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "6 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [
+            {
+              "state": "W8_LOCAL_DEVICE_ADAPTER_SCOPED_PASS",
+              "receipt": {
+                "wave": 8,
+                "path": "qa/W8-COMPILED-OBJECT-ASSESSMENT.json",
+                "sha256": "0605cfb148887f02a932ec4d0d77b3e1c0cef1901f7110c8319273183fa3cbd3"
+              },
+              "executedChecks": [
+                "Handoff Student, Assessment pada build lengkap, kemajuan yang divalidasi Laravel"
+              ],
+              "observations": {
+                "operations": 6,
+                "typedCriteria": [
+                  "S07-R04"
+                ]
+              },
+              "environment": "Chrome lokal pada build lengkap dengan MariaDB sintetis"
+            }
+          ],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S08-CAPSULE": {
+      "revision": "S08-CAPSULE-draft.1",
+      "modules": [
+        "S08"
+      ],
+      "equipment": [
+        "capsule_filler",
+        "balance_analytical",
+        "receiving"
+      ],
+      "operations": [
+        "shell",
+        "split",
+        "fill",
+        "lock",
+        "inspect"
+      ],
+      "holdOperation": "lock",
+      "highestContactOperation": {
+        "sequence": 5,
+        "id": "inspect",
+        "label": "Timbang sampel dan hitung isi bersih",
+        "sourceTool": "shell",
+        "destinationTool": "scale",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "inputKind": null,
+        "localEvidenceKey": "capsule_ipc"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "5 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S09-QC-PAIR": {
+      "revision": "S09-QC-PAIR-draft.1",
+      "modules": [
+        "S09"
+      ],
+      "equipment": [
+        "balance_analytical",
+        "hardness",
+        "friability",
+        "disintegration",
+        "lims"
+      ],
+      "operations": [
+        "labels",
+        "panel",
+        "weigh",
+        "hardness",
+        "friability",
+        "disintegration",
+        "report"
+      ],
+      "holdOperation": "friability",
+      "highestContactOperation": {
+        "sequence": 7,
+        "id": "report",
+        "label": "Buka rekap tanpa memutus jejak data mentah",
+        "sourceTool": "basket",
+        "destinationTool": "record",
+        "localResponse": "scan",
+        "distinctContactCount": 0,
+        "inputKind": null,
+        "localEvidenceKey": "qc_interpretation"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "7 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S10-FILM": {
+      "revision": "S10-FILM-draft.1",
+      "modules": [
+        "S10"
+      ],
+      "equipment": [
+        "coating_pan",
+        "balance_analytical"
+      ],
+      "operations": [
+        "load",
+        "air",
+        "spray",
+        "dry",
+        "inspect"
+      ],
+      "holdOperation": "spray",
+      "highestContactOperation": {
+        "sequence": 5,
+        "id": "inspect",
+        "label": "Ambil contoh dan periksa kedua sisi",
+        "sourceTool": "sample",
+        "destinationTool": "pan",
+        "localResponse": "sample",
+        "distinctContactCount": 0,
+        "inputKind": null,
+        "localEvidenceKey": "coat_defect_review"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "5 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S10-SUGAR": {
+      "revision": "S10-SUGAR-draft.1",
+      "modules": [
+        "S10"
+      ],
+      "equipment": [
+        "sugar_pan",
+        "balance_analytical"
+      ],
+      "operations": [
+        "prepare",
+        "seal",
+        "build",
+        "smooth",
+        "colour",
+        "polish"
+      ],
+      "holdOperation": "colour",
+      "highestContactOperation": {
+        "sequence": 6,
+        "id": "polish",
+        "label": "Poles, lepaskan sampel dan periksa hasil",
+        "sourceTool": "sample",
+        "destinationTool": "pan",
+        "localResponse": "sample",
+        "distinctContactCount": 0,
+        "inputKind": null,
+        "localEvidenceKey": "coat_defect_review"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "6 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S11-FBC": {
+      "revision": "S11-FBC-draft.1",
+      "modules": [
+        "S11"
+      ],
+      "equipment": [
+        "fluid_bed_coater",
+        "analytical_sieve"
+      ],
+      "operations": [
+        "load",
+        "fluidize",
+        "spray",
+        "dry",
+        "collect"
+      ],
+      "holdOperation": "spray",
+      "highestContactOperation": {
+        "sequence": 5,
+        "id": "collect",
+        "label": "Tampung sampel dan bandingkan penampang",
+        "sourceTool": "collector",
+        "destinationTool": "bed",
+        "localResponse": "sample",
+        "distinctContactCount": 0,
+        "inputKind": null,
+        "localEvidenceKey": "particle_review"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "5 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S11-SD": {
+      "revision": "S11-SD-draft.1",
+      "modules": [
+        "S11"
+      ],
+      "equipment": [
+        "spray_dryer",
+        "analytical_sieve"
+      ],
+      "operations": [
+        "setup",
+        "air",
+        "atomize",
+        "stop",
+        "weigh"
+      ],
+      "holdOperation": "weigh",
+      "highestContactOperation": {
+        "sequence": 5,
+        "id": "weigh",
+        "label": "Timbang hasil kolektor dan sisa model",
+        "sourceTool": "collector",
+        "destinationTool": "scale",
+        "localResponse": "dock",
+        "distinctContactCount": 0,
+        "inputKind": null,
+        "localEvidenceKey": "particle_review"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "5 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S12-PROFILE": {
+      "revision": "S12-PROFILE-draft.1",
+      "modules": [
+        "S12"
+      ],
+      "equipment": [
+        "dissolution",
+        "uvvis",
+        "hplc",
+        "lims"
+      ],
+      "operations": [
+        "method",
+        "load",
+        "first",
+        "second",
+        "compare"
+      ],
+      "holdOperation": "second",
+      "highestContactOperation": {
+        "sequence": 4,
+        "id": "second",
+        "label": "Ambil alikuot lanjut dari bejana yang sama",
+        "sourceTool": "pipette",
+        "destinationTool": "vessels",
+        "localResponse": "sample",
+        "distinctContactCount": 3,
+        "inputKind": "quantity",
+        "localEvidenceKey": "timed_samples"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "5 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S13-SUP": {
+      "revision": "S13-SUP-draft.1",
+      "modules": [
+        "S13"
+      ],
+      "equipment": [
+        "s13_basis_mixer",
+        "balance_analytical",
+        "s13_mold_supp",
+        "mini_chiller"
+      ],
+      "operations": [
+        "mold",
+        "weigh",
+        "condition",
+        "mix",
+        "fill",
+        "cool",
+        "inspect",
+        "archive"
+      ],
+      "holdOperation": "inspect",
+      "highestContactOperation": {
+        "sequence": 5,
+        "id": "fill",
+        "label": "Isi sepuluh rongga sesuai orientasi",
+        "sourceTool": "bowl",
+        "destinationTool": "mold",
+        "localResponse": "flow",
+        "distinctContactCount": 10,
+        "inputKind": "quantity",
+        "localEvidenceKey": "cavity_fill"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "8 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S13-OVU": {
+      "revision": "S13-OVU-draft.1",
+      "modules": [
+        "S13"
+      ],
+      "equipment": [
+        "s13_basis_mixer",
+        "balance_analytical",
+        "s13_mold_ovu",
+        "mini_chiller"
+      ],
+      "operations": [
+        "mold",
+        "weigh",
+        "condition",
+        "mix",
+        "fill",
+        "cool",
+        "inspect",
+        "archive"
+      ],
+      "holdOperation": "fill",
+      "highestContactOperation": {
+        "sequence": 5,
+        "id": "fill",
+        "label": "Isi sepuluh rongga sesuai orientasi",
+        "sourceTool": "bowl",
+        "destinationTool": "mold",
+        "localResponse": "flow",
+        "distinctContactCount": 10,
+        "inputKind": "quantity",
+        "localEvidenceKey": "cavity_fill"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "8 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_TOUCH_EMULATION_PASS",
+              "scope": "Ovula dengan koreksi HOLD dan jeda di tengah pengisian",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [
+            {
+              "state": "W8_LOCAL_DEVICE_ADAPTER_SCOPED_PASS",
+              "receipt": {
+                "wave": 8,
+                "path": "qa/W8-XR-DEVICE-RESULT.json",
+                "sha256": "50c8631022f2c49ef810bfe2e457b6d808d9b5372114984776b772fd2a7b0e7a"
+              },
+              "executedChecks": [
+                "permission_denial_keeps_touch",
+                "render_tracks_two_distinct_eye_poses_and_viewports",
+                "sensor_turn_changes_camera",
+                "workbench_stays_world_anchored",
+                "dwell_starts_practice_sets_instrument_and_commits_object_pair",
+                "portrait_fallback_preserves_operation"
+              ],
+              "observations": {
+                "fixtureReadyMs": 924.8999999761581,
+                "sampleFrames": 36,
+                "medianFrameTimeMs": 7,
+                "p95FrameTimeMs": 7.299999999999272,
+                "usedJsHeapMiB": 17
+              },
+              "environment": "Fixture peramban lokal. Perangkat fisik belum diuji."
+            }
+          ],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    },
+    "S14-QBD": {
+      "revision": "S14-QBD-draft.1",
+      "modules": [
+        "S14"
+      ],
+      "equipment": [
+        "lims",
+        "hsg",
+        "tablet_press",
+        "coating_pan"
+      ],
+      "operations": [
+        "target",
+        "factors",
+        "factorial_low",
+        "factorial_high",
+        "centre",
+        "effects",
+        "confirm",
+        "transfer"
+      ],
+      "holdOperation": "effects",
+      "highestContactOperation": {
+        "sequence": 5,
+        "id": "centre",
+        "label": "Rekam ulangan pada titik tengah",
+        "sourceTool": "runs",
+        "destinationTool": "matrix",
+        "localResponse": "sample",
+        "distinctContactCount": 3,
+        "inputKind": null,
+        "localEvidenceKey": "doe_design"
+      },
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_CHROME_COMPONENT_FIXTURE_PASS",
+              "scope": "8 operasi dan satu jalur HOLD/koreksi Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/activity-object-browser-result.json",
+                "sha256": "ae2a8ec999eccb2fcb7728cf79f35b38cac3a856950c513965a20a3cb57d058f"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji semua operasi dalam urutan, jalur HOLD dan koreksi, kembali dari jeda, ekspor observasi dan hak akses."
+        }
+      }
+    }
+  },
+  "machines": {
+    "receiving": {
+      "label": "Meja penerimaan dan label",
+      "machineContext": [
+        "rnd",
+        "qc",
+        "warehouse"
+      ],
+      "modules": [
+        "S01",
+        "S06",
+        "S08"
+      ],
+      "practiceCases": [
+        "S01-FORM",
+        "S05-S06-WET-COMPARISON",
+        "S08-CAPSULE"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "balance_precision": {
+      "label": "Neraca presisi",
+      "machineContext": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "modules": [
+        "S01",
+        "S03"
+      ],
+      "practiceCases": [
+        "S01-FORM",
+        "S03-POWDER"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "balance_analytical": {
+      "label": "Neraca analitik",
+      "machineContext": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "modules": [
+        "S01",
+        "S07",
+        "S08",
+        "S09",
+        "S10",
+        "S13"
+      ],
+      "practiceCases": [
+        "S01-FORM",
+        "S07-PRESS",
+        "S08-CAPSULE",
+        "S09-QC-PAIR",
+        "S10-FILM",
+        "S10-SUGAR",
+        "S13-SUP",
+        "S13-OVU"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "stability_chamber": {
+      "label": "Chamber stabilitas",
+      "machineContext": [
+        "rnd",
+        "qc"
+      ],
+      "modules": [
+        "S02"
+      ],
+      "practiceCases": [
+        "S02-COMPAT"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "mixer_ibc": {
+      "label": "Mixer IBC",
+      "machineContext": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "modules": [
+        "S03",
+        "S07"
+      ],
+      "practiceCases": [
+        "S03-POWDER",
+        "S07-PRESS"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "mixer_drum": {
+      "label": "Mixer drum",
+      "machineContext": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "modules": [
+        "S03"
+      ],
+      "practiceCases": [
+        "S03-POWDER"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "mixer_v": {
+      "label": "Mixer bentuk V",
+      "machineContext": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "modules": [
+        "S03"
+      ],
+      "practiceCases": [
+        "S03-POWDER"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "mill": {
+      "label": "Penggiling",
+      "machineContext": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "modules": [
+        "S04",
+        "S05"
+      ],
+      "practiceCases": [
+        "S04-PSD",
+        "S05-DRY-DIRECT"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "wet_screen": {
+      "label": "Pengayak basah",
+      "machineContext": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "modules": [
+        "S04",
+        "S05"
+      ],
+      "practiceCases": [
+        "S04-PSD",
+        "S05-S06-WET-COMPARISON"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "analytical_sieve": {
+      "label": "Pengayak distribusi ukuran",
+      "machineContext": [
+        "rnd",
+        "qc"
+      ],
+      "modules": [
+        "S04",
+        "S06",
+        "S11"
+      ],
+      "practiceCases": [
+        "S04-PSD",
+        "S05-S06-WET-COMPARISON",
+        "S06-FOUR-METHODS",
+        "S11-FBC",
+        "S11-SD"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "hsg": {
+      "label": "Granulator geser tinggi",
+      "machineContext": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "modules": [
+        "S05",
+        "S14"
+      ],
+      "practiceCases": [
+        "S05-S06-WET-COMPARISON",
+        "S14-QBD"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_COMPILED_LEARNING_SCOPED_PASS",
+              "scope": "Retensi alur HSG",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/W7-LEARNING-RECEIPT.json",
+                "sha256": "38cbd8a253cd00b0d30d6ea83d41685e9f06e17ce564d4a979256c254ae2145d"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "fluid_bed_dryer": {
+      "label": "Pengering unggun terfluidisasi",
+      "machineContext": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "modules": [
+        "S05"
+      ],
+      "practiceCases": [
+        "S05-S06-WET-COMPARISON"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_COMPILED_LEARNING_SCOPED_PASS",
+              "scope": "Fokus bagian, muat, jeda dan lanjut dengan pembacaan dipertahankan",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/W7-LEARNING-RECEIPT.json",
+                "sha256": "38cbd8a253cd00b0d30d6ea83d41685e9f06e17ce564d4a979256c254ae2145d"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [
+            {
+              "state": "W8_LOCAL_DEVICE_ADAPTER_SCOPED_PASS",
+              "receipt": {
+                "wave": 8,
+                "path": "qa/W8-XR-DEVICE-RESULT.json",
+                "sha256": "50c8631022f2c49ef810bfe2e457b6d808d9b5372114984776b772fd2a7b0e7a"
+              },
+              "executedChecks": [
+                "part_focus",
+                "HMI_mode",
+                "power",
+                "load",
+                "start",
+                "stop"
+              ],
+              "observations": {
+                "fixtureReadyMs": 634.1000000238419,
+                "sampleFrames": 36,
+                "medianFrameTimeMs": 7,
+                "p95FrameTimeMs": 13.900000000001455,
+                "usedJsHeapMiB": 28
+              },
+              "environment": "Fixture peramban lokal. Perangkat fisik belum diuji."
+            }
+          ],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "roller_compactor": {
+      "label": "Pemadat rol",
+      "machineContext": [
+        "rnd",
+        "production"
+      ],
+      "modules": [
+        "S05"
+      ],
+      "practiceCases": [
+        "S05-DRY-DIRECT"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_COMPILED_LEARNING_SCOPED_PASS",
+              "scope": "Retensi alur pemadat rol",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/W7-LEARNING-RECEIPT.json",
+                "sha256": "38cbd8a253cd00b0d30d6ea83d41685e9f06e17ce564d4a979256c254ae2145d"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "powder_flow": {
+      "label": "Penguji alir serbuk",
+      "machineContext": [
+        "rnd",
+        "qc"
+      ],
+      "modules": [
+        "S06"
+      ],
+      "practiceCases": [
+        "S05-S06-WET-COMPARISON",
+        "S06-FOUR-METHODS"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "bulk_tap_density": {
+      "label": "Penguji densitas curah dan ketuk",
+      "machineContext": [
+        "rnd",
+        "qc"
+      ],
+      "modules": [
+        "S06"
+      ],
+      "practiceCases": [
+        "S05-S06-WET-COMPARISON",
+        "S06-FOUR-METHODS"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "moisture_loss": {
+      "label": "Penguji susut massa atau kelembapan",
+      "machineContext": [
+        "rnd",
+        "qc"
+      ],
+      "modules": [
+        "S06"
+      ],
+      "practiceCases": [
+        "S05-S06-WET-COMPARISON",
+        "S06-FOUR-METHODS"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "tablet_press": {
+      "label": "Mesin kempa tablet putar",
+      "machineContext": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "modules": [
+        "S05",
+        "S07",
+        "S14"
+      ],
+      "practiceCases": [
+        "S05-DRY-DIRECT",
+        "S07-PRESS",
+        "S14-QBD"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_COMPILED_LEARNING_SCOPED_PASS",
+              "scope": "Pemilihan objek di Canvas pada S07 Practice",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/W7-LEARNING-RECEIPT.json",
+                "sha256": "38cbd8a253cd00b0d30d6ea83d41685e9f06e17ce564d4a979256c254ae2145d"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "capsule_filler": {
+      "label": "Mesin pengisi kapsul",
+      "machineContext": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "modules": [
+        "S08"
+      ],
+      "practiceCases": [
+        "S08-CAPSULE"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "coating_pan": {
+      "label": "Pan penyalut tablet",
+      "machineContext": [
+        "rnd",
+        "production",
+        "gallery"
+      ],
+      "modules": [
+        "S10",
+        "S14"
+      ],
+      "practiceCases": [
+        "S10-FILM",
+        "S14-QBD"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "sugar_pan": {
+      "label": "Pan penyalut gula",
+      "machineContext": [
+        "rnd",
+        "production"
+      ],
+      "modules": [
+        "S10"
+      ],
+      "practiceCases": [
+        "S10-SUGAR"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "fluid_bed_coater": {
+      "label": "Penyalut unggun terfluidisasi",
+      "machineContext": [
+        "rnd"
+      ],
+      "modules": [
+        "S11"
+      ],
+      "practiceCases": [
+        "S11-FBC"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_COMPILED_LEARNING_SCOPED_PASS",
+              "scope": "Retensi alur penyalut unggun",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/W7-LEARNING-RECEIPT.json",
+                "sha256": "38cbd8a253cd00b0d30d6ea83d41685e9f06e17ce564d4a979256c254ae2145d"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "spray_dryer": {
+      "label": "Pengering semprot",
+      "machineContext": [
+        "rnd"
+      ],
+      "modules": [
+        "S11"
+      ],
+      "practiceCases": [
+        "S11-SD"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "hardness": {
+      "label": "Alat uji gaya pecah tablet",
+      "machineContext": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "modules": [
+        "S07",
+        "S09"
+      ],
+      "practiceCases": [
+        "S07-PRESS",
+        "S09-QC-PAIR"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "friability": {
+      "label": "Friabilator",
+      "machineContext": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "modules": [
+        "S09"
+      ],
+      "practiceCases": [
+        "S09-QC-PAIR"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "disintegration": {
+      "label": "Penguji waktu hancur",
+      "machineContext": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "modules": [
+        "S09"
+      ],
+      "practiceCases": [
+        "S09-QC-PAIR"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "dissolution": {
+      "label": "Penguji disolusi",
+      "machineContext": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "modules": [
+        "S12"
+      ],
+      "practiceCases": [
+        "S12-PROFILE"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "hplc": {
+      "label": "Kromatograf cair",
+      "machineContext": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "modules": [
+        "S02",
+        "S12"
+      ],
+      "practiceCases": [
+        "S02-COMPAT",
+        "S12-PROFILE"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [
+            {
+              "state": "W7_COMPILED_LEARNING_SCOPED_PASS",
+              "scope": "Aliran, pelindung, vial, pengoperasian dan STOP",
+              "receipt": {
+                "wave": 7,
+                "path": "qa/W7-LEARNING-RECEIPT.json",
+                "sha256": "38cbd8a253cd00b0d30d6ea83d41685e9f06e17ce564d4a979256c254ae2145d"
+              }
+            }
+          ],
+          "wave8LocalEvidence": [
+            {
+              "state": "W8_LOCAL_DEVICE_ADAPTER_SCOPED_PASS",
+              "receipt": {
+                "wave": 8,
+                "path": "qa/W8-XR-DEVICE-RESULT-HPLC.json",
+                "sha256": "e16eca9d8669cf0bd38b05812389b1e86b396ec219dee139b13cb4b8d6d2d072"
+              },
+              "executedChecks": [
+                "learning_projection_explorer_and_training",
+                "column_focus",
+                "process_path_overlay_toggle",
+                "start_interlock",
+                "prime_load_close_start_chromatogram_stop",
+                "local_canvas_recording"
+              ],
+              "observations": {
+                "sampleFrames": 36,
+                "medianFrameTimeMs": 6.900000000000091,
+                "p95FrameTimeMs": 7.299999999999727,
+                "usedJsHeapMiB": 23
+              },
+              "environment": "Fixture peramban lokal. Perangkat fisik belum diuji."
+            }
+          ],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "uvvis": {
+      "label": "Spektrofotometer UV-Vis",
+      "machineContext": [
+        "rnd",
+        "qc",
+        "gallery"
+      ],
+      "modules": [
+        "S02",
+        "S12"
+      ],
+      "practiceCases": [
+        "S02-COMPAT",
+        "S12-PROFILE"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "ph_meter": {
+      "label": "pH meter",
+      "machineContext": [
+        "rnd",
+        "qc"
+      ],
+      "modules": [],
+      "practiceCases": [],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "s13_basis_mixer": {
+      "label": "Stasiun penyiapan basis",
+      "machineContext": [
+        "rnd"
+      ],
+      "modules": [
+        "S13"
+      ],
+      "practiceCases": [
+        "S13-SUP",
+        "S13-OVU"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "s13_mold_supp": {
+      "label": "Cetakan suppositoria 10 rongga",
+      "machineContext": [
+        "rnd"
+      ],
+      "modules": [
+        "S13"
+      ],
+      "practiceCases": [
+        "S13-SUP"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "s13_mold_ovu": {
+      "label": "Cetakan ovula 10 rongga",
+      "machineContext": [
+        "rnd"
+      ],
+      "modules": [
+        "S13"
+      ],
+      "practiceCases": [
+        "S13-OVU"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "mini_chiller": {
+      "label": "Alat pendingin cetakan",
+      "machineContext": [
+        "rnd"
+      ],
+      "modules": [
+        "S13"
+      ],
+      "practiceCases": [
+        "S13-SUP",
+        "S13-OVU"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "blister_machine": {
+      "label": "Mesin pengemas blister",
+      "machineContext": [
+        "production",
+        "gallery"
+      ],
+      "modules": [],
+      "practiceCases": [],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "strip_machine": {
+      "label": "Mesin pengemas strip",
+      "machineContext": [
+        "production",
+        "gallery"
+      ],
+      "modules": [],
+      "practiceCases": [],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "cartoner": {
+      "label": "Mesin pengemas karton",
+      "machineContext": [
+        "production",
+        "gallery"
+      ],
+      "modules": [],
+      "practiceCases": [],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "syrup_tank": {
+      "label": "Tangki formulasi sirup",
+      "machineContext": [
+        "gallery"
+      ],
+      "modules": [],
+      "practiceCases": [],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "vacuum_mixer": {
+      "label": "Mixer vakum",
+      "machineContext": [
+        "gallery"
+      ],
+      "modules": [],
+      "practiceCases": [],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "lims": {
+      "label": "Terminal LIMS/R&D",
+      "machineContext": [
+        "rnd",
+        "qc",
+        "qa"
+      ],
+      "modules": [
+        "S02",
+        "S09",
+        "S12",
+        "S14"
+      ],
+      "practiceCases": [
+        "S02-COMPAT",
+        "S09-QC-PAIR",
+        "S12-PROFILE",
+        "S14-QBD"
+      ],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "warehouse_handling": {
+      "label": "Peralatan angkut gudang",
+      "machineContext": [
+        "warehouse"
+      ],
+      "modules": [],
+      "practiceCases": [],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    },
+    "qa_facility_checks": {
+      "label": "Peralatan cek fasilitas QA",
+      "machineContext": [
+        "qa"
+      ],
+      "modules": [],
+      "practiceCases": [],
+      "modes": {
+        "desktop": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_BROWSER_RUN",
+          "fixture": "Desktop Chrome/Edge, keyboard dan mouse",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_touch": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik, Chrome, potret dan lanskap",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "android_cardboard": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "HP Android fisik dengan perangkat Cardboard",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        },
+        "webxr_immersive": {
+          "status": "NOT_RUN",
+          "scope": "REQUIRES_PHYSICAL_DEVICE",
+          "fixture": "Meta Quest 3 fisik, browser WebXR",
+          "targetEnvironmentTestedAtWave8": false,
+          "wave7BaselineEvidence": [],
+          "wave8LocalEvidence": [],
+          "coverage": "Uji navigasi, fokus bagian, HMI, respons proses, pengaman, pengambilan sampel bila berlaku, dan kembali."
+        }
+      }
+    }
+  }
+}

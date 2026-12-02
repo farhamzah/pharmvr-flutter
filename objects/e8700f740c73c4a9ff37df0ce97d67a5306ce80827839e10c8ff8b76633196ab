@@ -1,0 +1,25 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const folder=__dirname,url='http://127.0.0.1:9004/',key='pharmvr.rnd.b03.local.v1',r={};
+let browser,where='';
+const button=(p,t)=>p.getByRole('button',{name:t,exact:true});
+async function select(p){await p.goto(url);await button(p,'Pengembangan kapsul').click();const d=p.getByRole('dialog',{name:'Meja pengembangan kapsul'});await d.getByLabel('Mode kapsul').selectOption('Practice');return d;}
+async function run(){
+ browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--enable-unsafe-swiftshader']});const ctx=await browser.newContext({viewport:{width:1300,height:850}});
+ const a=await ctx.newPage();a.setDefaultTimeout(9000);let d=await select(a);where='import';
+ await d.locator('input[type="file"]').setInputFiles(path.join(folder,'TRIAL-basah.json'));await d.locator('output').filter({hasText:'Jurnal lot dimuat'}).waitFor();
+ await d.getByLabel('Formula trial').selectOption('granule');let sources=d.getByLabel('Wadah sumber');const options=await sources.locator('option').allTextContents();assert(options.length>0);r.sources=options;
+ await d.getByLabel('Pengisi ditimbang').fill('3900');await d.getByLabel('Alikuot cangkang').fill('SH-G01');await d.getByLabel('Lot pengisi').fill('EX-G01');await d.getByLabel('Tujuan trial').fill('Bandingkan pengisian granul kering dengan jalur premiks.');for(const b of await d.locator('input[type=checkbox]').all())await b.check();
+ await button(d,'Timbang dan siapkan trial').click();await d.getByRole('heading',{name:'Bahan siap'}).waitFor();
+ const b=await ctx.newPage(),second=await select(b);await second.getByRole('heading',{name:'Bahan siap'}).waitFor();await a.bringToFront();
+ where='operate the 3D orienter';await button(d,'Cutaway').click();await d.getByLabel('Fokus bagian').selectOption('orient');await a.waitForTimeout(220);
+ for(const [x,y] of [[640,368],[650,330],[610,390],[650,425],[640,415],[654,440],[670,418],[645,450],[660,400],[626,430]]){
+  await a.mouse.click(x,y);await a.waitForTimeout(140);if(await d.getByRole('heading',{name:'Ring terisi'}).isVisible()){r.directPick={component:'orienter',input:'canvas pointer',x,y};break;}
+ }
+ if(!r.directPick){await a.screenshot({path:path.join(folder,'orient-check.png')});r.hit=await a.evaluate(()=>{const e=document.elementFromPoint(650,425);const c=document.querySelector('canvas');return {element:e?.tagName,css:e?.className,canvas:c.getBoundingClientRect().toJSON()};});r.focus=await d.getByLabel('Fokus bagian').inputValue();}
+ where='cross-tab';if(!r.directPick){await button(d,'Orientasikan cangkang').click();await d.getByRole('heading',{name:'Ring terisi'}).waitFor();}await b.bringToFront();await button(second,'Orientasikan cangkang').click();await second.locator('output').filter({hasText:'tab lain'}).waitFor();
+ const log=await b.evaluate(k=>JSON.parse(localStorage.getItem(k)),key);const cap=log.events.filter(e=>e.kind==='capsule');assert.equal(cap.filter(e=>e.request.action==='orient').length,1);assert.equal(cap[0].request.plan.formula,'granule');r.anchor={lot:log.origin.lot,source:cap[0].request.plan.source,orients:1};
+ r.status=r.directPick?'PASS':'POINTER_UNRESOLVED';
+}
+run().catch(e=>{r.status='STOP';r.where=where;r.reason=String(e);console.error(e);process.exitCode=1;}).finally(async()=>{fs.writeFileSync(path.join(folder,'B04-UPSTREAM-UI.json'),JSON.stringify(r,null,2));await browser?.close();});
+

@@ -1,0 +1,65 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const base=path.resolve(__dirname,'..'),old=path.join(base,'../PharmVR-P1-Wave14-R03-B07-20261202');
+const {chromium,observe,settle}=require(path.join(old,'qa/b07-zones-browser.cjs'));
+const trace={status:'RUNNING',method:'Normal B07 sampling entry in candidate C. Mouse drag changes direction; W advances and E opens original doors. World camera, panel motion and room title observed; camera position and app state never set by test.',steps:[],errors:[]};
+async function sample(page){return page.evaluate(()=>{
+ const {camera,scene}=window.zoneWorld(),d=camera.getWorldDirection(camera.position.clone());
+ return {x:camera.position.x,z:camera.position.z,yaw:Math.atan2(-d.x,-d.z),room:document.body.innerText.split('\n').find(s=>s.includes('R&D ·'))??null,
+ doors:Object.fromEntries(['pilot','testing'].map(id=>{const sliders=[];scene.getObjectByName('RD-door-'+id)?.traverse(o=>{const p=o.geometry?.parameters;if(p&&Math.abs(p.width-1.08)<.001&&Math.abs(p.height-2.85)<.001)sliders.push(o.parent.position.x);});return [id,sliders.sort((a,b)=>a-b)];}))};
+});}
+const norm=n=>Math.atan2(Math.sin(n),Math.cos(n));
+async function face(page,yaw){
+ for(let i=0;i<5;i++){
+   const now=await sample(page),angle=norm(yaw-now.yaw);
+   if(Math.abs(angle)<.019)return;
+   const px=Math.max(-300,Math.min(300,Math.round(-angle/.004)));
+   await page.mouse.move(666,233);await page.mouse.down();await page.mouse.move(666+px,233,{steps:4});await page.mouse.up();
+ }
+ const now=await sample(page);assert.ok(Math.abs(norm(yaw-now.yaw))<.02,'Mouse could not face target '+now.yaw+' of '+yaw);
+}
+async function forward(page,to){
+ for(let i=0;i<15;i++){
+   const a=await sample(page),dx=to.x-a.x,dz=to.z-a.z,dist=Math.hypot(dx,dz);
+   if(dist<.20)return;
+   await face(page,Math.atan2(-dx,-dz));
+   const step=Math.min(2.5,dist-.05);
+   await page.keyboard.down('w');
+   try{await page.waitForFunction(arg=>{
+     const c=window.zoneWorld().camera;
+     return Math.hypot(c.position.x-arg.x,c.position.z-arg.z)>=arg.step;
+   },{x:a.x,z:a.z,step},{timeout:8500});}finally{await page.keyboard.up('w');}
+ }
+ throw new Error('Unable to reach '+JSON.stringify(to));
+}
+async function open(page,id,name){
+ const before=await sample(page);assert.ok(before.doors[id][1]<.60,'Initially open '+id);
+ const cue=page.getByRole('button',{name:'Buka pintu '+name,exact:true});
+ await cue.waitFor({timeout:6500});await page.keyboard.press('e');
+ await page.waitForFunction(id=>{let ok=false;window.zoneWorld().scene.getObjectByName('RD-door-'+id)?.traverse(o=>{if(o.geometry?.parameters?.height===2.85&&o.parent.position.x>1.60)ok=true;});return ok;},id,{timeout:7500});
+ trace.steps.push({action:'E opened '+id,before:before.doors[id],...(await sample(page))});
+}
+async function run(){
+ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--disable-renderer-backgrounding']});
+ try{
+  const page=await browser.newPage({viewport:{width:1366,height:800}});await observe(page);page.on('pageerror',e=>trace.errors.push(e.message));
+  await page.goto('http://127.0.0.1:9008/?zone=sampling');await page.waitForFunction(()=>!!window.zoneWorld?.().scene.getObjectByName('B07.ProcessDevelopmentFacility'));
+  trace.entry=await page.locator('script[type=module][src]').first().getAttribute('src');await settle(page,12);
+  const start=await sample(page);assert.ok(Math.abs(start.x+17.48)<.025&&Math.abs(start.z+20.48)<.025);trace.steps.push({action:'Start at sampling 04 via normal preview',...start});
+  for(const [id,x,z] of [['04 inside threshold',-3.18,-17.2],['corridor west',-.75,-17.2],['corridor turn',0,-17.2],['corridor facing 05',0,-7.2],['05 outside threshold',1.04,-7.2],['05 intake',4.72,-7.37]]){
+    await forward(page,{x,z});trace.steps.push({action:'W to '+id,...await sample(page)});
+    if(id==='04 inside threshold'){await face(page,-Math.PI/2);await open(page,'pilot','Pilot Plant & Scale-Up');}
+    if(id==='05 outside threshold'){
+      // The preceding lateral leg already faces the door; a tiny mouse drag here would select its physical handle.
+      assert.ok(Math.abs(norm((await sample(page)).yaw+Math.PI/2))<.08,'05 approach direction');
+      await page.keyboard.down('w');
+      try{await page.waitForFunction(()=>window.zoneWorld().camera.position.x>1.51,null,{timeout:4500});await settle(page,12);const a=await sample(page);await settle(page,8);const b=await sample(page);
+       assert.ok(a.x<1.67&&Math.abs(a.x-b.x)<.025);assert.ok(b.doors.testing[1]<.60);trace.steps.push({action:'05 closed while W held',...b});
+      }finally{await page.keyboard.up('w');}
+      await open(page,'testing','Prototype Testing & Dissolution');
+    }
+  }
+  await page.getByText(/R&D · Prototype Testing & Dissolution/).first().waitFor();assert.deepEqual(trace.errors,[]);trace.status='PASS';
+ }catch(e){trace.status='STOP';trace.error=String(e);throw e;}
+ finally{fs.writeFileSync(path.join(__dirname,'C-ROOM-WALK.json'),JSON.stringify(trace,null,2)+'\n');await browser.close();}
+}
+run().then(()=>console.log('PASS: 04 sampling to 05 intake with actual mouse and keyboard')).catch(e=>{console.error(e);process.exitCode=1;});

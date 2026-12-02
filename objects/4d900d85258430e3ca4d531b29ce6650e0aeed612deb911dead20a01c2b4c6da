@@ -1,0 +1,77 @@
+"""Exercise the staging configuration on the same isolated Laravel/MariaDB harness."""
+
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+import os
+from pathlib import Path
+
+
+QA = Path(__file__).resolve().parent
+spec = spec_from_file_location("wave10_qa", QA / "W10-native.py")
+wave = module_from_spec(spec)
+spec.loader.exec_module(wave)
+old = wave.old
+
+
+def xr_actor(parent):
+    handoff = old.call("/api/v1/auth/webxr/handoff", parent, {"target_path": "/scene/rnd-assessment-review"})
+    exchange = old.call("/api/v1/auth/webxr/exchange", None, {"handoff_token": handoff["handoff_token"]})
+    old.http.TOKENS["reviewer_xr"] = exchange["token"]
+    return "reviewer_xr"
+
+
+def check():
+    assert os.environ["PHARMVR_RND_QA_APP_ENV"] == "staging"
+    assert os.environ["PHARMVR_RND_QA_PRIVATE_STAGING_OBJECT"] == "1"
+    root = old.http.ROOT_API
+    body = {"mode": "assessment", "scenario_id": "S08-CAPSULE"}
+    old.call(root, None, body, 401)
+    old.call(root, "student", body, 403)
+    old.call(root, "unbounded_reviewer", body, 403)
+    old.call(root, "expired_reviewer", body, 401)
+    old.call(root, xr_actor("student"), body, 403)
+    trial = old.start(body["scenario_id"], xr_actor("scoped_reviewer"))
+    trial = wave.mechanical(trial)
+    sheet = wave.Worksheet(trial)
+    sheet.write("capsule_principle_semi", sheet.example("capsule_principle_semi"))
+    old.call(sheet.path, "student", status=403)
+    old.call(sheet.path, "teacher", status=403)
+    scoped = old.call(old.http.OWN + trial["id"], "scoped_reviewer")
+    assert scoped["criteria"]["S08-R01"]["evidence_status"] == "pending"
+    assert old.call(old.trial_path(trial), "teacher")["criteria"] == scoped["criteria"]
+    old.call(old.trial_path(trial), "other_teacher", status=404)
+    old.call(old.http.OWN + trial["id"], "student", status=403)
+    old.call(old.http.OWN + trial["id"], "reviewer_xr", status=403)
+    os.environ["PHARMVR_RND_QA_PRIVATE_STAGING_OBJECT"] = "0"
+    with old.http.server("staging") as off:
+        old.http.call(off, root, "scoped_reviewer", body, 404)
+        old.http.call(off, old.trial_path(trial), "scoped_reviewer", status=404)
+        old.http.call(off, sheet.path, "scoped_reviewer", status=404)
+        write = {"event_id": str(wave.uuid4()), "revision": 1, "record_id": "capsule_principle_auto",
+                 "values": sheet.example("capsule_principle_auto")}
+        old.http.call(off, sheet.path, "scoped_reviewer", write, 404)
+    os.environ["PHARMVR_RND_QA_PRIVATE_STAGING_OBJECT"] = "1"
+    with old.http.server("production") as production:
+        old.http.call(production, root, "scoped_reviewer", body, 404)
+        old.http.call(production, old.trial_path(trial), "scoped_reviewer", status=404)
+    schema = json.loads(Path(os.environ["PHARMVR_RND_SCHEMA_PROOF"]).read_text(encoding="utf-8"))
+    wave.save(QA / "W10-private-staging-admission-result.json", {
+        "status": "PASS_LOCAL_STAGING_CONFIGURATION", "database_engine": schema["database_engine"],
+        "checks": {
+            "scoped_expiring_credential_and_derived_review": "PASS",
+            "ordinary_wildcard_and_wildcard_parent_derived_denied": "PASS",
+            "unbounded_and_expired_reviewer_denied": "PASS",
+            "assigned_instructor_read_foreign_instructor_denied": "PASS",
+            "derived_own_student_route_denied": "PASS",
+            "private_switch_disabled_start_read_write": "PASS",
+            "production_denied_even_with_fixture_config_switches": "PASS",
+        },
+        "app_debug": False, "review_context": "technical_fixture",
+        "staging_deployed": False, "official_grade_available": False,
+    })
+    print("PASS local staging configuration: explicit flag, scoped bearer, synthetic grant, assigned read, production denied.",
+          flush=True)
+
+
+if __name__ == "__main__":
+    check()

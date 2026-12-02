@@ -1,0 +1,35 @@
+# PharmVR Wave 8
+
+30 November 2026 WIB. Hasil Wave 8 memakai kandidat lokal terpisah dari Wave 7. Nilai akademik resmi tetap OFF. STG-02, STG-03 dan produksi tetap HOLD.
+
+## Hasil teruji
+
+| Bagian | Bukti yang tersedia dan batasnya |
+| --- | --- |
+| Empat mode perangkat | Satu Canvas dan model objek yang sama menerima klik, sentuhan/drag, tatapan Cardboard, dan ray WebXR. Emulator Cardboard merender dua kamera mata dengan jarak 0,064 m, mengikuti sensor, menjalankan dwell pada HMI dan objek S13, dan kembali ke sentuh dengan keadaan tersimpan. WebXR emulasi menguji ray, grab dan release pada S01. Pengujian Android, Cardboard dan Quest fisik tetap NOT RUN. |
+| Practice dan ruang R&D | Regresi desktop meliputi 18 kasus, 108 operasi dan 18 koreksi. Emulasi sentuh menguji pengisian ovula S13 dan drag meja S01. Ruang, collision, jeda dan lanjut tetap memakai alur XR bersama. |
+| Pendidikan mesin | Sepuluh kartu modul mesin untuk tiga kelompok. Tujuh kartu dihubungkan ke stasiun Learning dengan penjelasan komponen, cutaway, arti pembacaan HMI, Vira pada Training dan pilihan bantuan pada Practice. FBD diuji dengan fokus bagian, daya, muatan, mulai dan berhenti dalam emulasi Cardboard. |
+| Assessment | Laravel dan MariaDB lokal menjalankan 17 kasus objek dengan 102 tindakan dan alur HSG basah yang sudah ada. Tujuh kriteria tambahan memperoleh bukti bertipe pada 11 pasangan kriteria–kasus. Poinnya tetap kosong. Sebanyak 60 kriteria masih menunggu penghasil bukti bertipe. |
+| S06-R04 | Kasus sintetis versi v4 membuktikan level 4 tanpa pengulangan ketika metode yang terkunci memang menandai pengulangan sebagai tidak berlaku. Riwayat v3 dengan data yang sama tetap level 3. Aturan resmi dan protokol penelitian memerlukan validasi tersendiri. |
+| Student Web dan Android | Build Web lokal 43 berkas dan 10 uji Flutter lulus. Respons MariaDB S07 dibaca oleh komponen Dart bersama untuk Web dan Android, dengan 6 operasi, 5 kriteria, 1 bukti sah, dan poin kosong. Kandidat Web mempertahankan Progres dan menyembunyikan tombol reviewer. APK baru dan perangkat Android fisik belum diuji. |
+
+Build reviewer lengkap membuktikan S07 Tablet Press dan S02 Kompatibilitas melalui antarmuka yang memakai meja objek bersama. Percobaan yang salah tercatat tanpa menambah kemajuan. Percobaan S07 dilanjutkan dari checkpoint server setelah halaman dimuat ulang. Student Web membaca hasil S07 yang sama. Materi mesin, narasi Training dan pemeriksaan jawaban di browser tidak ikut dalam distribusi reviewer.
+
+Sampel lokal antarmuka mode perangkat mencatat waktu siap sekitar 0,57–0,93 detik, median waktu per frame sekitar 7 ms, p95 7,1–13,9 ms, dan heap JavaScript 14–28 MiB. Nilai ini berasal dari fixture browser satu Canvas. Waktu siap, memori, frame dan kenyamanan perangkat fisik masih menunggu pencatatan terpisah.
+
+## Staging privat
+
+STG-01 memakai kandidat Wave 7 yang sudah ditransfer. Dua peluncuran setelah persetujuan berhenti pada SSH sebelum ada tanda terima aktivasi. Pembacaan HTTPS terakhir masih memberi halaman XR publik. Jalur alternatif dengan transfer skrip kecil telah diuji secara lokal dan menunggu persetujuan eksplisit. Status dan waktu pembacaan ada di [bukti operasi](release/W8-STG01-STATUS.json).
+
+## Menjalankan kandidat lokal
+
+Jalankan [START-WAVE8-REVIEW.ps1](START-WAVE8-REVIEW.ps1) dari direktori kerja Wave 8 untuk membuka Learning di browser dengan Student dan MariaDB lokal yang terisolasi. Tambahkan **-Assessment** untuk reviewer, **-Verify -Assessment** untuk mengulangi uji dua kasus Assessment, atau **-Verify -LearningOnly** untuk uji jalur Learning. Launcher memerlukan ketiga distribusi lokal dan mirror XR publik yang dibekukan pada Wave 7.
+
+## Bukti dan penerimaan
+
+- [Matriks 18 skenario dan 41 alat pada empat mode](qa/W8-DEVICE-COMPATIBILITY.json) dan [panduan perangkat Owner](qa/W8-OWNER-DEVICE-TEST.md).
+- [Tracker 72 kriteria](content/W8-TRACKER-72-KRITERIA.json), [inventaris 41 alat](content/W8-TRACKER-41-ALAT.json) dan [validasi ilmiah/akademik](content/W8-VALIDASI-ILMIAH-DAN-AKADEMIK.md).
+- [Bukti browser perangkat](qa/W8-XR-DEVICE-RESULT.json), [bukti MariaDB](backend-main/qa/W8-object-assessment-native-result.json), [bukti build Student](student-app/STUDENT-WAVE8-BUILD.json), [uji Learning](qa/W8-COMPILED-LEARNING.json) dan [uji Assessment terintegrasi](qa/W8-COMPILED-OBJECT-ASSESSMENT.json).
+- [Manifest build lokal dan SHA-256](release/W8-LOCAL-BUILDS.json) serta [perubahan sumber dengan preimage](W8-SOURCE-DELTA.json).
+
+Bobot master produk tetap 100%, dengan S06 8% pada produk dan 7,5% pada RPS asli. Cakupan produk tetap S01–S14. Cakupan disertasi tetap S05, S06, S07, dan S10. Metadata input dilaporkan oleh perangkat dan belum membuktikan kesetaraan hasil pengukuran antarmode.

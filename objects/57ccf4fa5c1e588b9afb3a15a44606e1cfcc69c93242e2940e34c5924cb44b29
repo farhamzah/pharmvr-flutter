@@ -1,0 +1,37 @@
+"""Capture exact live JSON from the current isolated Laravel harness without exporting credentials."""
+
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+from urllib.parse import urlsplit
+import urllib.request
+
+
+QA = Path(__file__).resolve().parent
+ROOT = QA.parent
+base = os.environ["PHARMVR_RND_API"]
+endpoint = urlsplit(base)
+token_file = Path(os.environ["PHARMVR_RND_FIXTURE_AUTH"]).resolve()
+assert endpoint.scheme == "http" and endpoint.hostname == "127.0.0.1" and endpoint.port
+assert token_file.is_relative_to(ROOT / "runtime") and token_file.name == "fixture-auth.json"
+assert (token_file.parent / "isolated-maria.marker").is_file()
+assert "MariaDB" in json.loads((token_file.parent / "schema-proof.json").read_text(encoding="utf-8"))["database_engine"]
+creds = json.loads(token_file.read_text(encoding="utf-8"))
+http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+receipts = {}
+for actor, path in (("student", "/api/v1/me/rnd-obe"), ("teacher", "/api/v1/rnd-obe/cohorts/1/learners/2")):
+    request = urllib.request.Request(base + path, headers={"Accept": "application/json", "Authorization": "Bearer " + creds[actor]})
+    with http.open(request, timeout=40) as response:
+        raw = response.read()
+        assert response.status == 200 and "no-store" in response.headers["Cache-Control"]
+    envelope = json.loads(raw)
+    data = envelope["data"]
+    assert envelope["success"] is True and data["contract_version"] == "PHVR_RND_OBE_DRAFT_1"
+    assert len(data["modules"]) == 14 and sum(len(module["criteria"]) for module in data["modules"]) == 72
+    assert data["official_grade_available"] is False and data["scope"]["data_purpose"] == "technical_fixture"
+    output = QA / f"W11-wire-live-{actor}.json"
+    output.write_bytes(raw)
+    receipts[actor] = {"path": output.name, "http_path": path, "bytes": len(raw), "sha256": sha256(raw).hexdigest(),
+                       "scored_pairs_at_capture": data["aggregate"]["scored_pairs"], "status_at_capture": data["aggregate"]["status"]}
+(QA / "W11-wire-live-receipt.json").write_text(json.dumps(receipts, indent=2) + "\n", encoding="utf-8")

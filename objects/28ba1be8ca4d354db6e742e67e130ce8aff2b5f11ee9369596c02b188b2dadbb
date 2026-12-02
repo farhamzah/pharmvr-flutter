@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Services\Onboarding;
+
+use App\Models\User;
+use App\Models\Onboarding\{SignupIntent, EmailAction, AccountReview};
+use App\Jobs\Onboarding\SendSignupVerification;
+use Illuminate\Support\Facades\{DB, Hash, Queue};
+use Illuminate\Database\UniqueConstraintViolationException;
+
+final class SignupService
+{
+    public function __construct(private EmailActionService $actions) {}
+
+    public function start(array $input): array
+    {
+        IdentityWriter::requireReady();
+        if (!config('onboarding.mail_enabled') || !filter_var(config('onboarding.mail_from'), FILTER_VALIDATE_EMAIL)) {
+            IdentityWriter::fail('ONBOARDING_STATE_UNAVAILABLE', 503);
+        }
+        $key = EmailIdentity::key($input['email']);
+        // Always perform the same bounded hash work, independent of identity existence.
+        $digest = isset($input['password']) ? Hash::make($input['password']) : null;
+        $delivery = DB::transaction(function () use ($input, $key, $digest) {
+            // Same outward response for every existing identity/status/role.
+            if (User::where('email_identity_key', $key)->exists()) return null;
+            if (!$digest) {
+                $intent = SignupIntent::where('email_identity_key', $key)->lockForUpdate()->first();
+                if (!$intent) return null;
+            } else $intent = SignupIntent::firstOrCreate(['email_identity_key' => $key], [
+                'public_selector' => bin2hex(random_bytes(16)), 'email_original' => trim($input['email']),
+                'password_digest' => $digest, 'proposed_name' => $input['full_name'] ?? null,
+                'proposed_institution' => $input['institution'] ?? null,
+                'state' => 'pending', 'version' => 1,
+                'expires_at' => now()->addMinutes(config('onboarding.verification_minutes')),
+            ]);
+            $intent = SignupIntent::whereKey($intent->id)->lockForUpdate()->firstOrFail();
+            if ($intent->last_sent_at && $intent->last_sent_at->gt(now()->subSeconds(config('onboarding.resend_seconds')))) return null;
+            if ($intent->expires_at->lte(now())) {
+                if (!$digest) return null; // Resend cannot replace or revive an expired password intent.
+                EmailAction::where('intent_id', $intent->id)->whereNull('revoked_at')->update(['revoked_at' => now()]);
+                $intent->fill(['state' => 'pending', 'version' => $intent->version + 1,
+                    'password_digest' => $digest, 'proposed_name' => $input['full_name'],
+                    'proposed_institution' => $input['institution'] ?? null,
+                    'expires_at' => now()->addMinutes(config('onboarding.verification_minutes'))])->save();
+            }
+            if ($intent->state !== 'pending') return null;
+            $outstanding = EmailAction::where('intent_id', $intent->id)->whereNull('consumed_at')
+                ->whereNull('revoked_at')->where('expires_at', '>', now())->count();
+            if ($outstanding >= config('onboarding.maximum_outstanding')) return null;
+            $intent->update(['last_sent_at' => now()]);
+            [$action, $selector, $verifier] = $this->actions->issue($intent, 'verify_signup');
+            $delivery = new SendSignupVerification($action->id, $selector, $verifier, $input['locale'] ?? 'id');
+            if (config('onboarding.queue_mail')) {
+                // The dedicated database queue uses the same connection as this transaction.
+                Queue::connection('database')->push($delivery, '', SendSignupVerification::QUEUE);
+                return null;
+            }
+            return $delivery;
+        }, 3);
+        if ($delivery) {
+            DB::afterCommit($delivery->handle(...));
+        }
+        return ['contract_version' => config('onboarding.contract_version'), 'state' => 'CHECK_EMAIL',
+            'retry_after_seconds' => config('onboarding.resend_seconds')];
+    }
+
+    public function complete(array $input): array
+    {
+        IdentityWriter::requireReady();
+        try {
+            return DB::transaction(function () use ($input) {
+                [$intent, $action] = $this->actions->lock($input['setup_selector'], $input['setup_verifier'], 'setup_signup');
+                if ($intent->state !== 'proved') IdentityWriter::fail('SETUP_ACTION_INVALID', 410);
+                if (!$intent->password_digest || !Hash::check($input['password'], $intent->password_digest)) IdentityWriter::fail('SETUP_ACTION_INVALID', 410);
+                if (User::where('email_identity_key', $intent->email_identity_key)->exists()) IdentityWriter::fail('SIGN_IN_REQUIRED', 409);
+                $user = new User;
+                $user->forceFill(['name' => $intent->proposed_name, 'email' => $intent->email_original,
+                    'email_identity_key' => $intent->email_identity_key, 'email_verified_at' => now(),
+                    'password' => $intent->password_digest, 'role' => User::ROLE_STUDENT,
+                    'status' => User::STATUS_PENDING])->save();
+                $user->profile()->firstOrCreate(['user_id' => $user->id], ['institution' => $intent->proposed_institution]);
+                $user->preferences()->firstOrCreate(['user_id' => $user->id], ['settings' => []]);
+                AccountReview::create(['user_id' => $user->id, 'status' => 'pending', 'version' => 1,
+                    'notification_status' => 'not_configured']);
+                $action->update(['consumed_at' => now(), 'user_id' => $user->id]);
+                EmailAction::where('intent_id', $intent->id)->whereNull('consumed_at')->whereNull('revoked_at')
+                    ->update(['revoked_at' => now()]);
+                $intent->update(['state' => 'completed', 'completed_user_id' => $user->id, 'password_digest' => null]);
+                return ['state' => 'ACCOUNT_PENDING_ADMIN', 'next_action' => 'WAIT_ADMIN_ACCOUNT_REVIEW'];
+            }, 3);
+        } catch (UniqueConstraintViolationException $error) {
+            // Resolve only a proven identity collision; unrelated constraint failures stay errors.
+            $pointer = EmailAction::where('selector', $input['setup_selector'])->first();
+            if ($pointer && User::where('email_identity_key', $pointer->email_identity_key)->exists()) IdentityWriter::fail('SIGN_IN_REQUIRED', 409);
+            throw $error;
+        }
+    }
+}

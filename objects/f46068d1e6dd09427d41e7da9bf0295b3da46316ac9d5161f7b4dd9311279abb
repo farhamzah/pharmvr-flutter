@@ -1,0 +1,35 @@
+# PharmVR · Paket P1 lokal S05→S06
+
+**29 November 2026 · Data sintetis · Staging dipertahankan · Production HOLD**
+
+Paket terdiri dari kandidat WebXR yang memakai host R&D existing, kandidat Laravel/Sanctum dengan SQLite terisolasi, tampilan baca bukti dan tinjauan dosen lokal, serta satu model data Flutter untuk calon integrasi Student Web/Android. Kandidat bersumber dari baseline yang direkam pada P0. Source kerja aktif yang sudah memiliki perubahan paralel tidak digunakan sebagai target tulis.
+
+| Bagian | Lokasi dan batas |
+|---|---|
+| WebXR | Kandidat `xr/` dan entry dev `p1-local.html` untuk loopback. Host dan tujuh ruang R&D dipertahankan. Kandidat menyambungkan Pilot 04 dan Prototype Testing 05. Cakupan ilmiah masih satu rute dan satu metode sintetis. |
+| Laravel | [Handoff F](backend/README.md) dan [bukti HTTP](backend/EVIDENCE-F.json). Sesi/role melalui Sanctum fixture. Lot dan hasil dibuat server serta persisten di SQLite lokal. Review atau revisi manual punya bukti dan audit. Integrasi ke aplikasi Laravel penuh memerlukan review tahap berikut. |
+| Readback dan Student | [Panel localhost](readback/index.html) dan [model data Dart bersama](student-consumer/rnd_pilot_own_result.dart). Panel memisahkan hak mahasiswa dan dosen melalui Laravel. Flutter Web dan Android utama belum dipasang dengan fitur ini. |
+| Akademik dan konten | [Rumusan RPS verbatim](academic/rps-source.v1.json), [katalog S01–S14](content/curriculum-content.v1.json), [teks Vira S05–S06](content/rnd-s05-s06-copy.v1.json). Pemetaan CPL–CPMK tetap DRAFT dan penelitian memiliki cakupan tersendiri. S06 tetap 8% produk dan 7,5% referensi RPS asli. |
+| Persiapan aset | [Manifest tiga GLB](assets-development/models/MODEL_MANIFEST.json) dan [katalog 21 bagian](assets-development/part-catalog.v1.json). Blockout S11 fluid-bed coater/spray dryer dan S13 bench, mold 10 rongga, mini chiller lulus baca ulang GLTFLoader. Review fungsi mesin dan geometri operasional masih diperlukan. |
+| Progres | [Tracker 14 modul dan target](MASTER_TRACKER.md). Ketuntasan 14/14 berlaku setelah masing-masing memenuhi penerimaan. |
+
+## Reproduksi lokal
+
+1. Siapkan kandidat Laravel dengan langkah di [README backend](backend/README.md). Kredensial fixture dibuat di folder runtime lokal. Server Laravel memakai `127.0.0.1:8766`. Pemeriksaan menolak jalur yang tidak sesuai.
+2. Gunakan Vite dev di `127.0.0.1:8765` dengan `VITE_DEPLOYMENT_PROFILE=LOCAL_DEVELOPMENT`, `VITE_API_BASE_URL=http://127.0.0.1:8766/api/v1`, `VITE_MAIN_APP_BASE_URL=http://127.0.0.1:8765` dan `VITE_RND_P1_LOCAL=true`. Buka `/p1-local.html`. [Kontrak lokal](P1_LOCAL_CONTRACT.md)
+3. Readback tersedia dari `http://127.0.0.1:8767` ketika berkas `readback/` dilayani di loopback. Masukkan token fixture dan ID percobaan. Peran diperoleh dari Laravel. Dosen menyimpan tinjauan, mahasiswa pemilik membaca hasilnya sesuai izin.
+4. [Runner lokal](qa/run-local.mjs) dengan `--xr` menjalankan XR dan memakai ID percobaan yang dihasilkannya untuk readback. Tanpa flag, runner membuat trial sintetis melalui API untuk menguji readback secara independen. Jalankan satu runner pada satu waktu untuk tiga port tetap.
+
+## Bukti penerimaan lokal
+
+[Receipt lokal S05→S06](P1-LOCAL-RECEIPT.json) mengikat ID percobaan, lot, alikuot, batas uji dan hash artefak.
+
+- **WebXR desktop dan Laravel.** Percobaan `a5276c35-bf2e-4d5a-b073-94482bf0909e` dimulai dari Pilot 04. Empat kontrol peraga dioperasikan dan diamati, server mencatat lot, alikuot dan serah terima. Browser keluar dari pintu 04. Uji lintasan lewat pintu 05 habis waktu, sehingga peserta melanjutkan di ruang 05 melalui resume berizin pada percobaan yang sama. Lot dan alikuot cocok. Salah label menghasilkan HOLD, koreksi tercatat, dua bacaan sintetis tersimpan, dan interpretasi tersimpan. [Uji XR desktop](qa/xr-real-result.json) · [Receipt identitas yang sama](qa/xr-real-completed-trial.json) · [HOLD](qa/xr-real-desktop-hold.png)
+- **Satu lot sampai panel Mahasiswa/Dosen.** Empat cek browser lulus pada ID percobaan XR tersebut. Mahasiswa pemilik membaca 10 aktivitas termasuk HOLD dan koreksi. Mahasiswa lain ditolak. Dosen menyimpan draf 0/15 pada S06-R05. Mahasiswa melihat 0/15 terpisah dari “Belum dinilai”. S05-R04 memiliki skor otomatis draf 25/25 dari rangkaian bukti fixture yang sah. Flag nilai resmi tetap false. Adapter Dart membaca ulang payload nyata dan menolak proyeksi peran dosen. [Empat cek browser](qa/xr-readback/READBACK-RESULT.json) · [Panel Dosen](qa/xr-readback/readback-dosen.png) · [Panel Mahasiswa pada emulasi HP](qa/xr-readback/readback-mahasiswa-hp.png)
+- **Batas uji.** Emulasi Android membuktikan entry Pilot serta panel baca hasil. Satu sesi lokal yang menggunakan kedua ruang terbukti lewat resume, sedangkan lintasan masuk pintu 05 belum lulus. Satu metode memakai indeks sintetis dan tidak mewakili empat kelompok uji S06. [Uji tampilan awal XR](qa/xr-fixture-result.json) · [Bukti backend lengkap](backend/EVIDENCE-F.json)
+
+## Ajuan staging berikut
+
+Paket ini untuk penerimaan lokal. Kandidat Laravel perlu dipadukan dengan backend penuh dan dibuktikan pada receipt baru. Tim perlu meninjau otorisasi kelas/versi RPS serta pemetaan read-only ke Student/Dosen existing. Listing ADB tidak menemukan perangkat terpasang. HP fisik, Meta Quest fisik dan build Student terintegrasi tetap NOT RUN.
+
+Sesudah penerimaan terpenuhi, ajukan staging privat dengan flag default off dan cohort fixture. Ikat manifest dan hash pada backend/XR/Student terkini, uji tamu dan sesi berizin, siapkan rollback artefak/flag dan periksa readback lama. Nilai resmi dan penelitian tidak diaktifkan dalam paket ini. Simpan cache, token, SQLite runtime, dan log di luar paket release.

@@ -1,0 +1,44 @@
+{
+  "schema_version":1,"mode":"training","data_origin":"SYNTHETIC",
+  "vira":{"role":"instruktur_rnd","display_greeting":"Selamat datang di PharmVR.","tts_greeting":"Selamat datang di Pharm-vi-ar."},
+  "cases":{
+    "S11-FBC":{
+      "opening":"Ikuti inti yang sudah ada di mangkuk. Udara membantu menggerakkan inti berulang kali menuju daerah pelapisan.",
+      "demonstration":[
+        {"action":"inspect-air-path","parts":["air-plenum","air-distributor","product-bowl"],"speech":"Ikuti udara hingga bed dan catat posisi distributor. Periksa identitas inti dan cairan salut.","repeat":"Tunjukkan jalur udara dan jalur bahan dengan fokus bergantian."},
+        {"action":"observe-bed","parts":["process-chamber","coating-insert","spray-nozzle-and-feed"],"speech":"Perhatikan gerak bed dan pembacaan aktual. Ketika fase memperbolehkan semprotan, amati inti melintasi daerah pelapisan.","repeat":"Simpan satu pengamatan sebelum semprot dan satu selama semprot."},
+        {"action":"investigate-and-sample","parts":["filter-housing","sample-port","coater-hmi"],"speech":"Jika bed tidak stabil, tahan proses dan bandingkan perubahan aliran serta panel. Gunakan titik sampling yang sah setelah kondisi mengizinkan.","repeat":"Catat status awal, tindakan dan identitas sampel setelah pengecekan."}
+      ],
+      "reflection":"Sebutkan bukti bahwa bahan mengalami penyalutan pada bed dan bukti yang masih diperlukan untuk menilai hasilnya."
+    },
+    "S11-SD":{
+      "opening":"Ikuti umpan cair, tetesan, partikel kering, siklon dan kolektor. Jalur hasil berbeda dari penyalutan inti.",
+      "demonstration":[
+        {"action":"inspect-feed","parts":["liquid-feed-and-pump","atomizer","gas-line"],"speech":"Periksa identitas umpan dan kolektor, lalu telusuri jalur cair dan gas.","repeat":"Tunjukkan kedua jalur secara terpisah."},
+        {"action":"observe-chamber","parts":["atomizer","drying-chamber","cyclone-separator"],"speech":"Atomizer membuat tetesan. Di ruang pengering, tetesan bertemu gas dan berubah menjadi partikel model. Siklon membantu memisahkan partikel dari aliran.","repeat":"Catat perubahan antara atomizer, ruang pengering dan siklon."},
+        {"action":"investigate-and-collect","parts":["powder-collector","dryer-hmi"],"speech":"Jika pembacaan umpan atau atomisasi terganggu, pertahankan data awal dan tahan proses sesuai kondisi. Cocokkan identitas kolektor sebelum menerima sampel.","repeat":"Bandingkan satu catatan umpan dan satu pengamatan koleksi."}
+      ],
+      "reflection":"Sebutkan perubahan yang dapat diamati pada atomizer, kemudian jelaskan bukti tambahan untuk mengaitkannya dengan hasil koleksi."
+    },
+    "S13-SUP":{
+      "opening":"Pilih cetakan torpedo dan periksa data kalibrasi untuk semua rongga yang akan dipakai.",
+      "demonstration":[
+        {"action":"plan-and-weigh","parts":["prep-vessel","mold-10"],"speech":"Pada kartu fiktif, jumlah basis kosong dikurangi massa bahan model dikali faktor perpindahan basis per massa bahan model. Tulis konvensi faktor sebelum menimbang.","repeat":"Cocokkan data cetakan dan hitung dari kartu tanpa mengambil nilai setelan nyata."},
+        {"action":"prepare-and-fill","parts":["prep-vessel","mold-10"],"speech":"Pertahankan identitas bahan selama tahap leleh dan campur. Catat pengisian per rongga, termasuk rongga yang belum lengkap.","repeat":"Isi posisi 01 sampai 10 dan simpan status setiap posisi."},
+        {"action":"cool-release-inspect","parts":["mini-chiller","chiller-door","chiller-status-panel","mold-10"],"speech":"Periksa fase model sebelum melepaskan unit. Saya pertahankan kaitan antara nomor rongga dan unit yang diperiksa.","repeat":"Tautkan temuan unit ke nomor rongga, catatan pengisian dan kondisi pelepasan."}
+      ],
+      "fixture_exercise":{"data_class":"BALANCE_ARITHMETIC_SYNTHETIC_NOT_A_RECIPE","blank_mass_fixture_units":20,"model_ingredient_fixture_units":4,"displaced_base_per_ingredient_fixture_units":0.5},
+      "reflection":"Jelaskan bagaimana rekam rongga membantu membedakan pengisian tidak lengkap dan kerusakan saat pelepasan."
+    },
+    "S13-OVU":{
+      "opening":"Cocokkan sisipan ovoid dengan dokumen kasus. Gunakan data cetakan ini saat menyusun kebutuhan basis model.",
+      "demonstration":[
+        {"action":"plan-and-weigh","parts":["prep-vessel","mold-10"],"speech":"Kartu ovoid mempunyai nilai fiktif tersendiri. Saya hitung basis berdasarkan kapasitas kosong dan faktor dalam konvensi basis yang tergantikan per massa bahan model.","repeat":"Kaitkan perhitungan dengan nomor cetakan ovoid sebelum membuat catatan penimbangan."},
+        {"action":"prepare-and-fill","parts":["prep-vessel","mold-10"],"speech":"Penimbangan, leleh, campur dan isi tiap rongga menjadi catatan berurutan. Catat unit yang identitasnya belum dapat dipastikan.","repeat":"Isi 10 rongga dan kaitkan hasil ke posisi masing-masing."},
+        {"action":"cool-release-inspect","parts":["mini-chiller","chiller-door","chiller-status-panel","mold-10"],"speech":"Setelah fase pendinginan model memadai, periksa kesiapan pelepasan. Pertahankan identitas setiap unit dan catat bukti pemeriksaan yang dilakukan.","repeat":"Cocokkan label hasil dengan rongga dan periksa prosedur yang berlaku pada kartu kasus."}
+      ],
+      "fixture_exercise":{"data_class":"BALANCE_ARITHMETIC_SYNTHETIC_NOT_A_RECIPE","blank_mass_fixture_units":24,"model_ingredient_fixture_units":4,"displaced_base_per_ingredient_fixture_units":0.75},
+      "reflection":"Tunjukkan bukti bahwa cetakan, identitas unit, dan pemeriksaan hasil berasal dari percobaan yang sama."
+    }
+  }
+}

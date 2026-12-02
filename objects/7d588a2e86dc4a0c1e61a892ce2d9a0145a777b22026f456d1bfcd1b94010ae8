@@ -1,0 +1,44 @@
+@extends('layouts.admin')
+@section('header', __('VR session #:id', ['id' => $session->id]))
+@section('content')
+<a class="mb-6 inline-block text-sm font-semibold text-primary" href="{{ route('admin.monitoring.vr') }}">{{ __('← All VR sessions') }}</a>
+<div class="grid gap-6 lg:grid-cols-3">
+    <section class="studio-card p-6 lg:col-span-2">
+        <h2 class="text-lg font-bold">{{ __('Session record') }}</h2>
+        <dl class="mt-5 grid gap-5 sm:grid-cols-2">
+            @foreach([
+                [__('Learner'), $session->user?->name ?? __('Unknown learner')],
+                [__('Scene'), $session->scene?->title ?? __('Not recorded')],
+                [__('Module'), $session->trainingModule?->title ?? __('Not recorded')],
+                [__('Status'), __(ucfirst($session->session_status))],
+                [__('Started'), $session->started_at?->locale(app()->getLocale())->translatedFormat('d M Y, H:i:s') ?? __('Not recorded')],
+                [__('Ended'), $session->completed_at?->locale(app()->getLocale())->translatedFormat('d M Y, H:i:s') ?? __('Not recorded')],
+                [__('Device'), $session->device?->device_name ?? __('Not recorded')],
+                [__('Platform'), $session->platform ?? __('Not recorded')],
+                [__('Runtime package'), $session->runtimeVersion?->package_version ?? __('Not captured')],
+                [__('Runtime scene version'), $session->runtimeVersion?->scene_version ?? __('Not captured')],
+            ] as [$label, $value])
+                <div><dt class="text-xs font-semibold uppercase tracking-wide text-text-tertiary">{{ $label }}</dt><dd class="mt-1 font-medium">{{ $value }}</dd></div>
+            @endforeach
+        </dl>
+    </section>
+    <section class="studio-card p-6">
+        <h2 class="text-lg font-bold">{{ __('Evidence summary') }}</h2>
+        <p class="mt-3 text-sm text-text-secondary">{{ __('Backend completion verification') }}</p>
+        <p class="mt-1 font-semibold">{{ $session->completion_verified_at ? __('Verified at ').$session->completion_verified_at->locale(app()->getLocale())->translatedFormat('d M Y, H:i') : __('No verified completion recorded') }}</p>
+        <p class="mt-5 text-sm text-text-secondary">{{ __('Score provenance') }}</p>
+        <p class="mt-1 font-semibold">{{ $session->score_provenance ?? __('Not recorded') }}</p>
+        <p class="mt-5 border-t border-divider pt-5 text-sm text-text-secondary">{{ __('Session status, progress percentage and AI interactions are telemetry. They do not establish mastery or accepted evidence.') }}</p>
+    </section>
+</div>
+<section class="studio-card mt-6 overflow-hidden">
+    <div class="border-b border-divider px-6 py-5"><h2 class="text-lg font-bold">{{ __('AI interaction telemetry') }}</h2><p class="text-sm text-text-secondary">{{ __('Latest') }} {{ $aiInteractions->count() }} {{ __('recorded interactions') }}</p></div>
+    <div class="divide-y divide-divider">
+        @forelse($aiInteractions as $interaction)
+            <div class="px-6 py-4"><p class="text-sm font-medium">{{ $interaction->created_at?->locale(app()->getLocale())->translatedFormat('d M Y, H:i') }}</p><p class="mt-1 text-sm text-text-secondary">{{ $interaction->display_text ?? $interaction->output_text }}</p></div>
+        @empty
+            <p class="px-6 py-7 text-sm text-text-secondary">{{ __('No AI interaction telemetry recorded.') }}</p>
+        @endforelse
+    </div>
+</section>
+@endsection

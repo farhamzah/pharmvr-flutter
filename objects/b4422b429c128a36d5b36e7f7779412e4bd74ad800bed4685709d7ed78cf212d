@@ -1,0 +1,35 @@
+# Paket review Owner · Lanjutan P1 PharmVR
+
+**29 November 2026 · Kandidat lokal · Production HOLD**
+
+Ruang lingkup gelombang ini adalah lintasan S05→S06 melalui pintu yang ada, penggunaan arsitektur Laravel utama, kontrak Student bersama, penyempurnaan peralatan S11/S13 dan kontrak konten 14 modul. [Tracker S01–S14](MASTER_TRACKER.md)
+
+## Yang tersedia untuk review
+
+| Bagian | Lingkup yang dapat diperiksa |
+|---|---|
+| **S05→S06, R&D 04→05** | Chrome lulus lintasan fisik melalui dua pintu pada satu percobaan Laravel lokal. Collision, jeda saat HSG dan koridor, satu Canvas, lot dan alikuot yang sama terbukti. HOLD, koreksi, dua hasil sintetis, interpretasi dan status draf tersimpan di ruang 05. [Hasil uji browser](qa/xr-real-result.json) · [Bukti percobaan](qa/xr-real-completed-trial.json) · [Rekaman kedua pintu](qa/XR-DOORS-DEMO.webm) |
+| **S11, fluid-bed coater dan spray dryer** | Chrome desktop lulus untuk fokus bagian, perubahan udara, animasi, jeda dan hasil penyalutan, serta HOLD dan koreksi atomizer. Rujukan OEM mendasari fungsi. Setelan sintetis dan geometri belum dikualifikasi terhadap alat tertentu. [Coater pada desktop](qa-equipment/s11-coater-desktop.png) · [Spray dryer pada HOLD](qa-equipment/s11-dryer-hold.png) |
+| **S13, suppositoria dan ovula** | Chrome Android emulasi lulus untuk 10 rongga, bentuk torpedo dan ovoid, pemeriksaan pendinginan, HOLD kurang isi, koreksi dan isi ulang. [Tampilan ovula pada emulasi HP](qa-equipment/s13-ovula-hp.png) · [Empat cek peralatan](qa-equipment/RESULT.json) · [Rekaman langkah ovula dari tujuh tangkapan browser](qa-equipment/demonstrasi-s13.webm) |
+| **Backend dan hasil belajar** | Laravel utama memakai sesi VR, bukti, Sanctum, konteks OBE working, proyeksi hasil sendiri dan review pada halaman Teaching yang sudah ada. Uji HTTP memverifikasi role, salah label, koreksi, penilaian draf, riwayat setelah restart, dan kompatibilitas rute lama. Main app memakai SQLite sintetis untuk penerimaan lokal. [Manifest 15 jalur dan bukti Laravel](backend-main/MAIN-EVIDENCE-F.json) |
+| **Kontrak akademik** | Registry 18 skenario, 19 hubungan, 80 definisi bukti dan 72 kriteria. S05/S06 tetap satu skenario dengan pemetaan modul dan tujuan yang berbeda. Kajian 45 metode menunggu persetujuan pengampu. |
+
+## Akses preview lokal
+
+- [Preview peralatan S11/S13](http://127.0.0.1:8780/p1-equipment.html). Build terisolasi ada di `preview-equipment/`. Jika server lokal sudah berhenti, jalankan `php -S 127.0.0.1:8780 -t preview-equipment` dari folder ini. Entry pratinjau memeriksa hostname loopback. Semua hasil peralatan lokal berlabel sintetis dan belum dinilai.
+- R&D S05→S06 memakai entry lokal XR dengan akun fixture. Satu uji menempuh lintasan penuh dengan Laravel fixture. Uji terpisah pada Laravel utama membuktikan start, pemilihan rute, kesiapan alat, dan readback browser/own-results. Review Dosen dan Student own-results diuji langsung lewat backend utama. [Smoke Chrome ke Laravel utama](qa/xr-main-smoke-result.json)
+- Flutter Student Web dan Android menggunakan komponen bersama pada layar Progres dan memakai hasil sendiri dari backend yang sama. Flag awalnya tertutup. Tiga tes Flutter dan analisis Dart lulus. Respons aktual Laravel berhasil dibaca model Dart, termasuk skor draf 0/15, pending null, dan nilai resmi nonaktif. Pengujian browser Student dan perangkat Android pada build baru masih **NOT RUN**. [Handoff Student](student-app/STUDENT-READBACK.md) · [Bukti QA Flutter](student-app/STUDENT-QA.json)
+- Regresi Chrome lokal lulus untuk satu Canvas dan peta sembilan departemen Factory, label 01–07 di denah R&D dan gerak setelah menutup denah. Emulasi sentuh Pixel 7 lulus untuk menutup dan membuka kembali stasiun Pilot. Cakupan regresi ini berupa adegan dan kontrol yang disebutkan. Listing perangkat tidak menemukan HP atau Meta Quest fisik. Status perangkat fisik **NOT RUN**. [Receipt regresi](qa/XR-REGRESSION-RESULT.json) · [Denah tujuh ruang](qa/regression-seven-room-map.png)
+
+## Syarat pengajuan private staging
+
+[Manifest source, build dan bukti](SOURCE-BUILD-MANIFEST.json) mengikat artefak yang dirujuk dalam paket ini.
+
+1. Root dan D mengikat perubahan ke receipt staging terbaru untuk backend, XR dan Student. Kandidat sumber Laravel mencocokkan baseline dan menggunakan skema yang ada. Pastikan konvensi status draf dan pembatas peran tetap cocok dengan konfigurasi aktual.
+2. Aktifkan hanya untuk reviewer atau cohort fixture berizin, dengan flag default tertutup dan tanpa membuka hasil akademik resmi. Periksa tamu, mahasiswa pemilik, mahasiswa lain, dosen kelas dan dosen luar kelas. Tautkan satu receipt untuk source, build, navigasi R&D dan bukti rollback.
+3. Pisahkan wave S05/S06 yang memakai Laravel dari preview peralatan S11/S13. Aset final dan pemasangan S11/S13 pada host R&D menunggu review mesin dan metode. Data peralatan preview lokal tidak dikirim ke penilaian mahasiswa.
+4. Rollback menutup fitur, memulihkan pointer artefak/route cache jika berubah, dan mempertahankan riwayat. Periksa hasil versi lama sesudah rollback. Data sintetis, token, SQLite uji, video runtime dan cache dikeluarkan dari paket rilis.
+
+Build XR normal lokal terverifikasi sebanyak 158 berkas. Manifest memastikan entri preview dan wire pilot pengembangan tidak masuk build normal. [Manifest build XR normal](XR-BUILD-MANIFEST.json) · [Manifest source XR](XR-SOURCE-MANIFEST.json)
+
+Staging dan Production tetap pada baseline. Nilai resmi belum diaktifkan dan publikasi ilmiah tetap melalui pengampu/validator. [Rencana induk P1](../PharmVR-P1-RnD-20261129/P1_MASTER_IMPLEMENTATION_PLAN.md)

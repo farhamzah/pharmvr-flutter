@@ -1,0 +1,42 @@
+import 'package:dio/dio.dart';
+import '../../domain/models/module_learning_progress.dart';
+
+class ModuleLearningProgressRepository {
+  ModuleLearningProgressRepository(this._dio);
+  final Dio _dio;
+
+  Future<ModuleLearningProgress> getForModule(
+    String moduleSlug, {
+    CancelToken? cancelToken,
+  }) async {
+    if (!RegExp(r'^[a-z0-9]+(?:-[a-z0-9]+)*$').hasMatch(moduleSlug)) {
+      throw const ModuleProgressFailure(ModuleProgressFailureKind.contract);
+    }
+    try {
+      final response = await _dio.get<Object?>(
+        '/modules/$moduleSlug/readiness',
+        cancelToken: cancelToken,
+      );
+      if (response.statusCode != 200) {
+        throw const ModuleProgressFailure(ModuleProgressFailureKind.network);
+      }
+      return ModuleLearningProgress.fromReadiness(
+        response.data,
+        moduleSlug: moduleSlug,
+      );
+    } on ModuleProgressFailure {
+      rethrow;
+    } on DioException catch (error) {
+      throw ModuleProgressFailure(
+        CancelToken.isCancel(error)
+            ? ModuleProgressFailureKind.cancelled
+            : error.response?.statusCode == 401
+            ? ModuleProgressFailureKind.authentication
+            : ModuleProgressFailureKind.network,
+      );
+    } catch (_) {
+      // Never expose an exception containing transport headers, body or identity.
+      throw const ModuleProgressFailure(ModuleProgressFailureKind.network);
+    }
+  }
+}

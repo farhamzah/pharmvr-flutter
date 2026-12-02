@@ -1,0 +1,48 @@
+<?php
+namespace App\Http\Requests;
+use Illuminate\Foundation\Http\FormRequest;
+final class AssessLearningActivityRequest extends FormRequest {
+ public function authorize():bool {
+  if(!config('obe_builder.activity_assessment_enabled',false))return false;
+  $u=$this->user()?->fresh();
+  return config('obe_builder.activity_assessment_enabled',false)&&$u&&$u->isActive()&&$u->isInstructor();
+ }
+ protected function prepareForValidation():void {
+  if(!$this->isJson()){
+   $source=$this->input('source_completion_id');if(is_string($source)&&preg_match('/\A[1-9][0-9]{0,17}\z/D',$source))$this->merge(['source_completion_id'=>(int)$source]);
+   $v=$this->input('expected_revision');
+   if(is_string($v)&&preg_match('/\A(?:0|[1-9][0-9]{0,8})\z/D',$v))$this->merge(['expected_revision'=>(int)$v]);
+   if(in_array($this->input('criterion_met'),['met','not_met'],true))$this->merge(['criterion_met'=>$this->input('criterion_met')==='met']);
+   if($this->input('confirmed')==='1')$this->merge(['confirmed'=>true]);
+  }
+ }
+ public function rules():array {
+  return ['source_completion_id'=>['required',function($k,$v,$fail){if(!is_int($v)||$v<1)$fail('Identitas bukti harus integer positif.');}],'activity_id'=>'required|uuid',
+   'expected_revision'=>['required',function($k,$v,$fail){if(!is_int($v)||$v<0||$v>999999999)$fail('Revisi hasil harus integer yang valid.');}],
+   'idempotency_key'=>'required|uuid','criterion_met'=>['required',function($k,$v,$fail){if(!is_bool($v))$fail('Pilih hasil pemeriksaan kriteria.');}],'confirmed'=>['required',function($k,$v,$fail){if($v!==true)$fail('Periksa dan konfirmasikan bukti kegiatan.');}],
+   'reason'=>'required|string|min:1|max:2000'];
+ }
+ public function messages(): array
+ {
+  if ($this->expectsJson()) {
+   return [];
+  }
+  return [
+   'source_completion_id.required' => 'Bukti kegiatan belum tersedia. Muat ulang halaman.',
+   'activity_id.required' => 'Kegiatan belum tersedia. Muat ulang halaman.',
+   'activity_id.uuid' => 'Identitas kegiatan tidak valid. Muat ulang halaman.',
+   'expected_revision.required' => 'Revisi penilaian belum tersedia. Muat ulang halaman.',
+   'idempotency_key.required' => 'Formulir sudah tidak berlaku. Muat ulang halaman.',
+   'idempotency_key.uuid' => 'Formulir sudah tidak berlaku. Muat ulang halaman.',
+   'criterion_met.required' => 'Pilih hasil pemeriksaan kriteria.',
+   'confirmed.required' => 'Centang konfirmasi bahwa bukti kegiatan telah diperiksa.',
+   'reason.required' => 'Tulis catatan penilaian.',
+   'reason.string' => 'Tulis catatan penilaian dalam bentuk teks.',
+   'reason.min' => 'Tulis catatan penilaian.',
+   'reason.max' => 'Batasi catatan penilaian hingga 2.000 karakter.',
+  ];
+ }
+ public function withValidator($validator):void {
+  $validator->after(function($v){if(array_diff(array_keys($this->except('_token')),array_keys($this->rules())))$v->errors()->add('input','Kolom penilaian tidak dikenal. Skor tidak dikirim oleh klien.');});
+ }
+}

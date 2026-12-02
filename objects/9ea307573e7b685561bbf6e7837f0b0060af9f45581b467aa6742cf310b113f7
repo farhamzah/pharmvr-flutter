@@ -1,0 +1,7 @@
+# Pengembangan scene PharmVR
+
+Gunakan [standar interaksi bersama](interaction/PHARMVR-INTERACTION-STANDARD-R01.md), profil [PHVR-XR-INTERACTION-R01 versi1.0.0](interaction/INTERACTION-PROFILE-R01.json), dan [checklist conformance](interaction/SCENE-CONFORMANCE-TEMPLATE.json).
+
+Reuse pemilik Canvas/sesi/rig, PremiumMoveStick, premiumControlProfile, UnifiedInteractable, presenter DOM/XR, serta sensor/collider pintu bersama. Scene memasok geometry, pose, target, aksi, dan guard data. Catat standardId, profileVersion, adapter, penyimpangan dan status NOT_TESTED setiap perangkat pada handoff. Dokumen ini bukan klaim runtime seluruh scene sudah patuh.
+
+Untuk overlay HP, gunakan [addendum UI bersama](interaction/MOBILE-HUD-ADDENDUM-R01.md) dan [pemetaan adapter](interaction/SCENE-ADAPTER-MAPPING-R04.json). SceneScreenPresenter dan SceneXRPresenter memakai model yang sama; scene hanya memasok aksi serta guard existing. SceneDeviceProvider membungkus host sekali; SceneDeviceBoundary hanya menyediakan fallback untuk preview terpisah. Fullscreen tetap dimiliki satu script display-mode yang sudah diterima. Jangan menambah header, tombol VR, fullscreen atau joystick kedua.

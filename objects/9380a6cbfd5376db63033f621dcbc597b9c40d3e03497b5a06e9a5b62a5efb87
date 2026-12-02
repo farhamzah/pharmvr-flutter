@@ -1,0 +1,193 @@
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+const ts = require('../xr/node_modules/typescript');
+
+const root = path.resolve(__dirname, '..');
+const source = path.join(root, 'xr/src/features/rd-wave6-activities');
+const baseline = path.resolve(root, '../PharmVR-P1-Next-20261129/content');
+const inventory = path.join(root, 'baseline-content/machine-quality-tracker.v1.json');
+const hashFile = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+const jsonFile = file => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+
+const previousExtension = require.extensions['.ts'];
+require.extensions['.ts'] = (module, name) => {
+  assert.ok(name.startsWith(source + path.sep), 'TypeScript load stays inside the activity source.');
+  const compiled = ts.transpileModule(fs.readFileSync(name, 'utf8'), {
+    fileName: name, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  module._compile(compiled, name);
+};
+const { activityCatalog, lookupActivity, wave6ActivitiesForRoom, caseIdentity } = require(path.join(source, 'catalog.ts'));
+const { performOperation, resolveDeviation, startPractice, practiceDocument } = require(path.join(source, 'practiceRun.ts'));
+if (previousExtension) require.extensions['.ts'] = previousExtension;
+else delete require.extensions['.ts'];
+
+const registryFile = path.join(baseline, 'registry.v1.json');
+const definitionsFile = path.join(baseline, 'evidence-definitions.v1.json');
+const registry = jsonFile(registryFile);
+const definitions = jsonFile(definitionsFile).definitionsByKey;
+const machines = jsonFile(inventory).machinesById;
+const rooms = { design: '01', pre: '02', formulation: '03', pilot: '04', testing: '05', stability: '06', review: '07' };
+const ids = Object.keys(activityCatalog).sort();
+const links = Object.entries(registry.moduleLinksById).flatMap(([module, cases]) =>
+  Object.entries(cases).map(([id, link]) => ({ module, id, link })));
+assert.deepEqual(ids, Object.keys(registry.casesById).sort());
+assert.equal(ids.length, 18);
+assert.equal(links.length, 19);
+assert.equal(Object.keys(machines).length, 41);
+assert.equal(Object.keys(definitions).length, 80);
+assert.equal(Object.keys(registry.criteriaById).length, 72);
+assert.equal(registry.officialGradeAvailable, false);
+assert.equal(lookupActivity('constructor'), null);
+assert.equal(lookupActivity(null), null);
+assert.deepEqual(Object.keys(rooms).flatMap(area => wave6ActivitiesForRoom(area).map(row => row.id)).sort(), ids);
+const weights = Object.values(registry.moduleLinksById).map(table => Object.values(table)[0]);
+assert.equal(weights.length, 14);
+assert.equal(weights.reduce((total, module) => total + module.productWeightPercent, 0), 100);
+assert.equal(registry.moduleLinksById.S06['S06-FOUR-METHODS'].productWeightPercent, 8);
+assert.equal(registry.moduleLinksById.S06['S06-FOUR-METHODS'].rpsWeightPercent, 7.5);
+assert.deepEqual(weights.filter(module => module.dissertationResearchScope).map(module => module.moduleId), ['S05', 'S06', 'S07', 'S10']);
+
+function inputFor(operation, run, boundary) {
+  const control = operation.input;
+  if (!control) return '';
+  if (control.kind === 'quantity') return String(control[boundary]);
+  const choice = control.options.find(option => !operation.check?.({ input: option.id, previous: run.facts, variant: run.variant }));
+  assert.ok(choice, operation.id + ' lacks a supported choice.');
+  return choice.id;
+}
+
+function exercise(id, variant, boundary) {
+  const scenario = activityCatalog[id];
+  let run = startPractice(id, variant, [id, variant, boundary].join('-'));
+  const controls = scenario.operations;
+  const unexpected = performOperation(run, controls[1].id, inputFor(controls[1], run, boundary));
+  assert.equal(unexpected.progress, 0);
+  assert.equal(unexpected.observations[0].outcome, 'blocked');
+  run = unexpected;
+  let invalidTested = false;
+  for (const operation of controls) {
+    if (operation.input && !invalidTested && (variant !== 'deviation' || operation.id !== scenario.deviation.operation)) {
+      const invalid = performOperation(run, operation.id, 'not-a-control');
+      assert.equal(invalid.progress, run.progress);
+      assert.equal(invalid.observations.at(-1).outcome, 'blocked');
+      assert.equal(invalid.observations.at(-1).evidenceTargets.length, 0);
+      run = invalid;
+      invalidTested = true;
+    }
+    const supplied = inputFor(operation, run, boundary);
+    const previous = run.progress;
+    let next = performOperation(run, operation.id, supplied);
+    if (variant === 'deviation' && scenario.deviation.operation === operation.id) {
+      assert.equal(next.phase, 'held');
+      assert.equal(next.progress, previous);
+      assert.deepEqual(next.facts, run.facts);
+      const blocked = resolveDeviation(next, 'continue');
+      assert.equal(blocked.phase, 'held');
+      assert.equal(blocked.progress, previous);
+      assert.equal(performOperation(blocked, operation.id, supplied), blocked);
+      const corrected = resolveDeviation(blocked, scenario.deviation.allowedCorrection);
+      assert.equal(corrected.phase, 'ready');
+      assert.equal(corrected.progress, previous);
+      assert.deepEqual(corrected.observations.at(-1).evidenceTargets, ['decision', 'recheck']);
+      next = performOperation(corrected, operation.id, supplied);
+    }
+    assert.equal(next.progress, previous + 1, id + ':' + operation.id);
+    assert.equal(next.observations.at(-1).outcome, 'recorded');
+    assert.ok(Object.values(next.observations.at(-1).facts).every(value => typeof value === 'string' || Number.isFinite(value)));
+    run = next;
+  }
+  assert.equal(invalidTested, true);
+  assert.equal(run.phase, 'complete');
+  assert.equal(run.progress, controls.length);
+  assert.equal(run.deviationCorrected, variant === 'deviation');
+  assert.equal(performOperation(run, controls[0].id, ''), run);
+  assert.equal(resolveDeviation(run, 'correct'), run);
+  const document = practiceDocument(run);
+  assert.equal(document.scenario_id, id);
+  assert.equal(document.canonical_revision, registry.casesById[id].revision);
+  assert.equal(document.data_origin, 'SYNTHETIC');
+  assert.equal(document.evidence_authority, 'LOCAL_OBSERVATION');
+  assert.equal(document.academic_score_available, false);
+  assert.equal(document.completed, true);
+  assert.ok(!Object.hasOwn(document, 'score'));
+  assert.ok(document.observations.every((row, i) => row.sequence === i + 1));
+  return run;
+}
+
+const coverage = {};
+for (const id of ids) {
+  const activity = activityCatalog[id];
+  const canonical = registry.casesById[id];
+  assert.deepEqual(caseIdentity[id], { revision: canonical.revision, modules: canonical.moduleIds, rooms: canonical.roomIds });
+  assert.ok(canonical.roomIds.includes(rooms[activity.area]), id + ' out of scope room');
+  assert.ok(activity.equipment.every(machine => Object.hasOwn(machines, machine)), id + ' unknown equipment');
+  const operations = activity.operations.map(step => step.id);
+  assert.equal(new Set(operations).size, operations.length);
+  assert.ok(operations.includes(activity.deviation.operation));
+  const keys = new Set(links.filter(({ id: caseId }) => caseId === id).flatMap(({ link }) => link.evidenceKeysByVariant.deviation));
+  assert.ok(activity.operations.every(step => Object.hasOwn(definitions, step.evidence) && keys.has(step.evidence)),
+    id + ' unexpected evidence target');
+  const low = exercise(id, 'normal', 'min');
+  const high = exercise(id, 'normal', 'max');
+  const fault = exercise(id, 'deviation', 'min');
+  const varied = Object.keys(low.facts).filter(key => typeof low.facts[key] === 'number' && low.facts[key] !== high.facts[key]);
+  assert.ok(varied.length >= 2, id + ' model controls should visibly vary inputs and derived outputs');
+  if (id === 'S04-PSD') assert.equal(high.facts['Selisih neraca massa (g)'], 0);
+  if (id === 'S08-CAPSULE') assert.equal(high.facts['Isi bersih (mg)'], high.facts['Massa kotor (mg)'] - high.facts['Massa shell tara (mg)']);
+  if (id === 'S11-SD') assert.equal(Math.round((high.facts['Kolektor (g)'] + high.facts['Sisa ruang (g)']) * 100), 2400);
+  if (id === 'S12-PROFILE') assert.ok(high.facts['Waktu lanjut (langkah)'] > high.facts['Waktu awal (langkah)']);
+  if (id === 'S14-QBD') assert.equal(high.facts['Selisih rata-rata A (indeks)'], 20.5);
+  coverage[id] = {
+    title: activity.title,
+    canonicalRevision: canonical.revision,
+    modules: canonical.moduleIds,
+    room: rooms[activity.area],
+    equipment: activity.equipment,
+    outcome: 'PRACTICE_SELF_GUIDED_LOCAL',
+    client_operations: operations,
+    varying_derived_facts: varied,
+    canonical_evidence_targets: [...new Set(activity.operations.map(step => step.evidence))],
+    deviation_evidence_targets: ['incident', 'decision', 'recheck'],
+    server_grade: 'OFF',
+    assessment_status: id === 'S05-S06-WET-COMPARISON' ?
+      'INDEPENDENT_HSG_REVIEW_AUTHORITY_REMAINS_ELSEWHERE' : 'SERVER_OPERATION_MAPPING_PENDING',
+    fault_recovery_check: fault.deviationCorrected,
+  };
+}
+const tracker = {
+  contract_version: 'PHVR_W6_PRACTICE_COVERAGE_1',
+  scope: 'Lembar kerja nyata di UI Practice. Bukti kandidat bersumber dari simulasi lokal.',
+  canonical_registry_sha256: hashFile(registryFile),
+  canonical_evidence_definitions_sha256: hashFile(definitionsFile),
+  inventory_sha256: hashFile(inventory),
+  counts: { equipment_baseline: 41, modules: 14, canonical_cases: 18, module_case_links: 19, rubric_criteria: 72, evidence_definitions: 80 },
+  module_case_links: links.map(({ module, id, link }) => ({
+    module, case_id: id, criterion_ids: link.mappedCriterionIds,
+    product_weight_percent: link.productWeightPercent, rps_weight_percent: link.rpsWeightPercent,
+    dissertation_research_scope: link.dissertationResearchScope,
+  })),
+  cases: coverage,
+  official_academic_score_enabled: false,
+};
+const trackerPath = path.join(root, 'content/W6-ACTIVITY-COVERAGE.json');
+fs.writeFileSync(trackerPath, JSON.stringify(tracker, null, 2) + '\n');
+const evidence = path.join(__dirname, 'W6-ACTIVITIES-DOMAIN.json');
+const result = {
+  status: 'PASS_LOCAL_PRACTICE_DOMAIN',
+  cases: ids.length,
+  simulated_walkthroughs: ids.length * 3,
+  operation_count: Object.values(coverage).reduce((sum, item) => sum + item.client_operations.length, 0),
+  module_links: links.length,
+  coverage_sha256: hashFile(trackerPath),
+  checks: ['Two synthetic inputs per case with different results', 'Wrong order leaves case progress unchanged',
+    'Invalid input produces no completed evidence target', 'Case-specific deviation holds, requires correction and leaves a correction/recheck record',
+    'Canonical cases, case room IDs, all module/criteria links and academic weights preserved',
+    'Synthetic exports omit a score and preserve shared lot and operation sequence'],
+  source_sha256: Object.fromEntries(fs.readdirSync(source).sort().map(name => [name, hashFile(path.join(source, name))])),
+};
+fs.writeFileSync(evidence, JSON.stringify(result, null, 2) + '\n');
+console.log(JSON.stringify({ status: result.status, cases: result.cases, walkthroughs: result.simulated_walkthroughs,
+  operations: result.operation_count, evidence_sha256: hashFile(evidence) }));

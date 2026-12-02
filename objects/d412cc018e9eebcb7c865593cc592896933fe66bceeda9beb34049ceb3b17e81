@@ -1,0 +1,482 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+use Illuminate\Validation\ValidationException;
+
+/** W10's versioned bridge from accepted workbench checkpoints to the frozen evidence catalog. */
+final class Wave10Evidence
+{
+    public const SNAPSHOT_KEY = 'operator_evidence_profile';
+    public const VERSION = 'PHVR_RND_W10_EVIDENCE_1';
+
+    public function context(array $view, array $events, array $records): array
+    {
+        $view['samples'] = [];
+        $view['checkpoint_refs'] = array_column($view['rows'], 'event_id');
+        $view['readbacks'] = [];
+        $view['saved'] = $records;
+        $view['fault_refs'] = array_values(array_column(array_filter($events, static fn (array $event): bool =>
+            in_array($event['outcome'], ['hold', 'corrected'], true)), 'event_id'));
+        $view['anchor_refs'] = $view['checkpoint_refs'];
+        $this->document($view, 'SIM-' . $view['trial'], 'Cakupan percobaan',
+            'Lot ' . $view['lot'] . ' · metode latihan sintetis. Gunakan keputusan dan alasan Anda. Nilai akademik belum tersedia.');
+
+        return match ($view['case']) {
+            'S08-CAPSULE' => $this->capsule($view),
+            'S09-QC-PAIR' => $this->qc($view),
+            'S10-FILM', 'S10-SUGAR' => $this->coating($view),
+            'S11-FBC', 'S11-SD' => $this->particles($view),
+            'S12-PROFILE' => $this->dissolution($view),
+            'S13-SUP', 'S13-OVU' => $this->casting($view),
+            'S14-QBD' => $this->qbd($view),
+        };
+    }
+
+    /** Save the response as supplied and retain immutable references to the evidence then available. */
+    public function entry(array $view, string $record, array $values, string $event): array
+    {
+        $qc = Wave10OperatorForms::QC_RUNS[$record] ?? null;
+        if ($qc !== null || $record === 'qc_repeat') {
+            $prior = $record === 'qc_repeat' ? $view['saved'][$values['testId']]['server_readback'] : null;
+            $run = $qc ?? Wave10OperatorForms::QC_RUNS[$values['testId']];
+            return ['server_readback' => Wave10Models::qc($run, $view, $event, $values['conditionsConfirmed'], $prior)];
+        }
+        if (str_starts_with($record, 'dissolve_')) {
+            $form = str_replace('dissolve_', '', $record);
+            $repeat = str_starts_with($form, 'repeat_');
+            $form = $repeat ? substr($form, strlen('repeat_')) : $form;
+            $prior = $repeat ? $view['saved']['dissolve_' . $form]['server_readback'] : null;
+            $reading = Wave10Models::dissolution($form, $values, $view, $event, $prior);
+            return ['server_readback' => $reading] + ($reading['valid'] ? [
+                'actor_value' => ['formId' => $form, 'methodId' => $values['methodId'],
+                    'methodReference' => $reading['methodRevision'], 'reason' => $values['reason']],
+                'actor_evidence_key' => 'dissolution_method',
+            ] : []);
+        }
+        if (str_starts_with($record, 'doe_run_')) {
+            $this->require($values['execute'] === true);
+
+            return ['server_readback' => Wave10Models::doeRun(
+                substr($record, strlen('doe_run_')), $view['saved']['doe_design'], $view, $event,
+            )];
+        }
+        if ($record === 'doe_design') {
+            $this->require(count($values['factorIds']) === 2
+                && $this->sameIds($values['factorialRunRefs'], ['factorial_ll', 'factorial_lh', 'factorial_hl', 'factorial_hh'])
+                && $this->sameIds($values['centerRunRefs'], ['centre_1', 'centre_2', 'centre_3'])
+                && $values['confirmationRef'] === 'confirm_1');
+
+            return [];
+        }
+        if ($record === 'reflection_transfer') {
+            $this->require($this->sameIds($values['formIds'], array_keys(Wave10OperatorForms::FORMS)));
+        }
+        $key = match ($record) {
+            'capsule_principle_semi', 'capsule_principle_auto' => 'capsule_principle',
+            'method_panel_tablet', 'method_panel_capsule' => 'method_panel',
+            default => $record,
+        };
+        $linked = [];
+        $extra = match ($record) {
+            'capsule_principle_semi' => ['machineClassId' => 'semi_automatic'],
+            'capsule_principle_auto' => ['machineClassId' => 'automatic_comparator'],
+            'capsule_ipc' => ['unitRefs' => $view['unit_refs'], 'resultRefs' => $view['result_refs']],
+            'method_panel_tablet' => ['formId' => 'tablet'],
+            'method_panel_capsule' => ['formId' => 'capsule'],
+            'qc_interpretation' => ['resultRefs' => $view['result_refs']],
+            'coat_principle' => ['processId' => $view['process_id']],
+            'coat_defect_review' => ['supportingRefs' => array_values(array_unique([$view['rows'][$values['phaseId']]['event_id'],
+                ...$view['result_refs'], ...$view['fault_refs']]))],
+            'technology_mechanism', 'material_setup' => ['technologyId' => $view['process_id']],
+            'diagnosis' => ['incidentRef' => $view['fault_refs'][0] ?? $view['result_refs'][0],
+                'evidenceRefs' => array_values(array_unique([...$view['result_refs'], ...$view['fault_refs']]))],
+            'particle_review' => ['sampleRefs' => $view['sample_refs'], 'resultRefs' => $view['result_refs']],
+            'dissolution_record' => [
+                'reportRef' => $event, 'methodRefs' => $view['method_refs'], 'timesMs' => $view['time_refs'],
+                'resultRefs' => $view['result_refs'],
+            ],
+            'basis_preparation' => ['formId' => $view['form_id'], 'moldId' => $view['mold_id'],
+                'calculationRef' => $view['calculation_ref']],
+            'unit_evaluation' => ['unitRefs' => $view['unit_refs'], 'methodRef' => 'S13-SIM-UNIT-INSPECTION-1',
+                'resultRefs' => $view['result_refs']],
+            'shape_diagnosis' => ['unitId' => $view['units'][$values['cavityId']]],
+            'risk_factor_register', 'model_analysis' => ['modelRevision' => Wave10Models::DOE_REVISION],
+            'confirmation_control' => ['confirmationRef' => $view['qbd_runs']['confirm_1']['resultRef']],
+            'reflection_transfer' => ['evidenceRefs' => $view['result_refs']],
+            default => [],
+        };
+        if (in_array($record, ['qc_interpretation', 'dissolution_record', 'model_analysis', 'confirmation_control', 'reflection_transfer'], true)) {
+            $linked = $view['readback_event_refs'];
+        }
+        if (in_array($record, ['coat_defect_review', 'diagnosis', 'shape_diagnosis'], true)) {
+            $linked = $view['fault_refs'];
+        }
+        if ($record === 'model_analysis') {
+            $extra['resultRefs'] = $view['result_refs'];
+        }
+
+        return ['actor_value' => $values + $extra, 'actor_evidence_key' => $key, 'linked_readback_events' => $linked];
+    }
+
+    /** Add actor responses without attributing server-derived data to the actor. */
+    public function actorFacts(array $view): array
+    {
+        $groups = [];
+        foreach ($view['saved'] as $entry) {
+            $key = $entry['actor_evidence_key'] ?? null;
+            if ($key !== null) {
+                if ($key === 'dissolution_method' && !in_array($entry['event_id'], $view['dissolution_valid_events'], true)) {
+                    continue;
+                }
+                $groups[$key][] = ['source' => 'ACTOR_RESPONSE', 'value' => $entry['actor_value'],
+                    'refs' => [$entry['event_id'], ...$view['anchor_refs'], ...($entry['linked_readback_events'] ?? [])]];
+            }
+        }
+        $minimums = ['capsule_principle' => 2, 'method_panel' => 2, 'dissolution_method' => 3];
+        $facts = [];
+        foreach ($groups as $key => $rows) {
+            if (count($rows) >= ($minimums[$key] ?? 1)) {
+                $facts[$key] = $rows[0] + ['additional' => array_slice($rows, 1)];
+            }
+        }
+
+        return $facts;
+    }
+
+    private function capsule(array $view): array
+    {
+        $rows = $view['rows'];
+        $fill = $rows['fill']['input']->value;
+        $unitIds = array_map(static fn (int $position): string => $view['lot'] . '-CAP-' . $position, range(1, 6));
+        $mass = array_map(static fn (int $offset): int|float => $fill + $offset, [-3, 0, 3, -1, 1, 0]);
+        $inspect = $rows['inspect']['event_id'];
+        $readback = Wave10Models::reading($inspect, $view['lot'], 'S08-SEMI-IPC-SIM-1', 'INSTRUMENT_OBSERVATION',
+            ['fillerId' => 'semi_automatic', 'shellId' => $rows['shell']['input']->value,
+                'setFill' => Wave10Models::quantity($fill, 'mg'), 'unitIds' => $unitIds, 'unitNetMassMg' => $mass],
+            ['meanNetMass' => Wave10Models::quantity(array_sum($mass) / count($mass), 'mg')],
+            'Mean mass = Σ simulated unit net mass / 6.', [$rows['shell']['event_id'], $rows['fill']['event_id'], $inspect]);
+        $this->record($view, $readback, 'Bacaan isi kapsul semiotomatis');
+        $this->document($view, 'S08-COMPARATOR', 'Pembanding otomatis',
+            'Pelat semiotomatis dan turret otomatis diidentifikasi terpisah. Pembacaan lot berasal dari siklus semiotomatis.');
+        $view['unit_refs'] = $unitIds;
+        $view['result_refs'] = [$inspect];
+        $this->fact($view, 'filler_config', 'SERVER_EVENT', [
+            'machineId' => 'semi_automatic', 'setupRevision' => 'S08-SEMI-IPC-SIM-1', 'readbackRef' => $inspect, 'setupValid' => true,
+        ], $readback['eventRefs']);
+        $this->fact($view, 'filler_trace', 'SERVER_EVENT', [
+            'runId' => $rows['split']['event_id'], 'lotId' => $view['lot'], 'unitRefs' => $unitIds,
+            'operations' => $this->operations($rows, ['shell', 'split', 'fill', 'lock', 'inspect']),
+        ], $view['anchor_refs']);
+
+        return $view;
+    }
+
+    private function qc(array $view): array
+    {
+        $tests = $this->savedReadbacks($view);
+        $methods = $forms = $refs = $events = $allEvents = $repeats = $choices = [];
+        foreach ($tests as $record => $test) {
+            $label = Wave10OperatorForms::QC_METHODS[$test['methodId']] . ' · ' . Wave10OperatorForms::FORMS[$test['formId']];
+            $allEvents = [...$allEvents, ...$test['eventRefs']];
+            $this->record($view, $test, $record === 'qc_repeat' ? 'Uji ulang · ' . $label : $label);
+            if ($record !== 'qc_repeat') {
+                $choices[$record] = $label;
+            } else {
+                $repeats[] = $test['resultRef'];
+            }
+            if ($test['valid']) {
+                $methods[$test['methodId']] = true;
+                $forms[$test['formId']] = $test['sampleId'];
+                $refs[] = $test['resultRef'];
+                $events = [...$events, ...$test['eventRefs']];
+            }
+        }
+        $n = count($methods);
+        $view['qc_complete'] = $n >= 5 && count($forms) === 2;
+        $view['qc_repeat_choices'] = $choices;
+        $view['result_refs'] = $refs;
+        $view['readback_event_refs'] = array_values(array_unique($events));
+        $countRef = $view['rows']['report']['event_id'];
+        $this->record($view, Wave10Models::reading($countRef, $view['lot'], 'S09-QC-METHOD-SET-1', 'SERVER_DERIVATION',
+            ['validMethodIds' => array_keys($methods), 'formIds' => array_keys($forms)],
+            ['distinctCount' => Wave10Models::quantity($n, 'count'), 'bothFormsIncluded' => count($forms) === 2,
+                'draftCapProposal' => 69, 'draftCapStatus' => 'PENDING_ACADEMIC_APPROVAL', 'draftCapApplied' => false],
+            'Distinct canonical method IDs across valid runs. Repeats do not add another method identity.',
+            [$countRef, ...$events]), 'Cakupan pengujian sah');
+        if ($view['qc_complete']) {
+            $this->fact($view, 'unique_valid_tests', 'SERVER_DERIVATION', [
+                'testRefs' => $refs, 'formIds' => array_keys($forms), 'distinctCount' => $n, 'testSetRevision' => 'S09-QC-METHOD-SET-1',
+            ], [$countRef, ...$events]);
+        }
+        if ($view['qc_complete'] && $repeats !== []) {
+            $this->fact($view, 'qc_report', 'SERVER_DERIVATION', [
+                'reportRevision' => 'S09-QC-REPORT-1', 'sampleRefs' => array_values($forms),
+                'resultRefs' => array_column($tests, 'resultRef'), 'repeatRefs' => $repeats,
+            ], [$countRef, ...$allEvents]);
+        }
+
+        return $view;
+    }
+
+    private function coating(array $view): array
+    {
+        $film = $view['case'] === 'S10-FILM';
+        $view['process_id'] = $film ? 'film' : 'sugar';
+        $phase = $film ? 'spray' : 'build';
+        $result = $view['rows'][$film ? 'inspect' : 'polish']['event_id'];
+        $input = $view['rows'][$phase]['input']->value;
+        if ($film) {
+            $air = $view['rows']['air']['input']->value;
+            $raw = ['spraySetting' => Wave10Models::quantity($input), 'airSetting' => Wave10Models::quantity($air)];
+            $reading = ['wettingRatio' => Wave10Models::quantity(round($input / $air, 3)),
+                'filmGain' => Wave10Models::quantity(round($input * 3 / (1 + $air / 10), 2), 'mg')];
+            $formula = 'Wetting index = spray / air. Simulated gain = 3 × spray / (1 + air / 10).';
+        } else {
+            $raw = ['buildCycles' => Wave10Models::quantity($input, 'count'), 'colour' => $view['rows']['colour']['input']->value];
+            $reading = ['coatingGain' => Wave10Models::quantity(12 * $input, 'mg'),
+                'surfaceSignal' => Wave10Models::quantity(10 + 4 * $input)];
+            $formula = 'Simulated gain = 12 × build cycles. Simulated surface signal = 10 + 4 × build cycles.';
+        }
+        $revision = $film ? 'S10-FILM-PAN-SIM-1' : 'S10-SUGAR-PAN-SIM-1';
+        $this->record($view, Wave10Models::reading($result, $view['lot'] . '-COAT', $revision, 'INSTRUMENT_OBSERVATION',
+            $raw, $reading, $formula, $view['anchor_refs']), 'Pembacaan penyalutan · ' . ($film ? 'film' : 'gula'));
+        $this->document($view, 'S10-ALLOCATION', 'Porsi belajar draf',
+            'Film 70% dan gula 30% sebagai alokasi pembelajaran. Keduanya memiliki alur dan pembacaan tersendiri.');
+        $view['result_refs'] = [$result];
+        $this->fact($view, 'coat_config', 'SERVER_EVENT', [
+            'machineId' => $film ? 'film_pan' : 'sugar_pan', 'phaseId' => $phase,
+            'setupRevision' => $revision, 'readbackRef' => $result,
+        ], [$view['rows'][$phase]['event_id'], $result]);
+
+        return $view;
+    }
+
+    private function particles(array $view): array
+    {
+        $bed = $view['case'] === 'S11-FBC';
+        $view['process_id'] = $bed ? 'fluid_bed_coater' : 'spray_dryer';
+        $input = $view['rows'][$bed ? 'spray' : 'atomize']['input']->value;
+        $result = $view['rows'][$bed ? 'collect' : 'weigh']['event_id'];
+        $sample = $view['rows'][$bed ? 'collect' : 'weigh']['evidence']['sample_id'];
+        if ($bed) {
+            $air = $view['rows']['fluidize']['input']->value;
+            $raw = ['fluidizingAir' => Wave10Models::quantity($air), 'spray' => Wave10Models::quantity($input)];
+            $reading = ['bedMobility' => Wave10Models::quantity(round(8 * $air / (1 + $input / 10), 2)),
+                'layerSignal' => Wave10Models::quantity(round(5 * $input / $air, 2))];
+            $formula = 'Bed mobility = 8 × air / (1 + spray / 10). Layer signal = 5 × spray / air.';
+        } else {
+            $raw = ['atomizationSetting' => Wave10Models::quantity($input), 'admissionOrder' => $view['rows']['air']['input']->value];
+            $reading = ['dropletSignal' => Wave10Models::quantity(round(100 / (1 + $input), 2)),
+                'collectedFraction' => Wave10Models::quantity(round(40 + 35 * ($input / ($input + 3)), 2), '%')];
+            $formula = 'Droplet index = 100 / (1 + atomization). Synthetic collection fraction = 40 + 35 × atomization / (atomization + 3).';
+        }
+        $this->record($view, Wave10Models::reading($result, $sample, $bed ? 'S11-FBC-SIM-1' : 'S11-SPRAY-DRY-SIM-1',
+            'INSTRUMENT_OBSERVATION', $raw, $reading, $formula, [...$view['anchor_refs'], ...$view['fault_refs']]),
+            $bed ? 'Pembacaan unggun dan lapisan' : 'Pembacaan atomisasi dan pemisahan');
+        $view['sample_refs'] = [$sample];
+        $view['result_refs'] = [$result];
+
+        return $view;
+    }
+
+    private function dissolution(array $view): array
+    {
+        $validByForm = [];
+        $view['dissolution_retry'] = [];
+        foreach ($this->savedReadbacks($view) as $test) {
+            $label = 'Alikuot · ' . Wave10OperatorForms::FORMS[$test['formId']];
+            $this->record($view, $test, $test['originalRef'] === null ? $label : 'Uji ulang · ' . $label);
+            if ($test['valid']) {
+                $validByForm[$test['formId']] = $test;
+            } elseif ($test['originalRef'] === null) {
+                $view['dissolution_retry'][] = $test['formId'];
+            }
+        }
+        $view['dissolution_complete'] = count($validByForm) === 3;
+        $view['dissolution_valid_events'] = array_column($validByForm, 'resultRef');
+        if (!$view['dissolution_complete']) {
+            return $view;
+        }
+        $timed = $profiles = $view['time_refs'] = $view['result_refs'] = $events = [];
+        $view['method_refs'] = array_column($validByForm, 'methodRevision');
+        foreach ($validByForm as $test) {
+            $observations = [];
+            $values = [];
+            foreach ($test['results']['points'] as $point) {
+                $observations[] = [
+                    'observationRef' => $point['resultRef'], 'sampleId' => $test['sampleId'],
+                    'methodRevision' => $test['methodRevision'],
+                    'reading' => Wave10Models::quantity(round($point['signal']['value'] * 100, 2)),
+                    'elapsedMs' => $point['elapsedMs'], 'valid' => true,
+                ];
+                $values[] = $point['profile'];
+                $view['time_refs'][] = $point['elapsedMs'];
+                $view['result_refs'][] = $point['resultRef'];
+            }
+            $events = [...$events, ...$test['eventRefs']];
+            $timed[] = ['sampleId' => $test['sampleId'], 'methodRevision' => $test['methodRevision'], 'observations' => $observations];
+            $profiles[] = ['methodRevision' => $test['methodRevision'], 'observationRefs' => array_column($observations, 'observationRef'),
+                'profileValues' => $values];
+        }
+        $view['readback_event_refs'] = array_values(array_unique($events));
+        $this->many($view, 'timed_samples', 'SERVER_EVENT', $timed, $events);
+        $this->many($view, 'profile_calculation', 'SERVER_DERIVATION', $profiles, [$view['rows']['compare']['event_id'], ...$events]);
+
+        return $view;
+    }
+
+    private function casting(array $view): array
+    {
+        $rows = $view['rows'];
+        $form = $rows['mold']['input']->value;
+        $mold = 'MOLD-' . strtoupper($form);
+        $points = $rows['fill']['input']->gesture['contact_points'];
+        sort($points, SORT_NUMERIC);
+        if ($points !== range(1, 10)) {
+            return [];
+        }
+        $view['form_id'] = $form;
+        $view['mold_id'] = $mold;
+        $view['units'] = [];
+        $view['cavity_choices'] = [];
+        $view['result_refs'] = [];
+        $scale = $rows['weigh']['input']->value;
+        $capacity = $form === 'sup' ? 2.1 : 2.3;
+        $calculation = $rows['weigh']['event_id'];
+        $view['calculation_ref'] = $calculation;
+        $this->record($view, Wave10Models::reading($calculation, $view['lot'], 'S13-SIM-MOLD-CALIBRATION-1', 'SERVER_DERIVATION',
+            ['blankMassPerCavity' => Wave10Models::quantity($capacity, 'g'), 'weighing' => Wave10Models::quantity($scale, 'g'),
+                'count' => Wave10Models::quantity(count($points), 'count')],
+            ['blankMoldCapacity' => Wave10Models::quantity($capacity * count($points), 'g'),
+                'weighedMinusBlankCapacity' => Wave10Models::quantity(round($scale - $capacity * count($points), 2), 'g')],
+            'Blank capacity = average blank mold mass × cavity count. Difference = admitted weighing − blank capacity.',
+            [$rows['mold']['event_id'], $calculation, $rows['fill']['event_id']]), 'Kalibrasi mold simulasi');
+        foreach ($points as $slot) {
+            $cavity = $mold . '-' . $slot;
+            $unit = $view['lot'] . '-UNIT-' . $slot;
+            $result = $rows['inspect']['event_id'] . '-' . $slot;
+            $view['cavity_choices'][$cavity] = 'Rongga ' . $slot;
+            $view['units'][$cavity] = $unit;
+            $view['result_refs'][] = $result;
+            $setting = $rows['fill']['input']->value;
+            $this->record($view, Wave10Models::reading($result, $unit, 'S13-SIM-UNIT-INSPECTION-1', 'INSTRUMENT_OBSERVATION',
+                ['cavityId' => $cavity, 'fillSetting' => Wave10Models::quantity($setting), 'blankMass' => Wave10Models::quantity($capacity, 'g')],
+                ['unitMass' => Wave10Models::quantity(round($capacity * (0.92 + $setting / 100) + ($slot - 5) * 0.008, 3), 'g')],
+                'Simulated mass = blankMass × (0.92 + fillSetting / 100) + (slot − 5) × 0.008.',
+                [$rows['fill']['event_id'], $rows['cool']['event_id'], $rows['inspect']['event_id']]), 'Inspeksi · rongga ' . $slot);
+        }
+        $view['unit_refs'] = array_values($view['units']);
+        $this->fact($view, 'melt_record', 'SERVER_EVENT', [
+            'equipmentId' => 'jacketed_melter', 'phaseRef' => $rows['condition']['event_id'],
+            'operations' => $this->operations($rows, ['weigh', 'condition']),
+        ], [$calculation, $rows['condition']['event_id']]);
+        $this->fact($view, 'mixing_record', 'SERVER_EVENT', [
+            'batchId' => $view['lot'], 'phaseRef' => $rows['mix']['event_id'],
+            'operations' => $this->operations($rows, ['condition', 'mix', 'fill']),
+        ], [$rows['condition']['event_id'], $rows['mix']['event_id'], $rows['fill']['event_id']]);
+        $this->fact($view, 'batch_document', 'SERVER_DERIVATION', [
+            'batchId' => $view['lot'], 'formId' => $form, 'cavityRefs' => array_keys($view['units']),
+            'resultRefs' => $view['result_refs'], 'documentRevision' => 'S13-BATCH-SIM-1',
+        ], $view['anchor_refs']);
+
+        return $view;
+    }
+
+    private function qbd(array $view): array
+    {
+        $design = $view['saved']['doe_design'] ?? null;
+        $view['qbd_design'] = $design !== null;
+        $runs = [];
+        foreach (Wave10OperatorForms::DOE_SLOTS as $slot => [$label]) {
+            $reading = $view['saved']['doe_run_' . $slot]['server_readback'] ?? null;
+            if ($reading !== null) {
+                $runs[$slot] = $reading;
+                $this->record($view, $reading, 'Eksperimen · ' . $label);
+            }
+        }
+        $view['qbd_runs'] = $runs;
+        $view['qbd_model_fitted'] = count(array_diff(array_slice(array_keys(Wave10OperatorForms::DOE_SLOTS), 0, 7), array_keys($runs))) === 0;
+        $view['qbd_complete'] = $view['qbd_model_fitted'] && isset($runs['confirm_1']);
+        if ($view['qbd_model_fitted']) {
+            $fit = Wave10Models::doeFit($runs, $view);
+            $this->record($view, $fit, 'Efek, ketidakpastian, dan konfirmasi');
+        }
+        if (!$view['qbd_complete']) {
+            return $view;
+        }
+        $refs = array_column($runs, 'resultRef');
+        $view['result_refs'] = [...$refs, $fit['resultRef']];
+        $view['readback_event_refs'] = $fit['eventRefs'];
+        $this->fact($view, 'doe_design', 'ACTOR_RESPONSE', [
+            'factorIds' => $design['values']['factorIds'],
+            'factorialRunRefs' => array_slice($refs, 0, 4), 'centerRunRefs' => array_slice($refs, 4, 3), 'confirmationRef' => $refs[7],
+        ], [$design['event_id'], ...$fit['eventRefs']]);
+
+        return $view;
+    }
+
+    private function savedReadbacks(array $view): array
+    {
+        return array_filter(array_map(static fn (array $row): ?array => $row['server_readback'] ?? null, $view['saved']));
+    }
+
+    private function record(array &$view, array $reading, string $label): void
+    {
+        $view['readbacks'][] = $reading;
+        $resultText = [];
+        foreach ($reading['results'] as $key => $value) {
+            if (is_array($value) && isset($value['unit'])) {
+                $resultText[] = $key . ' ' . $value['value'] . ' ' . $value['unit'];
+            }
+        }
+        foreach ($reading['results']['points'] ?? [] as $point) {
+            $resultText[] = $point['scheduledTime']['value'] . ' min · sinyal ' . $point['signal']['value']
+                . ' AU · profil ' . $point['profile']['value'] . ' SIM_INDEX';
+        }
+        $status = $reading['valid'] ? 'Pembacaan simulasi' : 'Pengukuran tidak sah: ' . $reading['invalidReason'];
+        $view['observations'][] = [
+            'id' => $reading['resultRef'], 'label' => $label, 'kind' => 'reading',
+            'value' => $reading['sampleId'] . ' · ' . $reading['methodRevision'] . ' · '
+                . $status . ' · ' . implode(' · ', $resultText),
+        ];
+    }
+
+    private function document(array &$view, string $id, string $label, string $value): void
+    {
+        $view['observations'][] = ['id' => $id, 'label' => $label, 'kind' => 'document', 'value' => $value];
+    }
+
+    private function operations(array $rows, array $steps): array
+    {
+        return array_map(static fn (string $step): array => [
+            'operationId' => $step, 'sequence' => $rows[$step]['sequence'],
+            'elapsedMs' => $rows[$step]['evidence']['elapsed_ms'], 'eventRef' => $rows[$step]['event_id'],
+        ], $steps);
+    }
+
+    private function fact(array &$view, string $key, string $source, array $value, array $refs): void
+    {
+        $view['facts'][$key] = ['source' => $source, 'value' => $value, 'refs' => array_values(array_unique($refs))];
+    }
+
+    private function many(array &$view, string $key, string $source, array $values, array $refs): void
+    {
+        $all = array_map(static fn (array $value): array => ['source' => $source, 'value' => $value, 'refs' => $refs], $values);
+        $view['facts'][$key] = $all[0] + ['additional' => array_slice($all, 1)];
+    }
+
+    private function sameIds(array $picked, array $expected): bool
+    {
+        return count($picked) === count($expected) && array_diff($picked, $expected) === [];
+    }
+
+    private function require(bool $valid): void
+    {
+        if (!$valid) {
+            throw ValidationException::withMessages(['values' => 'Rancangan atau pilihan run belum sesuai dengan penugasan kasus.']);
+        }
+    }
+}

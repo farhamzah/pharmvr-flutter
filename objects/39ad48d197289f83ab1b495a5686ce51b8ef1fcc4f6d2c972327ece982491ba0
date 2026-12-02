@@ -1,0 +1,132 @@
+"""Build synthetic consumer protocol examples from the frozen academic registry."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
+
+
+BASE = Path(__file__).resolve().parents[1]
+TRACKER = BASE / 'content/W8-TRACKER-72-KRITERIA.json'
+CURRICULUM = BASE.parent / 'PharmVR-P0-RnD-20261128/input/curriculum_master.json'
+CATALOG = BASE / 'backend-main/app/resources/obe/rnd-draft-criteria.v1.json'
+OUT = BASE / 'qa/W11-OBE-DRAFT-WIRE-FIXTURE.json'
+METHODS = {'DETERMINISTIC_CANDIDATE': 'deterministic',
+           'HYBRID_CANDIDATE': 'hybrid', 'HUMAN_REVIEW': 'faculty'}
+PRIORITY = ('technical_failure', 'invalid_evidence', 'insufficient_evidence', 'pending_review', 'not_assessed')
+EXAMPLES = {
+    'S01-R01': 'pending_review',
+    'S01-R02': 'scored_draft',
+    'S02-R02': 'invalid_evidence',
+    'S02-R03': 'insufficient_evidence',
+    'S03-R02': 'technical_failure',
+}
+
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+
+def stable_ref(label):
+    return str(uuid5(NAMESPACE_URL, 'https://fixture.invalid/pharmvr/w11/' + label))
+
+
+def aggregate(rows):
+    states = {row['assessment_status'] for row in rows}
+    if states == {'scored_draft'}:
+        return 'scored_draft'
+    if states == {'scored_draft', 'not_assessed'}:
+        return 'insufficient_evidence'
+    return next((value for value in PRIORITY if value in states), 'not_assessed')
+
+
+def case_row(criterion_id, scenario, revision):
+    state = EXAMPLES.get(criterion_id, 'not_assessed')
+    points = 0 if state == 'scored_draft' else None
+    reference = None
+    evidence = 'pending'
+    source = None
+    digest = None
+    objective_level = points
+    objective_points = points
+    if state in {'pending_review', 'scored_draft'}:
+        evidence = 'valid'
+        digest = sha256((criterion_id + ':synthetic-only').encode()).hexdigest()
+        reference = stable_ref(scenario)
+        source = {
+            'scenario_version': revision,
+            'assessment_engine_version': 'P1-OBJECT-EVIDENCE-DRAFT-1',
+            'event_ids': [stable_ref(criterion_id)],
+            'event_types': [{'event_id': stable_ref(criterion_id), 'sequence': 1, 'action': 'sample',
+                             'outcome': 'recorded', 'correction_ref': None, 'reason_code': None}],
+            'observations': [{'label': 'Pembacaan neraca fixture', 'value': 12.4, 'unit': 'g',
+                              'method_version': 'FIXTURE-01'}],
+            'actor_responses': [{'evidence_key': 'process_reason',
+                                 'value': {'statement': 'Alasan latihan sintetis untuk uji tampilan.'}}],
+            'server_derivations': [{'evidence_key': 'mass_net_simulated', 'value': {'value': 12.4, 'unit': 'g'}}],
+            'server_facts': [{'evidence_key': 'sample_identity', 'value': {'sample_id': 'SIM-W11-001'}}],
+            'protective_hold': False,
+            'corrected_operator_error': False,
+        }
+        if state == 'pending_review':
+            objective_level, objective_points = 2, 7.5
+    elif state == 'invalid_evidence':
+        evidence = 'invalid'
+        reference = stable_ref(scenario)
+    elif state == 'technical_failure':
+        evidence = 'unavailable_technical'
+        reference = stable_ref(scenario)
+    elif state == 'insufficient_evidence':
+        reference = stable_ref(scenario)
+    return {
+        'scenario_id': scenario, 'scenario_version': revision, 'trial_id': reference,
+        'evidence_status': evidence, 'assessment_status': state, 'draft_points': points,
+        'objective_level': objective_level, 'objective_points': objective_points,
+        'review_level': None, 'review_revision': 0, 'review_allowed': False,
+        'evidence_sha256': digest, 'source': source, 'review_history': [],
+    }
+
+
+def main():
+    criteria = read(TRACKER)['criteria']
+    modules = []
+    for item in read(CURRICULUM)['modules']:
+        module_id = f"S{item['sub_cpmk']:02}"
+        rows = []
+        for ident, record in criteria.items():
+            if record['module'] != module_id:
+                continue
+            cases = [case_row(ident, scenario, case['revision']) for scenario, case in record['cases'].items()]
+            rows.append({'id': ident, 'indicator_id': record['indicator'], 'label': record['label'],
+                         'method': METHODS[record['method']], 'max_points': record['maxPointsLocked'],
+                         'descriptors': [record['levels'][str(level)] for level in range(5)], 'cases': cases,
+                         'assessment_status': aggregate(cases),
+                         'draft_points': cases[0]['draft_points'] if len(cases) == 1 else None})
+        modules.append({'id': module_id, 'title': item['topic'],
+                        'cpmk_ids': ['CPMK' + str(number) for number in item['cpmk_rps']],
+                        'product_weight_percent': item['weight_master_percent'],
+                        'original_rps_weight_percent': item['weight_rps_percent'],
+                        'obe_mapping_status': 'draft', 'assessment_status': aggregate(rows),
+                        'draft_points': None, 'criteria': rows})
+    assert len(modules) == 14 and sum(len(module['criteria']) for module in modules) == 72
+    assert sum(len(row['cases']) for module in modules for row in module['criteria']) == 100
+    assert [row['id'] for row in modules] == [f'S{i:02}' for i in range(1, 15)]
+    assert sum(row['product_weight_percent'] for row in modules) == 100
+    data = {
+        'contract_version': 'PHVR_RND_OBE_DRAFT_1', 'availability': 'available', 'viewer_role': 'student',
+        'scope': {'student_id': 90001, 'cohort_id': 90002, 'module_id': 90003, 'scene_id': 90004,
+                  'rps_version_id': 90005, 'rps_document_hash': sha256(b'W11 synthetic RPS scope').hexdigest(),
+                  'assignment_revision': 1},
+        'rubric_version': read(CATALOG)['rubric_version'], 'policy_version': 'PHVR_RND_DRAFT_SCORING_1',
+        'official_grade_available': False, 'attainment': {'state': 'not_assessed', 'value': None},
+        'research': {'candidate_module_ids': ['S05', 'S06', 'S07', 'S10'], 'selected_module_ids': []},
+        'aggregate': {'status': aggregate(modules), 'draft_points': None, 'earned_criteria': 1,
+                      'required_criteria': 72, 'scored_pairs': 1, 'required_pairs': 100},
+        'modules': modules,
+    }
+    OUT.write_text(json.dumps({'success': True, 'data': data}, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print(sha256(OUT.read_bytes()).hexdigest())
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,81 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const Module = require('node:module');
+const esbuild = require('../../xr/node_modules/esbuild');
+const root = path.resolve(__dirname,'../..');
+const at = file => JSON.parse(fs.readFileSync(path.join(__dirname,file),'utf8'));
+const source = path.join(root,'xr/src/features');
+const entry = "export * from './tablet-b03/trial'; export * as capsule from './capsule-b04/experiment'; export * as coat from './coating-b05/study'; export * as air from './particle-b06/study'; export * as notes from './particle-b02/spatialNotes';";
+const code=esbuild.buildSync({stdin:{contents:entry,resolveDir:source},bundle:true,write:false,format:'cjs',platform:'node'}).outputFiles[0].text;
+const mod=new Module(__filename);mod._compile(code,__filename);
+const {replay,develop,withLearningMode,saveLog,readLog,journalKey,coat,air,notes}=mod.exports;
+const passed=[];
+function check(name,fn){fn();passed.push(name);}
+const log=at('TRIAL-langsung.json'),origin=log.origin,first=log.events.findIndex(e=>e.kind==='development'),press=log.events.findIndex(e=>e.kind==='development'&&e.request.stage==='tablet');
+const before=i=>replay({...log,events:log.events.slice(0,i)});
+const q=log.events[press].request,base=before(press),legacy=develop(base,q).results.at(-1);
+const newPress={...q,profile:'placebo-b07',ipcMassMg:Array.from({length:q.ipcs},(_,i)=>legacy.readings[i].massMg+i-1),trappedMg:310};
+const changed=develop(base,newPress).results.at(-1);
+check('IPC individual, saldo tertahan, kehilangan dan neraca',()=>{
+ assert.deepEqual(changed.readings.map(x=>x.massMg),newPress.ipcMassMg);
+ assert(new Set(newPress.ipcMassMg).size>1);assert.equal(changed.trappedMg+changed.unusedMg,changed.rest);
+ assert.equal(changed.input,changed.saleable+changed.sample+changed.rejected+changed.loss+changed.rest);
+ assert.equal(changed.sample,newPress.ipcMassMg.reduce((a,b)=>a+b));assert(changed.mechanisms.includes('capping')&&changed.mechanisms.includes('sticking'));
+ assert.throws(()=>develop(base,{...newPress,ipcMassMg:[1]}));assert.throws(()=>develop(base,{...newPress,trappedMg:changed.rest+1}));
+ assert.equal(legacy.trappedMg,undefined);assert.equal(legacy.mechanisms,undefined);assert.equal(new Set(legacy.readings.map(x=>x.massMg)).size,1);
+});
+check('Posisi sampel blend, ID anak dan hasil histori',()=>{
+ const original=develop(before(first),log.events[first].request).results.at(-1);
+ const r=develop(before(first),{...log.events[first].request,profile:'placebo-b07'}).results.at(-1);
+ assert.deepEqual(r.samplingSites.map(x=>x.position),['Atas','Tengah','Bawah']);assert.equal(new Set(r.samplingSites.map(x=>x.id)).size,3);
+ assert.deepEqual(r.samplingSites.map(x=>x.response),original.assays);assert.equal(r.rsd,original.rsd);assert.equal(original.samplingSites,undefined);
+});
+const indexed={version:1,origin,events:[]};
+function push(action,mode='Practice'){
+ const event=withLearningMode({kind:'capsule-index',id:'I-'+indexed.events.length,request:action},mode);const next={...indexed,events:[...indexed.events,event]};replay(next);indexed.events.push(event);
+ return replay(indexed).capsules.indexRuns.at(-1);
+}
+check('Explorer inspeksi saja; tiga mode operasi mencatat asal lokal',()=>{
+ assert.equal(notes.canRunTrial('Explorer'),false);assert.throws(()=>notes.requireTrialMode('Explorer'));
+ assert.throws(()=>withLearningMode({kind:'capsule-index',id:'x',request:{act:'setup',guard:true,identified:true}},'Explorer'));
+ for(const mode of ['Training','Practice','Assessment']){const e=withLearningMode({kind:'capsule-index',id:'x',request:{act:'setup',guard:true,identified:true}},mode);assert.equal(replay({version:1,origin,events:[e]}).capsules.indexRuns[0].phase,'ready');assert.deepEqual(e.localContext,{mode,authority:'local-placebo',academic:false});}
+});
+check('AFT siklus delapan indeks, guard, penolakan duplikat dan inspeksi mandiri',()=>{
+ assert.throws(()=>push({act:'setup',guard:false,identified:true}));
+ let r=push({act:'setup',guard:true,identified:true},'Assessment');assert.equal(r.parent,origin.lot);
+ assert.throws(()=>push({act:'index',run:r.id,guard:false},'Assessment'));
+ assert.throws(()=>push({act:'inspect',run:r.id,note:'terlalu awal'},'Assessment'));
+ for(let i=0;i<8;i++)r=push({act:'index',run:r.id,guard:true},'Assessment');
+ assert.equal(r.phase,'hold');assert.equal(new Set(r.checks).size,8);assert.throws(()=>push({act:'index',run:r.id,guard:true},'Assessment'));assert.throws(()=>push({act:'inspect',run:r.id,note:''},'Assessment'));
+ r=push({act:'inspect',run:r.id,note:'Perpindahan segmen selesai saat pelindung terpasang.'},'Assessment');assert.equal(r.phase,'complete');assert.throws(()=>replay({...indexed,events:[...indexed.events,indexed.events[0]]}));
+ assert.deepEqual(replay(indexed).study,replay({version:1,origin,events:[]}).study);
+});
+check('Perbandingan ulangan, satu faktor, dan beberapa faktor',()=>{
+ const s=air.standard;
+ assert.equal(air.comparison(s,s).design,'ulangan');
+ assert.deepEqual(air.comparison(s,{...s,air:'tinggi'}),{design:'satu faktor',factors:['udara']});
+ assert.deepEqual(air.comparison(s,{...s,air:'tinggi',clean:false}).factors,['udara','kebersihan nozzle']);
+});
+check('Alokasi/rujukan uji tanpa skor atau hasil pelepasan',()=>{
+ const material=coat.outputs(replay(log)).find(x=>x.count>0);let st=replay(log);st=coat.coat(st,{act:'allocate',source:material.id,purpose:'Disolusi',count:1});
+ const id=st.coating.samples[0].id;
+ assert.throws(()=>coat.coat(st,{act:'record-reference',sample:id,reference:'OBS-X'}));
+ st=coat.coat(st,{act:'consume',sample:id});assert.throws(()=>coat.coat(st,{act:'record-reference',sample:id,reference:''}));
+ st=coat.coat(st,{act:'record-reference',sample:id,reference:'OBS-LOKAL'});assert.equal(st.coating.samples[0].status,'referensi tercatat');assert.equal(st.coating.samples[0].result,undefined);assert.equal(st.coating.samples[0].testRef,'OBS-LOKAL');
+ assert.throws(()=>coat.coat(st,{act:'record-reference',sample:id,reference:'OBS-LOKAL-2'}));
+});
+const reports=['B02-NERACA.json','DOMAIN.json','S08-DOMAIN.json','S10-DOMAIN.json','S11-DOMAIN.json'];
+const sources=['particle-b02/experiment.ts','tablet-b03/trial.ts','capsule-b04/experiment.ts','coating-b05/study.ts','particle-b06/study.ts','particle-b02/spatialNotes.ts'];
+const sha=f=>crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+async function finish(){
+ let values=new Map();global.localStorage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)};
+ Object.defineProperty(global,'navigator',{value:{locks:{request:async(k,fn)=>fn()}},configurable:true});
+ await saveLog(null,indexed);await assert.rejects(()=>saveLog(null,indexed));await saveLog(indexed,null);assert.equal(readLog(),null);assert.deepEqual(JSON.parse(values.get(journalKey+'.archive.'+origin.lot)),indexed);
+ passed.push('Arsip ELN saat lot berganti, CAS tab stale, replay');
+ const stations={hsg:'B02-NERACA.json',fbd:'B02-NERACA.json',hw:'B02-NERACA.json',cw:'B02-NERACA.json',as:'B02-NERACA.json',bt:'B02-NERACA.json',lm:'DOMAIN.json',xl:'DOMAIN.json',sa:'S08-DOMAIN.json',aft:'AFT-INDEX.json',film:'S10-DOMAIN.json',sugar:'S10-DOMAIN.json',wurster:'S11-DOMAIN.json',spray:'S11-DOMAIN.json'};
+ fs.writeFileSync(path.join(__dirname,'AFT-INDEX.json'),JSON.stringify({journal:indexed,checkpoint:replay(indexed).capsules.indexRuns[0]},null,2));
+ const result={status:'PASS',level:'domain lokal melalui fungsi produk; browser terpisah',stations,checks:passed,sources:Object.fromEntries(sources.map(f=>[f,sha(path.join(source,f))])),receipts:Object.fromEntries([...reports,'AFT-INDEX.json'].map(f=>[f,sha(path.join(__dirname,f))])),production:false,officialAcademicScore:false};
+ fs.writeFileSync(path.join(__dirname,'B07-SCIENCE-RECEIPT.json'),JSON.stringify(result,null,2));console.log(passed.length+' B07 checks, '+Object.keys(stations).length+' stations');
+}finish().catch(e=>{console.error(e);process.exitCode=1;});

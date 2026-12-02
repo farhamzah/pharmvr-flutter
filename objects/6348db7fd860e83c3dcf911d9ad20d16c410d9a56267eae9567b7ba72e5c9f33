@@ -1,0 +1,67 @@
+from pathlib import Path
+import hashlib,json,re,zipfile
+from urllib.parse import unquote
+from xml.etree.ElementTree import parse
+from html.parser import HTMLParser
+root=Path(__file__).resolve().parents[1]
+archive=root/'PharmVR-R03-B07-Paket-Owner.zip'
+def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+manifest=read(root/'release/MANIFEST-B07.json')
+ops=read(root/'qa/B07-OPERATIONS.json')
+ui=read(root/'qa/B07-UI.json')
+perf=read(root/'qa/B07-PERFORMA.json')
+assert len(ops['stations'])==14 and all(v['status']=='PASS' for v in ui['cases'].values()) and perf['status']=='PASS'
+assert parse(root/'review/DENAH-PILOT-04.svg').getroot().tag.endswith('svg')
+stg=root/'release/update-staging'
+kit=root/'release/B07-Usulan-Pembaruan-Staging.zip'
+with zipfile.ZipFile(kit,'w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
+    for p in sorted(stg.iterdir()):z.write(p,p.name)
+    z.write(root/'release/MANIFEST-B07.json','MANIFEST-B07.json')
+    z.write(root/'qa/B07-OPERATIONS.json','B07-OPERATIONS.json')
+    z.write(root/'qa/B07-UI.json','B07-UI.json')
+files=set()
+def add(p):
+    if not p.is_file():raise FileNotFoundError(p)
+    files.add(p)
+for name in ['BUKA-REVIEW-B07.html','PharmVR-R03-B07-Laporan-Owner.pdf','preview.cjs','release/MANIFEST-B07.json']:
+    add(root/name)
+for part in ['release/owner-closure','release/update-staging','review','qa/science','qa/cycles']:
+    for p in (root/part).rglob('*'):
+        if p.is_file() and not p.name.startswith('STOP-') and not p.name.endswith('.tmp'):add(p)
+for p in (root/'academic').iterdir():
+    if p.is_file() and p.suffix in {'.xlsx','.html','.json'}:add(p)
+for p in (root/'qa').iterdir():
+    if p.is_file() and p.suffix in {'.json','.ts','.py','.cjs'}:add(p)
+for n in manifest['source']['files_changed_relative_to_B06_visual']:
+    p=root/'xr/src'/n
+    if p.is_file():add(p)
+for n in ['index.html','vite.config.ts','package.json','package-lock.json','tsconfig.b03.json','tsconfig.json']:
+    add(root/'xr'/n)
+class Links(HTMLParser):
+    def __init__(self):super().__init__();self.targets=[]
+    def handle_starttag(self,tag,attrs):
+        v=dict(attrs)
+        for k in ('href','src'):
+            if k in v and not (':' in v[k].split('/')[0] or v[k].startswith(('#','/'))):self.targets.append(v[k])
+for p in files.copy():
+    if p.suffix=='.html' and not p.is_relative_to(root/'release/owner-closure') and p!=root/'xr/index.html':
+        parser=Links();parser.feed(p.read_text(encoding='utf-8'))
+        for target in parser.targets:
+            if not target:continue
+            dst=(p.parent/unquote(target.split('#')[0])).resolve()
+            assert dst in files,(p,target)
+for name,obj in manifest['evidence'].items():assert sha(root/name)==obj['sha256'],name
+for name,obj in manifest['runtime']['files'].items():assert sha(root/'release/owner-closure'/name)==obj['sha256'],name
+if any('.env'==p.name or p.name.endswith('.pem') for p in files):raise RuntimeError('Unexpected private file')
+with zipfile.ZipFile(archive,'w',zipfile.ZIP_DEFLATED,compresslevel=5) as z:
+    for p in sorted(files):z.write(p,p.relative_to(root).as_posix())
+with zipfile.ZipFile(archive) as z:
+    assert z.testzip() is None
+    assert len(z.namelist())==len(files)
+    for n in ['release/MANIFEST-B07.json','PharmVR-R03-B07-Laporan-Owner.pdf','academic/PharmVR-Master-Wave14-R03-B07-2026-12-02.xlsx']:
+        assert hashlib.sha256(z.read(n)).hexdigest()==sha(root/n)
+with zipfile.ZipFile(kit) as z:assert z.testzip() is None
+out={'owner_zip':{'file':archive.name,'sha256':sha(archive),'bytes':archive.stat().st_size,'entries':len(files),'CRC_OK':True},'update_zip':{'file':kit.name,'bytes':kit.stat().st_size,'sha256':sha(kit)},'pdf':sha(root/'PharmVR-R03-B07-Laporan-Owner.pdf'),'final_entry':manifest['runtime']['entry'],'rendered_pages':8}
+(root/'release/OWNER-DELIVERY.json').write_text(json.dumps(out,indent=2));print(json.dumps(out))
+

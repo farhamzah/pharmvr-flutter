@@ -1,0 +1,46 @@
+@extends('layouts.admin')
+@section('title', __('onboarding.placement'))
+@section('header', __('onboarding.placement'))
+@section('content')
+@include('admin.users.ux-style')
+<div class="usu">
+    <div class="usu-heading">
+        <div><h2>{{ $row->student->name }}</h2><p>{{ $row->student->email }}</p></div>
+        <a class="usu-button" href="{{ route('admin.student-onboarding.index') }}">{{ __('onboarding.placement_back') }}</a>
+    </div>
+    @if(session('success')) <p role="status">{{ session('success') }}</p> @endif
+    <section class="usu-section" aria-labelledby="placement-existing">
+        <h3 id="placement-existing">{{ __('onboarding.placement_current') }}</h3>
+        <p>{{ $placements->pluck('name')->join(', ') ?: __('onboarding.placement_none') }}</p>
+    </section>
+    @if($cohorts->isEmpty() || $instructors->isEmpty())
+        <p role="status">{{ __('onboarding.placement_unavailable') }}</p>
+    @else
+        <form class="usu-form" method="POST" action="{{ route('admin.student-onboarding.place', $row->id) }}">
+            @csrf
+            <p id="placement-help">{{ __('onboarding.placement_help') }}</p>
+            <div class="usu-field">
+                <label for="placement-cohort">{{ __('onboarding.placement_cohort') }}</label>
+                <select id="placement-cohort" name="cohort_id" required aria-describedby="placement-help">
+                    <option value="">{{ __('onboarding.placement_choose_cohort') }}</option>
+                    @foreach($cohorts as $cohort)
+                        <option value="{{ $cohort->id }}" @selected((string)old('cohort_id') === (string)$cohort->id)>{{ $cohort->name }} · {{ $cohort->code }}</option>
+                    @endforeach
+                </select>
+                @error('cohort_id') <p role="alert">{{ $message }}</p> @enderror
+            </div>
+            <div class="usu-field">
+                <label for="placement-instructor">{{ __('onboarding.placement_instructor') }}</label>
+                <select id="placement-instructor" name="instructor_id" required aria-describedby="placement-help">
+                    <option value="">{{ __('onboarding.placement_choose_instructor') }}</option>
+                    @foreach($instructors as $instructor)
+                        <option value="{{ $instructor->id }}" @selected((string)old('instructor_id') === (string)$instructor->id)>{{ $instructor->name }}</option>
+                    @endforeach
+                </select>
+                @error('instructor_id') <p role="alert">{{ $message }}</p> @enderror
+            </div>
+            <button class="usu-button primary" type="submit">{{ __('onboarding.placement_submit') }}</button>
+        </form>
+    @endif
+</div>
+@endsection

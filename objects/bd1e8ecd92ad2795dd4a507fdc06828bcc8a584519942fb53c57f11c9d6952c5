@@ -1,0 +1,38 @@
+<?php
+
+declare(strict_types=1);
+
+use App\Http\Controllers\Api\V1\Research\ResearchPreviewController;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+$app = require __DIR__ . '/bootstrap.php';
+$app->make(Kernel::class)->bootstrap();
+
+$canRead = static function () use ($app): bool {
+    $request = Request::create('/admin/research-review/cognitive/export');
+    $request->setUserResolver(fn () => \App\Models\User::findOrFail(6));
+    try {
+        $app->make(ResearchPreviewController::class)->export($request, 'cognitive');
+        return true;
+    } catch (HttpException $exception) {
+        if ($exception->getStatusCode() !== 404) {
+            throw $exception;
+        }
+        return false;
+    }
+};
+
+$stats = [
+    'export_audit_rows' => DB::table('research_preview_exports')->count(),
+    'synthetic_records' => DB::table('research_preview_records')->count(),
+];
+config(['research_preview.enabled' => false]);
+$stats['default_disabled'] = !$canRead();
+config(['research_preview.enabled' => true]);
+$app->instance('env', 'staging');
+$stats['outside_local_disabled'] = !$canRead();
+
+echo json_encode($stats, JSON_THROW_ON_ERROR), "\n";

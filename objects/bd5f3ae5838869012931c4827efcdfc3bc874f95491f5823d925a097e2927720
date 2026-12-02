@@ -1,0 +1,272 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { randomUUID } = require('node:crypto');
+const { spawn, spawnSync } = require('node:child_process');
+const { chromium } = require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+
+const xr = path.join(__dirname, '..', 'xr');
+const port = process.env.PHVR_WAVE4_XR_PORT || '8790';
+const origin = 'http://127.0.0.1:' + port;
+const backend = 'http://127.0.0.1:8791';
+const pathname = '/api/v1/rnd-pilot/trials';
+const stages = [];
+let assessmentReadback = null;
+const options = new Set(process.argv.slice(2));
+const runDesk = !options.has('touch-only') && !options.has('assessment-only');
+const runTouch = !options.has('desk-only') && !options.has('assessment-only');
+const runAssessment = !options.has('desk-only') && !options.has('touch-only') && !options.has('learning-only');
+const fixturePath = process.env.PHARMVR_RND_FIXTURE_AUTH;
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+const chromiumExe = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+
+async function reachable(url) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    try { if ((await fetch(url,{signal:AbortSignal.timeout(1400)})).ok) return; } catch {}
+    await wait(350);
+  }
+  throw new Error('Preview loopback did not start.');
+}
+
+async function newPage(browser, options = {}) {
+  const context = await browser.newContext(options);
+  await context.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', reason => errors.push(reason.message.replace(/Bearer\s+\S+/g,'Bearer [masked]')));
+  return { page, context, errors };
+}
+
+async function open(panelPage) {
+  const marker = panelPage.getByTestId('hsg-open');
+  await marker.waitFor({ state:'attached', timeout:25000 });
+  await panelPage.locator('button[data-scene-action="menu"]').click();
+  await panelPage.locator('button[data-scene-action="room:machine-explorer"]').click();
+  const panel = panelPage.getByTestId('hsg-explorer');
+  await panel.waitFor();
+  return panel;
+}
+
+async function panelPainted(page) {
+  await page.waitForFunction(()=>typeof window.hsgLensProbe==='function');
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+}
+
+async function pose(page) {
+  return page.evaluate(()=>{
+    const { camera } = window.rdRuntime;
+    return [...camera.position.toArray(),...camera.quaternion.toArray()];
+  });
+}
+
+async function visiblePart(page, id) {
+  await panelPainted(page);
+  await page.waitForFunction(id=>{
+    const point=window.hsgLensProbe?.(id);
+    const above=point&&document.elementFromPoint(point.x,point.y);
+    return point?.inside&&point.hit===id&&above?.tagName==='CANVAS';
+  },id,{timeout:15000});
+  return page.evaluate(id=>window.hsgLensProbe(id),id);
+}
+
+const button = (panel,name) => panel.getByRole('button',{name,exact:true});
+const shot = (page,name) => page.screenshot({ path:path.join(__dirname,name+'.png'), timeout:30000 });
+
+async function desktop(browser) {
+  const { page,context,errors } = await newPage(browser,{viewport:{width:1365,height:820}});
+  try {
+    stages.push('desktop_free_entry');
+    await page.goto(origin+'/machine-explorer.html');
+    await page.getByTestId('machine-guest').click();
+    const panel=await open(page);
+    const initial=await pose(page);
+    const canvas=await page.locator('canvas').elementHandle();
+    await panel.getByLabel('Bagian mesin',{exact:true}).waitFor();
+    await shot(page,'W4-HSG-EXTERIOR');
+    const pick=await visiblePart(page,'hmi');
+    await page.mouse.click(pick.x,pick.y);
+    const details=panel.getByTestId('hsg-part-detail');
+    await details.waitFor();
+    assert.match(await details.innerText(),/Human-machine interface|Human.machine/i);
+    assert.equal(await panel.getByLabel('Bagian mesin',{exact:true}).inputValue(),'hmi');
+    await panel.getByLabel('Tampilan mesin').selectOption('exploded');
+    await panel.getByLabel('Bagian mesin',{exact:true}).selectOption('impeller');
+    await button(panel,'Perbesar').click();
+    await button(panel,'Putar ke kiri').click();
+    await shot(page,'W4-HSG-EXPLODED-IMPELLER');
+    assert.deepEqual(await pose(page),initial);
+    await page.keyboard.press('Escape');
+    await panel.waitFor({state:'hidden'});
+    assert.equal(await canvas.evaluate(node=>node===document.querySelector('canvas')),true);
+    assert.deepEqual(await pose(page),initial);
+    stages.push('desktop_direct_mesh_hit_focus_orbit_original_canvas_pose');
+
+    await open(page);
+    await button(panel,'Training').click();
+    await button(panel,'Langkah berikutnya').click();
+    await panel.getByText('Campur',{exact:true}).waitFor();
+    await shot(page,'W4-HSG-TRAINING');
+    stages.push('training_demonstration_drives_process');
+    await button(panel,'Practice').click();
+    await panel.getByLabel('Kasus Practice').selectOption('deviation');
+    await button(panel,'START').click();
+    await button(panel,'Dosis pengikat').click();
+    await panel.getByText('Laju aktual pengikat nol',{exact:true}).waitFor();
+    await button(panel,'Minta bantuan Vira').click();
+    assert.match(await panel.innerText(),/Bandingkan laju aktual/);
+    const flow=panel.getByLabel('Setpoint Laju pengikat',{exact:true});
+    await flow.fill('240'); await flow.press('Enter');
+    await button(panel,'Dosis pengikat').click();
+    await panel.getByText('Dosis pengikat',{exact:true}).first().waitFor();
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll('.ph4-readouts strong')).some(x=>parseFloat(x.textContent)>0));
+    await button(panel,'Jeda').click();
+    const readout=panel.locator('.ph4-readouts strong').first();
+    const held=await readout.innerText();
+    await page.waitForTimeout(650);
+    assert.equal(await readout.innerText(),held);
+    await button(panel,'Lanjut').click();
+    await page.waitForFunction(previous=>parseFloat(document.querySelector('.ph4-readouts strong').textContent)>parseFloat(previous),held);
+    await shot(page,'W4-HSG-PRACTICE');
+    stages.push('practice_measured_response_hold_and_recovery');
+    assert.deepEqual(errors,[]);
+  } catch(error) { await shot(page,'W4-HSG-DESKTOP-ATTEMPT').catch(()=>{}); throw error; }
+  finally { await context.close(); }
+}
+
+async function touch(browser) {
+  const {page,context,errors}=await newPage(browser,{viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  try {
+    await page.goto(origin+'/p1-local.html?learning=wave4');
+    await page.getByTestId('machine-guest').tap();
+    const panel=await open(page);
+    const selected=await visiblePart(page,'hmi');
+    await page.touchscreen.tap(selected.x,selected.y);
+    await page.waitForFunction(()=>document.querySelector('select[aria-label="Bagian mesin"]')?.value==='hmi');
+    assert.equal(await panel.getByLabel('Bagian mesin',{exact:true}).inputValue(),'hmi');
+    const bounds=await panel.boundingBox();
+    assert.ok(bounds.y>=400 && bounds.width<=390);
+    await shot(page,'W4-HSG-TOUCH-PORTRAIT');
+    await page.setViewportSize({width:844,height:390});
+    await panel.getByLabel('Tampilan mesin').selectOption('cutaway');
+    await panel.getByLabel('Bagian mesin',{exact:true}).selectOption('impeller');
+    assert.equal(await page.locator('canvas').count(),1);
+    await shot(page,'W4-HSG-TOUCH-LANDSCAPE');
+    assert.deepEqual(errors,[]);
+    stages.push('touch_portrait_real_mesh_pick_landscape_one_canvas');
+  } catch(error) { await shot(page,'W4-HSG-TOUCH-ATTEMPT').catch(()=>{}); throw error; }
+  finally { await context.close(); }
+}
+
+async function createScopedTrial(token) {
+  const req=async(url,body)=>{
+    const reply=await fetch(backend+url,{method:'POST',headers:{Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(body)});
+    assert.ok(reply.ok,reply.status);
+    return (await reply.json()).data;
+  };
+  let trial=await req(pathname,{mode:'assessment'});
+  for(const [action,input] of [['choose_route',{route:'wet'}],['verify_readiness',{material:true,equipment:true}]]){
+    trial=await req(pathname+'/'+trial.id+'/events',{event_id:randomUUID(),sequence:trial.sequence+1,action,input});
+  }
+  assert.equal(trial.stage,'granulation');
+  return trial.id;
+}
+
+async function exportLegacyOwn(token, trial) {
+  const headers={Authorization:'Bearer '+token,Accept:'application/json','Content-Type':'application/json'};
+  const response=await fetch(backend+'/api/v1/me/learning-results/rnd-pilot/'+trial,{headers});
+  assert.equal(response.status,200);
+  const wire=await response.json();
+  assert.equal(wire.data.id,trial);
+  assert.equal(wire.data.official_grade_available,false);
+  assert.equal('hsg_assessment' in wire.data,false);
+  fs.writeFileSync(path.join(__dirname,'W4-BROWSER-LEGACY-OWN-WIRE.json'), JSON.stringify(wire,null,2)+'\n');
+}
+
+async function assessment(browser) {
+  assert.ok(fixturePath,'Run through the isolated main Laravel MariaDB launcher.');
+  const token=JSON.parse(fs.readFileSync(fixturePath,'utf8')).student;
+  const trial=await createScopedTrial(token);
+  const {page,context,errors}=await newPage(browser,{viewport:{width:1365,height:820}});
+  const hits=[];
+  page.on('request',req=>hits.push(new URL(req.url()).pathname));
+  try {
+    await page.goto(origin+'/p1-local.html?learning=wave4-assessment');
+    await page.getByTestId('pilot-token').fill(token);
+    await page.getByTestId('pilot-resume-trial').fill(trial);
+    await page.getByTestId('pilot-connect').click();
+    const panel=page.getByTestId('hsg-explorer');
+    await panel.waitFor({timeout:25000});
+    await button(panel,'Kirim setpoint').waitFor();
+    assert.equal(await panel.getByRole('button',{name:/Vira|Peragakan/}).count(),0);
+    assert.equal(await panel.getByRole('combobox',{name:'Tampilan mesin'}).count(),0);
+    const editable=panel.locator('fieldset input');
+    const values=['4','160','1200','160','8'];
+    assert.equal(await editable.count(),values.length);
+    for(const [index,value] of values.entries()) await editable.nth(index).fill(value);
+    await button(panel,'Kirim setpoint').click();
+    await panel.getByText('Operator 4 kg',{exact:true}).waitFor();
+    await button(panel,'Tutup pelindung').click();
+    await panel.getByText(/Guard tertutup/).first().waitFor();
+    await button(panel,'START').click();
+    await panel.getByText(/running/).first().waitFor();
+    await shot(page,'W4-HSG-ASSESSMENT');
+    await button(panel,'STOP').click();
+    await panel.getByText(/stopped/).first().waitFor();
+    assert.equal(hits.filter(value=>value.endsWith('/hsg-assessment/events')).length,4);
+    assert.ok(!hits.some(value=>/hsg-machine-(explorer|practice|training)|station-(training|practice)/.test(value)));
+    assert.deepEqual(errors,[]);
+    const verify=async route=>{
+      const r=await fetch(backend+route,{headers:{Authorization:'Bearer '+token,Accept:'application/json'}});
+      assert.equal(r.status,200);
+      return (await r.json()).data;
+    };
+    const stored=await verify(pathname+'/'+trial+'/hsg-assessment');
+    const legacy=await verify(pathname+'/'+trial);
+    assert.equal(stored.trial_id,trial);
+    assert.equal(stored.hmi.revision,4);
+    assert.equal(stored.hmi.run_state,'stopped');
+    assert.equal(legacy.id,trial);
+    assert.equal(legacy.official_grade_available,false);
+    const ledgerSource = spawnSync('php',['qa/db_readback.php',trial],
+      {cwd:path.join(__dirname,'..','backend-main'),windowsHide:true,encoding:'utf8',timeout:30000});
+    assert.equal(ledgerSource.status,0);
+    const ledger = JSON.parse(ledgerSource.stdout);
+    const events=ledger.hsg_observations.map(({action,revision,run_state})=>({action,revision,run_state}));
+    assert.deepEqual(events.map(row=>row.action),['set_parameters','set_guard','start','stop']);
+    assert.deepEqual(events.map(row=>row.revision),[1,2,3,4]);
+    assessmentReadback={trial_id:trial,revision:stored.hmi.revision,run_state:stored.hmi.run_state,setpoints:stored.hmi.operator_setpoints,
+      event_requests:4,legacy_official_grade_available:legacy.official_grade_available,db_engine:ledger.engine,events};
+    stages.push('assessment_actual_laravel_mariadb_no_teaching_projection');
+    await exportLegacyOwn(token,trial);
+    stages.push('same_browser_trial_legacy_own_readback_separation');
+  } catch(error) { await shot(page,'W4-HSG-ASSESSMENT-ATTEMPT').catch(()=>{}); throw error; }
+  finally { await context.close(); }
+}
+
+async function main() {
+  const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','--host','127.0.0.1','--port',port,'--strictPort'],{
+    cwd:xr,windowsHide:true,stdio:['ignore','pipe','pipe'],
+    env:{...process.env,VITE_RND_P1_LOCAL:'true',VITE_DEPLOYMENT_PROFILE:'LOCAL_DEVELOPMENT',VITE_API_BASE_URL:backend+'/api/v1',
+      RND_P1_LOCAL_API_PORT:'8791',VITE_MAIN_APP_BASE_URL:origin},
+  });
+  server.stdout.on('data',data=>process.stdout.write(data));
+  server.stderr.on('data',data=>process.stderr.write(data));
+  let browser;
+  try {
+    await reachable(origin+'/p1-local.html');
+    browser=await chromium.launch({executablePath:chromiumExe,args:['--enable-gpu','--use-angle=d3d11']});
+    if(runDesk)await desktop(browser);
+    if(runTouch)await touch(browser);
+    if(runAssessment)await assessment(browser);
+    fs.writeFileSync(path.join(__dirname,'W4-BROWSER'+(options.size?'-'+[...options].join('-'):'')+'.json'),
+      JSON.stringify({status:'PASS',stages,assessmentReadback,scope:'Local Chrome; touch emulated. Physical Quest and phone are NOT RUN.'},null,2)+'\n');
+  } catch(error) {
+    console.error(error.stack);
+    fs.writeFileSync(path.join(__dirname,'W4-BROWSER-ATTEMPT.json'),JSON.stringify({status:'STOP',stages,error:error.name},null,2)+'\n');
+    process.exitCode=1;
+  } finally {
+    if(browser)await browser.close();
+    server.kill();
+  }
+}
+void main();

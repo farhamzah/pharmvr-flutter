@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+
+const {chromium}=createRequire('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/package.json')('playwright');
+const task=path.dirname(fileURLToPath(import.meta.url));
+const assets={};
+const parent={all_files:{}};
+const build=JSON.parse(fs.readFileSync(path.join(task,'W12-NORMAL-GALLERY-MANIFEST.json'),'utf8'));
+const dist=path.resolve(task,'../release/normal-r02/dist');
+let phase='startup';
+let testPage;
+const origin='https://xr-staging.pharmvr.cloud';
+const mobile=process.argv.includes('--mobile');
+const out=path.join(task,process.argv[2]??(mobile?'qa-phone':'qa-desktop'));
+const result={status:'FAIL',source:build.sourceId,build:build.buildId,device:mobile?'phone emulation':'desktop',api:[],writes:[],missing:[],errors:[],checks:[],captures:[]};
+fs.mkdirSync(out,{recursive:true});
+const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  args:['--disable-background-networking','--enable-unsafe-swiftshader']});
+
+try {
+  const context=await browser.newContext({
+    viewport:mobile?{width:390,height:844}:{width:1280,height:824},
+    deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,serviceWorkers:'block',reducedMotion:'reduce',
+    ...(mobile?{userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'}:{}),
+  });
+  await context.addInitScript(()=>{
+    let renderer=0;
+    window.__REACT_DEVTOOLS_GLOBAL_HOOK__={
+      supportsFiber:true,renderers:new Map(),inject(value){const id=++renderer;this.renderers.set(id,value);return id;},
+      onCommitFiberRoot(_id,root){
+        const pending=[root.current];
+        while(pending.length){
+          const item=pending.pop(),store=item.memoizedProps?.value;
+          if(typeof store?.getState==='function'){
+            const state=store.getState();
+            if(state?.gl&&state.camera&&state.scene?.isScene&&!state.previousRoot){window.qaR3F=store;break;}
+          }
+          if(item.child)pending.push(item.child);
+          if(item.sibling)pending.push(item.sibling);
+        }
+      },onCommitFiberUnmount(){},checkDCE(){},
+    };
+    window.pressCamera=()=>window.qaR3F?.getState().camera.position.toArray();
+
+    window.granScene=()=>window.qaR3F?.getState().scene;
+    window.granNode=name=>window.granScene()?.getObjectByName(name);
+    window.coatingRead=()=>{
+      const node=window.granNode,bed=node('Coating.TabletBed'),exhibit=node('LGTC.Practice.Coating');
+      return {coating:!!exhibit,door:node('Coating.InspectionDoor')?.rotation.y,
+        spray:node('Coating.NozzleSpray')?.visible,loaded:bed?.visible,
+        color:bed?.instanceColor?.array[1],tablet:bed?.instanceMatrix?.array[12],
+        result:!!node('LGTC.Coating.Output')};
+    };
+    window.granProject=name=>{
+      const s=window.qaR3F.getState(),node=window.granNode(name);
+      if(!node)return null;
+      s.camera.updateMatrixWorld(true);
+      const pos=node.getWorldPosition(node.position.clone()).project(s.camera),r=s.gl.domElement.getBoundingClientRect();
+      const x=r.left+(pos.x+1)*r.width/2,y=r.top+(1-pos.y)*r.height/2;
+      return {x,y,visible:document.elementFromPoint(x,y)===s.gl.domElement};
+    };
+  });
+  await context.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(request.method()!=='GET')result.writes.push(request.method()+' '+url.pathname);
+    if(url.origin==='https://api-staging.pharmvr.cloud')result.api.push(url.pathname);
+    if(url.origin!==origin)return route.abort();
+    const name=request.isNavigationRequest()?'index.html':url.pathname.slice(1);
+    const file=[path.join(dist,name),assets[name]].find(candidate=>candidate&&fs.existsSync(candidate)&&fs.statSync(candidate).isFile());
+    if(!file){result.missing.push(name);return route.fulfill({status:404,body:'Missing local asset'});}
+    const pin=build.files[name]??parent.all_files[name];
+    assert.ok(pin&&createHash('sha256').update(fs.readFileSync(file)).digest('hex')===pin.sha256,name);
+    return route.fulfill({path:file});
+  });
+  const page=await context.newPage();testPage=page;
+  page.on('pageerror',error=>result.errors.push(error.message));
+  page.on('console',line=>{if(line.type()==='error')result.errors.push(line.text());});
+  const cdp=mobile?await context.newCDPSession(page):undefined;
+  const hit=locator=>mobile?locator.tap():locator.click();
+  const pose=()=>page.evaluate(()=>window.pressCamera());
+  async function move(key,index,value,sign){
+    if(mobile){
+      const box=await page.getByLabel('Joystick berjalan').boundingBox();
+      const x=box.x+box.width/2,y=box.y+box.height/2;
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{
+        x:x+(index===0?sign*37:0),y:y+(index===2?sign*37:0),
+      }]});
+    }else await page.keyboard.down(key);
+    try{
+      await page.waitForFunction(({index,value,sign})=>sign*(window.pressCamera?.()?.[index]-value)>-.08,
+        {index,value,sign},{timeout:49000});
+    }finally{
+      if(mobile)await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      else await page.keyboard.up(key);
+    }
+  }
+  async function show(name){
+    await page.screenshot({path:path.join(out,name+'.png'),timeout:18000});
+    result.captures.push(path.basename(out)+'/'+name+'.png');
+  }
+  const read=()=>page.evaluate(()=>window.coatingRead());
+  const sceneNode=name=>page.waitForFunction(name=>Boolean(window.granNode?.(name)),name,{timeout:52000});
+  const mark=value=>{phase=value;console.log(value);};
+  const has=(fn,arg)=>page.waitForFunction(fn,arg,{timeout:43000});
+  const clickable=node=>page.getByRole('button',{name:node,exact:true});
+  const station=process.argv.includes('--blister')?'blister':process.argv.includes('--cartoner')?'cartoning':'strip';
+  const profile={
+   blister:{title:'Blister',cta:'Pilih mesin pengemasan primer',supply:'Pasang film dan foil',load:'Isi hopper tablet',start:'Jalankan lini blister',
+    z:-1.95,sample:'Ambil kartu blister',motion:'Packing.Primary.DroppingTablets',model:'Packing.Primary.Line',
+    repair:'Bersihkan jalur pengisi tablet',expected:/Satu kantong kosong/,part:'Cetakan kantong'},
+   strip:{title:'Stripping',cta:'Pilih mesin pengemasan primer',supply:'Pasang dua gulung foil',load:'Isi hopper tablet',start:'Jalankan lini stripping',
+    z:-1.95,sample:'Ambil strip tablet',motion:'Packing.Strip.JoinedWeb',model:'Packing.Strip.Line',
+    repair:'Pusatkan jalur umpan tablet',expected:/Satu tablet menyentuh zona segel/,part:'Rol penyegel'},
+   cartoning:{title:'Secondary Packing',cta:'Simulasikan Secondary Packaging',supply:'Siapkan leaflet dan karton',load:'Masukkan kemasan primer',start:'Jalankan cartoner',
+    z:6,sample:'Ambil karton latihan',motion:'Packing.Secondary.Vacuum',model:'Packing.Secondary.Line',
+    repair:'Bersihkan kepala cetak kode',expected:/Sebagian kode bets tidak terbaca/,part:'Pembuka vakum'},
+  }[station];
+  const panel=page.getByRole('dialog',{name:'Praktik '+profile.title,exact:true});
+  const button=name=>panel.getByRole('button',{name,exact:true});
+  const act=name=>hit(button(name));
+  const status=pattern=>panel.getByRole('status').getByText(pattern);
+  page.setDefaultTimeout(50000);
+  await page.bringToFront();
+  mark('Datang ke '+profile.title);
+  await page.goto(origin+'/learning-gallery?room=gallery&mode=free',{waitUntil:'domcontentloaded'});
+  await sceneNode('LGTC.Gallery-floor');
+  await move('d',0,4.08,1);
+  await move('w',2,profile.z,-1);
+  const prior=await pose();
+  if(station==='cartoning')await sceneNode('LGTC.Room-model.cartoning');
+  await hit(clickable(profile.cta));
+  if(station!=='cartoning'){
+   await sceneNode('Packing.Mini.HorizontalBlister');
+   await sceneNode('Packing.Mini.VerticalStrip');
+   await show('pajangan-primer');
+   await hit(page.getByRole('button',{name:new RegExp('^'+profile.title+'\\b')}));
+  }
+  await panel.waitFor();
+  await sceneNode(profile.model);
+  await has(previous=>window.pressCamera?.().some((value,i)=>Math.abs(value-previous[i])>.12),prior);
+  await act('Bagian');
+  await act(profile.part);
+  await act('Perbesar komponen 3D');
+  await has(part=>window.granNode('LGTC.EquipmentPart.Stage')?.userData.part===part&&window.granNode('LGTC.EquipmentPart.Stage').userData.modelReady,profile.part);
+  await act('Kembali ke mesin');
+  await act('Parameter');
+  const plus=button('Tambah kecepatan lini'),minus=button('Kurangi kecepatan lini');
+  await hit(plus);
+  assert.match(await panel.locator('[data-practice-value="0"]').textContent(),/^42 /);
+  await hit(minus);
+  await act('Praktik');
+  await act('Coba kasus operasional');
+  await panel.getByText('Kasus latihan',{exact:true}).waitFor();
+  assert.equal(await button(profile.start).isDisabled(),true);
+  await act('Nyalakan daya');
+  const loadCycle=async(first)=>{
+   await act(profile.supply);
+   if(first&&station==='cartoning'){
+    await act('Gunakan strip');
+    await panel.getByText('Strip',{exact:true}).waitFor();
+   }
+   await act(profile.load);
+   assert.equal(await button(profile.start).isDisabled(),true);
+   await act('Tutup pelindung');
+  };
+  await loadCycle(true);
+  if(mobile&&station==='strip'){
+   await show('potret-siap');
+   await page.setViewportSize({width:844,height:390});
+   await has(()=>innerWidth===844&&matchMedia('(orientation: landscape)').matches);
+  }
+
+  mark('Jalankan kasus dan amati gerak '+profile.title);
+  await act(profile.start);
+  if(station==='cartoning')await status(/Karton datar dibuka/).waitFor();
+  await sceneNode(profile.motion);
+  await act('Hentikan mesin');
+  await status(/Lini dihentikan/).waitFor();
+  await show('mekanisme');
+  await act('Lanjutkan proses');
+  await sceneNode('LGTC.Packing.PracticeSample');
+  await status(/Pilih tindak lanjut/).waitFor();
+  assert.equal(await status(profile.expected).count(),0,'the initial inspection must not show the diagnosis');
+  await act('Perbesar sampel 3D');
+  await has(()=>window.granNode('LGTC.EquipmentPart.Stage')?.userData.modelReady);
+  await act('Putar ke kanan');
+  await has(()=>window.granNode('LGTC.EquipmentPart.Mesh')?.rotation.y>.57);
+  await show('sampel-3d');
+  await act('Kembali ke mesin');
+  await act('Lanjutkan sampel');
+  await status(/Pisahkan sampel yang memperlihatkan cacat/).waitFor();
+  await status(profile.expected).waitFor();
+  await act('Pisahkan sampel');
+  await act('Buka pelindung');
+  await act(profile.sample);
+  await button(profile.repair).waitFor();
+
+  mark('Koreksi lalu jalankan uji ulang '+profile.title);
+  await act(profile.repair);
+  await panel.getByText('Uji ulang setelah koreksi',{exact:true}).waitFor();
+  await loadCycle(false);
+  await act(profile.start);
+  await status(/Pilih tindak lanjut/).waitFor();
+  await act('Lanjutkan sampel');
+  await status(/Uji ulang sesuai/).waitFor();
+  await act('Buka pelindung');
+  await act(profile.sample);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false);
+  await act('Tutup praktik');
+  await panel.waitFor({state:'hidden'});
+  await has(()=>!window.granNode('LGTC.EquipmentPart.Stage')&&!window.granNode('LGTC.Packing.PracticeSample'));
+  assert.deepEqual([result.api,result.writes,result.missing,result.errors],[[],[],[],[]]);
+  result.checks.push('Entry, miniatures, part focus, parameter control, guard interlock, stopped mechanism, unseen diagnosis, sample rotation, hold decision, corrective action, successful re-test and exit.');
+  result.status='PASS';
+} catch(error) {
+  result.failure=phase+': '+error.message;
+  result.pose=await testPage?.evaluate(()=>window.pressCamera?.()).catch(()=>null);
+  await testPage?.screenshot({path:path.join(out,'failure.png'),timeout:9000}).catch(()=>{});
+  process.exitCode=1;
+} finally {
+  await browser.close();
+  fs.writeFileSync(path.join(out,'RESULT.json'),JSON.stringify(result,null,2));
+  console.log(JSON.stringify(result));
+}

@@ -1,0 +1,65 @@
+{
+  "scope": "Rancangan normalisasi offline berdampingan dengan event lokal dan sistem akademik R02. Skema transport server dan otorisasi institusi memerlukan review.",
+  "states": [
+    "allocated",
+    "hold",
+    "received",
+    "used",
+    "tested",
+    "reviewed",
+    "validated"
+  ],
+  "rules": [
+    [
+      "Alokasi",
+      "Lot induk, sample_id, allocation_id, kondisi, kuantitas dengan unit, tujuan, metode+revisi, sisa, retain.",
+      "Eksklusif per lot dan pengalokasian. Tolak saldo kurang.",
+      "Bukti reservasi, tanpa hasil pengujian."
+    ],
+    [
+      "Diterima / HOLD",
+      "Cocokkan label, wadah, lot, tujuan, jumlah atau massa, unit, kondisi, metode dan revisi.",
+      "Perbedaan membuat HOLD dengan alasan, waktu dan pelaku. Penerimaan ulang identik bersifat idempoten.",
+      "Berstatus penerimaan. Koreksi menggunakan catatan lanjutan."
+    ],
+    [
+      "Digunakan",
+      "Aliquot_id + run_id, metode, waktu dan debit pada unit dasar. Catat destruktif atau dapat dipakai kembali.",
+      "Debit hanya sekali. Untuk penggunaan non-destruktif, riwayat penggunaan dan kelayakan ulang tetap dicatat.",
+      "Pemakaian tidak memberikan sinyal pengukuran."
+    ],
+    [
+      "Selesai diuji",
+      "Alamat rekaman mentah, sample/run, unit, revisi metode dan instrumen, waktu, kalibrasi, asal dataset dan kalkulasi.",
+      "Cegah hasil tanpa pemakaian sah, dataset tanpa izin, units mismatch dan denominasi nol.",
+      "Label SIM_PLACEBO, SYNTHETIC_ANALYTICAL atau EXPERIMENTAL_AUTHORISED mengikuti sumber."
+    ],
+    [
+      "Ditinjau",
+      "Tautkan hasil berversi, keputusan, alasan, tanggal dan peninjau terotorisasi.",
+      "Tinjau ulang dengan versi baru. Data awal dan hubungan originalRef tetap tersimpan.",
+      "Keputusan peninjauan dipisahkan dari validasi akademik."
+    ],
+    [
+      "Tervalidasi",
+      "Keputusan validator, kompetensi atau otoritas, waktu, versi metode, data, konteks dan bukti.",
+      "Hanya otoritas yang berwenang pada scope dan dataset terkait. Otoritas tidak diambil dari payload klien.",
+      "UI lokal dapat menyimpan permintaan telaah. Validasi aktual memerlukan reviewer berwenang."
+    ],
+    [
+      "Server dan prinsip nilai",
+      "Kunci scope server + trial + event_id, digest, nomor urut, versi dan idempotensi. Isolasi antaraktor/kelas.",
+      "Perubahan sebagian dibatalkan. Simpan source, alasan penolakan, relasi pengganti dan waktu server.",
+      "Usulan offline. Progres, evidence akademik, nilai resmi dan data penelitian dipisahkan."
+    ],
+    [
+      "Kesenjangan S06/S12",
+      "Proyeksi S06 R02 membawa SIM_INDEX untuk kriteria. C menghasilkan raw per metode dalam satuan. S12 R02 memerlukan tiga bentuk.",
+      "Pegang staging akademik untuk kedua pemetaan. Pengampu menetapkan adapter/versi dan meninjau bukti.",
+      "Dua profil wajib lokal tidak memenuhi complete tiga bentuk di Laravel R02. Tidak menaikkan skor atau mengubah rubrik."
+    ]
+  ],
+  "real_validator_decisions": 0,
+  "server_requests": 0,
+  "official_score": false
+}

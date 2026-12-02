@@ -1,0 +1,34 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::table('tablet_training_batches', function (Blueprint $table): void {
+            $table->uuid('packing_run_id')->nullable()->unique('tablet_batch_packing_run');
+        });
+
+        Schema::create('tablet_training_scene_bindings', function (Blueprint $table): void {
+            $table->unsignedBigInteger('vr_session_id')->primary();
+            $table->uuid('batch_id');
+            $table->string('scene', 30);
+            $table->unsignedInteger('verified_revision')->nullable();
+            $table->timestamp('created_at');
+            $table->foreign('vr_session_id', 'tablet_scene_session_fk')->references('id')->on('vr_sessions');
+            $table->foreign('batch_id', 'tablet_scene_batch_fk')->references('id')->on('tablet_training_batches');
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('tablet_training_scene_bindings');
+        Schema::table('tablet_training_batches', function (Blueprint $table): void {
+            $table->dropUnique('tablet_batch_packing_run');
+            $table->dropColumn('packing_run_id');
+        });
+    }
+};

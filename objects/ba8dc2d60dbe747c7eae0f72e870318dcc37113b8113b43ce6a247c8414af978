@@ -1,0 +1,87 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const xr = path.resolve(__dirname, '..', 'xr');
+const typescript = require(path.join(xr, 'node_modules', 'typescript'));
+const modelFile = path.join(xr, 'src', 'features', 'machine-explorer-r01', 'hsgModel.ts');
+const compiled = typescript.transpileModule(fs.readFileSync(modelFile, 'utf8'), {
+  compilerOptions: {module: typescript.ModuleKind.CommonJS, target: typescript.ScriptTarget.ES2022},
+}).outputText;
+const virtualModule = {exports: {}};
+new Function('module', 'exports', compiled)(virtualModule, virtualModule.exports);
+const {HSG_PARTS, HSG_EXPLODED, HSG_SYNTHETIC_PROFILE, newHsgState, hsgCommand, hsgResponse, hsgFocusAnchor} = virtualModule.exports;
+
+const configure = (state, channel, value) => hsgCommand(state, {type: 'configure', channel, value});
+const tick = (state, seconds = 1) => hsgCommand(state, {type: 'tick', seconds});
+
+function syntheticRun(impeller, flow, duration) {
+  let state = newHsgState();
+  state = configure(state, 'impeller_rpm', impeller);
+  state = configure(state, 'binder_flow_ml_min', flow);
+  state = configure(state, 'wet_mass_time_s', duration);
+  state = hsgCommand(state, {type: 'start'});
+  assert.equal(state.phase, 'blending');
+  assert.equal(hsgResponse(state).actual.impeller_rpm, impeller);
+  assert.equal(hsgCommand(state, {type: 'guard', closed: false}).alarm, 'locked');
+  assert.equal(hsgCommand(state, {type: 'discharge'}).alarm, 'locked');
+  state = hsgCommand(state, {type: 'dose'});
+  assert.equal(state.phase, 'dosing');
+  state = tick(state);
+  assert.equal(hsgResponse(state).actual.binder_flow_ml_min, flow);
+  assert.ok(state.binder_added_ml > 0);
+  state = hsgCommand(state, {type: 'pause'});
+  assert.equal(tick(state), state);
+  assert.equal(hsgResponse(state).actual.impeller_rpm, 0);
+  state = hsgCommand(state, {type: 'resume'});
+  assert.equal(hsgResponse(state).actual.impeller_rpm, impeller);
+  for (let seconds = 0; seconds < 7 + duration; seconds++) state = tick(state);
+  assert.equal(state.phase, 'ready');
+  assert.equal(state.wet_s, duration);
+  const result = hsgResponse(state);
+  const discharged = hsgCommand(state, {type: 'discharge'});
+  assert.equal(discharged.phase, 'discharged');
+  assert.equal(hsgResponse(discharged).actual.batch_load_kg, 0);
+  return {
+    actual: result.actual,
+    clustering: result.visual.clustering,
+    wetness: result.visual.wetness,
+  };
+}
+
+const openGuard = hsgCommand(newHsgState(), {type: 'guard', closed: false});
+assert.equal(hsgCommand(openGuard, {type: 'start'}).alarm, 'lid_open');
+assert.equal(hsgResponse(openGuard).actual.impeller_rpm, 0);
+const noBinder = hsgCommand(configure(newHsgState(), 'binder_flow_ml_min', 0), {type: 'start'});
+assert.equal(hsgCommand(noBinder, {type: 'dose'}).alarm, 'no_binder_flow');
+assert.equal(configure(newHsgState(), 'impeller_rpm', HSG_SYNTHETIC_PROFILE.impeller_rpm.max + 1).alarm, 'out_of_range');
+assert.equal(tick(newHsgState(), Infinity).phase, 'idle');
+
+const baseline = syntheticRun(120, 90, 5);
+const adjusted = syntheticRun(230, 210, 12);
+assert.ok(adjusted.actual.binder_added_ml > baseline.actual.binder_added_ml);
+assert.ok(adjusted.clustering > baseline.clustering);
+assert.equal(HSG_PARTS.length, 10);
+assert.equal(new Set(HSG_PARTS.map(part => hsgFocusAnchor(part).join('/'))).size, 10);
+for (const part of HSG_PARTS) {
+  const actual = hsgFocusAnchor(part, 'exploded');
+  const base = hsgFocusAnchor(part);
+  assert.deepEqual(actual, base.map((coordinate, axis) => coordinate + HSG_EXPLODED[part][axis]));
+}
+
+const report = {
+  status: 'PASS',
+  scope: 'Synthetic local HSG model only. These values do not represent calibrated manufacturer operating characteristics.',
+  checks: [
+    'Ten unique geometry-relative focus anchors move with the exploded offsets',
+    'Open guard inhibits start; moving equipment rejects opening and early discharge',
+    'Flow zero inhibits dosing; out-of-range setpoints trigger a synthetic alarm',
+    'Pause keeps the exact process state and resume restores active setpoints',
+    'Higher flow and modified duration change accumulated binder and rendered clustering',
+    'Ready state allows contained discharge and empties the vessel',
+  ],
+  baseline,
+  adjusted,
+};
+fs.writeFileSync(path.join(__dirname, 'HSG-MODEL-PROOF.json'), JSON.stringify(report, null, 2) + '\n');
+console.log(report.status);

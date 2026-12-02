@@ -1,0 +1,61 @@
+import 'package:dio/dio.dart';
+import 'package:http_parser/http_parser.dart';
+import '../../domain/models/edit_profile_request.dart';
+import '../../domain/models/profile_update_outcome.dart';
+
+class ProfileDataSource {
+  final Dio _dio;
+  ProfileDataSource(this._dio);
+  Map<String, dynamic> _data(Response<dynamic> response) {
+    final body = response.data;
+    if (response.statusCode != 200 ||
+        body is! Map<String, dynamic> ||
+        body['success'] != true ||
+        body['data'] is! Map<String, dynamic>) {
+      throw const ProfileInputFailure('Respons profil tidak dapat dipastikan.');
+    }
+    return body['data'] as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> getProfile() async =>
+      _data(await _dio.get('/profile'));
+  Future<Map<String, dynamic>> updateProfile(Object input) async {
+    final request = input is EditProfileRequest
+        ? input
+        : input is Map<String, dynamic>
+        ? EditProfileRequest.fromMap(input)
+        : throw const ProfileInputFailure('Permintaan profil tidak didukung.');
+    final fields = request.toJson(); // Validate before file/network work.
+    final form = FormData();
+    for (final entry in fields.entries) {
+      // Laravel ConvertEmptyStringsToNull expresses explicit clear in multipart.
+      form.fields.add(MapEntry(entry.key, entry.value?.toString() ?? ''));
+    }
+    final avatar = request.avatar;
+    if (avatar != null) {
+      form.files.add(
+        MapEntry(
+          'avatar',
+          MultipartFile.fromBytes(
+            avatar.bytes,
+            filename: avatar.filename,
+            contentType: MediaType.parse(avatar.mimeType),
+          ),
+        ),
+      );
+    }
+    return _data(await _dio.post('/profile', data: form));
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String newPasswordConfirmation,
+  }) async {
+    await _dio.put('/profile/password', data: {
+      'current_password': currentPassword,
+      'password': newPassword,
+      'password_confirmation': newPasswordConfirmation,
+    });
+  }
+}

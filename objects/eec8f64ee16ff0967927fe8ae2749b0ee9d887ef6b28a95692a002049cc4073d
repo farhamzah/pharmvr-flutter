@@ -1,0 +1,33 @@
+const fs=require('node:fs'), path=require('node:path'),assert=require('node:assert/strict');
+const {chromium}=require('C:/Users/farha/.codex/visualizations/2026/10/31/01a190b4-170e-7021-b7a9-1d905e0e148e/pharmvr-public/node_modules/playwright');
+const gaze=require('../../PharmVR-P1-Wave14-R03-B02-20261201/qa/b01-gaze.cjs');
+const result={status:'NOT RUN',method:'Chrome lokal, Cardboard lanskap emulasi. Pengujian ini memanggil callback tatapan milik objek 3D yang dirender. Dwell tatapan diuji terpisah pada B07-UI. Tidak memakai headset fisik.',checks:[],errors:[]};
+async function run(){
+ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',args:['--no-proxy-server','--enable-unsafe-swiftshader']});
+ try{
+  const ctx=await browser.newContext({viewport:{width:850,height:412},deviceScaleFactor:1,isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36'});
+  const p=await ctx.newPage();p.setDefaultTimeout(16000);p.on('pageerror',e=>result.errors.push(e.message));await gaze.observeScene(p);
+  await p.addInitScript(()=>{window.b07Roots=new Set();const h=window.__REACT_DEVTOOLS_GLOBAL_HOOK__;if(!h)return;const old=h.onCommitFiberRoot;h.onCommitFiberRoot=function(id,r,...a){window.b07Roots.add(r);old.call(this,id,r,...a);};});
+  const c=await ctx.newCDPSession(p);await c.send('Emulation.setDeviceMetricsOverride',{width:850,height:412,deviceScaleFactor:1,mobile:true,screenOrientation:{type:'landscapePrimary',angle:90}});
+  await p.goto('http://127.0.0.1:9007/?zone=prep');await p.getByRole('button',{name:'Proyek dan zona',exact:true}).waitFor({timeout:60000});
+  result.entry=await p.locator('script[type=module]').getAttribute('src');assert.ok(fs.readFileSync(path.join(__dirname,'../release/owner-closure/index.html'),'utf8').includes('src="'+result.entry+'"'));
+  const action=id=>p.locator('[data-scene-action="'+id+'"]:visible').first();
+  await action('menu').tap();await action('settings').tap();await action('stereo:enter').tap();
+  await p.evaluate(async()=>{for(let i=0;i<12;i++){window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha:i*.1,beta:89,gamma:0}));await new Promise(r=>setTimeout(r,75));}});await action('stereo:exit').waitFor();
+  await p.waitForFunction(()=>document.querySelector('[data-rd-host]')?.dataset.rdArea==='pilot');
+  await p.evaluate(()=>{window.pickELN=id=>{let target;window.b01GazeScene().scene.traverse(n=>{if(n.userData.interactableId===id)target=n.userData;});return target;};});
+  const pick=async id=>{result.step=id;try{await p.waitForFunction(id=>!!window.pickELN(id)&&!window.pickELN(id).disabled,id);}catch(e){result.scene=await p.evaluate(()=>{let controls=[];window.b01GazeScene().scene.traverse(n=>{if(n.userData.interactableId?.startsWith('b07-'))controls.push([n.userData.interactableId,n.userData.disabled]);});const states=[];for(const root of window.b07Roots||[]){const pending=[root.current];while(pending.length){const n=pending.pop();let h=n.memoizedState;while(h&&typeof h==='object'){const value=h.memoizedState;const vals=[value,value?.inst?.value].filter(Boolean);for(const v of vals){if(typeof v==='object'&&v.area==='pilot'&&('panel'in v))states.push([n.type?.name,v.panel,v.hud,v.paused,v.ready]);}h=h.next;}if(n.sibling)pending.push(n.sibling);if(n.child)pending.push(n.child);}}return {controls,states,body:document.body.innerText.slice(-280),host:{...document.querySelector('[data-rd-host]').dataset},actions:[...document.querySelectorAll('[data-scene-action]')].filter(e=>e.offsetHeight).map(e=>e.dataset.sceneAction)};});throw e;}await p.evaluate(id=>window.pickELN(id).onClick(),id);};
+  const notes=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('pharmvr.pilot.b07.formulator.v1')||'{"notes":[]}').notes);
+  const bench=await p.evaluate(()=>{const ids=[];window.b01GazeScene().scene.traverse(n=>{if(n.userData.interactableId)ids.push(n.userData.interactableId);});return ids.filter(k=>/eln|terminal|formulator/i.test(k));}); result.sceneTerminals=bench;
+  if(await action('resume').isVisible())await action('resume').tap();await pick('b07-eln-prep');
+  await pick('b07-eln-save');assert.equal((await notes()).length,0);result.checks.push('Isian kosong tidak menulis trial');
+  for(const [field,value] of [['question','uji ayak'],['source','lot2']]){
+   await pick('b07-eln-'+field);await p.waitForFunction(()=>!!window.pickELN('trial-key-Simpan'));
+   for(const k of value){await pick('trial-key-'+(k===' '?'Spasi':k));await p.waitForTimeout(40);}await p.waitForTimeout(150);await pick('trial-key-Simpan');result.step='menutup notebook '+field;await p.waitForFunction(()=>!window.pickELN('trial-key-Simpan'));
+  }
+  await pick('b07-eln-save');await p.waitForFunction(()=>!!localStorage.getItem('pharmvr.pilot.b07.formulator.v1'));
+  const saved=await notes();assert.equal(saved.length,1);assert.equal(saved[0].objective,'uji ayak');assert.equal(saved[0].source,'lot2');assert.equal(saved[0].checkpoint,null);
+  assert.equal(await p.locator('canvas').count(),1);result.checks.push('Tujuan dan lot dimasukkan lewat tombol huruf dan angka notebook 3D, disimpan melalui kontrol tatapan ELN');await p.reload();assert.deepEqual(await notes(),saved);result.checks.push('Satu trial independen terbaca kembali setelah muat ulang');assert.deepEqual(result.errors,[]);result.status='PASS';
+ }finally{await browser.close();}
+}
+run().catch(e=>{result.status='NOT VERIFIED';result.reason=e.message;process.exitCode=1;}).finally(()=>{fs.writeFileSync(path.join(__dirname,'B07-ELN-STEREO.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));});

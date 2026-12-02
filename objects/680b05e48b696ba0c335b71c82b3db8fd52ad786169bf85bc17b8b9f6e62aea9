@@ -1,0 +1,18 @@
+<?php
+use App\Http\Controllers\Admin\ObeBuilderController as Obe;
+use Illuminate\Support\Facades\Route;
+Route::prefix('admin/obe')->name('admin.obe.')->middleware(['web','auth',\App\Http\Middleware\RequireAdminMfa::class])->group(function(){
+ Route::get('/',[Obe::class,'index'])->name('index');
+ Route::post('/courses',[Obe::class,'course'])->name('course');
+ Route::get('/courses/{course}',[Obe::class,'show'])->whereNumber('course')->name('show');
+ Route::post('/courses/{course}/drafts',[Obe::class,'draft'])->whereNumber('course')->name('draft');
+ Route::post('/courses/{course}/archive',[Obe::class,'archive'])->whereNumber('course')->name('archive');
+ Route::get('/versions/{version}',[Obe::class,'version'])->whereNumber('version')->name('version');
+ Route::post('/versions/{version}',[Obe::class,'action'])->whereNumber('version')->name('action');
+ Route::post('/versions/{version}/clone',[Obe::class,'clone'])->whereNumber('version')->name('clone');
+ Route::post('/courses/{course}/import',[Obe::class,'importPreview'])->whereNumber('course')->name('import');
+ Route::get('/versions/{version}/matrix',[Obe::class,'matrix'])->whereNumber('version')->name('matrix');
+ Route::get('/versions/{version}/diff',[Obe::class,'diff'])->whereNumber('version')->name('diff');
+ Route::get('/courses/{course}/assignments',[Obe::class,'assignments'])->whereNumber('course')->name('assignments');
+ Route::post('/courses/{course}/assignments',[Obe::class,'assign'])->whereNumber('course')->name('assign');
+});

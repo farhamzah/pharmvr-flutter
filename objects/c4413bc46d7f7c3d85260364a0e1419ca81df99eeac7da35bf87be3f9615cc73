@@ -1,0 +1,1807 @@
+{
+  "schema": "PHVR_RND_OBJECT_ACTION_PLAN_1",
+  "source_sha256": {
+    "src/features/rd-wave6-activities/activityTypes.ts": "1a61896d858b4b087f79d7942c485d732322c58a51509d374d6da722c9851c4c",
+    "src/features/rd-wave6-activities/caseIdentity.ts": "b5b04e65f3e23323da6673e90aa8b7aedb9b34c2286896f64c8fbc61ccf6aae1",
+    "src/features/rd-wave6-activities/catalog.ts": "4f9818b2cfe8acadcb2635a0a2586920fd85ddf986d6bdbc9f9879e491d4aae2",
+    "src/features/rd-wave6-activities/foundationActivities.ts": "0a8ddffb3ca083bfff1c5903668d9004571dd904f93eec4b630e14bd948cd0e6",
+    "src/features/rd-wave6-activities/pilotActivities.ts": "f08db4d37abda938c6b697ab36bec87e107af12bcb1e852033f9b8435ba48038",
+    "src/features/rd-wave6-activities/qualityActivities.ts": "df4c177391d8ee912f258b3e8d624a2586e98723c1a59fe7fd75e63f1eb6b02c",
+    "src/features/rd-wave6-activities/specialActivities.ts": "4da70012abe9289315fdf67f006dab13fcfae5a622937c0100bd32e033cb9862",
+    "src/features/rd-wave7-object-activities/scenePlans.ts": "492a57c022dc5d739c004881a9ee0a9c020cdfeb2823a56004bdce2dfc721d3e"
+  },
+  "cases": {
+    "S01-FORM": {
+      "revision": "S01-FORM-draft.1",
+      "module_ids": [
+        "S01"
+      ],
+      "equipment": [
+        "receiving",
+        "balance_precision",
+        "balance_analytical"
+      ],
+      "tool_ids": [
+        "formula",
+        "api",
+        "filler",
+        "coa",
+        "balance",
+        "tare"
+      ],
+      "operations": [
+        {
+          "operation": "form",
+          "evidence_key": "form_selection",
+          "picked": "api",
+          "destination": "formula",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "tablet",
+              "kapsul",
+              "serbuk"
+            ],
+            "accepted": [
+              "tablet",
+              "kapsul",
+              "serbuk"
+            ]
+          }
+        },
+        {
+          "operation": "scan",
+          "evidence_key": "material_checks",
+          "picked": "filler",
+          "destination": "coa",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "function",
+          "evidence_key": "function_map",
+          "picked": "coa",
+          "destination": "formula",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "fill",
+              "bind",
+              "coat"
+            ],
+            "accepted": [
+              "fill"
+            ]
+          }
+        },
+        {
+          "operation": "tare",
+          "evidence_key": "material_checks",
+          "picked": "tare",
+          "destination": "balance",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "weigh",
+          "evidence_key": "material_checks",
+          "picked": "filler",
+          "destination": "balance",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 13,
+            "max": 42,
+            "step": 0.1
+          }
+        },
+        {
+          "operation": "route",
+          "evidence_key": "process_reason",
+          "picked": "formula",
+          "destination": "coa",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "stage",
+              "release"
+            ],
+            "accepted": [
+              "stage"
+            ]
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "function",
+        "picked": "filler",
+        "destination": "coa",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S02-COMPAT": {
+      "revision": "S02-COMPAT-draft.1",
+      "module_ids": [
+        "S02"
+      ],
+      "equipment": [
+        "stability_chamber",
+        "hplc",
+        "uvvis",
+        "lims"
+      ],
+      "tool_ids": [
+        "record",
+        "vials",
+        "chamber",
+        "detector"
+      ],
+      "operations": [
+        {
+          "operation": "register",
+          "evidence_key": "risk_pairs",
+          "picked": "vials",
+          "destination": "record",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "storage",
+          "evidence_key": "study_record",
+          "picked": "vials",
+          "destination": "chamber",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "routine",
+              "challenge"
+            ],
+            "accepted": [
+              "routine",
+              "challenge"
+            ]
+          }
+        },
+        {
+          "operation": "hold",
+          "evidence_key": "study_record",
+          "picked": null,
+          "destination": "chamber",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 8,
+            "step": 1
+          }
+        },
+        {
+          "operation": "read",
+          "evidence_key": "study_comparison",
+          "picked": "vials",
+          "destination": "detector",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "hplc",
+              "uv"
+            ],
+            "accepted": [
+              "hplc",
+              "uv"
+            ]
+          }
+        },
+        {
+          "operation": "interpret",
+          "evidence_key": "mitigation_options",
+          "picked": "detector",
+          "destination": "record",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "study",
+              "discard"
+            ],
+            "accepted": [
+              "study"
+            ]
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "read",
+        "picked": "vials",
+        "destination": "record",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S03-POWDER": {
+      "revision": "S03-POWDER-draft.1",
+      "module_ids": [
+        "S03"
+      ],
+      "equipment": [
+        "balance_precision",
+        "mixer_ibc",
+        "mixer_drum",
+        "mixer_v"
+      ],
+      "tool_ids": [
+        "powder",
+        "balance",
+        "mixer",
+        "spatula",
+        "packets",
+        "labels"
+      ],
+      "operations": [
+        {
+          "operation": "method",
+          "evidence_key": "method_choice",
+          "picked": "labels",
+          "destination": "mixer",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "IBC",
+              "Drum",
+              "V"
+            ],
+            "accepted": [
+              "IBC",
+              "Drum",
+              "V"
+            ]
+          }
+        },
+        {
+          "operation": "measure",
+          "evidence_key": "recipe_sequence",
+          "picked": "powder",
+          "destination": "balance",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 20,
+            "max": 100,
+            "step": 5
+          }
+        },
+        {
+          "operation": "load",
+          "evidence_key": "recipe_sequence",
+          "picked": "powder",
+          "destination": "mixer",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "mix",
+          "evidence_key": "mixer_history",
+          "picked": null,
+          "destination": "mixer",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 12,
+            "step": 1
+          }
+        },
+        {
+          "operation": "pair",
+          "evidence_key": "portion_labels",
+          "picked": "spatula",
+          "destination": "mixer",
+          "contact_count": 2,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "report",
+          "evidence_key": "homogeneity_decision",
+          "picked": "packets",
+          "destination": "labels",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "both",
+              "average"
+            ],
+            "accepted": [
+              "both"
+            ]
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "mix",
+        "picked": null,
+        "destination": "mixer",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S04-PSD": {
+      "revision": "S04-PSD-draft.1",
+      "module_ids": [
+        "S04"
+      ],
+      "equipment": [
+        "mill",
+        "wet_screen",
+        "analytical_sieve"
+      ],
+      "tool_ids": [
+        "sample",
+        "balance",
+        "screen",
+        "mill",
+        "receiver",
+        "record"
+      ],
+      "operations": [
+        {
+          "operation": "sample",
+          "evidence_key": "paired_distribution",
+          "picked": "sample",
+          "destination": "balance",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 30,
+            "max": 100,
+            "step": 5
+          }
+        },
+        {
+          "operation": "screen",
+          "evidence_key": "config_readback",
+          "picked": "screen",
+          "destination": "mill",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "coarse",
+              "fine"
+            ],
+            "accepted": [
+              "coarse",
+              "fine"
+            ]
+          }
+        },
+        {
+          "operation": "guard",
+          "evidence_key": "operation_log",
+          "picked": "receiver",
+          "destination": "mill",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "grind",
+          "evidence_key": "operation_log",
+          "picked": null,
+          "destination": "mill",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "classify",
+          "evidence_key": "paired_distribution",
+          "picked": "receiver",
+          "destination": "screen",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "reconcile",
+          "evidence_key": "paired_distribution",
+          "picked": "screen",
+          "destination": "record",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "grind",
+        "picked": "receiver",
+        "destination": "mill",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S05-DRY-DIRECT": {
+      "revision": "S05-DRY-DIRECT-draft.1",
+      "module_ids": [
+        "S05"
+      ],
+      "equipment": [
+        "roller_compactor",
+        "mill",
+        "tablet_press"
+      ],
+      "tool_ids": [
+        "feed",
+        "split",
+        "rolls",
+        "mill",
+        "guard",
+        "record"
+      ],
+      "operations": [
+        {
+          "operation": "split",
+          "evidence_key": "route_comparison",
+          "picked": "feed",
+          "destination": "split",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "lock",
+          "evidence_key": "ready_evidence",
+          "picked": "guard",
+          "destination": "rolls",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "compact",
+          "evidence_key": "process_design",
+          "picked": "split",
+          "destination": "rolls",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 2,
+            "max": 9,
+            "step": 1
+          }
+        },
+        {
+          "operation": "mill",
+          "evidence_key": "outcome_review",
+          "picked": "rolls",
+          "destination": "mill",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "transfer",
+          "evidence_key": "traceable_transfer",
+          "picked": "split",
+          "destination": "record",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "split",
+              "same"
+            ],
+            "accepted": [
+              "split"
+            ]
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "compact",
+        "picked": null,
+        "destination": "rolls",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S06-FOUR-METHODS": {
+      "revision": "S06-FOUR-METHODS-draft.1",
+      "module_ids": [
+        "S06"
+      ],
+      "equipment": [
+        "analytical_sieve",
+        "powder_flow",
+        "bulk_tap_density",
+        "moisture_loss"
+      ],
+      "tool_ids": [
+        "jar",
+        "record",
+        "sieve",
+        "flow",
+        "tap",
+        "dry"
+      ],
+      "operations": [
+        {
+          "operation": "receive",
+          "evidence_key": "receipt_trace",
+          "picked": "jar",
+          "destination": "record",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "sieve",
+          "evidence_key": "paired_raw_result",
+          "picked": "jar",
+          "destination": "sieve",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "coarse",
+              "fine"
+            ],
+            "accepted": [
+              "coarse",
+              "fine"
+            ]
+          }
+        },
+        {
+          "operation": "flow",
+          "evidence_key": "paired_raw_result",
+          "picked": "jar",
+          "destination": "flow",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 7,
+            "step": 1
+          }
+        },
+        {
+          "operation": "tap",
+          "evidence_key": "paired_raw_result",
+          "picked": "jar",
+          "destination": "tap",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 20,
+            "step": 1
+          }
+        },
+        {
+          "operation": "dry",
+          "evidence_key": "paired_raw_result",
+          "picked": "jar",
+          "destination": "dry",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 7,
+            "step": 1
+          }
+        },
+        {
+          "operation": "compare",
+          "evidence_key": "comparison_reason",
+          "picked": "tap",
+          "destination": "record",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "tap",
+        "picked": null,
+        "destination": "tap",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S07-PRESS": {
+      "revision": "S07-PRESS-draft.1",
+      "module_ids": [
+        "S07"
+      ],
+      "equipment": [
+        "mixer_ibc",
+        "tablet_press",
+        "hardness",
+        "balance_analytical"
+      ],
+      "tool_ids": [
+        "blend",
+        "paper",
+        "guard",
+        "press",
+        "sample",
+        "ipc"
+      ],
+      "operations": [
+        {
+          "operation": "mix",
+          "evidence_key": "mix_record",
+          "picked": "blend",
+          "destination": "paper",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "clear",
+          "evidence_key": "press_config",
+          "picked": "paper",
+          "destination": "press",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "guard",
+          "evidence_key": "press_trace",
+          "picked": "guard",
+          "destination": "press",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "closed",
+              "open"
+            ],
+            "accepted": [
+              "closed"
+            ]
+          }
+        },
+        {
+          "operation": "compress",
+          "evidence_key": "press_trace",
+          "picked": "blend",
+          "destination": "press",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 9,
+            "step": 1
+          }
+        },
+        {
+          "operation": "ipc",
+          "evidence_key": "ipc_review",
+          "picked": "sample",
+          "destination": "ipc",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "record",
+          "evidence_key": "ipc_review",
+          "picked": "sample",
+          "destination": "paper",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "compress",
+        "picked": "blend",
+        "destination": "press",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S08-CAPSULE": {
+      "revision": "S08-CAPSULE-draft.1",
+      "module_ids": [
+        "S08"
+      ],
+      "equipment": [
+        "capsule_filler",
+        "balance_analytical",
+        "receiving"
+      ],
+      "tool_ids": [
+        "work",
+        "shell",
+        "filler",
+        "powder",
+        "scale"
+      ],
+      "operations": [
+        {
+          "operation": "shell",
+          "evidence_key": "shell_fill_selection",
+          "picked": "shell",
+          "destination": "work",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "capA",
+              "capB"
+            ],
+            "accepted": [
+              "capA"
+            ]
+          }
+        },
+        {
+          "operation": "split",
+          "evidence_key": "filler_config",
+          "picked": "shell",
+          "destination": "filler",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "fill",
+          "evidence_key": "filler_trace",
+          "picked": "powder",
+          "destination": "filler",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 90,
+            "max": 250,
+            "step": 5
+          }
+        },
+        {
+          "operation": "lock",
+          "evidence_key": "filler_trace",
+          "picked": null,
+          "destination": "filler",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "inspect",
+          "evidence_key": "capsule_ipc",
+          "picked": "shell",
+          "destination": "scale",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "lock",
+        "picked": "shell",
+        "destination": "filler",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S09-QC-PAIR": {
+      "revision": "S09-QC-PAIR-draft.1",
+      "module_ids": [
+        "S09"
+      ],
+      "equipment": [
+        "balance_analytical",
+        "hardness",
+        "friability",
+        "disintegration",
+        "lims"
+      ],
+      "tool_ids": [
+        "lot",
+        "record",
+        "scale",
+        "hardness",
+        "drum",
+        "basket"
+      ],
+      "operations": [
+        {
+          "operation": "labels",
+          "evidence_key": "qc_report",
+          "picked": "lot",
+          "destination": "record",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "panel",
+          "evidence_key": "method_panel",
+          "picked": "record",
+          "destination": "hardness",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "assigned",
+              "same"
+            ],
+            "accepted": [
+              "assigned"
+            ]
+          }
+        },
+        {
+          "operation": "weigh",
+          "evidence_key": "unique_valid_tests",
+          "picked": "lot",
+          "destination": "scale",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "hardness",
+          "evidence_key": "unique_valid_tests",
+          "picked": "lot",
+          "destination": "hardness",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 20,
+            "max": 100,
+            "step": 1
+          }
+        },
+        {
+          "operation": "friability",
+          "evidence_key": "unique_valid_tests",
+          "picked": "lot",
+          "destination": "drum",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 18,
+            "max": 20,
+            "step": 0.1
+          }
+        },
+        {
+          "operation": "disintegration",
+          "evidence_key": "unique_valid_tests",
+          "picked": "lot",
+          "destination": "basket",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "report",
+          "evidence_key": "qc_interpretation",
+          "picked": "basket",
+          "destination": "record",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "friability",
+        "picked": "lot",
+        "destination": "scale",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S10-FILM": {
+      "revision": "S10-FILM-draft.1",
+      "module_ids": [
+        "S10"
+      ],
+      "equipment": [
+        "coating_pan",
+        "balance_analytical"
+      ],
+      "tool_ids": [
+        "cores",
+        "pan",
+        "liquid",
+        "cabinet",
+        "sample"
+      ],
+      "operations": [
+        {
+          "operation": "load",
+          "evidence_key": "coat_config",
+          "picked": "cores",
+          "destination": "pan",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "air",
+          "evidence_key": "coat_config",
+          "picked": "cabinet",
+          "destination": "pan",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 9,
+            "step": 1
+          }
+        },
+        {
+          "operation": "spray",
+          "evidence_key": "coat_trace",
+          "picked": "liquid",
+          "destination": "pan",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 9,
+            "step": 1
+          }
+        },
+        {
+          "operation": "dry",
+          "evidence_key": "coat_trace",
+          "picked": null,
+          "destination": "cabinet",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "inspect",
+          "evidence_key": "coat_defect_review",
+          "picked": "sample",
+          "destination": "pan",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "spray",
+        "picked": "cabinet",
+        "destination": "pan",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S10-SUGAR": {
+      "revision": "S10-SUGAR-draft.1",
+      "module_ids": [
+        "S10"
+      ],
+      "equipment": [
+        "sugar_pan",
+        "balance_analytical"
+      ],
+      "tool_ids": [
+        "cores",
+        "pan",
+        "sealer",
+        "coater",
+        "dry",
+        "sample"
+      ],
+      "operations": [
+        {
+          "operation": "prepare",
+          "evidence_key": "coat_config",
+          "picked": "cores",
+          "destination": "pan",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "seal",
+          "evidence_key": "coat_trace",
+          "picked": "sealer",
+          "destination": "pan",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "build",
+          "evidence_key": "coat_trace",
+          "picked": "coater",
+          "destination": "pan",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 5,
+            "step": 1
+          }
+        },
+        {
+          "operation": "smooth",
+          "evidence_key": "coat_trace",
+          "picked": "pan",
+          "destination": "dry",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "colour",
+          "evidence_key": "coat_method",
+          "picked": "coater",
+          "destination": "pan",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "blue",
+              "tan"
+            ],
+            "accepted": [
+              "blue",
+              "tan"
+            ]
+          }
+        },
+        {
+          "operation": "polish",
+          "evidence_key": "coat_defect_review",
+          "picked": "sample",
+          "destination": "pan",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "colour",
+        "picked": null,
+        "destination": "dry",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S11-FBC": {
+      "revision": "S11-FBC-draft.1",
+      "module_ids": [
+        "S11"
+      ],
+      "equipment": [
+        "fluid_bed_coater",
+        "analytical_sieve"
+      ],
+      "tool_ids": [
+        "particles",
+        "bed",
+        "spray",
+        "air",
+        "collector"
+      ],
+      "operations": [
+        {
+          "operation": "load",
+          "evidence_key": "material_setup",
+          "picked": "particles",
+          "destination": "bed",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "fluidize",
+          "evidence_key": "technology_mechanism",
+          "picked": "air",
+          "destination": "bed",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 10,
+            "step": 1
+          }
+        },
+        {
+          "operation": "spray",
+          "evidence_key": "machine_trace",
+          "picked": "spray",
+          "destination": "bed",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 9,
+            "step": 1
+          }
+        },
+        {
+          "operation": "dry",
+          "evidence_key": "machine_trace",
+          "picked": null,
+          "destination": "air",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "collect",
+          "evidence_key": "particle_review",
+          "picked": "collector",
+          "destination": "bed",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "spray",
+        "picked": "air",
+        "destination": "bed",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S11-SD": {
+      "revision": "S11-SD-draft.1",
+      "module_ids": [
+        "S11"
+      ],
+      "equipment": [
+        "spray_dryer",
+        "analytical_sieve"
+      ],
+      "tool_ids": [
+        "feed",
+        "dryer",
+        "air",
+        "collector",
+        "scale"
+      ],
+      "operations": [
+        {
+          "operation": "setup",
+          "evidence_key": "material_setup",
+          "picked": "collector",
+          "destination": "dryer",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "air",
+          "evidence_key": "technology_mechanism",
+          "picked": "air",
+          "destination": "dryer",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "air_first",
+              "feed_first"
+            ],
+            "accepted": [
+              "air_first"
+            ]
+          }
+        },
+        {
+          "operation": "atomize",
+          "evidence_key": "machine_trace",
+          "picked": "feed",
+          "destination": "dryer",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 10,
+            "step": 1
+          }
+        },
+        {
+          "operation": "stop",
+          "evidence_key": "machine_trace",
+          "picked": null,
+          "destination": "dryer",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "weigh",
+          "evidence_key": "particle_review",
+          "picked": "collector",
+          "destination": "scale",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "weigh",
+        "picked": "collector",
+        "destination": "dryer",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S12-PROFILE": {
+      "revision": "S12-PROFILE-draft.1",
+      "module_ids": [
+        "S12"
+      ],
+      "equipment": [
+        "dissolution",
+        "uvvis",
+        "hplc",
+        "lims"
+      ],
+      "tool_ids": [
+        "paddle",
+        "vessels",
+        "solid",
+        "pipette",
+        "result"
+      ],
+      "operations": [
+        {
+          "operation": "method",
+          "evidence_key": "dissolution_method",
+          "picked": "paddle",
+          "destination": "vessels",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "paddle",
+              "basket"
+            ],
+            "accepted": [
+              "paddle"
+            ]
+          }
+        },
+        {
+          "operation": "load",
+          "evidence_key": "dissolution_record",
+          "picked": "solid",
+          "destination": "vessels",
+          "contact_count": 3,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "first",
+          "evidence_key": "timed_samples",
+          "picked": "pipette",
+          "destination": "vessels",
+          "contact_count": 3,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 4,
+            "step": 1
+          }
+        },
+        {
+          "operation": "second",
+          "evidence_key": "timed_samples",
+          "picked": "pipette",
+          "destination": "vessels",
+          "contact_count": 3,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 6,
+            "step": 1
+          }
+        },
+        {
+          "operation": "compare",
+          "evidence_key": "profile_calculation",
+          "picked": "vessels",
+          "destination": "result",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "second",
+        "picked": "pipette",
+        "destination": "result",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S13-SUP": {
+      "revision": "S13-SUP-draft.1",
+      "module_ids": [
+        "S13"
+      ],
+      "equipment": [
+        "s13_basis_mixer",
+        "balance_analytical",
+        "s13_mold_supp",
+        "mini_chiller"
+      ],
+      "tool_ids": [
+        "form",
+        "mold",
+        "basis",
+        "balance",
+        "bowl",
+        "chiller"
+      ],
+      "operations": [
+        {
+          "operation": "mold",
+          "evidence_key": "basis_preparation",
+          "picked": "form",
+          "destination": "mold",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "sup",
+              "ovu"
+            ],
+            "accepted": [
+              "sup"
+            ]
+          }
+        },
+        {
+          "operation": "weigh",
+          "evidence_key": "basis_preparation",
+          "picked": "basis",
+          "destination": "balance",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 20,
+            "max": 60,
+            "step": 2
+          }
+        },
+        {
+          "operation": "condition",
+          "evidence_key": "melt_record",
+          "picked": "basis",
+          "destination": "bowl",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "mix",
+          "evidence_key": "mixing_record",
+          "picked": null,
+          "destination": "bowl",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "fill",
+          "evidence_key": "cavity_fill",
+          "picked": "bowl",
+          "destination": "mold",
+          "contact_count": 10,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 8,
+            "step": 1
+          }
+        },
+        {
+          "operation": "cool",
+          "evidence_key": "cooling_gate",
+          "picked": "mold",
+          "destination": "chiller",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "inspect",
+          "evidence_key": "unit_evaluation",
+          "picked": null,
+          "destination": "mold",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "archive",
+          "evidence_key": "batch_document",
+          "picked": "mold",
+          "destination": "form",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "inspect",
+        "picked": "form",
+        "destination": "mold",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S13-OVU": {
+      "revision": "S13-OVU-draft.1",
+      "module_ids": [
+        "S13"
+      ],
+      "equipment": [
+        "s13_basis_mixer",
+        "balance_analytical",
+        "s13_mold_ovu",
+        "mini_chiller"
+      ],
+      "tool_ids": [
+        "form",
+        "mold",
+        "basis",
+        "balance",
+        "bowl",
+        "chiller"
+      ],
+      "operations": [
+        {
+          "operation": "mold",
+          "evidence_key": "basis_preparation",
+          "picked": "form",
+          "destination": "mold",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "sup",
+              "ovu"
+            ],
+            "accepted": [
+              "ovu"
+            ]
+          }
+        },
+        {
+          "operation": "weigh",
+          "evidence_key": "basis_preparation",
+          "picked": "basis",
+          "destination": "balance",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 20,
+            "max": 60,
+            "step": 2
+          }
+        },
+        {
+          "operation": "condition",
+          "evidence_key": "melt_record",
+          "picked": "basis",
+          "destination": "bowl",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "mix",
+          "evidence_key": "mixing_record",
+          "picked": null,
+          "destination": "bowl",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "fill",
+          "evidence_key": "cavity_fill",
+          "picked": "bowl",
+          "destination": "mold",
+          "contact_count": 10,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 8,
+            "step": 1
+          }
+        },
+        {
+          "operation": "cool",
+          "evidence_key": "cooling_gate",
+          "picked": "mold",
+          "destination": "chiller",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "inspect",
+          "evidence_key": "unit_evaluation",
+          "picked": null,
+          "destination": "mold",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "archive",
+          "evidence_key": "batch_document",
+          "picked": "mold",
+          "destination": "form",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "fill",
+        "picked": "form",
+        "destination": "mold",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    },
+    "S14-QBD": {
+      "revision": "S14-QBD-draft.1",
+      "module_ids": [
+        "S14"
+      ],
+      "equipment": [
+        "lims",
+        "hsg",
+        "tablet_press",
+        "coating_pan"
+      ],
+      "tool_ids": [
+        "product",
+        "risk",
+        "matrix",
+        "runs",
+        "control"
+      ],
+      "operations": [
+        {
+          "operation": "target",
+          "evidence_key": "qtpp_cqa_map",
+          "picked": "product",
+          "destination": "risk",
+          "contact_count": 0,
+          "input": {
+            "kind": "choice",
+            "choices": [
+              "response",
+              "cosmetic"
+            ],
+            "accepted": [
+              "response"
+            ]
+          }
+        },
+        {
+          "operation": "factors",
+          "evidence_key": "risk_factor_register",
+          "picked": "risk",
+          "destination": "matrix",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "factorial_low",
+          "evidence_key": "doe_design",
+          "picked": "runs",
+          "destination": "matrix",
+          "contact_count": 2,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "factorial_high",
+          "evidence_key": "doe_design",
+          "picked": "runs",
+          "destination": "matrix",
+          "contact_count": 2,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "centre",
+          "evidence_key": "doe_design",
+          "picked": "runs",
+          "destination": "matrix",
+          "contact_count": 3,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "effects",
+          "evidence_key": "model_analysis",
+          "picked": "matrix",
+          "destination": "risk",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        },
+        {
+          "operation": "confirm",
+          "evidence_key": "confirmation_control",
+          "picked": "runs",
+          "destination": "matrix",
+          "contact_count": 0,
+          "input": {
+            "kind": "quantity",
+            "min": 1,
+            "max": 7,
+            "step": 1
+          }
+        },
+        {
+          "operation": "transfer",
+          "evidence_key": "reflection_transfer",
+          "picked": "risk",
+          "destination": "control",
+          "contact_count": 0,
+          "input": {
+            "kind": "none"
+          }
+        }
+      ],
+      "deviation": {
+        "operation": "effects",
+        "picked": "runs",
+        "destination": "matrix",
+        "contact_count": 0,
+        "options": [
+          "continue",
+          "correct"
+        ],
+        "accepted": "correct"
+      }
+    }
+  }
+}

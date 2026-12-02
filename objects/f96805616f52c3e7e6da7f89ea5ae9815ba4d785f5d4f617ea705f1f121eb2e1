@@ -1,0 +1,273 @@
+"""Build the Owner-facing Wave 9 PDF from the checked local evidence."""
+
+import json
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+from PIL import Image as Raster
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_LEFT
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+
+BASE = Path(__file__).resolve().parents[1]
+QA = BASE / 'qa'
+PDF = BASE / 'PharmVR-Laporan-Wave9-2026-11-30.pdf'
+NAVY = colors.HexColor('#173741')
+TEAL = colors.HexColor('#04635D')
+MUTED = colors.HexColor('#4B646C')
+PALE = colors.HexColor('#EAF4F1')
+LINE = colors.HexColor('#CFDEDA')
+AMBER = colors.HexColor('#F9EAC9')
+WHITE = colors.white
+FONT_DIR = Path('C:/Windows/Fonts')
+pdfmetrics.registerFont(TTFont('PharmBody', FONT_DIR / 'arial.ttf'))
+pdfmetrics.registerFont(TTFont('PharmBold', FONT_DIR / 'arialbd.ttf'))
+pdfmetrics.registerFontFamily('PharmBody', normal='PharmBody', bold='PharmBold')
+
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+
+def style(name, font='PharmBody', size=10, leading=15, tint=NAVY, after=0):
+    return ParagraphStyle(name, fontName=font, fontSize=size, leading=leading, textColor=tint,
+                          alignment=TA_LEFT, spaceAfter=after, splitLongWords=False)
+
+
+STYLES = {
+    'label': style('label', 'PharmBold', 9, 12, TEAL, 8),
+    'hero': style('hero', 'PharmBold', 34, 37, NAVY, 14),
+    'heading': style('heading', 'PharmBold', 22, 26, NAVY, 13),
+    'sub': style('sub', 'PharmBold', 12, 17, TEAL, 5),
+    'body': style('body', after=9),
+    'caption': style('caption', size=8.6, leading=12.5, tint=MUTED, after=8),
+    'cell': style('cell', size=9, leading=12.6),
+    'first': style('first', 'PharmBold', 9, 12.6),
+    'col': style('col', 'PharmBold', 8.7, 12, WHITE),
+    'number': style('number', 'PharmBold', 20, 23, TEAL),
+}
+
+
+def p(text, key='body'):
+    return Paragraph(escape(str(text)), STYLES[key])
+
+
+def table(headers, data, widths):
+    header = [p(name, 'col') for name in headers]
+    cells = [[p(value, 'first' if index == 0 else 'cell') for index, value in enumerate(row)] for row in data]
+    result = Table([header, *cells], colWidths=widths, repeatRows=1, hAlign='LEFT')
+    result.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), NAVY),
+        ('ROWBACKGROUNDS', (0, 1), (-1, -1), [WHITE, PALE]),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 9), ('RIGHTPADDING', (0, 0), (-1, -1), 9),
+        ('TOPPADDING', (0, 0), (-1, -1), 7), ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+        ('LINEBELOW', (0, -1), (-1, -1), .5, LINE),
+    ]))
+    return result
+
+
+def banner(head, body):
+    result = Table([[p(head, 'sub')], [p(body, 'cell')]], colWidths=[503], hAlign='LEFT')
+    result.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, -1), AMBER),
+        ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+        ('LEFTPADDING', (0, 0), (-1, -1), 12),
+        ('RIGHTPADDING', (0, 0), (-1, -1), 12),
+        ('TOPPADDING', (0, 0), (-1, 0), 9), ('BOTTOMPADDING', (0, -1), (-1, -1), 11),
+    ]))
+    return result
+
+
+def heading(tiny, text):
+    return [p(tiny, 'label'), p(text, 'heading')]
+
+
+def picture(path, width, height_limit):
+    with Raster.open(path) as src:
+        src_w, src_h = src.size
+    ratio = min(width / src_w, height_limit / src_h)
+    return Image(str(path), width=src_w*ratio, height=src_h*ratio, hAlign='LEFT')
+
+
+def footer(canvas, doc):
+    canvas.setStrokeColor(LINE)
+    canvas.line(46, 43, A4[0] - 46, 43)
+    canvas.setFillColor(MUTED)
+    canvas.setFont('PharmBody', 8)
+    canvas.drawString(46, 29, 'PharmVR · R&D Industri · Wave 9')
+    canvas.drawRightString(A4[0] - 46, 29, f'30 November 2026  |  {doc.page}')
+
+
+def main():
+    data = read(QA / 'W9-report-data.json')
+    apk = read(BASE / 'student-app/STUDENT-WAVE9-ANDROID-APK.json')
+    compiled_path = QA / 'W9-COMPILED-WORKBENCH.json'
+    compiled = read(compiled_path) if compiled_path.is_file() else {}
+    stage = read(QA / 'W9-STG01-POST-ROLLBACK-HTTPS.json')
+    release = read(BASE / 'release/d/STG01-SAFE-OUTCOME.json')
+    assert stage['public_parent_verified'] and not stage['private_gate_observed']
+    assert release['owner_terminal'][-1]['reason'] == 'HTTPS_SMOKE_200;ROLLED_BACK'
+    devices = read(QA / 'W9-XR-DEVICE-RESULT.json')
+    ready = [row['observations']['fixtureReadyMs'] for row in devices['evidence']]
+    frame = [row['observations']['p95FrameTimeMs'] for row in devices['evidence']]
+    path = apk.get('artifact', {})
+    if not isinstance(path, dict):
+        path = {}
+    apk_hash = apk.get('apk_sha256') or apk.get('sha256') or path.get('sha256')
+    if not apk_hash:
+        import hashlib
+        apk_hash = hashlib.sha256((BASE / 'student-app/PharmVR-Student-Android-Wave9-Staging-build13.apk').read_bytes()).hexdigest()
+    n = data['counts']
+    counters = Table([
+        [p(str(n['focus']) + '/33', 'number'), p(str(n['verifiedPairs']) + '/100', 'number'), p('18/18', 'number')],
+        [p('Kriteria S01-S07', 'cell'), p('Hubungan kriteria-kasus', 'cell'), p('Skenario Practice', 'cell')],
+    ], colWidths=[167, 169, 167], hAlign='LEFT')
+    counters.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, -1), PALE), ('TOPPADDING', (0, 0), (-1, 0), 11),
+        ('BOTTOMPADDING', (0, 1), (-1, 1), 12), ('LEFTPADDING', (0, 0), (-1, -1), 12),
+        ('LINEAFTER', (0, 0), (1, -1), 4, WHITE), ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+    ]))
+
+    story = [
+        p('LAPORAN OWNER  |  30 NOVEMBER 2026', 'label'),
+        p('PharmVR Wave 9', 'hero'),
+        p('Pengembangan R&D industri dan integrasi pembelajaran OBE', 'heading'),
+        p('S01-S07 mempunyai jalur bukti penilaian teknis yang teruji pada Laravel dan MariaDB lokal. '
+          'Practice tetap mencakup seluruh 14 Sub-CPMK dan 108 operasi di 18 skenario. Model, pembacaan, kondisi '
+          'dan sampel yang ditambah pada gelombang ini berstatus simulasi latihan.'),
+        counters, Spacer(1, 16),
+        banner('STG-01 kembali ke konfigurasi awal',
+               'Transport berhasil. Uji HTTPS setelah pemasangan kandidat Wave 7 gagal dan memicu rollback. '
+               'Lobby, Factory, dan Learning Gallery cocok dengan baseline publik. Preview privat belum aktif.'),
+        Spacer(1, 16),
+        p('Hasil yang bisa ditinjau', 'sub'),
+        table(['Artefak', 'Cakupan'], [
+            ['Master Excel', 'RPS asli, 14 modul, 72 kriteria, 80 definisi bukti, 100 hubungan, 41 alat dan empat mode perangkat.'],
+            ['Kandidat lokal', 'Learning XR, Assessment XR dan Student Web dengan manifest isi. Preview lokal memakai akun latihan.'],
+            ['APK Android', 'Student build 13, paket debug staging dan panduan uji fisik.'],
+            ['ZIP bukti', 'RPS sumber, laporan, workbook, perubahan sumber, hasil uji dan catatan rollback aman.'],
+        ], [118, 385]),
+        Spacer(1, 10),
+        p('Staging lintas produk', 'sub'),
+        p('STG-02, STG-03, dan production tetap HOLD. Nilai akademik resmi tetap OFF. Seluruh klaim teknis '
+          'dibatasi oleh build, versi skenario, lingkungan uji, dan hasil yang tercantum pada bukti.'),
+        PageBreak(),
+        *heading('PEMBELAJARAN R&D', 'Penyempurnaan S01-S07'),
+        table(['Modul', 'Alur yang dapat dicoba', 'Ruang lingkup bukti'], [
+            ['S01 · Formulasi', 'Ambil wadah, baca label/COA, tara dan timbang. Catat fungsi bahan dan hubungan formula dengan proses.',
+             '3 kriteria. Identitas dan massa merujuk catatan kasus sintetis.'],
+            ['S02 · Kompatibilitas', 'Bandingkan API-API, API-eksipien, dan bahan pengemas. Catat mekanisme dan mitigasi.',
+             '5 kriteria. Data pembanding sintetis. Pertimbangan peserta ditampilkan di tinjauan dosen.'],
+            ['S03 · Serbuk', 'Pulvis dan pulveres, tara, campur, bagi dan beri etiket. Bandingkan porsi dan jelaskan homogenitas.',
+             '5 kriteria. Pemilihan IBC teruji di workbench. Telaah metode homogenitas masih terbuka.'],
+            ['S04 · Ukuran partikel', 'Bedakan rotor mill dan ayakan. Pilih bukaan dan cek guard, jalankan dan periksa fraksi.',
+             '5 kriteria. Pembacaan distribusi contoh latihan.'],
+            ['S05 · Granulasi', 'Jalur basah menelusuri alikuot. Jalur kering memperlihatkan rol dan pita. Kempa langsung memakai cabang serbuk pembanding.',
+             '5 kriteria. Siklus kempa langsung tersendiri dan transfer otomatis lot antarmesin masih terbuka.'],
+            ['S06 · Evaluasi', 'Sifat alir, densitas curah/ketuk, distribusi ukuran, kadar air/LOD. Bandingkan serbuk dan granul.',
+             '5 kriteria. Empat metode dan delapan pembacaan. Pengulangan mengikuti metode dan kejadian kasus.'],
+            ['S07 · Tablet', 'Final mixing dan pengisian, tooling, kompresi, ejeksi, IPC, capping, serta sticking.',
+             '5 kriteria. Uji cutaway, perubahan setelan, guard dan START/STOP pada meja simulasi.'],
+        ], [110, 229, 164]),
+        Spacer(1, 14),
+        p('Artefak QA XR', 'sub'),
+        p('W9-XR-activity-object-browser-result.json memuat penyelesaian 18 skenario Practice. '
+          'W9-XR-DEVICE-RESULT-PRESS-ARM.json mencatat setelan dan interlock tablet press. '
+          'W9-XR-SOURCE-PROOF.json mengikat hasil ke sumber.', 'caption'),
+        PageBreak(),
+        *heading('PENILAIAN & OBE', 'Bukti per kriteria dan tinjauan'),
+        p(f'MariaDB membuktikan {n["focus"]} kriteria fokus pada {n["wave9Pairs"]} hubungan di delapan kasus. '
+          f'Dengan delapan hubungan yang dipertahankan dari Wave 8, {n["verifiedPairs"]} hubungan dan '
+          f'{n["verifiedCriteria"]} kriteria unik memiliki bukti teknis. {n["openPairs"]} hubungan masih terbuka.'),
+        table(['Permukaan', 'Bukti yang tersedia'], [
+            ['Assessment XR', 'Operasi objek 3D dan checkpoint server. Catatan operator memiliki versi sendiri serta rujukan ke lot, kasus, operasi dan pengamatan yang sah.'],
+            ['Kontrol S06', 'Label penerimaan salah menahan pembacaan. Koreksi tercatat dan membuka hasil. Label pertama yang cocok dapat dilanjutkan langsung.'],
+            ['Dosen pengampu', 'Ringkasan bukti bertipe, alasan peserta, dasar evaluasi draf dan pemeriksaan cakupan dosen.'],
+            ['Student Web dan Android', 'Hasil sendiri dari respons MariaDB. S02 memperlihatkan lima bukti teknis; poin tetap kosong.'],
+            ['Nilai resmi', 'Status OFF. Bobot produk 100%, S06 produk 8%, S06 RPS asli 7,5%. Hubungan CPL-CPMK menunggu validasi pengampu.'],
+        ], [144, 359]),
+        Spacer(1, 13),
+        p('Verifikasi lintas aplikasi', 'sub'),
+        p('Chrome terkompilasi membuktikan login Student, pemindahan sesi sah dan pemisahan Learning dan Assessment. '
+          'Uji memulihkan checkpoint S07 dan catatan S02 setelah muat ulang, serta menyimpan catatan kedua kasus.'
+          if compiled.get('status') == 'PASS' else
+          'Login Student, pemindahan sesi ke Learning dan Assessment, operasi S07 serta checkpoint server terlihat pada '
+          'uji Chrome. Bukti penyimpanan dari Laravel dan MariaDB sudah tersedia. Lihat status uji terkompilasi di ZIP.'),
+        p('Tanda terima utama: W9-operator-evidence-native-result.json, W9-receipt-faculty-result.json, '
+          'W9-criterion-case-matrix.json dan STUDENT-WAVE9-TYPED-READBACK.json.', 'caption'),
+        Spacer(1, 6),
+        p('Interpretasi bukti', 'sub'),
+        p('Jalur teknis menunjukkan asal data, identitas percobaan dan fakta yang dicatat. Kelayakan rubrik, '
+          'batas penerimaan mutu, kombinasi poin otomatis dan review akademik masih memerlukan pengesahan.'),
+        PageBreak(),
+        *heading('MESIN & PERANGKAT', 'Mekanisme, kontrol dan respons'),
+        p('Sepuluh kartu edukasi telah terhubung pada Learning. Perbaikan mesin memakai bagian dan alur yang '
+          'bisa dioperasikan. Tablet press memperlihatkan feeder, perkakas dan putaran, serta contoh respons capping dan '
+          'sticking. FBD mempertahankan bagian dan aliran udara. Alat densitas dapat jeda dalam Cardboard lalu melanjutkan '
+          'siklus yang sama di layar sentuh.'),
+        table(['Mode', 'Cakupan yang lulus lokal', 'Validasi fisik'], [
+            ['Desktop', '18 alur Practice di Chrome, termasuk S08 capsule filler dan latihan tablet press.', 'Chrome lokal. Regresi Edge dan kenyamanan pengguna masih terbuka.'],
+            ['Android sentuh', 'Seret S01 lanskap dan jalur koreksi S13 dalam emulasi.', 'HP fisik belum diuji.'],
+            ['Android Cardboard', 'Render dua mata, sensor dan dwell S13 serta FBD dan alat densitas.', 'Visor dan sensor fisik belum diuji.'],
+            ['Meta Quest 3', 'Ray, grip, lepas dan progres pada jalur XR5 dengan controller emulasi.', 'Quest 3 serta compositor native belum diuji.'],
+        ], [105, 248, 150]),
+        Spacer(1, 10),
+        p(f'Sampel lokal 36 frame per pengukuran. Siap interaksi {min(ready)/1000:.2f}-{max(ready)/1000:.2f} detik, '
+          f'p95 frame {min(frame):.1f}-{max(frame):.1f} ms, heap JavaScript 13-21 MiB. '
+          'Metrik berasal dari fixture Chrome. Bundle mempertahankan peringatan ukuran chunk di atas 700 kB.', 'caption'),
+        p('Pengembangan S08-S14 berjalan', 'sub'),
+        p('S08 mendapat mekanisme pisah, isi dan tutup kapsul. S09-S14 mendapat lembar pembacaan yang terkait kasus '
+          'pada QC, penyalutan film/gula dan serbuk, disolusi, cetak serta QbD. Algoritma proses dan penerimaan visual '
+          'menyeluruh untuk 41 alat tetap dalam roadmap.'),
+        p('Dasar pengembangan: model dan komponen yang sudah ada, ditambah Kartu Edukasi Wave 8. Referensi mekanisme '
+          'antara lain GEA Pharmaceutical Fluid Bed R&D Processing dan Fitzpatrick Roller Compaction. '
+          'Validasi model OEM, setelan dan respons proses belum disahkan.', 'caption'),
+        Paragraph(
+            '<link href="https://www.gea.com/en/products/dryers-particle-processing/fluid-beds/fluid-bed-rd-processing/" color="#04635D">'
+            'Rujukan GEA</link> · '
+            '<link href="https://www.fitzpatrick-mpt.com/applications/roller-compaction-for-pharmaceutical-manufacturing" color="#04635D">'
+            'Rujukan Fitzpatrick</link>', STYLES['caption']),
+        Table([[picture(QA / 'W9-XR-press-capping.png', 240, 102),
+                picture(QA / 'W9-XR-cardboard-density-paused.png', 240, 102)],
+               [p('Visualisasi capping pada simulasi tablet press', 'caption'),
+                p('Jeda densitas dalam emulasi Cardboard', 'caption')]], colWidths=[251, 252], hAlign='LEFT'),
+        p('APK build 13 · SHA-256 ' + apk_hash, 'caption'),
+        PageBreak(),
+        *heading('RELEASE & ROADMAP', 'STG-01 dan target Wave 14'),
+        banner('Satu percobaan transport telah dipakai',
+               'SCP keluar 0. SSH keluar 1 dengan HTTPS_SMOKE_200;ROLLED_BACK. Pemeriksaan sandi privat dan konfigurasi '
+               'lolos sebelum cutover. Helper mengembalikan konfigurasi awal.'),
+        Spacer(1, 11),
+        table(['Pemeriksaan', 'Hasil'], [
+            ['Lobby, Factory, Gallery', 'HTTPS 200. Hash keempat berkas publik yang diperiksa sesuai baseline.'],
+            ['Preview Learning privat', 'Setelah rollback, rute mengembalikan halaman publik yang sama. Aset privat kandidat 404.'],
+            ['Reviewer', 'Rute setelah rollback hanya mengembalikan halaman publik. Pemisahan reviewer berhasil pada fixture lokal; akses live belum diterima.'],
+            ['Akar kegagalan', 'Tiga calon pemeriksaan HTTP 200: halaman privat, aset JS privat, atau Gallery. Helper tidak menyimpan baris gagal atau kode aktualnya.'],
+            ['Tindak lanjut terarah', 'Cocokkan log aman tiga rute, klasifikasi header dan status konfigurasi dengan percobaan yang sudah terjadi. Rilis lama memiliki penanda satu kali pakai.'],
+        ], [145, 358]),
+        Spacer(1, 13),
+        table(['Tahap', 'Target penerimaan berikutnya'], [
+            ['Wave 10', 'S08-S14 dan penyempurnaan mesin sesuai kasus dan metode.'],
+            ['Wave 11', 'Tutup 49 hubungan tersisa, integrasikan tinjauan skor draf dan dashboard OBE.'],
+            ['Wave 12', 'Integrasi produk dan staging bertahap setelah diagnosis serta izin.'],
+            ['Wave 13', 'Validasi akademik, ilmiah dan OEM. Uji perangkat nyata dan kesetaraan.'],
+            ['Wave 14', 'Perbaikan, regresi, dan Final Release Candidate.'],
+        ], [99, 404]),
+        Spacer(1, 10),
+        p('Bukti staging ada pada STG01-SAFE-OUTCOME.json, STG01-SMOKE-DIAGNOSIS.md dan '
+          'W9-STG01-POST-ROLLBACK-HTTPS.json. Tanda terima aktivasi belum tersedia.', 'caption'),
+    ]
+    doc = SimpleDocTemplate(str(PDF), pagesize=A4, topMargin=46, bottomMargin=57, leftMargin=40,
+                            rightMargin=40, title='PharmVR Wave 9', author='PharmVR')
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+    print(PDF)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,36 @@
+# Mesin dan eksperimen QbD Wave 11
+
+Wave 11 menambahkan inspeksi langsung pada model mesin di meja Practice. Peserta dapat memilih bagian di geometri, memutar model, membaca fungsi komponen dan setelan yang sudah terekam, lalu kembali ke urutan kerja semula. Demo satu siklus press dan turret kapsul tersedia di inspeksi. Bukti teknis membedakan pemilihan komponen, pengoperasian alat, perhitungan simulasi, dan validasi metode.
+
+| Peralatan prioritas | Perubahan yang tampak dan dapat ditelusuri |
+| --- | --- |
+| Tablet press | Meja 12 die, poros pengumpan berbilah, punch berlawanan, rol, pelindung dan pengarah ejeksi. Demo menunjukkan urutan kompresi dan ejeksi. HMI menampilkan tekanan model setelah tercatat. |
+| Pengisi kapsul | Model semiotomatis memperlihatkan sepatu vakum, cincin, rel transfer, auger dan kepala penutup. Model otomatis memperlihatkan orienter, segmen turret, pin dosis dan ejeksi. Kedua konfigurasi dapat difokuskan terpisah. |
+| Pan film dan pan gula | Inspeksi membedakan drum berpori, manifold gun, indikator kondisi dan jalur udara dari pan miring dan corong sirup. Putaran pan dan aliran semprot tetap terhubung ke keadaan latihan. |
+| Fluid-bed coater | Titik pemantauan beda tekanan, distributor, insert Wurster, nosel bawah dan filter dapat dipilih. Lintasan inti masuk insert, kembali melalui anulus, dan menerima lapisan. |
+| Spray dryer | Pompa peristaltik berputar saat atomisasi. Peserta menelusuri nosel, ruang pengering, probe suhu keluar, siklon dan penampung. Droplet menyusut sepanjang jalur terpisah dari gas buang. |
+| Disolusi | Manifold tiga kanula turun saat pengambilan alikuot. Kepala penggerak, bak termal, dayung dan kanula dapat difokuskan bersama pembacaan metode yang sudah tercatat. |
+| Cetak suppositoria dan ovula | Dua bentuk cetakan memiliki pin dan pengunci, rongga serta baki demoulding. Inspeksi bejana menelusuri jaket, pengaduk dan katup, sedangkan chiller menampilkan rel, sensor dan bagian pendingin. |
+
+Inspeksi memberi bentuk visual dan hubungan bagian untuk modeling. Kontrol putar dan pemilihan komponen mendukung kajian kendali peserta. Perubahan alat dan catatan operasi memberi materi bagi diskusi, artikulasi dan refleksi. Pengaruh terhadap konstruk CAMIL memerlukan instrumen penelitian yang disahkan. Geometri dan penjelasan teknis masih memerlukan penilaian OEM dan pengampu. [Register pembanding OEM dan metode](W10-MACHINE-EDUCATION.json) · [Dasar teknis alat prioritas](W10-S08-S14-MESIN-DAN-METODE.md)
+
+## Eksperimen Practice S14
+
+Tablet IR model menjadi pilihan awal. Granul dan kapsul pembanding menyediakan faktor, satuan dan profil respons yang berbeda, masing-masing dalam dua rentang. Rangkaian tetap empat titik faktorial, tiga ulangan pusat, dan satu konfirmasi dengan identitas sendiri. Nomor run, sidik percobaan, sediaan, rentang dan koordinat faktor membentuk masukan fungsi respons deterministik. Sesi yang dilanjutkan menghasilkan nilai yang dapat direkonstruksi dari catatan.
+
+Empat titik faktorial menentukan intersep serta efek A, B dan A×B pada model linier berkode. Tiga titik pusat mengestimasi variasi ulangan dan selisih pusat terhadap rerata faktorial. Tujuh pilihan konfirmasi menentukan koordinat A–B di dalam rentang. Pengukuran C1 dihitung melalui lintasan respons sintetis tersendiri dan memakai identitas ulangan yang berbeda dari R1–R7. Lembar latihan dan plot 3D menampilkan prediksi, hasil pengukuran, residual dan konteks variasi pusat. Jika simpangan baku pusat bernilai nol, rasio residual terhadap variasi tidak ditampilkan. Checkpoint historis mempertahankan nilai terdahulu dan menandai revisi saat membandingkannya dengan konfirmasi Wave 11. [NIST pemilihan dan pengodean variabel](https://www.itl.nist.gov/div898/handbook/pri/section3/pri32.htm) · [NIST ulangan pusat dan konfirmasi](https://www.itl.nist.gov/div898/handbook/pri/section5/pri5999.htm)
+
+Komponen respons, kemiringan, interaksi, kelengkungan dan gangguan adalah parameter latihan. Validasi lanjutan memerlukan hasil eksperimen yang disetujui, definisi respons, rentang faktor, protokol pengulangan, dan dasar interpretasi ketidakpastian. Pengujian Wave 11 mencakup 18 kombinasi, reproduksibilitas, residual positif/negatif, penanganan HOLD, kompatibilitas checkpoint dan pengujian independensi terhadap fit yang sengaja digeser. Definisi sumber Assessment tetap mengikuti revisi kanoniknya. [Bukti kalkulasi QbD](../qa/W11-QBD-PRACTICE.json)
+
+## Cakupan bukti perangkat
+
+| Mode | Skenario dan aksi teramati | Status perangkat fisik |
+| --- | --- | --- |
+| Desktop/Laptop | 12 konfigurasi pada sembilan skenario. Pilih bagian pada model, putar, kembali ke meja, dan putar demo pada press/turret. S14 menyelesaikan delapan operasi Practice dan mencatat delapan identitas eksperimen. | Chrome lokal diuji. |
+| Android Touchscreen | Emulasi sentuh potret untuk cetakan ovula dan lanskap untuk fluid-bed coater. Pilih bagian langsung, putar, dan tampilkan keterangan berukuran 11–13 px. | Menunggu HP fisik dan uji APK. |
+| Android Cardboard | Emulasi sensor dan dua viewport. Tatapan membuka cetakan ovula, memfokuskan rongga, kembali ke Practice, lalu menetapkan cetakan dan mempertahankan progres saat kembali potret. | Menunggu HP dan viewer fisik. |
+| WebXR, jalur menuju Meta Quest 3 | Emulasi pengendali XR5 memfokuskan turret otomatis, menutup inspeksi, menjalankan pembanding tanpa progres, kemudian merekam pilihan cangkang dengan grip/release. Percobaan awal kehabisan waktu menunggu ray. Fixture lanjutan menyelaraskan sinar dengan posisi scene dan memeriksa hover sebelum select. | Menunggu Meta Quest 3, pelacakan pengendali, dan compositor asli. |
+
+[Bukti model dan browser](../qa/W11-XR-MECHANISMS.json) · [Bukti emulasi adapter](../qa/W11-XR-DEVICE-MECHANISMS.json) · [Percobaan perangkat awal](../qa/W11-XR-DEVICE-MECHANISMS-FIRST.json)
+
+Tracker mempertahankan 41 peralatan, 41 kartu, dan 15 gerbang mutu. Dua puluh enam alat memiliki bukti operasi teknis dengan batas skenario, mode dan perangkat yang dicatat. Lima belas belum memiliki bukti operasi langsung yang cocok dalam paket ini. Fokus komponen Wave 11 teruji pada 11 alat dan 12 konfigurasi. Verifikasi empat mode pada setiap alat, validasi ilmiah, penerimaan Owner, serta uji perangkat fisik tetap terbuka. [Tracker peralatan dan sumber](W11-TRACKER-41-ALAT.json)

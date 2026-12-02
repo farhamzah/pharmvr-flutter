@@ -1,0 +1,18 @@
+@extends('admin.auth.layout')
+@section('auth-title', __('studio_ux.verify_title'))
+@section('auth-step','2')
+@section('auth-content')
+@php($recovery=request()->query('method')==='recovery')
+<div class="phvr-eyebrow">{{ __('studio_ux.account_checked') }}</div><h1 id="auth-heading">{{ $recovery?__('studio_ux.recovery_title'):__('studio_ux.verify_title') }}</h1>
+<p id="factor-help" class="phvr-auth-lead">{{ $recovery?__('studio_ux.recovery_help'):__('studio_ux.totp_help') }}</p>
+@if($errors->any())<div id="auth-error" class="phvr-error" role="alert"><strong>{{ __('studio_ux.verification_error') }}</strong>{{ $errors->first() }}</div>@endif
+<form method="POST" action="{{ route('admin.mfa.verify') }}">@csrf<input type="hidden" name="method" value="{{ $recovery?'recovery':'totp' }}">
+<label for="code">{{ $recovery?__('studio_ux.recovery_label'):__('studio_ux.totp_label') }}</label>
+<input id="code" name="code" type="password" class="{{ $recovery?'':'phvr-otp' }}" autocomplete="{{ $recovery?'off':'one-time-code' }}" inputmode="{{ $recovery?'text':'numeric' }}" autocapitalize="none" spellcheck="false" minlength="{{ $recovery?32:6 }}" maxlength="{{ $recovery?32:6 }}" pattern="{{ $recovery?'[a-f0-9]{32}':'[0-9]{6}' }}" required autofocus aria-describedby="factor-help factor-note{{ $errors->any()?' auth-error':'' }}" @if($errors->any())aria-invalid="true"@endif>
+<p id="factor-note" class="phvr-field-help">{{ $recovery?__('studio_ux.recovery_note'):__('studio_ux.totp_note') }}</p>
+<button class="phvr-submit" type="submit">{{ __('studio_ux.verify_enter') }}</button>
+</form>
+<a class="phvr-auth-link" href="{{ route('admin.mfa.show',$recovery?[]:['method'=>'recovery']) }}">{{ $recovery?__('studio_ux.use_authenticator'):__('studio_ux.use_recovery') }}</a>
+<details><summary>{{ __('studio_ux.factor_assistance') }}</summary><p>{{ __('studio_ux.factor_assistance_help') }}</p></details>
+<form class="phvr-cancel" method="POST" action="{{ route('admin.logout') }}">@csrf<button class="phvr-secondary" type="submit">{{ __('studio_ux.back_to_login') }}</button></form>
+@endsection

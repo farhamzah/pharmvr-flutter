@@ -1,0 +1,38 @@
+<?php
+
+namespace App\Http\Controllers\Admin\Cms;
+
+use App\Http\Controllers\Controller;
+use App\Models\Cms\Entry;
+use App\Policies\Cms\CmsCapabilityPolicy;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\Request;
+
+final class DashboardController extends Controller
+{
+    public function __invoke(Request $request, CmsCapabilityPolicy $policy): View
+    {
+        $hero = null;
+        $apks = [];
+        $actor = (int) $request->user()->id;
+        foreach (Entry::whereNull('archived_at')->where(fn ($q) => $q->where('key', 'home')->orWhere('kind', 'android_release_metadata'))->get() as $entry) {
+            $can = true;
+            foreach (['id', 'en'] as $locale) {
+                if (! array_filter(['site.edit', 'site.review', 'site.publish'], fn ($p) => $policy->allows($actor, $p, $entry->id, $locale))) {
+                    $can = false;
+                }
+            }
+            if (! $can) {
+                continue;
+            }
+            if ($entry->key === 'home' && $entry->kind === 'page') {
+                $hero = $entry->id;
+            }
+            if ($entry->kind === 'android_release_metadata' && in_array($request->user()->role, ['admin', 'super_admin'], true) && $policy->allows($actor, 'site.edit', $entry->id, 'id') && $policy->allows($actor, 'site.edit', $entry->id, 'en')) {
+                $apks[] = $entry->id;
+            }
+        }
+
+        return view('admin.cms.dashboard', compact('hero', 'apks'));
+    }
+}

@@ -1,0 +1,98 @@
+"""Bind the W11 backend-owned source and evidence to the sealed Wave 10 backend."""
+
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+
+
+ROOT = Path(__file__).resolve().parents[1]
+QA = ROOT / "qa"
+PARENT = ROOT.parent.parent / "PharmVR-P1-Wave10-20261130" / "backend-main"
+SERVICE_DIR = "app/app/Services/RndPilot/"
+OWNED = [
+    *[SERVICE_DIR + name + ".php" for name in (
+        "CriterionDraftCatalog", "DraftRubricPolicy", "DraftRubricChecks", "DraftObeScoring", "DraftObeDashboard",
+        "PilotDraftEvidence", "RndPilotLearning",
+    )],
+    "app/app/Http/Controllers/Api/V1/Progress/DraftObeController.php",
+    "app/app/Http/Controllers/Teaching/TeachingController.php",
+    "app/config/rnd_pilot.php", "app/resources/obe/rnd-draft-scoring.v1.php", "app/routes/api.php", "app/routes/web.php",
+]
+FROZEN = ["app/resources/obe/rnd-draft-criteria.v1.json", "app/resources/obe/rnd-object-actions.v1.json"]
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def write(path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def seal():
+    native = read(QA / "W11-native-result.json")
+    performance = read(QA / "W11-performance-result.json")
+    catalog = read(QA / "W11-draft-scoring-catalog.json")
+    assert native["status"] == "PASS_W11_LARAVEL_MARIADB"
+    assert (native["criteria_count"], native["pair_count"]) == (72, 100)
+    assert performance["status"] == "PASS_W11_INDEPENDENT_SYNTHETIC_EXPECTATIONS"
+    assert {row["level"] for row in performance["objective_levels"]} == set(range(5))
+    assert len(performance["edges"]) == 16
+    for frozen in FROZEN:
+        assert digest(ROOT / frozen) == digest(PARENT / frozen)
+    assert catalog["catalog_source_sha256"] == digest(ROOT / FROZEN[0])
+    assert catalog["policy_source_sha256"] == digest(ROOT / "app/resources/obe/rnd-draft-scoring.v1.php")
+    methods = Counter(row["method"] for row in catalog["rules"].values())
+    assert methods == {"DETERMINISTIC_CANDIDATE": 34, "HYBRID_CANDIDATE": 32, "HUMAN_REVIEW": 6}
+    frozen = read(PARENT / FROZEN[0])["criteria"]
+    assert set(catalog["rules"]) == set(frozen)
+    for key, row in catalog["rules"].items():
+        assert row["descriptor_levels"] == list(frozen[key]["descriptor_levels_draft"].values())
+        assert row["maximum_points"] == frozen[key]["maximum_points_locked"]
+        assert row["linked_case_revisions"] == frozen[key]["linked_case_revisions"]
+    for actor, binding in native["data_sha256"].items():
+        assert binding == digest(QA / f"W11-own-{actor}-raw.json")
+    wire = read(QA / "W11-wire-live-receipt.json")
+    for binding in wire.values():
+        assert binding["sha256"] == digest(QA / binding["path"])
+    lint = []
+    for path in [*OWNED, "qa/bootstrap.php", "qa/W11-export-policy.php", "qa/W11-performance.php"]:
+        result = subprocess.run(["php", "-l", str(ROOT / path)], check=True, capture_output=True, text=True)
+        assert "No syntax errors detected" in result.stdout
+        lint.append(path)
+    leaf_map = [
+        {"path": path, "preimage_sha256": digest(PARENT / path) if (PARENT / path).is_file() else None,
+         "sha256": digest(ROOT / path)}
+        for path in sorted(OWNED)
+    ]
+    assert all(row["preimage_sha256"] != row["sha256"] for row in leaf_map)
+    evidence = [
+        "W11-native.py", "W11-native-result.json", "W11-performance.php", "W11-expected-performance.json",
+        "W11-performance-result.json", "W11-own-student-raw.json", "W11-own-teacher-raw.json", "W11-own-empty-raw.json",
+        "W11-draft-scoring-catalog.json", "W11-export-policy.php", "W11-ASSESSMENT-OBE.md",
+        "W11-capture-wire.py", "W11-wire-live-receipt.json", "W11-wire-live-student.json", "W11-wire-live-teacher.json",
+        "W11-seal-backend.py", "bootstrap.php",
+    ]
+    manifest = ROOT / "W11-BACKEND-MANIFEST.json"
+    write(manifest, {
+        "status": "PASS_W11_LOCAL_DRAFT_ASSESSMENT_AND_OBE",
+        "source_parent_manifest_sha256": digest(PARENT / "W10-BACKEND-MANIFEST.json"),
+        "application_delta": leaf_map,
+        "application_delta_sha256": sha256(json.dumps(leaf_map, separators=(",", ":")).encode()).hexdigest(),
+        "frozen": [{"path": path, "sha256": digest(ROOT / path)} for path in FROZEN],
+        "php_lint_pass": lint,
+        "qa": [{"path": "qa/" + name, "sha256": digest(QA / name)} for name in evidence],
+        "criteria_count": 72, "pair_count": 100, "methods": dict(methods),
+        "official_grade_available": False, "released_to_staging": False, "released_to_production": False,
+    })
+    print(digest(manifest))
+
+
+if __name__ == "__main__":
+    seal()

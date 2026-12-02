@@ -1,0 +1,38 @@
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),Module=require('node:module');
+const es=require('../xr/node_modules/esbuild');
+const code=es.buildSync({stdin:{contents:"export * from './features/tablet-b03/trial';export * as coating from './features/coating-b05/study';export {coreTrial,additionalCoreTrial} from './features/coating-b05/coreTrial';export {summary} from './features/capsule-b04/experiment'",resolveDir:path.resolve(__dirname,'../xr/src')},bundle:true,write:false,format:'cjs',platform:'node'}).outputFiles[0].text;
+const mdl=new Module(__filename);mdl._compile(code,__filename);const {coreTrial,additionalCoreTrial,replay,summary,coating:a}=mdl.exports;
+const fsq=f=>JSON.parse(fs.readFileSync(path.join(__dirname,f)));
+const base=coreTrial('S07-B05-QA01'),r0=replay(base),src=r0.results.at(-1),neg=[],out=[];
+function guard(n,fn){assert.throws(fn,n);neg.push(n);}
+const snapshot=(o)=>JSON.parse(JSON.stringify(o));
+const selections={normal:{},sticking:{spray:13,air:30},picking:{spray:10,rpm:22},spray_drying:{spray:3,atom:2.6,air:65},roughness:{atom:.8},bridging:{spray:10,atom:2.6},warna:{rpm:7},gula:{}};
+for(const [scenario,settings] of Object.entries(selections)){
+ const log=snapshot(base),state=()=>replay(log),get=()=>state().coating.runs.at(-1);
+ function send(request){const child={...log,events:[...log.events,{id:'S10-'+log.events.length,kind:'coating',request}]};let s=replay(child);assert.deepEqual(s,replay(snapshot(child)));log.events=child.events;return s;}
+ const sugar=scenario==='gula',plan={source:src.id,count:sugar?650:1600,machine:sugar?'SLC-8':'BFC5-D1-div',density:.55,lot:'CT-01',note:'Trial komparatif lapisan',clean:true,suitable:true,identity:true};
+ if(scenario==='normal'){for(const p of [{...plan,count:20},{...plan,count:100000},{...plan,clean:false},{...plan,density:0},{...plan,source:'ASING'}])guard('muatan/identitas',()=>send({act:'load',plan:p}));
+ send({act:'allocate',source:src.id,purpose:'Retain',count:4});}
+ send({act:'load',plan});const id=get().id,q=(act,fields={})=>send({act,run:id,...fields});const stages=[];
+ for(let i=0;i<a.layers[get().method].length;i++){
+  const r=get(),weight=a.target(r);if(i===0&&scenario==='normal'){guard('ukuran fase keliru',()=>q('prepare',{weighed:weight-1,lot:'F01',agitated:true}));guard('belum dicampurkan',()=>q('dry'));}
+  q('prepare',{weighed:weight,lot:'LAYER-'+i,agitated:true});q('apply',{control:{...a.standard,...(i===0?settings:{})}});const v=get().history[i];if(i===0&&!['normal','gula'].includes(scenario))assert(v.defects.includes(scenario),scenario);
+  if(i===1&&!sugar)assert.deepEqual(v.defects,[]);
+  q('distribute');let steps=0;while(get().phase==='distributed'){q('dry');assert(++steps<20);}
+  stages.push({name:v.stage,applied:v.liquid,dry:v.deposited,dryingIntervals:steps,findings:v.defects});
+ }
+ if(!['normal','gula'].includes(scenario)){guard('investigasi wajib',()=>q('unload'));q('investigate',{note:'Parameter siklus kedua dikoreksi; kohort terdampak tetap dipisahkan.'});}
+ q('unload');guard('bongkar dua kali',()=>q('unload'));const r=get(),t=a.totals(r);assert.equal(t.input,t.deposited+t.evap+t.residue+t.loss);assert.equal(r.history.reduce((v,h)=>v+h.residueSolid+h.lossSolid+h.deposited,0),t.solids);assert.equal(t.wet,0);assert.equal(t.solids+t.solvent,t.input);assert.equal(a.readings(r).length,5);
+ for(const purpose of a.purposes)send({act:'allocate',source:id,purpose,count:3});
+ const samples=state().coating.samples.filter(v=>v.source===id);assert.equal(new Set(samples.map(s=>s.unitStart)).size,4);send({act:'consume',sample:samples[2].id});guard('pakai dua kali',()=>send({act:'consume',sample:samples[2].id}));guard('retain',()=>send({act:'consume',sample:samples[3].id}));
+ const p=a.outputs(state()).find(x=>x.id===id);assert.equal(p.mg+r.rejectMg,r.core+t.deposited);
+ out.push({scenario,source:src.id,core:r.core,count:r.plan.count,reject:r.reject,summary:t,stages,allocations:state().coating.samples,uniformity:a.readings(r),notes:r.notes});
+}
+const tiny=fsq('TRIAL-langsung.json'),ts=replay(tiny),tp=a.outputs(ts).at(-1);guard('inti trial historis terlalu kecil',()=>a.coat(ts,{act:'load',plan:{source:tp.id,count:tp.count,density:.55,machine:'BFC5-D1-div',clean:true,identity:true,suitable:true,note:'Jurnal lama',lot:'LAB'}}));
+const extended=additionalCoreTrial(tiny),after=replay(extended);assert.deepEqual(extended.events.slice(0,tiny.events.length),tiny.events);assert(after.results.at(-1).id!==ts.results.at(-1).id);assert(after.results.at(-1).goodCount>1000);guard('stok trial tambahan habis',()=>additionalCoreTrial(extended));
+const prior=JSON.parse(fs.readFileSync(path.join(__dirname,'../../PharmVR-P1-Wave14-R03-B04-20261201/qa/CONTOH-JURNAL-B04.json')));
+const cap=prior.events.filter(e=>e.kind==='capsule'),legacy=replay(prior),n=snapshot(prior);
+const prep=n.events.find(e=>e.kind==='capsule'&&e.request.action==='prepare');prep.request.plan.sampling='systematic-before-grading-v2';prep.request.plan.fault='pengunci';const place=n.events.findIndex(e=>e.kind==='capsule'&&e.request.action==='collect');
+n.events.splice(place,0,{kind:'capsule',id:'review-v2',request:{action:'investigate',run:n.events[place].request.run,note:'Temuan pengunci dicatat sebelum alokasi.'}});const changed=summary(replay(n).capsules.runs.at(-1));assert(changed.ipcNonconforming>0);assert.equal(changed.apiDoseMg,null);assert.equal(changed.good+changed.reject+changed.ipc,changed.incoming);
+const review={cases:out,negative:neg,legacyCore:{count:tp.count,mg:tp.mg,extendedSource:after.results.at(-1).id,extendedCount:after.results.at(-1).goodCount},legacyCapsule:{events:cap.length,method:summary(legacy.capsules.runs.at(-1)).sampling},samplingV2:changed,official:false};fs.writeFileSync(path.join(__dirname,'S10-DOMAIN.json'),JSON.stringify(review,null,2));console.log(out.length,'cases',neg.length,'refused events',src.goodCount,src.saleable,'mg from B03');
+

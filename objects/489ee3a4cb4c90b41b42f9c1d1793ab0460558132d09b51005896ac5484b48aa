@@ -1,0 +1,58 @@
+"""Capture one real synthetic faculty zero through the Wave 11 learner endpoint."""
+
+from hashlib import sha256
+from importlib.util import module_from_spec, spec_from_file_location
+import json
+from pathlib import Path
+import sys
+from urllib.parse import urlsplit
+from urllib.request import Request
+
+
+QA = Path(__file__).resolve().parent
+spec = spec_from_file_location("w11_native", QA / "W11-native.py")
+native = module_from_spec(spec)
+spec.loader.exec_module(native)
+assert urlsplit(native.BASE).hostname == "127.0.0.1"
+old = native.old
+key = ("S14-R04", "S14-QBD")
+old.authorize_reviewer()
+started_only = "--started-only" in sys.argv[1:]
+if started_only:
+    old.start(key[1], "reviewer_xr")
+else:
+    native.complete(key[1])
+    before = native.pair_rows(old.call(native.TEACHER, "teacher"))[key]
+    assert before["assessment_status"] == "pending_review" and before["draft_points"] is None
+    review = old.call(native.review_path(key[0], before), "teacher", native.reviewer_body(before, 0))
+    assert review["draft_points"] == 0 and review["review_level"] == 0
+    assert review["review_revision"] == 1 and review["evidence_sha256"] == before["evidence_sha256"]
+
+request = Request(native.BASE + native.OWN, headers={
+    "Accept": "application/json", "Authorization": "Bearer " + old.http.TOKENS["student"],
+})
+with old.http.HTTP.open(request, timeout=35) as response:
+    assert response.status == 200 and "no-store" in response.headers["Cache-Control"]
+    raw = response.read()
+payload = json.loads(raw)["data"]
+actual = native.pair_rows(payload)[key]
+if started_only:
+    assert actual["trial_id"] and actual["assessment_status"] == "insufficient_evidence"
+    assert actual["source"]["event_ids"] == [] and actual["draft_points"] is None
+    assert actual["review_allowed"] is False and actual["review_history"] == []
+else:
+    assert actual["assessment_status"] == "scored_draft" and actual["draft_points"] == 0
+    assert actual["review_history"] == review["review_history"]
+assert len(native.pair_rows(payload)) == 100 and payload["aggregate"]["draft_points"] is None
+assert payload["official_grade_available"] is False and payload["viewer_role"] == "student"
+stem = "W11-started-no-events" if started_only else "W11-faculty-zero"
+target = QA / (stem + "-http-student.json")
+target.write_bytes(raw)
+result = json.dumps({
+    "status": "PASS_W11_STARTED_WITHOUT_EVIDENCE_HTTP" if started_only else "PASS_W11_FACULTY_ZERO_HTTP",
+    "criterion": key[0], "scenario": key[1],
+    "draft_points": actual["draft_points"], "aggregate": None,
+    "path": target.name, "sha256": sha256(raw).hexdigest(),
+})
+(QA / (stem + "-result.json")).write_text(result + "\n", encoding="utf-8")
+print(result)

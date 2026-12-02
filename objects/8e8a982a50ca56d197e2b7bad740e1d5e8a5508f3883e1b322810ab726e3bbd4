@@ -1,0 +1,70 @@
+"""Reconcile recorded browser checks and compare the academic and source baselines."""
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+qa = Path(__file__).resolve().parent
+root = qa.parent
+baseline = root.parent / 'PharmVR-P1-Wave14-R03-A-20261201'
+original = baseline / 'qa'
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def save(name, data):
+    (qa / name).write_text(json.dumps(data, indent=2, ensure_ascii=False)+'\n',encoding='utf-8')
+
+def reconcile():
+    stems = ['INTEGRATED-RELEASE','FACILITY','COMPARISON-RUN','CARDBOARD-EMULATION']
+    receipts = {s:read(original/f'R03-A-{s}.json') for s in stems}
+    trusted = read(original/'R03-A-INTEGRITAS.json')
+    pins = {key:v['aggregate'] for key,v in trusted['compiled'].items()}
+    for row in receipts.values():
+        assert row['inputs']==pins
+    initial, facility, comparison, devices = receipts.values()
+    assert initial['status']=='PASS' and len(initial['phases'])==len(set(initial['phases']))==16
+    assert facility['status']=='STOP' and len(facility['phases'])==5
+    assert 'Timeout' in facility['problem'] and comparison['status']=='PASS'
+    assert 'corridor_r02_and_r03_roughly_aligned_in_same_browser' in comparison['phases']
+    assert devices['status']=='PASS'
+    return {'baseline':'R03-A, fungsi lokal diterima terbatas oleh Owner','input_sha256':pins,
+        'integration_checks':16,'integration_basis':'16 nama fase unik pada satu receipt integrasi. 14 records S14 dan enam kriteria ada dalam kasus yang diuji.',
+        'facility_result':'Lima fase selesai pada percobaan yang berakhir STOP sebelum perbandingan koridor. Pemeriksaan koridor lulus pada sesi terpisah dengan empat hash build yang sama.',
+        'emulation':'Satu tindakan masuk/keluar stereo teruji dengan sensor sintetis pada sesi terpisah.',
+        'counting':'Login berulang di beberapa sesi. Jumlah fase fasilitas, login dan uji ulang tidak ditambahkan ke 16 pemeriksaan integrasi.',
+        'receipts':{s:{'sha256':digest(original/f'R03-A-{s}.json'),'status':v['status'],'phases':v['phases']} for s,v in receipts.items()}}
+
+def tree(folder, excluded=()):
+    return {f.relative_to(folder).as_posix():digest(f) for part in folder.iterdir() if part.name not in excluded
+            for f in (part.rglob('*') if part.is_dir() else [part]) if f.is_file()}
+
+def aggregate(entries):
+    text=''.join(f'{value}  {key}\n' for key,value in sorted(entries.items()))
+    return hashlib.sha256(text.encode()).hexdigest()
+
+def verify_source():
+    previous=read(original/'R03-A-INTEGRITAS.json')
+    out={}
+    for key, spec in previous['source'].items():
+        a=tree(baseline/spec['folder'],spec['excluded_top_level'])
+        b=tree(root/spec['folder'],spec['excluded_top_level'])
+        assert aggregate(a)==spec['r03a_direct_aggregate'],key
+        changed=[{'path':p,'before':a.get(p),'after':b.get(p)} for p in sorted(set(a)|set(b)) if a.get(p)!=b.get(p)]
+        out[key]={'before':aggregate(a),'after':aggregate(b),'files_before':len(a),'files_after':len(b),'changes':changed}
+        if key=='laravel': assert not changed
+    for name in ('content','baseline-content'):
+        a,b=tree(baseline/name),tree(root/name)
+        assert a==b
+        out[name]={'files':len(b),'sha256':aggregate(b),'same':True}
+    catalog=Path(previous['academic_files']['batch_training_catalog']['path'])
+    assert digest(root/catalog)==digest(baseline/catalog)
+    out['batch_catalog']={'path':catalog.as_posix(),'same':True,'sha256':digest(root/catalog)}
+    return out
+
+if __name__=='__main__':
+    save('B01-REKONSILIASI-R03-A.json',reconcile())
+    if '--source' in sys.argv:save('B01-INTEGRITAS.json',verify_source())

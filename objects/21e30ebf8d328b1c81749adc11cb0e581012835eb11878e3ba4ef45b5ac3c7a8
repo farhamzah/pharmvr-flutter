@@ -1,0 +1,105 @@
+"""STG-01 follow-up collector. Prepared offline; execution needs specific consent."""
+import datetime,hashlib,json,os,re,stat
+from pathlib import Path
+from stg01_scope_parser import (Node,Unresolved,ROUTES,HOST,parse,contexts,
+    project_route,log_formats,directives)
+
+EDGE='/etc/nginx/sites-enabled/zzzz-phvr-staging-onepass-008.conf'
+PRIVATE='/srv/pharmvr-staging-008/nginx.conf'
+MAIN='/etc/nginx/nginx.conf'
+PINS={EDGE:'4914ff75cda0915257937cef0c790404a8a65dad8148e89d0c05ca21b67f75dc',PRIVATE:'d340c930b3b9e6cb8eacf75e47a0ed415918627a4cfa26f3fc9f8706823da4bb'}
+EXCLUDED=re.compile(r'(?:secret|passwd|htpasswd|password|credential|(?:^|/)private(?:/|$)|\.env(?:$|[./])|\.(?:key|pem|p12|pfx|php|cnf)$)',re.I)
+
+class ConfigReader:
+    def __init__(self):self.cache={};self.meta=[];self.includes=0;self.total=0;self.gaps=[]
+    def read(self,name,include=False):
+        if name in self.cache:return self.cache[name]
+        p=Path(name)
+        if not p.is_absolute()or'..'in p.parts or EXCLUDED.search(name)or not(name.startswith('/etc/nginx/')or name.startswith('/srv/pharmvr-staging-008/')):raise Unresolved('CONFIG_PATH_EXCLUDED')
+        if include:
+            self.includes+=1
+            if self.includes>8:raise Unresolved('CONFIG_INCLUDE_COUNT_BOUND')
+            if not(name.endswith('.conf')or p.name in {'mime.types','fastcgi_params','proxy_params','uwsgi_params','scgi_params'}):raise Unresolved('INCLUDE_NON_NGINX_CONFIG_NAME')
+        link=p.lstat();resolved=p.resolve(strict=True)
+        if not(str(resolved).startswith('/etc/nginx/')or str(resolved).startswith('/srv/pharmvr-staging-008/'))or EXCLUDED.search(str(resolved)):raise Unresolved('CONFIG_CANONICAL_PATH_EXCLUDED')
+        if stat.S_ISLNK(link.st_mode)and link.st_uid!=0:raise Unresolved('CONFIG_SYMLINK_OWNER')
+        s=resolved.lstat();parent=resolved.parent.stat()
+        if not stat.S_ISREG(s.st_mode)or s.st_uid!=0 or s.st_mode&0o022 or s.st_nlink!=1 or not 0<s.st_size<=1048576 or parent.st_uid!=0 or parent.st_mode&0o022:raise Unresolved('CONFIG_CUSTODY_OR_SIZE')
+        self.total+=s.st_size
+        if self.total>4194304:raise Unresolved('CONFIG_TOTAL_BYTES_BOUND')
+        fd=os.open(resolved,os.O_RDONLY|os.O_NOFOLLOW)
+        try:
+            before=os.fstat(fd);raw=os.read(fd,s.st_size+1);after=os.fstat(fd)
+            if (before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns)or len(raw)!=s.st_size or(before.st_dev,before.st_ino)!=(s.st_dev,s.st_ino):raise Unresolved('CONFIG_CHANGED_DURING_READ')
+        finally:os.close(fd)
+        digest=hashlib.sha256(raw).hexdigest()
+        if name in PINS and digest!=PINS[name]:raise Unresolved('FIXED_CONFIG_HASH_DRIFT')
+        try:text=raw.decode('utf-8')
+        except UnicodeError:raise Unresolved('CONFIG_ENCODING_UNSUPPORTED')from None
+        tree=parse(text,name);self.cache[name]=tree;self.meta.append({'path':name,'sha256':digest,'bytes':len(raw),'uid':s.st_uid,'mode':oct(stat.S_IMODE(s.st_mode)),'symlink':stat.S_ISLNK(link.st_mode)})
+        return tree
+    def expanded(self,name,stack=(),include=False):
+        if name in stack:raise Unresolved('CONFIG_INCLUDE_CYCLE')
+        rows=self.read(name,include);result=[]
+        for n in rows:
+            if n.head[0]=='include':
+                if len(n.head)!=2:raise Unresolved('INCLUDE_SHAPE')
+                target=n.head[1]
+                # No glob scan or implicit search tree. Unresolved includes stay visible to inheritance.
+                if re.search(r'[$*?\[\]]',target)or not target.startswith('/'):
+                    result.append(Node(('__unresolved_include__',),None,n.source,n.line));self.gaps.append('STATIC_ABSOLUTE_INCLUDE_REQUIRED');continue
+                try:result+=self.expanded(target,stack+(name,),True)
+                except (Unresolved,OSError):result.append(Node(('__unresolved_include__',),None,n.source,n.line));self.gaps.append('INCLUDE_UNRESOLVED_OR_EXCLUDED')
+            elif n.children is not None:
+                # Expand includes inside the same lexical scope without flattening unrelated blocks.
+                result.append(Node(n.head,self.expand_nodes(n.children,stack+(name,)),n.source,n.line))
+            else:result.append(n)
+        return result
+    def expand_nodes(self,rows,stack):
+        result=[]
+        for n in rows:
+            if n.head[0]=='include':
+                if len(n.head)!=2:raise Unresolved('INCLUDE_SHAPE')
+                value=n.head[1]
+                if not value.startswith('/')or re.search(r'[$*?\[\]]',value):result.append(Node(('__unresolved_include__',),None,n.source,n.line));self.gaps.append('STATIC_ABSOLUTE_INCLUDE_REQUIRED');continue
+                try:result+=self.expanded(value,stack,True)
+                except (Unresolved,OSError):result.append(Node(('__unresolved_include__',),None,n.source,n.line));self.gaps.append('INCLUDE_UNRESOLVED_OR_EXCLUDED')
+            elif n.children is not None:result.append(Node(n.head,self.expand_nodes(n.children,stack),n.source,n.line))
+            else:result.append(n)
+        return result
+
+def log_metadata(row):
+    path=row.get('path')
+    if not path:return
+    if not(path.startswith('/var/log/nginx/')or path.startswith('/srv/pharmvr-staging-008/logs/')):
+        row['path_scope']='OUTSIDE_PREVIOUS_CONTENT_ALLOWLIST_NO_STAT_OR_READ';return
+    row['path_scope']='PREVIOUS_CONTENT_ALLOWLIST_METADATA_ONLY'
+    try:
+        p=Path(path);s=p.lstat();row['metadata']={'regular':stat.S_ISREG(s.st_mode),'symlink':stat.S_ISLNK(s.st_mode),'uid':s.st_uid,'gid':s.st_gid,'mode':oct(stat.S_IMODE(s.st_mode)),'bytes':s.st_size,'mtime_utc':datetime.datetime.fromtimestamp(s.st_mtime,datetime.timezone.utc).isoformat()}
+        if not stat.S_ISREG(s.st_mode)or stat.S_ISLNK(s.st_mode):row['classification']='UNRESOLVED_LOG_NOT_REGULAR_NO_CONTENT_READ'
+    except OSError:row['metadata']={'status':'MISSING_OR_UNREADABLE'}
+
+def collect():
+    out={'status':'STG01_FOLLOWUP_UNRESOLVED','observed_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'scope':'THREE_GET_ROUTES_AUTH_PROXY_AND_LOG_METADATA_ONLY','routes':[],'configs':[],'gaps':[],'network_probes':0,'remote_writes':0,'log_content_bytes_read':0,'credentials_read':0,'nginx_test_reload_or_cutover':0,'STG02':'HOLD','STG03':'HOLD','production':'HOLD','official_score':'OFF'}
+    reader=ConfigReader()
+    try:
+        if os.geteuid()!=0:raise Unresolved('EXPECTED_ROOT_NATIVE_CONTEXT')
+        edge=reader.expanded(EDGE);private=reader.expanded(PRIVATE);main=reader.expanded(MAIN);httpnodes=directives(main,'http')
+        if len(httpnodes)!=1 or httpnodes[0].children is None:raise Unresolved('PUBLIC_PARENT_HTTP_CONTEXT_UNRESOLVED')
+        http=httpnodes[0].children
+        # The separately pinned edge file is selected explicitly; other unresolved HTTP includes
+        # can still invalidate inherited values. No arbitrary virtual host enumeration occurs.
+        formats=log_formats([main,private]);out['routes']=[project_route(edge,private,http,p,formats)for p in ROUTES]
+        for row in out['routes']:
+            for log in row.get('logs',[])+row.get('private_logs',[]):log_metadata(log)
+        if all(r['status']=='STRUCTURAL_SCOPE_MAPPED_NOT_HTTP_PROOF'for r in out['routes']):out['status']='STG01_STRUCTURAL_MAPPING_COMPLETE_NOT_HTTP_OR_CAUSE_PROOF'
+        else:out['gaps'].append('AT_LEAST_ONE_ROUTE_UNRESOLVED')
+    except (Unresolved,OSError,ValueError)as e:
+        out['gaps'].append(str(e)if isinstance(e,Unresolved)else type(e).__name__.upper())
+    finally:
+        out['configs']=reader.meta;out['gaps']=sorted(set(out['gaps']+reader.gaps));out['historical_request_status']='NOT_READ_NO_PROVEN_ATTEMPT_TIMESTAMP';out['root_cause']='NOT_ESTABLISHED_BY_METADATA_ALONE'
+        if out['gaps']:out['status']='STG01_FOLLOWUP_UNRESOLVED'
+    return out
+
+if __name__=='__main__':
+    print(json.dumps(collect(),separators=(',',':')))

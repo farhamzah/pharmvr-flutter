@@ -1,0 +1,95 @@
+@extends('layouts.admin')
+@section('header', __('Student detail'))
+
+@section('content')
+@if($technicalFixture)<aside role="status">DATA UJI TEKNIS SINTETIS. Hasil ini dikecualikan dari agregat resmi dan bukan penilaian akademik, kompetensi, atau bukti penelitian.</aside>@endif
+<div class="mb-7 flex flex-wrap items-start justify-between gap-4">
+    <div>
+        <a href="{{ route('admin.monitoring.progress') }}" class="text-sm font-semibold text-primary">{{ __('← Student progress') }}</a>
+        <h2 class="mt-3 text-2xl font-bold">{{ $user->name }}</h2>
+        <p class="text-sm text-text-secondary">{{ $user->email }} · {{ __(str_replace('_', ' ', ucfirst($user->status ?? __('Unknown status')))) }}</p>
+    </div>
+    <span class="studio-badge">{{ __('Learner record') }}</span>
+</div>
+<div class="space-y-6">
+    <section class="studio-card overflow-hidden">
+        <div class="border-b border-divider px-6 py-5"><h3 class="text-lg font-bold">{{ __('Learning completion') }}</h3><p class="text-sm text-text-secondary">{{ __('Backend progress states. Completion does not establish mastery.') }}</p></div>
+        <div class="overflow-x-auto"><table class="studio-table">
+            <thead><tr><th>{{ __('Module') }}</th><th>{{ __('Pretest') }}</th><th>{{ __('VR stage') }}</th><th>{{ __('Posttest') }}</th><th>{{ __('Overall status') }}</th></tr></thead>
+            <tbody>
+            @forelse($progressRecords as $progress)
+                <tr>
+                    <td class="font-semibold">{{ $progress->trainingModule?->title ?? __('Module unavailable') }}</td>
+                    <td>{{ __(str_replace('_', ' ', ucfirst($progress->pre_test_status ?? __('Not recorded')))) }}</td>
+                    <td>{{ __(str_replace('_', ' ', ucfirst($progress->vr_status ?? __('Not recorded')))) }}</td>
+                    <td>{{ __(str_replace('_', ' ', ucfirst($progress->post_test_status ?? __('Not recorded')))) }}</td>
+                    <td>{{ __(str_replace('_', ' ', ucfirst($progress->status ?? __('Not recorded')))) }} · {{ $progress->completion_percentage ?? 0 }}%</td>
+                </tr>
+            @empty
+                <tr><td colspan="5" class="studio-muted">{{ __('No learning progress recorded.') }}</td></tr>
+            @endforelse
+            </tbody>
+        </table></div>
+    </section>
+    <section class="studio-card overflow-hidden">
+        <div class="border-b border-divider px-6 py-5"><h3 class="text-lg font-bold">{{ __('Assessment attempts and results') }}</h3><p class="text-sm text-text-secondary">{{ $technicalFixture?'Hasil teknis tersimpan; bukan nilai akademik.':__('Official stored result; no frontend pass calculation.') }}</p></div>
+        <div class="overflow-x-auto"><table class="studio-table">
+            <thead><tr><th>{{ __('Assessment') }}</th><th>{{ __('Attempt') }}</th><th>{{ __('Status') }}</th><th>{{ __('Score') }}</th><th>{{ __('Result') }}</th>
+@if(($obeContexts??null)!==null)<th>Kurikulum tersimpan / capaian akademik</th>@endif
+</tr></thead>
+            <tbody>
+            @forelse($assessmentAttempts as $attempt)
+                <tr>
+                    <td>{{ $attempt->assessment?->title ?? __('Assessment unavailable') }}</td>
+                    <td>#{{ $attempt->id }} · {{ $attempt->created_at?->locale(app()->getLocale())->translatedFormat('d M Y') }}</td>
+                    <td>{{ __(str_replace('_', ' ', ucfirst($attempt->status))) }}</td>
+                    <td>{{ $attempt->score === null ? __('Pending') : $attempt->score }}</td>
+                    <td>{{ $attempt->completed_at ? ($attempt->passed ? __('Passed') : __('Not passed')) : __('Pending') }}</td>
+                    @if(($obeContexts??null)!==null)
+                    @php $obeRecord=$obeContexts[$attempt->id];$obe=$obeRecord['learning_context']; @endphp
+                    <td>
+                    @if($obe['course']!==null)
+                        <strong>{{ $obe['course']['title'] }}</strong><br>
+                        {{ $obe['cohort']['name'] ?? 'Nama kelas belum tersedia' }} · Versi {{ $obe['rps_version']['number'] ?? 'Belum tersedia' }}<br>
+                    @else
+                        Konteks kurikulum belum terikat.<br>
+                    @endif
+                    @if(($obe['data_purpose']??null)==='technical_fixture')<strong>Data uji teknis — dikecualikan dari agregat resmi.</strong><br>@endif
+                    @if($obe['working_mode']??false)<strong>RPS WORKING — pilot, bukan persetujuan akademik.</strong><br>@endif
+                    @if(in_array('WEIGHT_REVIEW_REQUIRED',$obeRecord['official_grade_block_reasons']??[],true))<span>Bobot perlu ditinjau; nilai resmi belum tersedia.</span><br>@endif
+                    <span>{{ empty($obe['rubric_refs'])?'Rubrik belum terikat.':'Rubrik versi tersimpan; capaian belum dinilai.' }}</span><br>
+                    <span>Instrumen akademik belum terikat. Belum dinilai.</span>
+                    </td>
+                    @endif
+                </tr>
+            @empty
+                <tr><td colspan="5" class="studio-muted">{{ __('No assessment attempts recorded.') }}</td></tr>
+            @endforelse
+            </tbody>
+        </table></div>
+    </section>
+    <section class="studio-card overflow-hidden">
+        <div class="border-b border-divider px-6 py-5"><h3 class="text-lg font-bold">{{ __('VR sessions and evidence') }}</h3><p class="text-sm text-text-secondary">{{ __('Telemetry is separate from accepted completion evidence.') }}</p></div>
+        <div class="overflow-x-auto"><table class="studio-table">
+            <thead><tr><th>{{ __('Scene') }}</th><th>{{ __('Started') }}</th><th>{{ __('Session') }}</th><th>{{ __('Accepted evidence') }}</th><th>{{ __('Runtime') }}</th></tr></thead>
+            <tbody>
+            @forelse($vrSessions as $session)
+                <tr>
+                    <td>{{ $session->scene?->title ?? __('Scene not recorded') }}</td>
+                    <td>{{ $session->started_at?->locale(app()->getLocale())->translatedFormat('d M Y, H:i') ?? __('Not recorded') }}</td>
+                    <td>@can('view-monitoring')<a class="font-semibold text-primary" href="{{ route('admin.monitoring.vr.detail', $session) }}">#{{ $session->id }}</a>@else #{{ $session->id }} @endcan · {{ __(str_replace('_', ' ', ucfirst($session->session_status))) }}</td>
+                    <td>{{ $session->completion_verified_at ? __('Completion verified by backend') : __('No verified completion recorded') }}</td>
+                    <td>{{ $session->runtimeVersion?->package_version ?? __('Not captured') }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="5" class="studio-muted">{{ __('No VR sessions recorded.') }}</td></tr>
+            @endforelse
+            </tbody>
+        </table></div>
+    </section>
+    <section class="rounded-xl border border-divider bg-surface-light p-5 text-sm text-text-secondary">
+        <h3 class="font-semibold text-text-primary">{{ __('Remediation') }}</h3>
+        <p class="mt-1">{{ __('Review incomplete learning stages and official assessment results above. No approved mastery or remediation decision is stored in this view.') }}</p>
+    </section>
+</div>
+@endsection

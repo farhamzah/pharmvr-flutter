@@ -1,0 +1,89 @@
+from pathlib import Path
+from xml.sax.saxutils import escape
+import json
+from reportlab.pdfgen import canvas
+from reportlab.lib.colors import HexColor
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfbase import pdfmetrics
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.platypus import Paragraph
+from PIL import Image
+
+root=Path(__file__).resolve().parents[1]
+def read(n):return json.loads((root/n).read_text(encoding='utf-8-sig'))
+for n,f in [('UI','segoeui.ttf'),('Semibold','seguisb.ttf')]:pdfmetrics.registerFont(TTFont(n,str(Path('C:/Windows/Fonts')/f)))
+W,H=842,595
+c=canvas.Canvas(str(root/'PharmVR-R03-B07-Laporan-Owner.pdf'),pagesize=(W,H));c.setTitle('PharmVR | Pilot Plant 04 | R03-B07');c.setAuthor('PharmVR')
+ink='#183346'; gray='#43545d'; line='#c5d0d3'; amber='#995219'; white='#ffffff'
+def text(x,y,s,size=11,font='UI',color=ink):
+ c.setFillColor(HexColor(color));c.setFont(font,size);c.drawString(x,H-y,str(s))
+def rect(x,y,w,h,color):
+ c.setFillColor(HexColor(color));c.rect(x,H-y-h,w,h,fill=1,stroke=0)
+def para(x,y,w,s,sz=12,color=gray,lead=None):
+ st=ParagraphStyle('P',fontName='UI',fontSize=sz,leading=lead or sz*1.46,textColor=HexColor(color));p=Paragraph(escape(str(s)),st);_,h=p.wrap(w,1200);p.drawOn(c,x,H-y-h);return y+h
+def pic(n,x,y,w,h):
+ im=Image.open(root/n);rw,rh=im.size;scale=min(w/rw,h/rh);iw,ih=rw*scale,rh*scale
+ rect(x,y,w,h,'#e8eded');c.drawImage(ImageReader(im),x+(w-iw)/2,H-y-h+(h-ih)/2,iw,ih)
+def header(num,section,title,sub=None):
+ rect(0,0,W,H,'#fbfbf8');text(32,27,'PHARMVR  /  R&D INDUSTRI FARMASI',10,'Semibold');text(595,27,'PILOT PLANT 04     /     2 DESEMBER 2026',9,'Semibold',gray)
+ rect(32,39,W-64,1,line);text(32,61,section.upper(),10,'Semibold',amber);text(32,100,title,29,'Semibold')
+ if sub:para(33,111,767,sub,11)
+ rect(32,553,W-64,1,line);text(32,574,'R03-B07   •   Laporan teknis lokal untuk telaah Owner dan pengampu',9,'UI',gray);text(783,574,f'{num:02d}',9,'Semibold');c.bookmarkPage('p'+str(num));c.addOutlineEntry(title,'p'+str(num))
+def finish():c.showPage()
+def caption(x,y,s):text(x,y,s,9,'UI',gray)
+header(1,'Hasil pengembangan','Pilot Plant pengembangan formula')
+pic('review/zona/after-prep.jpg',32,124,480,280)
+text(534,151,'Dari Reception ke percobaan',16,'Semibold')
+para(534,171,270,'Mahasiswa memilih proyek, menuju zona kerja, mengoperasikan peralatan dan mengikat catatan ELN ke lot. Percobaan independen dapat dimulai dengan tujuan dan sumber bahan sendiri.')
+para(534,282,270,'Delapan zona dapat dicapai dari Reception. Empat belas mesin memiliki bukti operasi melalui browser. AFT LAB diuji sebagai latihan siklus indeks tanpa pengisian bahan.',11.5)
+caption(32,422,'Trial Preparation di 04. Terminal ELN kini terpasang pada meja kerja formulator.')
+text(32,464,'Status penerimaan',16,'Semibold');para(32,475,753,'Kandidat teknis lokal siap ditelaah. Penerimaan visual Owner, validasi ilmiah pengampu dan pengujian perangkat fisik masih terbuka. Produksi HOLD. Nilai akademik resmi OFF.')
+finish()
+header(2,'Tata letak dan ergonomi','Delapan zona dalam tapak 399 m²','Denah mengikuti koordinat model yang dirender, termasuk lokasi terpisah untuk beberapa peralatan dan akses sampling.')
+pic('review/DENAH-PILOT-04.png',30,141,782,312)
+para(32,464,378,'Delapan rute diperiksa dengan radius pejalan 0,25 m dan ukuran uji troli Ø 0,80 m. Pada uji desktop, pintu tertutup menghentikan langkah. Setelah kedua daun terbuka, pengguna melintas dari koridor ke Pilot 04.',10)
+para(430,464,377,'Izin servis OEM, putaran troli beroda, pengendalian debu, pembersihan dan jangkauan operator perlu pemeriksaan ahli. Blender berada pada lajur barat; ayakan analitik berada di zona kering.',10)
+finish()
+zones=[('prep','Preparasi trial'),('wet','Granulasi basah'),('dry','Granulasi kering'),('tablet','Final blending dan tablet'),('capsule','Kapsul'),('coating','Penyalutan tablet'),('particle','Rekayasa partikel'),('sampling','Sampling, pencucian dan dokumentasi')]
+for j in range(2):
+ header(3+j,'Perbandingan ruang','Pilot 04 sebelum dan sesudah', 'Kiri menunjukkan B06 Visual R02. Kanan menunjukkan B07. Setiap pasangan memakai posisi kamera, rotasi, bidang pandang dan ukuran layar yang sama.')
+ for i,(z,name) in enumerate(zones[j*4:j*4+4]):
+  x=32+(i%2)*395;y=153+(i//2)*183;text(x,y,name,13,'Semibold');pic('review/zona/before-'+z+'.jpg',x,y+12,186,113);pic('review/zona/after-'+z+'.jpg',x+190,y+12,186,113);caption(x,y+141,'B06');caption(x+190,y+141,'B07')
+ para(32,513,769,'Gunakan menu Proyek dan zona untuk mendekati alat. Satu sudut pandang tidak menampilkan seluruh mesin dalam kelompok prosesnya.',9.6)
+ finish()
+m=read('academic/B07-MATRIKS.json')['tabs'][0]['rows']
+for k in range(2):
+ header(5+k,'Peralatan dan operasi','Mesin Pilot Plant · '+('granulasi dan blending' if k==0 else 'tablet, kapsul dan pelapisan'),'Tautan referensi OEM tersedia pada nama model. Ukuran mesh, kapasitas, interlock dan lokasi bukti tiap operasi dapat diperiksa di Master Excel.')
+ x1,x2,x3=33,232,465;rect(32,146,777,29,'#214558');text(x1+5,166,'Peralatan',11,'Semibold',white);text(x2,166,'Model acuan',11,'Semibold',white);text(x3,166,'Operasi yang diperiksa',11,'Semibold',white)
+ for i,row in enumerate(m[k*7:k*7+7]):
+  y=181+i*46
+  if i%2==0:rect(32,y-5,777,44,'#eff2ef')
+  para(x1+5,y,187,row[0],10.6,ink);para(x2,y,216,row[1],10.4,ink)
+  u=row[8]
+  if isinstance(u,str) and u.startswith('https://'):c.linkURL(u.split()[0],(x2,H-y-32,x2+213,H-y+2),relative=0)
+  para(x3,y,332,row[19],10,gray)
+ para(32,514,766,'Uji browser, pemeriksaan logika dan penerimaan ahli dicatat terpisah. Alokasi sampel dan pencatatan hasil pengujian juga memiliki identitas yang berbeda.',9.5)
+ finish()
+header(7,'Pembelajaran dan bukti','Catatan formulator dan integritas akademik')
+pic('review/ELN-trial.png',32,122,367,214)
+text(419,145,'14 modul  ·  72 kriteria  ·  100 hubungan',16,'Semibold')
+para(419,161,379,'Terpelihara pula 108 aktivitas Practice, 13 tugas Assessment pelengkap dan 360 deskriptor. Komposisi tetap 34 kriteria deterministik, 32 hibrida dan 6 review dosen.',11.4)
+para(419,239,379,'Simulasi Excel mempertahankan 852 formula dan 38 lembar asal. Tujuh lembar B07 merangkum alat, modul, lima landasan, isu ilmiah, bukti, perangkat dan regresi.',11.4)
+text(32,371,'Yang benar-benar diuji',15,'Semibold')
+para(32,387,366,'Satu catatan independen tersimpan setelah muat ulang. Catatan lain mengikat checkpoint HSG berisi lot, transaksi dan kondisi material. Ekspor menandai sumber sebagai data lokal.',11)
+para(425,387,379,'Explorer untuk inspeksi; Training menjalankan HSG dengan interlock; Practice menguji siklus AFT; Assessment menolak pengamatan kosong. Kontrol spasial memerlukan masukan pengguna. Vira pada Assessment hanya membahas penggunaan kontrol, keselamatan dan pencatatan mandiri.',11)
+para(32,487,763,'Perlu keputusan pengampu untuk pemetaan trial ke evidence server, penerimaan parameter berbasis produk, dan bobot. Rekonsiliasi mencatat total pada RPS asal 99,5% dan produk 100%.',10.3)
+finish()
+header(8,'Status dan tindak lanjut','Performa, perangkat dan private staging')
+perf=read('qa/B07-PERFORMA.json');assert perf['status']=='PASS'
+text(32,140,'Chrome lokal · Intel UHD · 1366 × 800',15,'Semibold')
+rect(32,153,412,24,'#214558');text(40,169,'Aktivitas',10,'Semibold',white);text(300,169,'Median',10,'Semibold',white);text(373,169,'p95',10,'Semibold',white)
+for i,row in enumerate(perf['phases']):
+ y=197+i*28;text(40,y,row['phase'],9.6);text(300,y,f"{row['median']:.1f} ms",10);text(373,y,f"{row['p95']:.1f} ms",10)
+para(32,336,406,'90 interval browser per aktivitas, DPR 1. Pengukuran ini berlaku pada komputer uji. Frame-time headset dan kenyamanan pengguna perlu perangkat serta penilaian langsung.',10)
+text(472,141,'Perangkat dan penerimaan',15,'Semibold');para(472,156,327,'Alur keyboard, fullscreen dan ELN lulus pada Chrome lokal. Emulasi sentuh potret/lanskap dan Cardboard lanskap dengan tatapan diuji. Android fisik, Cardboard fisik dan Quest 3 belum diuji.',11)
+text(472,267,'Kelayakan ilmiah',15,'Semibold');para(472,280,327,'Dari 12 temuan, tiga memiliki implementasi terverifikasi pada lingkup simulasi dan sembilan masih parsial. Parameter produk, kinerja OEM dan dampak pembelajaran memerlukan validasi.',11)
+text(32,425,'Staging dan ruang berikutnya',15,'Semibold');para(32,439,766,'Aktivasi B02 berhenti sebelum konfigurasi server berubah. Pemeriksaan baca-saja mengonfirmasi versi Student cocok dan backend aktif lebih baru dari acuan pemasangan. Paket B07 memuat 93 berkas privat; 75 berkas bersama cocok pada acuan historis. Tahap C memiliki rancangan awal untuk penerimaan alikuot dan pengujian prototipe setelah telaah Owner.',11)
+finish();c.save()
+

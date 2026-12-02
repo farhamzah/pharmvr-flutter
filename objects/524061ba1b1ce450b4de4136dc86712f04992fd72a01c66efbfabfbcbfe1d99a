@@ -1,0 +1,116 @@
+const assert=require('node:assert/strict');
+
+// Install before the Learning document loads. Observe the displayed Three scene just as
+// the earlier gallery Cardboard test does. No dispatchers or state setters are retained.
+async function observeScene(page){
+  await page.addInitScript(()=>{
+    let serial=0;
+    const hook=window.__REACT_DEVTOOLS_GLOBAL_HOOK__||{
+      supportsFiber:true,renderers:new Map(),
+      inject(renderer){this.renderers.set(++serial,renderer);return serial;},
+      onCommitFiberUnmount(){},checkDCE(){},
+    };
+    const previous=hook.onCommitFiberRoot;
+    hook.onCommitFiberRoot=function(id,root,...rest){
+      previous?.call(this,id,root,...rest);
+      if(window.b01GazeScene)return;
+      const pending=[root.current];
+      while(pending.length){
+        const node=pending.pop(),store=node.memoizedProps?.value;
+        if(typeof store?.getState==='function'){
+          const state=store.getState();
+          if(state?.gl&&state.camera&&state.scene?.isScene&&!state.previousRoot){
+            window.b01GazeScene=()=>{const {camera,scene,controls,raycaster}=store.getState();return {camera,scene,controls,raycaster};};return;
+          }
+        }
+        if(node.child)pending.push(node.child);
+        if(node.sibling)pending.push(node.sibling);
+      }
+    };
+    window.__REACT_DEVTOOLS_GLOBAL_HOOK__=hook;
+  });
+}
+
+async function verifyGaze(phone,{shot,write,checkpoint}){
+  const action=id=>phone.locator('.scene-ui-stereo-exit button[data-scene-action="'+id+'"]').first();
+  await action('pause').waitFor({state:'visible',timeout:6000});
+  assert.equal(await action('pause').isEnabled(),true);
+  assert.equal(await action('resume').isVisible(),false);
+  const aim=await phone.evaluate(()=>{
+    const state=window.b01GazeScene?.(),docPose=document.querySelector('[data-rd-host]')?.dataset.rdPose;
+    if(!state){
+      // Fallback for runs that did not install the observer. The walk dock keeps these angles at every fit scale.
+      return {method:'dock design angles',alpha:339.2,beta:78.5,gamma:0,docPose};
+    }
+    const {camera,scene,controls}=state;
+    const dock=scene.getObjectByName('SceneUIDeviceActions');
+    let target;dock?.traverse(node=>{if(node.userData.sceneUIAction==='pause')target=node;});
+    if(!target||dock.userData.page!=='walk')throw Error('Spatial pause control missing from the walk dock.');
+    const sensor=controls?.deviceOrientation,rad=Math.PI/180;
+    if(![sensor?.alpha,sensor?.beta,sensor?.gamma].every(Number.isFinite))throw Error('No finite device orientation in Cardboard.');
+    const centre=target.getWorldPosition(target.position.clone());
+    const direction=centre.clone().sub(camera.getWorldPosition(centre.clone())).normalize();
+    const yaw=Math.atan2(-direction.x,-direction.z),pitch=Math.asin(direction.y);
+    const gaze=camera.getWorldDirection(direction.clone()),yawNow=Math.atan2(-gaze.x,-gaze.z);
+    return {method:'neutral-roll orientation, calibrated from the measured viewing direction',alpha:(sensor.alpha+(yaw-yawNow)/rad+360)%360,beta:90+pitch/rad,gamma:0,
+      target:centre.toArray(),direction:direction.toArray(),fromSensor:{alpha:sensor.alpha,beta:sensor.beta,gamma:sensor.gamma},docPose};
+  });
+  const evidence={scope:'Android Chrome / Cardboard, synthetic device orientation',start:'Jeda',aim};
+  const started=Date.now();
+  try{
+    await phone.evaluate(sample=>{
+      const send=()=>window.dispatchEvent(new DeviceOrientationEvent('deviceorientation',{alpha:sample.alpha,beta:sample.beta,gamma:0,absolute:false}));
+      window.b01DwellSamples=0;
+      window.b01DwellTrace=[];
+      const observe=()=>{
+        const state=window.b01GazeScene?.();if(!state)return;
+        const {scene,camera,raycaster}=state,dock=scene.getObjectByName('SceneUIDeviceActions');
+        let target,reticle;dock?.traverse(n=>{if(n.userData.sceneUIAction==='pause')target=n;});
+        if(!target)return;
+        scene.traverse(n=>{if(n.userData.ignoreGaze&&n.children[1]?.geometry?.type==='RingGeometry')reticle=n.children[1];});
+        const ray=new raycaster.constructor();ray.setFromCamera({x:0,y:0},camera);
+        const centre=target.getWorldPosition(target.position.clone()),d=centre.sub(ray.ray.origin).normalize(),g=ray.ray.direction;
+        const deg=180/Math.PI;
+        const yawError=Math.atan2(-d.x,-d.z)-Math.atan2(-g.x,-g.z),pitchError=Math.asin(d.y)-Math.asin(g.y);
+        const adjustYaw=Math.atan2(Math.sin(yawError),Math.cos(yawError))*deg,adjustPitch=pitchError*deg;
+        let first,ancestor;
+        for(const hit of ray.intersectObjects(scene.children,true)){
+          const lineage=[];for(let n=hit.object;n&&n!==scene;n=n.parent)lineage.push(n);
+          if(lineage.some(n=>!n.visible||n.userData.ignoreGaze))continue;
+          const targetNode=lineage.find(n=>n.userData.interactive);
+          const mat=hit.object.material,opaque=hit.object.isMesh&&[mat].flat().some(m=>m&&(!m.transparent||m.opacity>=.6));
+          if(targetNode||opaque){first={id:targetNode?.userData.interactableId,disabled:targetNode?.userData.disabled,name:hit.object.name||hit.object.type,distance:hit.distance};ancestor=lineage.filter(n=>n.name).map(n=>n.name).slice(0,5);break;}
+        }
+        const errorAngle=d.angleTo(g)*deg;
+        window.b01DwellTrace.push({sample:window.b01DwellSamples,alpha:sample.alpha,beta:sample.beta,angle_deg:errorAngle,
+          target:target.getWorldPosition(target.position.clone()).toArray(),ray:g.toArray(),first,ancestor,
+          fill_count:reticle?.geometry?.drawRange?.count??null,focused:document.hasFocus(),visible:!document.hidden});
+        if(errorAngle>.7){
+          sample.alpha=(sample.alpha+Math.max(-12,Math.min(12,adjustYaw))*.8+360)%360;
+          sample.beta=Math.max(35,Math.min(140,sample.beta+Math.max(-12,Math.min(12,adjustPitch))*.8));
+        }
+      };
+      const tick=()=>{window.b01DwellSamples++;send();if(window.b01DwellSamples%8===0)observe();};
+      tick();window.b01DwellTimer=setInterval(tick,50);
+    },aim);
+    // Low frame rates accumulate only bounded dwell time per frame in the actual product.
+    await action('resume').waitFor({state:'visible',timeout:18000});
+    assert.equal(await action('pause').isVisible(),false);
+    assert.equal(await action('stereo:exit').isVisible(),true);
+    evidence.status='PASS';evidence.end=(await action('resume').innerText()).trim();
+    assert.equal(evidence.end,'Lanjutkan');
+    await shot(phone,'STEREO-TATAPAN-JEDA');
+    checkpoint('cardboard_emulated_sensor_dwell_pauses_simulation_without_touch_or_direct_action');
+  }catch(error){evidence.status='NOT_DEMONSTRATED';evidence.failure=String(error.message);throw error;}
+  finally{
+    evidence.elapsed_ms=Date.now()-started;
+    const records=await phone.evaluate(()=>{clearInterval(window.b01DwellTimer);return {samples:window.b01DwellSamples||0,trace:window.b01DwellTrace||[]};});
+    Object.assign(evidence,records);
+    write('B01-STEREO-DWELL',evidence);
+  }
+  return evidence;
+}
+
+module.exports=verifyGaze;
+module.exports.verifyGaze=verifyGaze;
+module.exports.observeScene=observeScene;

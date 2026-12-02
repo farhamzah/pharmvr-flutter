@@ -1,0 +1,284 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\RndPilot;
+
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/** Authoritative, synthetic action admission for the Workbench's shared case vocabulary. */
+final class ObjectAssessment
+{
+    public const ACTION = 'object_action';
+    public const CONTRACT = 'PHVR_RND_OBJECT_ASSESSMENT_1';
+    public const ENGINE = 'P1-OBJECT-EVIDENCE-DRAFT-1';
+    public const KEY = 'object_run';
+    public const SOURCE = 'SYNTHETIC_SERVER_OBJECT';
+    private const PLAN_SHA = 'c4413bc46d7f7c3d85260364a0e1419ca81df99eeac7da35bf87be3f9615cc73';
+
+    private const INPUTS_BY_DEVICE = [
+        'desktop' => ['pointer', 'keyboard'],
+        'android_touch' => ['touch', 'keyboard'],
+        'android_cardboard' => ['orientation_gaze'],
+        'webxr_immersive' => ['xr_ray', 'xr_gaze'],
+    ];
+    private const SAMPLE_STEP = [
+        'S07-PRESS' => 'ipc',
+        'S10-FILM' => 'inspect',
+        'S10-SUGAR' => 'polish',
+        'S11-FBC' => 'collect',
+        'S11-SD' => 'weigh',
+    ];
+
+    private ?array $cases = null;
+
+    public function __construct(private readonly CriterionDraftCatalog $catalog) {}
+
+    public static function enabled(): bool
+    {
+        return config('rnd_pilot.object_assessment_enabled') === true && app()->environment('local', 'testing');
+    }
+
+    public static function captured(array $state): bool
+    {
+        return ($state['fixture_snapshot']['engine_version'] ?? null) === self::ENGINE;
+    }
+
+    public function start(string $case): array
+    {
+        abort_unless(self::enabled(), 404);
+        $plan = $this->plan($case);
+        abort_if($plan === null, 404);
+        $criteria = [];
+        foreach ($this->catalog->forCase($case, $plan['revision']) as $id => $definition) {
+            $criteria[$id] = ['label' => $definition['label'], 'max_points' => $definition['maximum_points_locked']];
+        }
+        abort_if($criteria === [], 404);
+
+        return [
+            'fixture_snapshot' => [
+                'scenario_version' => $plan['revision'],
+                'rubric_version' => $this->catalog->rubricVersion(),
+                'engine_version' => self::ENGINE,
+                'criterion_catalog_version' => CriterionDraftCatalog::VERSION,
+                'object_plan_sha256' => self::PLAN_SHA,
+                'dataset_kind' => 'SYNTHETIC',
+                'validation_status' => 'TECHNICAL_ONLY',
+                'criteria' => $criteria,
+            ],
+            self::KEY => [
+                'case' => $case,
+                'step' => 0,
+                'started_at_ms' => now('UTC')->getTimestampMs(),
+                'elapsed_ms' => 0,
+                'deviation' => config('rnd_pilot.object_assessment_deviation_enabled') === true,
+                'recovered' => false,
+            ],
+        ];
+    }
+
+    public static function requestInput(array $raw): array
+    {
+        $input = validator(['input' => $raw], [
+            'input' => ['required', 'array:operation,intent,value,gesture,context'],
+            'input.operation' => ['required', 'string', 'max:50'],
+            'input.intent' => ['required', Rule::in(['perform', 'correct'])],
+            'input.value' => ['present'],
+            'input.gesture' => ['required', 'array:picked,destination,contact_points'],
+            'input.gesture.picked' => ['present', 'nullable', 'string', 'max:40'],
+            'input.gesture.destination' => ['required', 'string', 'max:40'],
+            'input.gesture.contact_points' => ['present', 'array', 'max:10'],
+            'input.context' => ['required', 'array:device_mode,input_method,assistance'],
+            'input.context.device_mode' => ['required', Rule::in(array_keys(self::INPUTS_BY_DEVICE))],
+            'input.context.input_method' => ['required', 'string', 'max:24'],
+            'input.context.assistance' => ['required', Rule::in(['none', 'accessible_controls'])],
+        ])->validate()['input'];
+        $value = $input['value'];
+        $points = $input['gesture']['contact_points'];
+        $context = $input['context'];
+        if ((!is_null($value) && (!is_string($value) || strlen($value) > 64) && !is_int($value) && !is_float($value))
+            || (is_float($value) && !is_finite($value))
+            || !array_is_list($points) || count(array_filter($points, 'is_int')) !== count($points)
+            || count(array_unique($points)) !== count($points)
+            || !in_array($context['input_method'], self::INPUTS_BY_DEVICE[$context['device_mode']], true)) {
+            throw ValidationException::withMessages(['input' => 'Tindakan, kontak atau konteks perangkat tidak valid.']);
+        }
+
+        // Explicit shape for hashing, storage and replay. No client-derived evidence or score enters the ledger.
+        return [
+            'operation' => $input['operation'],
+            'intent' => $input['intent'],
+            'value' => $value,
+            'gesture' => [
+                'picked' => $input['gesture']['picked'],
+                'destination' => $input['gesture']['destination'],
+                'contact_points' => $points,
+            ],
+            'context' => [
+                'device_mode' => $context['device_mode'],
+                'input_method' => $context['input_method'],
+                'assistance' => $context['assistance'],
+            ],
+        ];
+    }
+
+    public function apply(array &$state, array $operation): array
+    {
+        abort_unless(self::enabled() && self::captured($state) && $state['mode'] === 'assessment', 404);
+        $plan = $this->capturedPlan($state);
+        $run = &$state[self::KEY];
+        $spec = $plan['operations'][$run['step']] ?? null;
+        $input = $operation['input'];
+        abort_unless($spec !== null && $input['operation'] === $spec['operation'], 409);
+        $correcting = $input['intent'] === 'correct';
+        abort_unless($state['hold'] === $correcting, 409);
+        $target = $correcting ? $plan['deviation'] : $spec;
+        $gesture = $input['gesture'];
+        abort_unless(in_array($gesture['destination'], $plan['tool_ids'], true)
+            && ($gesture['picked'] === null || in_array($gesture['picked'], $plan['tool_ids'], true))
+            && $this->contactsMatch($gesture['contact_points'], $target['contact_count']), 422,
+            'Kontak, objek atau tujuan tidak tersedia dalam kasus.');
+        if ($correcting) {
+            abort_unless(in_array($input['value'], $target['options'], true), 422);
+        } else {
+            abort_unless($this->knownInput($input['value'], $spec['input']), 422, 'Setelan tidak sesuai jenis atau rentang kasus latihan.');
+        }
+
+        $run['elapsed_ms'] = max($run['elapsed_ms'], now('UTC')->getTimestampMs() - $run['started_at_ms']);
+        $record = [
+            'outcome' => 'accepted',
+            'correction_ref' => null,
+            'evidence' => [
+                'source' => self::SOURCE,
+                'reason_code' => 'accepted',
+                'cause' => 'none',
+                'operation_id' => $spec['operation'],
+                'elapsed_ms' => $run['elapsed_ms'],
+                'context' => $input['context'] + ['case_revision' => $plan['revision'], 'authority' => 'client_reported'],
+            ],
+        ];
+        if ($gesture['picked'] !== $target['picked'] || $gesture['destination'] !== $target['destination']) {
+            if ($correcting) {
+                $record['correction_ref'] = $state['hold_event_id'];
+            }
+
+            return $this->classify($record, 'blocked', 'gesture_rejected', 'operator_response');
+        }
+        if ($correcting) {
+            return $this->correct($state, $record, $input['value'] === $target['accepted']);
+        }
+        if ($run['deviation'] && !$run['recovered'] && $spec['operation'] === $plan['deviation']['operation']) {
+            $state['hold'] = true;
+            $state['hold_event_id'] = $operation['event_id'];
+
+            return $this->classify($record, 'hold', 'scenario_deviation', 'scenario');
+        }
+        if ($spec['input']['kind'] === 'choice' && !in_array($input['value'], $spec['input']['accepted'], true)) {
+            return $this->classify($record, 'blocked', 'choice_rejected', 'operator_response');
+        }
+
+        $run['step']++;
+        if (($spec['operation'] === (self::SAMPLE_STEP[$run['case']] ?? null)) && $state['sample_id'] === null) {
+            $state['sample_id'] = 'SIM-ALIQUOT-' . $state['id'];
+        }
+        $record['evidence']['lot_id'] = $state['lot_id'];
+        $record['evidence']['sample_id'] = $state['sample_id'];
+        if ($run['step'] === count($plan['operations'])) {
+            $state['stage'] = 'complete';
+        }
+
+        return $record;
+    }
+
+    public function projection(array $state): array
+    {
+        $run = $state[self::KEY];
+        $plan = $this->capturedPlan($state);
+        $next = $plan['operations'][$run['step']]['operation'] ?? null;
+
+        return [
+            'contract_version' => self::CONTRACT,
+            'phase' => $state['hold'] ? 'held' : ($next === null ? 'complete' : 'ready'),
+            'progress' => $run['step'],
+            'total_operations' => count($plan['operations']),
+            'next_operation' => $next,
+            'held_operation' => $state['hold'] ? $next : null,
+        ];
+    }
+
+    public function capturedPlan(array $state): array
+    {
+        $case = $state[self::KEY]['case'] ?? null;
+        $snapshot = $state['fixture_snapshot'] ?? [];
+        $plan = is_string($case) ? $this->plan($case) : null;
+        abort_unless(self::captured($state)
+            && ($snapshot['object_plan_sha256'] ?? null) === self::PLAN_SHA
+            && ($snapshot['criterion_catalog_version'] ?? null) === CriterionDraftCatalog::VERSION
+            && $plan !== null && $plan['revision'] === ($snapshot['scenario_version'] ?? null), 409);
+
+        return $plan;
+    }
+
+    private function plan(string $case): ?array
+    {
+        if ($this->cases === null) {
+            $bytes = file_get_contents(resource_path('obe/rnd-object-actions.v1.json'));
+            if (!is_string($bytes) || !hash_equals(self::PLAN_SHA, hash('sha256', $bytes))) {
+                throw new \RuntimeException('The pinned object action plan is unavailable.');
+            }
+            $this->cases = json_decode($bytes, true, 64, JSON_THROW_ON_ERROR)['cases'];
+        }
+
+        return $this->cases[$case] ?? null;
+    }
+
+    private function knownInput(mixed $value, array $input): bool
+    {
+        return match ($input['kind']) {
+            'none' => $value === null,
+            'choice' => in_array($value, $input['choices'], true),
+            'quantity' => $this->incrementsMatch($value, $input),
+            default => false,
+        };
+    }
+
+    private function incrementsMatch(mixed $value, array $input): bool
+    {
+        if ((!is_int($value) && !is_float($value)) || $value < $input['min'] || $value > $input['max']) {
+            return false;
+        }
+        $increments = ($value - $input['min']) / $input['step'];
+
+        return abs($increments - round($increments)) < 0.000001;
+    }
+
+    private function contactsMatch(array $points, int $count): bool
+    {
+        sort($points, SORT_NUMERIC);
+
+        return $points === ($count > 0 ? range(1, $count) : []);
+    }
+
+    private function correct(array &$state, array $record, bool $isSafe): array
+    {
+        $record['correction_ref'] = $state['hold_event_id'];
+        if (!$isSafe) {
+            return $this->classify($record, 'blocked', 'unsafe_response', 'operator_response');
+        }
+        $state['hold'] = false;
+        $state['hold_event_id'] = null;
+        $state[self::KEY]['recovered'] = true;
+
+        return $this->classify($record, 'corrected', 'protective_response', 'scenario_recovery');
+    }
+
+    private function classify(array $record, string $outcome, string $reason, string $cause): array
+    {
+        $record['outcome'] = $outcome;
+        $record['evidence']['reason_code'] = $reason;
+        $record['evidence']['cause'] = $cause;
+
+        return $record;
+    }
+}

@@ -1,0 +1,14 @@
+from pathlib import Path
+import json,pypdfium2 as pdf
+from PIL import Image, ImageDraw,ImageOps
+p=Path(__file__).resolve().parents[1];d=pdf.PdfDocument(p/'LAPORAN-R03-D.pdf')
+assert len(d)==7
+contact=Image.new('RGB',(1000,4*373),'#dde2df');di=ImageDraw.Draw(contact);texts=[]
+for i,page in enumerate(d):
+ img=page.render(scale=1.5).to_pil().convert('RGB'); assert img.getextrema()[0][0]<64
+ img.thumbnail((488,345));x=(i%2)*500+6;y=(i//2)*373+6
+ contact.paste(img,(x,y));di.text((x,y+346),str(i+1),fill='black')
+ t=page.get_textpage().get_text_range();assert len(t)>400;texts.append(len(t))
+contact.save(p/'qa/PDF-REVIEW-CONTACT.jpg',quality=90)
+(p/'qa/PDF-READBACK.json').write_text(json.dumps({'pages':len(d),'text_characters':texts,'render':'7/7 rasterized'}),'utf8')
+

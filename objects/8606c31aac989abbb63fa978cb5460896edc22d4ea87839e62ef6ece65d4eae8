@@ -1,0 +1,13 @@
+@extends('admin.auth.layout')
+@section('auth-title', __('studio_ux.login_title'))
+@section('auth-step','1')
+@section('auth-content')
+<div class="phvr-eyebrow">PharmVR Studio</div><h1 id="auth-heading">{{ __('studio_ux.login_title') }}</h1><p class="phvr-auth-lead">{{ __('studio_ux.login_help') }}</p>
+@if($errors->any())<div id="auth-error" class="phvr-error" role="alert"><strong>{{ __('studio_ux.login_error') }}</strong>{{ $errors->first() }}</div>@endif
+<form action="{{ url('admin/login') }}" method="POST">@csrf
+<label for="email">{{ __('studio_ux.email') }}</label><input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus @if($errors->any())aria-invalid="true" aria-describedby="auth-error"@endif>
+<label for="password">{{ __('studio_ux.password') }}</label><input id="password" name="password" type="password" autocomplete="current-password" required @if($errors->any())aria-invalid="true" aria-describedby="auth-error"@endif>
+<button class="phvr-submit" type="submit">{{ app(\App\Services\AdminMfa::class)->enabled()?__('studio_ux.continue_verification'):__('studio_ux.enter_studio') }}</button>
+</form>
+<details><summary>{{ __('studio_ux.login_assistance') }}</summary><p>{{ __('studio_ux.login_assistance_help') }}</p></details>
+@endsection

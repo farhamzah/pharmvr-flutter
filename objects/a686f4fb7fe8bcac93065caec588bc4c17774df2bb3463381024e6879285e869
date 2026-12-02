@@ -1,0 +1,15 @@
+<?php
+
+namespace App\Models\Onboarding;
+
+use Illuminate\Database\Eloquent\Model;
+
+final class ClassRequest extends Model
+{
+    protected $table = 'cohort_enrollment_requests';
+    protected $guarded = ['id'];
+    protected $hidden = ['reason'];
+    protected function casts(): array { return ['decision_at' => 'datetime']; }
+    public function student() { return $this->belongsTo(\App\Models\User::class, 'user_id'); }
+    public function cohort() { return $this->belongsTo(\App\Models\Cohort::class); }
+}

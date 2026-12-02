@@ -1,0 +1,112 @@
+from hashlib import file_digest, sha256
+import json
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+parent = root.with_name('PharmVR-P1-Wave13-20261130')
+release = root / 'release'
+out = release / 'manifests'
+out.mkdir(exist_ok=True)
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig')) if path.is_file() else {}
+
+def write(path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+def file(path):
+    with path.open('rb') as stream:
+        digest = file_digest(stream, 'sha256').hexdigest()
+    return {'sha256': digest, 'bytes': path.stat().st_size}
+
+def scan(base):
+    return {path.relative_to(base).as_posix(): file(path) for path in sorted(base.rglob('*')) if path.is_file()}
+
+def pin(path):
+    return {'path': path.relative_to(root).as_posix(), **file(path)}
+
+def inventory(name, files):
+    manifest = out / (name + '.json')
+    write(manifest, files)
+    aggregate = sha256(''.join(row['sha256'] + '  ' + key + '\n' for key, row in sorted(files.items())).encode()).hexdigest()
+    return {'files': len(files), 'aggregate': aggregate, 'inventory': pin(manifest)}
+
+prior = read(parent / 'release/RELEASE-MANIFEST.json')
+compiled = {}
+for name, info in prior['browser'].items():
+    files = scan(root / info['root'])
+    assert 'index.html' in files, name
+    compiled[name] = {'root': info['root'], **inventory(name, files)}
+    compiled[name]['unchanged_wave13'] = compiled[name]['aggregate'] == info['aggregate']
+assert compiled['student']['unchanged_wave13']
+
+batch = read(root / 'work-batch/HANDOFF.json')
+machine = read(root / 'work-machine/qa/W14-PRIVATE-FBD-CHECK.json')
+assessment = read(root / 'academic/W14-ASSESSMENT-OVERLAY.json')
+new_paths = {row['path'] for row in batch['changes']} | {'xr/'+ key for key in machine['overlay']} | set(assessment['files'])
+new_paths |= {'xr/src/' + name for name in (
+    'components/granulation/props/GranulationMachines.tsx', 'features/learning-gallery-r01/granulationPractice.ts',
+    'features/learning-gallery-r01/GalleryGranulationPanel.tsx', 'features/learning-gallery-r01/GalleryGranulationStation.tsx')}
+source, delta = {}, []
+for label, folder in [('xr','xr'), ('laravel','backend-main/app')]:
+    previous = read(parent / 'release/manifests' / f'source-{label}.json')
+    files = {name: file(root / folder / name) for name in sorted(
+        set(previous) | {key[len(folder)+1:] for key in new_paths if key.startswith(folder + '/')} )}
+    source[label] = inventory(f'source-{label}', files)
+    delta.extend({'path': folder+'/'+name, 'before': previous.get(name), 'after': entry}
+                 for name, entry in files.items() if entry != previous.get(name))
+assert {row['path'] for row in delta} <= new_paths, 'Unreviewed source difference'
+write(root / 'W14-SOURCE-DELTA.json', delta)
+schema = inventory('local-mariadb-schema', scan(root / 'backend-main/app/database/migrations'))
+schema['status'] = 'LOCAL_SCHEMA_ONLY'
+
+receipts = {
+    'preview': 'qa/W14-RND-PREVIEW.json',
+    'regression': 'qa/W14-INTEGRATED-RELEASE.json',
+    'gallery_desktop': 'qa/gallery-desktop/RESULT.json',
+    'gallery_touch': 'qa/gallery-touch/RESULT.json',
+    'gallery_reducer': 'qa/W14-GALLERY-REDUCER.json',
+    'private_fbd': 'work-machine/qa/W14-PRIVATE-FBD-CHECK.json',
+    'batch': 'work-batch/qa/W14-BATCH-LINK-HTTP.json',
+    'assessment': 'academic/qa/W14-ASSESSMENT-HTTP-RESULT.json',
+    'assessment_mapping': 'academic/qa/W14-ASSESSMENT-READBACK.json',
+}
+checks = {key: read(root / leaf) for key, leaf in receipts.items()}
+pass_browser = checks['regression'].get('status') == 'PASS'
+if pass_browser:
+    assert checks['regression']['inputs'] == {name: row['aggregate'] for name, row in compiled.items()}
+for key in ['gallery_desktop', 'gallery_touch']:
+    if checks[key].get('status','').startswith('PASS'):
+        assert checks[key]['normal'] == compiled['normal']['aggregate'], key
+browser_summary = ('Regresi lintas aplikasi lokal lulus pada build yang sama.' if pass_browser else
+                   'Regresi lintas aplikasi belum lulus atau belum lengkap pada kandidat ini.')
+tested_gallery = [label for key, label in [('gallery_desktop','Chrome desktop'),('gallery_touch','emulasi layar sentuh')]
+                  if checks[key].get('status','').startswith('PASS')]
+gallery_summary = 'Lulus pada ' + ' dan '.join(tested_gallery) if tested_gallery else 'Belum ada uji browser yang lulus.'
+visual_preview = checks['preview'].get('status') == 'PASS_LOCAL_RND_PREVIEW'
+if visual_preview:
+    assert checks['preview']['inputs']['learning'] == compiled['learning']['aggregate']
+apk = root.with_name('PharmVR-P1-Wave12-20261130') / 'student-app/PharmVR-Student-Android-Wave12-Staging-build14.apk'
+apk_record = file(apk)
+assert apk_record['sha256'] == '0e29e7b402b77bc51c503af84873b9b02a2b63bd93297185feab809c0b0d73e5'
+manifest = {
+    'schema': 'PHVR_W14_LOCAL_CANDIDATE_1',
+    'candidate': 'W14-LOCAL-' + compiled['learning']['aggregate'][:12],
+    'status': 'QUALIFIED_LOCAL_CANDIDATE',
+    'parent_wave13': file(parent / 'release/RELEASE-MANIFEST.json'),
+    'browser_summary': browser_summary,
+    'gallery_summary': gallery_summary,
+    'machine_summary': ('R&D lokal terbuka dan komponen FBD terverifikasi di Chrome.' if visual_preview else 'Uji pengendali dan tipe lulus. Bukti browser R&D belum lengkap.'),
+    'batch_summary': 'Lulus lokal dari Secondary Packing hingga dispatch setelah QA. Rantai Order hingga FG belum dibuktikan.',
+    'compiled': compiled,
+    'source': source,
+    'mariadb_schema': schema,
+    'android': {'path': str(apk), **apk_record, 'stage_build': 14, 'reused': True, 'physical': 'NOT RUN'},
+    'evidence': {key: {'status': checks[key].get('status','NOT TESTED'), **(pin(root / leaf) if (root / leaf).is_file() else {})}
+                 for key, leaf in receipts.items()},
+    'decision': {'validated_product':'PENDING', 'research_ready':'PENDING', 'private_staging':'HOLD',
+                 'production':'HOLD', 'official_score':False, 'physical_devices':'NOT RUN',
+                 'full_order_to_fg':'BLOCKED', 'oem_and_owner_acceptance_41':'PENDING'},
+}
+write(release / 'RELEASE-MANIFEST.json', manifest)
+print(manifest['candidate'])

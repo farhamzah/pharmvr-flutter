@@ -1,0 +1,118 @@
+"""Inventory the accepted parent and the local R02 candidate."""
+
+from hashlib import file_digest, sha256
+import json
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+parent = root.with_name('PharmVR-P1-Wave14-20261130')
+release = root / 'release'
+inventory = release / 'manifests'
+inventory.mkdir(exist_ok=True)
+
+
+def read(path):
+    return json.loads(path.read_text(encoding='utf-8-sig')) if path.is_file() else {}
+
+
+def write(path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+
+
+def record(path):
+    with path.open('rb') as handle:
+        return {'sha256': file_digest(handle, 'sha256').hexdigest(), 'bytes': path.stat().st_size}
+
+
+def items(folder):
+    return {file.relative_to(folder).as_posix(): record(file) for file in sorted(folder.rglob('*')) if file.is_file()}
+
+
+def snapshot(name, files):
+    target = inventory / f'{name}.json'
+    write(target, files)
+    digest = sha256(''.join(value['sha256'] + '  ' + key + '\n' for key, value in sorted(files.items())).encode()).hexdigest()
+    return {'files': len(files), 'aggregate': digest, 'inventory': {'path': target.relative_to(root).as_posix(), **record(target)}}
+
+
+accepted = read(parent / 'release/RELEASE-MANIFEST.json')
+compiled = {}
+for name, artifact in accepted['compiled'].items():
+    files = items(root / artifact['root'])
+    assert 'index.html' in files, name
+    now = {'root': artifact['root'], **snapshot(name, files)}
+    now['unchanged_r01'] = now['aggregate'] == artifact['aggregate']
+    compiled[name] = now
+assert all(compiled[name]['unchanged_r01'] for name in ('assessment','student'))
+
+source = {}
+delta = []
+additions = {
+    'xr': ['src/components/scene-ui/ComponentLocator.tsx',
+           'src/features/tablet-batch-r01/TabletBatchDesk.tsx','src/features/tablet-batch-r01/BatchSecondary.tsx',
+           'src/features/tablet-batch-r01/tabletBatchIntent.ts','src/features/tablet-batch-r01/secondaryEvidence.ts',
+           'src/features/tablet-batch-r01/tabletBatch.css'],
+    'laravel': ['app/Services/TabletBatchWorkflow.php','app/Services/TabletBatchQuality.php',
+                'database/migrations/2026_11_30_150000_link_tablet_batch_to_vr_sessions.php'],
+}
+for name, location in [('xr','xr'),('laravel','backend-main/app')]:
+    previous = read(parent / f'release/manifests/source-{name}.json')
+    files = {key: record(root / location / key) for key in sorted(set(previous) | set(additions[name]))}
+    source[name] = snapshot(f'source-{name}',files)
+    delta.extend({'path':f'{location}/{key}','before':previous.get(key),'after':value}
+                 for key,value in files.items() if previous.get(key) != value)
+write(release / 'R02-SOURCE-DELTA.json', delta)
+
+for name in ['rnd-draft-scoring.v1.php','rnd-draft-criteria.v1.json']:
+    asset = Path('backend-main/app/resources/obe') / name
+    assert record(root / asset) == record(parent / asset), name
+
+proof_paths = {
+    'regression':'W14-INTEGRATED-RELEASE.json', 'gallery_desktop':'gallery-desktop/RESULT.json',
+    'gallery_touch':'gallery-touch/RESULT.json', 'batch':'R02-BATCH-RESULT.json', 'hardware':'R02-HARDWARE.json',
+    'review_portal':'R02-REVIEW-BROWSER.json', 'rnd_preview':'R02-RND-LAUNCH.json',
+    'workbook_calculation':'R02-SIMULATOR.json', 'workbook_structure':'R02-WORKBOOK-READBACK.json',
+}
+proofs = {key:read(root / 'qa' / leaf) for key,leaf in proof_paths.items()}
+regression = proofs['regression'].get('status') == 'PASS'
+if regression:
+    assert proofs['regression']['inputs'] == {name:leaf['aggregate'] for name,leaf in compiled.items()}
+browser_gallery=[]
+for key, label in [('gallery_desktop','Chrome desktop'),('gallery_touch','emulasi layar sentuh')]:
+    if proofs[key].get('status') == 'PASS_LOCAL_GALLERY_GRANULATION':
+        if proofs[key]['normal'] == compiled['normal']['aggregate']:
+            browser_gallery.append(label)
+        else:
+            proofs[key]['status']='SUPERSEDED_RESULT'
+batch=proofs['batch'].get('status')=='PASS_LINKED_LOCAL_BROWSER_AND_VR_API'
+room_count=len(proofs['batch'].get('scene_browser',[]))
+if batch and room_count:
+    assert room_count==len({row['scene'] for row in proofs['batch']['scene_browser']})==9
+    assert [row['session'] for row in proofs['batch']['scene_browser']]==proofs['batch']['final']['sceneSessions']
+    assert all(row['batch']==proofs['batch']['final']['batch'] for row in proofs['batch']['scene_browser'])
+
+apk = root.with_name('PharmVR-P1-Wave12-20261130') / 'student-app/PharmVR-Student-Android-Wave12-Staging-build14.apk'
+assert record(apk)['sha256'] == '0e29e7b402b77bc51c503af84873b9b02a2b63bd93297185feab809c0b0d73e5'
+register = parent / 'validation/W13-REGISTER-210-ASLI.csv'
+manifest = {
+    'schema':'PHVR_W14_R02_LOCAL_CANDIDATE_1',
+    'candidate':'W14-R02-LOCAL-'+compiled['learning']['aggregate'][:12],
+    'parent':{'candidate':accepted['candidate'], **record(parent/'release/RELEASE-MANIFEST.json')},
+    'status':'QUALIFIED_LOCAL_TECHNICAL_CANDIDATE' if regression and len(browser_gallery)==2 and batch else 'SCOPED_LOCAL_TECHNICAL_CANDIDATE',
+    'browser_summary':f"{len(proofs['regression']['phases'])} pemeriksaan lintas aplikasi lulus pada kandidat ini." if regression else 'Regresi lintas aplikasi belum lengkap.',
+    'gallery_summary':'Lulus pada '+' dan '.join(browser_gallery)+'.' if browser_gallery else 'Bukti Galeri R02 belum lengkap.',
+    'machine_summary':'Penanda komponen ringkas dan panel R&D diuji melalui Machine Explorer.' if regression else 'Penanda dan panel tersedia. Uji lintas aplikasi masih terbuka.',
+    'batch_summary':('Satu riwayat Order–Dispatch lulus. Browser membuka sembilan sesi terikat. Bukti aktivitas ruang memakai API uji.' if room_count==9 else
+                     'Satu riwayat Order–Dispatch lulus dengan browser dan sesi VR sintetis melalui API.') if batch else 'Integrasi tersedia. Bukti gabungan browser dan API belum lulus.',
+    'compiled':compiled, 'source':source, 'schema_migrations':snapshot('local-mariadb-schema',items(root/'backend-main/app/database/migrations')),
+    'register_210':record(register),
+    'local_batch_catalog':{'path':'backend-main/qa/batch-room-steps.json', **record(root/'backend-main/qa/batch-room-steps.json')},
+    'android':{'path':str(apk),'build':14,'retained':True,'device':'NOT RUN',**record(apk)},
+    'evidence':{key:{'status':proofs[key].get('status','NOT TESTED'),**(
+        {'path':'qa/'+leaf,**record(root/'qa'/leaf)} if (root/'qa'/leaf).is_file() else {})} for key,leaf in proof_paths.items()},
+    'hold':{'owner_acceptance_r02':'PENDING','visual_oem_41':'PENDING','full_batch_3d_browser':'NOT RUN',
+        'physical_android_touch':'NOT RUN','physical_cardboard':'NOT RUN','physical_quest3':'NOT RUN',
+        'validated_product':'PENDING','research_ready':'PENDING','private_staging':'HOLD','production':'HOLD','official_academic_score':False},
+}
+write(release/'RELEASE-MANIFEST.json',manifest)
+print(manifest['candidate'],manifest['status'],len(delta))
