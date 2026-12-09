@@ -1,16 +1,18 @@
+import '../../../../core/network/session_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/authoritative_fields.dart';
 import '../../data/repositories/vr_repository.dart';
 
 class VrReadinessState {
   final bool isLoading;
-  final bool isEligible;
+  final bool? isEligible;
   final List<VrChecklistItem> checklist;
   final List<String> blockingReasons;
   final String? error;
 
   VrReadinessState({
     this.isLoading = false,
-    this.isEligible = false,
+    this.isEligible,
     this.checklist = const [],
     this.blockingReasons = const [],
     this.error,
@@ -48,32 +50,49 @@ class VrChecklistItem {
 }
 
 class VrReadinessNotifier extends Notifier<VrReadinessState> {
+  int _requestId = 0;
+
   @override
   VrReadinessState build() {
     return VrReadinessState();
   }
 
   Future<void> fetchReadiness(String moduleSlug) async {
-    state = state.copyWith(isLoading: true, error: null);
+    final task = SessionTask(ref);
+    final requestId = ++_requestId;
+    state = VrReadinessState(isLoading: true);
     try {
-      final data = await ref.read(vrRepositoryProvider).getLaunchReadiness(moduleSlug);
-      
+      final data = await ref
+          .read(vrRepositoryProvider)
+          .getLaunchReadiness(moduleSlug);
+
+      final eligible = optionalBoolFact(data, 'can_launch_vr', [
+        'eligible_to_launch',
+      ]);
+      if (eligible == null) {
+        throw const ContractDataException('launch_readiness');
+      }
+
       final checklist = (data['checklist'] as List)
           .map((item) => VrChecklistItem.fromJson(item as Map<String, dynamic>))
           .toList();
-      
+
+      if (!task.isCurrent || requestId != _requestId) return;
+
       state = state.copyWith(
         isLoading: false,
-        isEligible: data['eligible_to_launch'] as bool,
+        isEligible: eligible,
         checklist: checklist,
         blockingReasons: List<String>.from(data['blocking_reasons'] ?? []),
       );
     } catch (e) {
-      state = state.copyWith(isLoading: false, error: e.toString());
+      if (!task.isCurrent || requestId != _requestId) return;
+      state = VrReadinessState(error: e.toString());
     }
   }
 }
 
-final vrReadinessProvider = NotifierProvider<VrReadinessNotifier, VrReadinessState>(() {
-  return VrReadinessNotifier();
-});
+final vrReadinessProvider =
+    NotifierProvider<VrReadinessNotifier, VrReadinessState>(() {
+      return VrReadinessNotifier();
+    });

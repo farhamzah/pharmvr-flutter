@@ -34,7 +34,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   @override
   void initState() {
     super.initState();
-    
+
     // Clear any previous state on entry with a slight delay
     // to override any OS-level Autofill values
     Future.delayed(const Duration(milliseconds: 100), () {
@@ -51,7 +51,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     _confirmController.text = '';
     _formKey.currentState?.reset();
     setState(() {
-      _autovalidateMode = AutovalidateMode.disabled;
       _autovalidateMode = AutovalidateMode.disabled;
     });
     ref.read(authProvider.notifier).resetState();
@@ -75,11 +74,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     setState(() => _autovalidateMode = AutovalidateMode.onUserInteraction);
     if (_formKey.currentState?.validate() ?? false) {
       ref.read(authProvider.notifier).clearError();
-      await ref.read(authProvider.notifier).register(
-        _nameController.text.trim(),
-        _emailController.text.trim(),
-        _passwordController.text,
-      );
+      await ref
+          .read(authProvider.notifier)
+          .register(
+            _nameController.text.trim(),
+            _emailController.text.trim(),
+            _passwordController.text,
+          );
     }
   }
 
@@ -87,8 +88,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
   Widget build(BuildContext context) {
     ref.listen<AuthState>(authProvider, (previous, next) {
       if (next.error != null && (previous?.error != next.error)) {
-        PharmErrorHandler.showError(context, PharmErrorHandler.sanitizeError(next.error!));
-      } else if (next.registrationSuccess && !(previous?.registrationSuccess ?? false)) {
+        PharmErrorHandler.showError(
+          context,
+          PharmErrorHandler.sanitizeError(next.error!),
+        );
+      } else if (next.registrationSuccess &&
+          !(previous?.registrationSuccess ?? false)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('Akun berhasil dibuat! Silakan masuk.'),
@@ -139,7 +144,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
           height: 88,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: PharmColors.primary.withOpacity(0.1), blurRadius: 40, spreadRadius: 2)],
+            boxShadow: [
+              BoxShadow(
+                color: PharmColors.primary.withValues(alpha: 0.1),
+                blurRadius: 40,
+                spreadRadius: 2,
+              ),
+            ],
           ),
           child: ClipOval(
             child: Image.asset(
@@ -149,9 +160,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: Theme.of(context).colorScheme.surface,
-                  border: Border.all(color: PharmColors.primary.withOpacity(0.3)),
+                  border: Border.all(
+                    color: PharmColors.primary.withValues(alpha: 0.3),
+                  ),
                 ),
-                child: const Icon(Icons.vaccines, size: 42, color: PharmColors.primary),
+                child: const Icon(
+                  Icons.vaccines,
+                  size: 42,
+                  color: PharmColors.primary,
+                ),
               ),
             ),
           ),
@@ -170,8 +187,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
           'Start your immersive CPOB learning journey',
           style: PharmTextStyles.bodyMedium.copyWith(
             color: Theme.of(context).brightness == Brightness.dark
-                ? Theme.of(context).textTheme.labelSmall?.color?.withOpacity(0.6)
-                : Theme.of(context).textTheme.labelSmall?.color?.withOpacity(0.85),
+                ? Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.color?.withValues(alpha: 0.6)
+                : Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.color?.withValues(alpha: 0.85),
             letterSpacing: 0.2,
             fontWeight: FontWeight.w500,
           ),
@@ -190,8 +211,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Theme.of(context).brightness == Brightness.dark ? PharmColors.cardBorder : PharmColors.dividerLight),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.25), blurRadius: 24, offset: const Offset(0, 8))],
+        border: Border.all(
+          color: Theme.of(context).brightness == Brightness.dark
+              ? PharmColors.cardBorder
+              : PharmColors.dividerLight,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.25),
+            blurRadius: 24,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: Form(
         key: _formKey,
@@ -211,7 +242,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
             Text(
               'Join the future of VR pharmaceutical training.',
               style: PharmTextStyles.bodyMedium.copyWith(
-                color: Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.6),
+                color: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.color?.withValues(alpha: 0.6),
               ),
             ),
             const SizedBox(height: 32),
@@ -219,6 +252,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
             // ── Fields ──
             PharmTextField(
               controller: _nameController,
+              focusNode: _nameFocus,
               labelText: 'FULL NAME',
               hintText: 'John Doe',
               prefixIcon: const Icon(Icons.person_outline),
@@ -227,9 +261,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
               validator: ValidatorBuilder.validateName,
             ),
             const SizedBox(height: 18),
-            
+
             PharmTextField(
               controller: _emailController,
+              focusNode: _emailFocus,
               labelText: 'EMAIL',
               hintText: 'name@unpad.ac.id',
               prefixIcon: const Icon(Icons.email_outlined),
@@ -242,6 +277,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
 
             PharmTextField(
               controller: _passwordController,
+              focusNode: _passwordFocus,
               labelText: 'PASSWORD',
               hintText: 'Min 8 characters',
               prefixIcon: const Icon(Icons.lock_outline),
@@ -267,7 +303,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
               isPasswordField: true,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _handleRegister(),
-              validator: (value) => ValidatorBuilder.validateConfirmPassword(_passwordController.text)(value),
+              validator: (value) => ValidatorBuilder.validateConfirmPassword(
+                _passwordController.text,
+              )(value),
             ),
             const SizedBox(height: 28),
 
@@ -281,14 +319,25 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                   gradient: authState.isLoading
                       ? null
                       : const LinearGradient(
-                          colors: [PharmColors.primary, PharmColors.primaryDark],
+                          colors: [
+                            PharmColors.primary,
+                            PharmColors.primaryDark,
+                          ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
-                  color: authState.isLoading ? PharmColors.primaryDark.withOpacity(0.4) : null,
+                  color: authState.isLoading
+                      ? PharmColors.primaryDark.withValues(alpha: 0.4)
+                      : null,
                   boxShadow: authState.isLoading
                       ? []
-                      : [BoxShadow(color: PharmColors.primary.withOpacity(0.25), blurRadius: 16, offset: const Offset(0, 4))],
+                      : [
+                          BoxShadow(
+                            color: PharmColors.primary.withValues(alpha: 0.25),
+                            blurRadius: 16,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
                 ),
                 child: Material(
                   color: Colors.transparent,
@@ -297,8 +346,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
                     onTap: authState.isLoading ? null : _handleRegister,
                     child: Center(
                       child: authState.isLoading
-                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                          : Text('CREATE ACCOUNT', style: PharmTextStyles.button.copyWith(color: Colors.white, letterSpacing: 1.4)),
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(
+                                color: Colors.white,
+                                strokeWidth: 2.5,
+                              ),
+                            )
+                          : Text(
+                              'CREATE ACCOUNT',
+                              style: PharmTextStyles.button.copyWith(
+                                color: Colors.white,
+                                letterSpacing: 1.4,
+                              ),
+                            ),
                     ),
                   ),
                 ),
@@ -310,7 +372,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     );
   }
 
-
   // ═══════════════════════════════════════════════════════
   // BOTTOM HELPER
   // ═══════════════════════════════════════════════════════
@@ -318,14 +379,28 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen>
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Text('Already have an account?', style: PharmTextStyles.bodyMedium.copyWith(color: Theme.of(context).textTheme.labelSmall?.color)),
+        Text(
+          'Already have an account?',
+          style: PharmTextStyles.bodyMedium.copyWith(
+            color: Theme.of(context).textTheme.labelSmall?.color,
+          ),
+        ),
         TextButton(
           onPressed: () {
             _resetForm();
             context.go('/auth/login');
           },
-          style: TextButton.styleFrom(padding: const EdgeInsets.only(left: 4), minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-          child: Text('Login', style: PharmTextStyles.bodyBold.copyWith(color: PharmColors.primary)),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.only(left: 4),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(
+            'Login',
+            style: PharmTextStyles.bodyBold.copyWith(
+              color: PharmColors.primary,
+            ),
+          ),
         ),
       ],
     );

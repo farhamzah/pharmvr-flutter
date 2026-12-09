@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../../../../core/network/session_request.dart';
 
 class AuthDataSource {
   final Dio _dio;
@@ -6,10 +7,18 @@ class AuthDataSource {
   AuthDataSource(this._dio);
 
   Future<Map<String, dynamic>> login(String email, String password) async {
-    final response = await _dio.post('/auth/login', data: {
-      'email': email,
-      'password': password,
-    });
+    final response = await _dio.post(
+      '/auth/login',
+      data: {'email': email, 'password': password},
+    );
+    return response.data;
+  }
+
+  Future<Map<String, dynamic>> googleLogin(String idToken) async {
+    final response = await _dio.post(
+      '/auth/google',
+      data: {'id_token': idToken},
+    );
     return response.data;
   }
 
@@ -19,17 +28,34 @@ class AuthDataSource {
     required String password,
     required String passwordConfirmation,
   }) async {
-    final response = await _dio.post('/auth/register', data: {
-      'full_name': name,
-      'email': email,
-      'password': password,
-      'password_confirmation': passwordConfirmation,
-    });
+    final response = await _dio.post(
+      '/auth/register',
+      data: {
+        'full_name': name,
+        'email': email,
+        'password': password,
+        'password_confirmation': passwordConfirmation,
+      },
+    );
     return response.data;
   }
 
-  Future<void> logout() async {
-    await _dio.post('/auth/logout');
+  Future<void> logout({String? token, int? sessionGeneration}) async {
+    await _dio.post(
+      '/auth/logout',
+      options: token == null
+          ? null
+          : Options(
+              headers: {'Authorization': 'Bearer $token'},
+              extra: {
+                SessionRequest.logoutKey: true,
+                SessionRequest.extraKey: SessionRequest(
+                  sessionGeneration!,
+                  authenticated: true,
+                ),
+              },
+            ),
+    );
   }
 
   Future<void> forgotPassword(String email) async {

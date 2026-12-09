@@ -1,3 +1,4 @@
+import '../../../../core/network/session_task.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/models/user.dart';
@@ -21,11 +22,7 @@ class ProfileState {
   final bool isLoading;
   final String? error;
 
-  const ProfileState({
-    this.user,
-    this.isLoading = false,
-    this.error,
-  });
+  const ProfileState({this.user, this.isLoading = false, this.error});
 
   ProfileState copyWith({
     User? user,
@@ -44,35 +41,48 @@ class ProfileState {
 class ProfileNotifier extends Notifier<ProfileState> {
   @override
   ProfileState build() {
-    // Sync with authProvider user initial state
-    final authUser = ref.watch(authProvider.select((s) => s.user));
+    // Listen to changes in authProvider globally so profile dynamically updates
+    ref.listen(authProvider.select((s) => s.user), (previous, next) {
+      if (next != state.user) {
+        state = ProfileState(user: next);
+      }
+    });
+
+    // Start with authProvider user initial state
+    final authUser = ref.read(authProvider).user;
     return ProfileState(user: authUser);
   }
 
   Future<void> fetchProfile() async {
+    final task = SessionTask(ref);
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final repository = ref.read(profileRepositoryProvider);
       final user = await repository.getProfile();
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, user: user);
-      
+
       // Sync to global auth state
       ref.read(authProvider.notifier).updateUser(user);
     } catch (e) {
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, error: _mapError(e));
     }
   }
 
   Future<void> updateProfile(Map<String, dynamic> data) async {
+    final task = SessionTask(ref);
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final repository = ref.read(profileRepositoryProvider);
       final user = await repository.updateProfile(data);
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, user: user);
-      
+
       // Sync to global auth state so all screens update
       ref.read(authProvider.notifier).updateUser(user);
     } catch (e) {
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, error: _mapError(e));
     }
   }
@@ -82,6 +92,7 @@ class ProfileNotifier extends Notifier<ProfileState> {
     required String newPassword,
     required String newPasswordConfirmation,
   }) async {
+    final task = SessionTask(ref);
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final repository = ref.read(profileRepositoryProvider);
@@ -90,8 +101,10 @@ class ProfileNotifier extends Notifier<ProfileState> {
         newPassword: newPassword,
         newPasswordConfirmation: newPasswordConfirmation,
       );
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false);
     } catch (e) {
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, error: _mapError(e));
     }
   }

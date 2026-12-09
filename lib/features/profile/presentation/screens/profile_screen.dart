@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
+import '../../../../core/theme/learner_theme.dart';
 import '../../../../core/widgets/pharm_primary_button.dart';
 import '../providers/profile_provider.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -21,80 +22,134 @@ class ProfileScreen extends ConsumerWidget {
     final profileState = ref.watch(profileProvider);
     final themeMode = ref.watch(themeProvider);
     final user = profileState.user;
-    
-    final l10n = AppLocalizations.of(context)!;
-    final themeLabel = themeMode == ThemeMode.light 
-        ? l10n.themeLight 
-        : l10n.themeDark;
 
-    final isDesktop = MediaQuery.of(context).size.width >= 900;
+    final l10n = AppLocalizations.of(context)!;
+    final themeLabel = themeMode == ThemeMode.light
+        ? l10n.themeLight
+        : l10n.themeDark;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: isDesktop ? 800 : double.infinity),
-          child: SingleChildScrollView(
-            child: Column(
-              children: [
-                // Header
-                _ProfileHeader(
-                  name: user?.name ?? 'PharmVR User',
-                  email: user?.email ?? 'user@pharmvr.cloud',
-                  avatarUrl: user?.profile?.avatarUrl,
-                  role: user?.role ?? 'VR Learner',
-                  university: user?.profile?.university,
-                  nim: user?.profile?.nim,
-                ),
-
-                // Sections
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Account
-                      _SectionGroup(title: l10n.account, items: [
-                        _MenuItem(icon: Icons.person_outline, label: l10n.editProfile,
-                          onTap: () => context.push('/profile/edit')),
-                        _MenuItem(icon: Icons.lock_outline, label: l10n.changePassword, 
-                          onTap: () => context.push('/profile/change-password')),
-                      ]),
-                      const SizedBox(height: 20),
-
-                      // Preferences
-                      _SectionGroup(title: l10n.preferences, items: [
-                        _MenuItem(icon: Icons.notifications_none, label: l10n.notifications, trailing: 'On', 
-                          onTap: () => context.push('/settings/notifications')),
-                        _MenuItem(icon: Icons.language, label: l10n.language, trailing: Localizations.localeOf(context).languageCode == 'id' ? l10n.indonesian : l10n.english, 
-                          onTap: () => context.push('/settings/language')),
-                        _MenuItem(icon: Icons.palette_outlined, label: l10n.appearance, trailing: themeLabel, 
-                          onTap: () => context.push('/settings/appearance')),
-                      ]),
-                      const SizedBox(height: 20),
-
-                      // Support
-                      _SectionGroup(title: l10n.support, items: [
-                        _MenuItem(icon: Icons.help_outline, label: l10n.helpCenter, 
-                          onTap: () => context.push('/support/help-center')),
-                        _MenuItem(icon: Icons.info_outline, label: l10n.aboutPharmVr, 
-                          onTap: () => context.push('/support/about')),
-                      ]),
-                      const SizedBox(height: 20),
-
-                      // Logout
-                      _LogoutButton(onTap: () => _showLogout(context, ref)),
-                      const SizedBox(height: 24),
-
-                      // Version
-                      Center(
-                        child: Text('PharmVR v1.0.0', style: PharmTextStyles.caption.copyWith(color: Theme.of(context).textTheme.labelSmall?.color)),
-                      ),
-                      const SizedBox(height: 100),
-                    ],
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: LearnerTheme.maxReadingWidth,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Header
+                  _ProfileHeader(
+                    name: user?.name ?? 'PharmVR User',
+                    email: user?.email ?? '',
+                    avatarUrl: user?.profile?.avatarUrl,
+                    role: user?.role ?? 'Learner',
+                    university: user?.profile?.university,
+                    nim: user?.profile?.nim,
                   ),
-                ),
-              ],
+
+                  // Sections
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: LearnerTheme.gutterFor(
+                        MediaQuery.sizeOf(context).width,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Account
+                        _SectionGroup(
+                          title: l10n.account,
+                          items: [
+                            _MenuItem(
+                              icon: Icons.person_outline,
+                              label: l10n.editProfile,
+                              onTap: () => context.push('/profile/edit'),
+                            ),
+                            _MenuItem(
+                              icon: Icons.lock_outline,
+                              label: l10n.changePassword,
+                              onTap: () =>
+                                  context.push('/profile/change-password'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Preferences
+                        _SectionGroup(
+                          title: l10n.preferences,
+                          items: [
+                            _MenuItem(
+                              icon: Icons.notifications_none,
+                              label: l10n.notifications,
+                              onTap: () =>
+                                  context.push('/settings/notifications'),
+                            ),
+                            _MenuItem(
+                              icon: Icons.language,
+                              label: l10n.language,
+                              trailing:
+                                  Localizations.localeOf(
+                                        context,
+                                      ).languageCode ==
+                                      'id'
+                                  ? l10n.indonesian
+                                  : l10n.english,
+                              onTap: () => context.push('/settings/language'),
+                            ),
+                            _MenuItem(
+                              icon: Icons.palette_outlined,
+                              label: l10n.appearance,
+                              trailing: themeLabel,
+                              onTap: () => context.push('/settings/appearance'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Support
+                        _SectionGroup(
+                          title: l10n.support,
+                          items: [
+                            _MenuItem(
+                              icon: Icons.help_outline,
+                              label: l10n.helpCenter,
+                              onTap: () => context.push('/support/help-center'),
+                            ),
+                            _MenuItem(
+                              icon: Icons.info_outline,
+                              label: l10n.aboutPharmVr,
+                              onTap: () => context.push('/support/about'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 20),
+
+                        // Logout
+                        _LogoutButton(onTap: () => _showLogout(context, ref)),
+                        const SizedBox(height: 24),
+
+                        // Version
+                        Center(
+                          child: Text(
+                            'PharmVR v1.0.0',
+                            style: PharmTextStyles.caption.copyWith(
+                              color: Theme.of(
+                                context,
+                              ).textTheme.labelSmall?.color,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 100),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -115,19 +170,32 @@ class ProfileScreen extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 56, height: 56,
+                width: 56,
+                height: 56,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: PharmColors.error.withOpacity(0.1),
                 ),
-                child: const Icon(Icons.logout, color: PharmColors.error, size: 26),
+                child: const Icon(
+                  Icons.logout,
+                  color: PharmColors.error,
+                  size: 26,
+                ),
               ),
               const SizedBox(height: 16),
-              Text(l10n.logOutQuestion, style: PharmTextStyles.h3.copyWith(color: Theme.of(context).textTheme.displaySmall?.color)),
+              Text(
+                l10n.logOutQuestion,
+                style: PharmTextStyles.h3.copyWith(
+                  color: Theme.of(context).textTheme.displaySmall?.color,
+                ),
+              ),
               const SizedBox(height: 8),
               Text(
                 l10n.logOutDescription,
-                style: PharmTextStyles.bodySmall.copyWith(color: Theme.of(context).textTheme.bodySmall?.color, height: 1.5),
+                style: PharmTextStyles.bodySmall.copyWith(
+                  color: Theme.of(context).textTheme.bodySmall?.color,
+                  height: 1.5,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -139,10 +207,20 @@ class ProfileScreen extends ConsumerWidget {
                       child: OutlinedButton(
                         onPressed: () => Navigator.pop(ctx),
                         style: OutlinedButton.styleFrom(
-                          side: BorderSide(color: Theme.of(context).dividerColor),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          side: BorderSide(
+                            color: Theme.of(context).dividerColor,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
-                        child: Text(l10n.cancel, style: PharmTextStyles.label.copyWith(color: Theme.of(context).textTheme.bodySmall?.color, fontWeight: FontWeight.w600)),
+                        child: Text(
+                          l10n.cancel,
+                          style: PharmTextStyles.label.copyWith(
+                            color: Theme.of(context).textTheme.bodySmall?.color,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -165,7 +243,14 @@ class ProfileScreen extends ConsumerWidget {
                               context.go('/auth/login');
                             },
                             child: Center(
-                              child: Text(l10n.logout.toUpperCase(), style: PharmTextStyles.label.copyWith(color: Colors.white, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
+                              child: Text(
+                                l10n.logout.toUpperCase(),
+                                style: PharmTextStyles.label.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -192,11 +277,11 @@ class _ProfileHeader extends StatelessWidget {
   final String? avatarUrl;
   final String? university;
   final String? nim;
-  
+
   const _ProfileHeader({
-    required this.name, 
-    required this.email, 
-    required this.role, 
+    required this.name,
+    required this.email,
+    required this.role,
     this.avatarUrl,
     this.university,
     this.nim,
@@ -206,17 +291,22 @@ class _ProfileHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top + 16, bottom: 28),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Theme.of(context).primaryColor.withOpacity(0.12),
-            Theme.of(context).scaffoldBackgroundColor,
-          ],
-        ),
+      padding: EdgeInsets.only(
+        top: kIsWeb ? MediaQuery.of(context).padding.top + 16 : 24,
+        bottom: 28,
       ),
+      decoration: kIsWeb
+          ? BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Theme.of(context).primaryColor.withOpacity(0.12),
+                  Theme.of(context).scaffoldBackgroundColor,
+                ],
+              ),
+            )
+          : BoxDecoration(color: Theme.of(context).scaffoldBackgroundColor),
       child: Column(
         children: [
           // Avatar
@@ -230,14 +320,27 @@ class _ProfileHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          Text(name, style: PharmTextStyles.h3.copyWith(color: Theme.of(context).textTheme.displaySmall?.color)),
+          Text(
+            name,
+            style: PharmTextStyles.h3.copyWith(
+              color: Theme.of(context).textTheme.displaySmall?.color,
+            ),
+          ),
           const SizedBox(height: 4),
-          Text(email, style: PharmTextStyles.bodySmall.copyWith(color: Theme.of(context).textTheme.bodySmall?.color)),
+          Text(
+            email,
+            style: PharmTextStyles.bodySmall.copyWith(
+              color: Theme.of(context).textTheme.bodySmall?.color,
+            ),
+          ),
           if (university != null || nim != null) ...[
             const SizedBox(height: 8),
             Text(
               '${university ?? ""}${university != null && nim != null ? " • " : ""}${nim ?? ""}',
-              style: PharmTextStyles.caption.copyWith(color: Theme.of(context).primaryColor.withOpacity(0.8), fontWeight: FontWeight.w500),
+              style: PharmTextStyles.caption.copyWith(
+                color: Theme.of(context).primaryColor.withOpacity(0.8),
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ],
           const SizedBox(height: 12),
@@ -273,17 +376,27 @@ class _SectionGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 10),
-          child: Text(title, style: PharmTextStyles.overline.copyWith(color: Theme.of(context).textTheme.labelSmall?.color, letterSpacing: 2)),
+          child: Text(
+            title,
+            style: PharmTextStyles.overline.copyWith(
+              color: Theme.of(context).textTheme.labelSmall?.color,
+              letterSpacing: 2,
+            ),
+          ),
         ),
         Container(
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Theme.of(context).brightness == Brightness.dark ? PharmColors.cardBorder : Theme.of(context).dividerColor.withOpacity(0.5)),
+            border: Border.all(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? PharmColors.cardBorder
+                  : Theme.of(context).dividerColor.withOpacity(0.5),
+            ),
           ),
           child: Column(
             children: List.generate(items.length, (i) {
@@ -291,8 +404,18 @@ class _SectionGroup extends StatelessWidget {
               final isLast = i == items.length - 1;
               return Column(
                 children: [
-                  _MenuRow(icon: item.icon, label: item.label, trailing: item.trailing, onTap: item.onTap),
-                  if (!isLast) Divider(height: 1, indent: 56, color: Theme.of(context).dividerColor.withOpacity(0.5)),
+                  _MenuRow(
+                    icon: item.icon,
+                    label: item.label,
+                    trailing: item.trailing,
+                    onTap: item.onTap,
+                  ),
+                  if (!isLast)
+                    Divider(
+                      height: 1,
+                      indent: 56,
+                      color: Theme.of(context).dividerColor.withOpacity(0.5),
+                    ),
                 ],
               );
             }),
@@ -311,7 +434,12 @@ class _MenuItem {
   final String label;
   final String? trailing;
   final VoidCallback onTap;
-  const _MenuItem({required this.icon, required this.label, required this.onTap, this.trailing});
+  const _MenuItem({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.trailing,
+  });
 }
 
 class _MenuRow extends StatelessWidget {
@@ -319,7 +447,12 @@ class _MenuRow extends StatelessWidget {
   final String label;
   final String? trailing;
   final VoidCallback onTap;
-  const _MenuRow({required this.icon, required this.label, required this.onTap, this.trailing});
+  const _MenuRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.trailing,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -333,22 +466,43 @@ class _MenuRow extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 36, height: 36,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(10),
-                  color: Theme.of(context).brightness == Brightness.dark ? PharmColors.surfaceLight : PharmColors.backgroundLight,
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? PharmColors.surfaceLight
+                      : PharmColors.backgroundLight,
                 ),
-                child: Icon(icon, color: Theme.of(context).textTheme.bodySmall?.color, size: 18),
+                child: Icon(
+                  icon,
+                  color: Theme.of(context).textTheme.bodySmall?.color,
+                  size: 18,
+                ),
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Text(label, style: PharmTextStyles.bodyMedium.copyWith(color: Theme.of(context).textTheme.displaySmall?.color)),
+                child: Text(
+                  label,
+                  style: PharmTextStyles.bodyMedium.copyWith(
+                    color: Theme.of(context).textTheme.displaySmall?.color,
+                  ),
+                ),
               ),
               if (trailing != null) ...[
-                Text(trailing!, style: PharmTextStyles.caption.copyWith(color: Theme.of(context).textTheme.labelSmall?.color)),
+                Text(
+                  trailing!,
+                  style: PharmTextStyles.caption.copyWith(
+                    color: Theme.of(context).textTheme.labelSmall?.color,
+                  ),
+                ),
                 const SizedBox(width: 8),
               ],
-              Icon(Icons.arrow_forward_ios, size: 12, color: Theme.of(context).primaryColor.withOpacity(0.5)),
+              Icon(
+                Icons.arrow_forward_ios,
+                size: 12,
+                color: Theme.of(context).primaryColor.withOpacity(0.5),
+              ),
             ],
           ),
         ),
@@ -376,16 +530,32 @@ class _LogoutButton extends StatelessWidget {
           width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 14),
           decoration: BoxDecoration(
-            color: PharmColors.error.withOpacity(0.06),
+            color: kIsWeb
+                ? PharmColors.error.withOpacity(0.06)
+                : LearnerTheme.dangerSubtle,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: PharmColors.error.withOpacity(0.12)),
+            border: Border.all(
+              color: kIsWeb
+                  ? PharmColors.error.withOpacity(0.12)
+                  : LearnerTheme.danger,
+            ),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.logout, color: PharmColors.error, size: 18),
+              Icon(
+                Icons.logout,
+                color: kIsWeb ? PharmColors.error : LearnerTheme.danger,
+                size: 18,
+              ),
               const SizedBox(width: 10),
-              Text(l10n.logout, style: PharmTextStyles.bodyMedium.copyWith(color: PharmColors.error, fontWeight: FontWeight.w600)),
+              Text(
+                l10n.logout,
+                style: PharmTextStyles.bodyMedium.copyWith(
+                  color: kIsWeb ? PharmColors.error : LearnerTheme.danger,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
         ),

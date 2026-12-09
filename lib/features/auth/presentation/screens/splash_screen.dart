@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
-import '../../../../core/theme/pharm_spacing.dart';
 import '../providers/auth_provider.dart';
 import '../../../../core/widgets/pharm_responsive_wrapper.dart';
 
@@ -14,11 +13,10 @@ class SplashScreen extends ConsumerStatefulWidget {
   ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProviderStateMixin {
+class _SplashScreenState extends ConsumerState<SplashScreen>
+    with TickerProviderStateMixin {
   late AnimationController _controller;
   late AnimationController _loaderController;
-  late Animation<double> _fadeAnimation;
-  late Animation<double> _scaleAnimation;
 
   @override
   void initState() {
@@ -28,20 +26,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
       duration: const Duration(milliseconds: 2000),
     );
 
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.5, curve: Curves.easeIn),
-      ),
-    );
-
-    _scaleAnimation = Tween<double>(begin: 0.8, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.0, 0.5, curve: Curves.easeOutBack),
-      ),
-    );
-
     _controller.forward();
 
     _loaderController = AnimationController(
@@ -49,8 +33,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
       duration: const Duration(seconds: 2),
     )..repeat();
 
-    // 1. Start auth check
-    _initAuth();
+    // Session restoration updates providers and router listeners. Start after
+    // the initial widget build so those updates are safe on ordinary app boot.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _initAuth();
+    });
   }
 
   Future<void> _initAuth() async {
@@ -63,11 +50,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
     } catch (e) {
       debugPrint('DEBUG: SplashScreen checkAuth() error: $e');
     }
-    
+
     // Minimum 1s delay for logo animation
     debugPrint('DEBUG: SplashScreen waiting for delay');
     await Future.delayed(const Duration(milliseconds: 1000));
-    
+
     if (!mounted) return;
 
     final isAuth = ref.read(authProvider).isAuthenticated;
@@ -94,7 +81,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
           children: [
             // 1. Ambient Background Layer
             _buildBackground(),
-            
+
             // 2. Main Unified Content
             Center(
               child: Column(
@@ -110,17 +97,17 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                         shape: BoxShape.circle,
                         color: PharmColors.surface,
                         border: Border.all(
-                          color: PharmColors.primary.withOpacity(0.3),
+                          color: PharmColors.primary.withValues(alpha: 0.3),
                           width: 2,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: PharmColors.primary.withOpacity(0.15),
+                            color: PharmColors.primary.withValues(alpha: 0.15),
                             blurRadius: 40,
                             spreadRadius: 4,
                           ),
                           BoxShadow(
-                            color: PharmColors.primary.withOpacity(0.05),
+                            color: PharmColors.primary.withValues(alpha: 0.05),
                             blurRadius: 80,
                             spreadRadius: 10,
                           ),
@@ -144,7 +131,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                     ),
                   ),
                   const SizedBox(height: 20),
-                  
+
                   // Text Hierarchy - Focused and Premium
                   Text(
                     'PharmVR',
@@ -159,14 +146,15 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                   Text(
                     'ADVANCED PHARMA TRAINING',
                     style: PharmTextStyles.overline.copyWith(
-                      color: PharmColors.textTertiary.withOpacity(0.9),
+                      color: PharmColors.textTertiary.withValues(alpha: 0.9),
                       letterSpacing: 2.5,
                       fontSize: 10,
                     ),
                   ),
-                  
-                  const SizedBox(height: 42), // Tightened space to loading section
-                  
+
+                  const SizedBox(
+                    height: 42,
+                  ), // Tightened space to loading section
                   // Unified Loading Section - Subtle and Integrated
                   Column(
                     children: [
@@ -178,7 +166,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: PharmColors.primary.withOpacity(0.12),
+                              color: PharmColors.primary.withValues(
+                                alpha: 0.12,
+                              ),
                               width: 1.2,
                             ),
                           ),
@@ -195,7 +185,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                       Text(
                         'INITIALIZING PHARMVR EXPERIENCE',
                         style: PharmTextStyles.caption.copyWith(
-                          color: PharmColors.textTertiary.withOpacity(0.6),
+                          color: PharmColors.textTertiary.withValues(
+                            alpha: 0.6,
+                          ),
                           letterSpacing: 1.2,
                           fontSize: 9,
                           fontWeight: FontWeight.w500,
@@ -216,12 +208,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
     return Stack(
       children: [
         // 1. Primary Deep Dark Base
-        Positioned.fill(
-          child: Container(
-            color: PharmColors.background,
-          ),
-        ),
-        
+        Positioned.fill(child: Container(color: PharmColors.background)),
+
         // 2. Extremely Subtle Ambient Glow
         Positioned.fill(
           child: Container(
@@ -230,21 +218,21 @@ class _SplashScreenState extends ConsumerState<SplashScreen> with TickerProvider
                 center: Alignment.center,
                 radius: 1.0,
                 colors: [
-                  PharmColors.primary.withOpacity(0.03), // Further reduced
+                  PharmColors.primary.withValues(
+                    alpha: 0.03,
+                  ), // Further reduced
                   Colors.transparent,
                 ],
               ),
             ),
           ),
         ),
-        
+
         // 3. Almost Invisible Tech Grid (Premium Texture Only)
         Positioned.fill(
           child: Opacity(
             opacity: 0.008, // Virtually invisible depth
-            child: CustomPaint(
-              painter: GridPainter(),
-            ),
+            child: CustomPaint(painter: GridPainter()),
           ),
         ),
       ],

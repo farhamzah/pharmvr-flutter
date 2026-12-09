@@ -9,7 +9,8 @@ class AiAssistantApiService {
 
   Future<List<AiSession>> getSessions() async {
     final response = await _dio.get('/ai-assistant/chat/sessions');
-    final List data = response.data['data']?['data'] ?? []; // Pagination wrapper
+    final List data =
+        response.data['data']?['data'] ?? []; // Pagination wrapper
     return data.map((json) => AiSession.fromJson(json)).toList();
   }
 
@@ -19,14 +20,20 @@ class AiAssistantApiService {
   }
 
   Future<List<AiMessage>> getMessages(String sessionId) async {
-    final response = await _dio.get('/ai-assistant/chat/sessions/$sessionId/messages');
+    final response = await _dio.get(
+      '/ai-assistant/chat/sessions/$sessionId/messages',
+    );
     final List data = response.data['data'] ?? [];
     return data.map((json) => AiMessage.fromJson(json)).toList();
   }
 
-  Future<AiSession> startSession({String? title, String? moduleId, String? assistantMode}) async {
+  Future<AiSession> startSession({
+    String? title,
+    String? moduleId,
+    String? assistantMode,
+  }) async {
     final response = await _dio.post(
-      '/ai-assistant/chat/start', 
+      '/ai-assistant/chat/start',
       data: {
         'session_title': title, // Match backend key
         'module_id': moduleId,
@@ -56,17 +63,11 @@ class AiAssistantApiService {
       'object_context': objectContext,
     };
 
-    // Debug logging for development
-    print('AI_REQUEST_PAYLOAD: $payload');
-
     final response = await _dio.post(
-      '/ai-assistant/chat/ask', 
+      '/ai-assistant/chat/ask',
       data: payload,
       options: Options(receiveTimeout: const Duration(minutes: 2)),
     );
-    
-    print('AI_RESPONSE_STATUS: ${response.statusCode}');
-    print('AI_RESPONSE_BODY: ${response.data}');
 
     return AiMessage.fromJson(response.data['data']);
   }

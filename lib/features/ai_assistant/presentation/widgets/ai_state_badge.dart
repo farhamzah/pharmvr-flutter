@@ -4,8 +4,9 @@ import 'package:pharmvrpro/core/theme/pharm_text_styles.dart';
 
 class AiStateBadge extends StatelessWidget {
   final String? responseMode;
+  final double? confidenceScore;
 
-  const AiStateBadge({super.key, this.responseMode});
+  const AiStateBadge({super.key, this.responseMode, this.confidenceScore});
 
   @override
   Widget build(BuildContext context) {
@@ -20,23 +21,27 @@ class AiStateBadge extends StatelessWidget {
       case 'grounded':
         bgColor = PharmColors.primary.withOpacity(0.1);
         textColor = PharmColors.primary;
-        label = 'GROUNDED ANSWER';
+        label = 'BERDASARKAN SUMBER';
         icon = Icons.verified_user_outlined;
         break;
       case 'restricted':
         bgColor = Colors.amber.withOpacity(0.1);
         textColor = Colors.amber;
-        label = 'RESTRICTED TOPIC';
+        label = 'DI LUAR DOMAIN';
         icon = Icons.shield_outlined;
         break;
       case 'neutral':
       default:
         bgColor = Colors.white.withOpacity(0.05);
         textColor = Colors.white54;
-        label = 'INSUFFICIENT CONTEXT';
+        label = 'REFERENSI BELUM CUKUP';
         icon = Icons.help_outline;
         break;
     }
+
+    final confidenceLabel = confidenceScore == null
+        ? null
+        : '${(confidenceScore!.clamp(0, 1) * 100).round()}%';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -52,7 +57,7 @@ class AiStateBadge extends StatelessWidget {
           Icon(icon, color: textColor, size: 12),
           const SizedBox(width: 6),
           Text(
-            label,
+            confidenceLabel == null ? label : '$label - $confidenceLabel',
             style: PharmTextStyles.overline.copyWith(
               color: textColor,
               fontSize: 8,

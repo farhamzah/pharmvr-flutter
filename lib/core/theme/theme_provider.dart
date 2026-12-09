@@ -10,7 +10,7 @@ class ThemeNotifier extends Notifier<ThemeMode> {
     // We can't do async build easily in build() without returning a Future,
     // so we'll initialize it synchronously as Dark and then load the real value.
     _loadTheme();
-    return ThemeMode.dark;
+    return ThemeMode.light;
   }
 
   Future<void> _loadTheme() async {
@@ -21,8 +21,8 @@ class ThemeNotifier extends Notifier<ThemeMode> {
       state = _fromStr(themeStr);
     } else {
       // On first launch, explicitly save 'dark' and set state
-      await prefs.setString(_themeKey, 'dark');
-      state = ThemeMode.dark;
+      await prefs.setString(_themeKey, 'light');
+      state = ThemeMode.light;
     }
   }
 
@@ -36,7 +36,7 @@ class ThemeNotifier extends Notifier<ThemeMode> {
     switch (mode) {
       case ThemeMode.light: return 'light';
       case ThemeMode.dark: return 'dark';
-      default: return 'dark'; // Fallback to dark
+      default: return 'light';
     }
   }
 
@@ -44,7 +44,7 @@ class ThemeNotifier extends Notifier<ThemeMode> {
     switch (str) {
       case 'light': return ThemeMode.light;
       case 'dark': return ThemeMode.dark;
-      default: return ThemeMode.dark; // Absolute default
+      default: return ThemeMode.light;
     }
   }
 }

@@ -3,7 +3,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
-import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_spacing.dart';
@@ -16,6 +17,7 @@ import '../../domain/models/edit_profile_request.dart';
 import '../providers/edit_profile_provider.dart';
 import '../providers/profile_provider.dart';
 import '../../../../core/config/network_constants.dart';
+import '../../../../core/widgets/pharm_network_avatar.dart';
 
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
@@ -34,6 +36,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late final TextEditingController _nimCtrl;
   AutovalidateMode _autovalidateMode = AutovalidateMode.disabled;
   String? _selectedImagePath;
+  Uint8List? _selectedImageBytes;
 
   @override
   void initState() {
@@ -133,9 +136,11 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       );
       
       if (image != null) {
+        final bytes = await image.readAsBytes();
         if (mounted) {
           setState(() {
             _selectedImagePath = image.path;
+            _selectedImageBytes = bytes;
           });
         }
       }
@@ -169,6 +174,17 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(profileProvider.select((s) => s.user), (previous, next) {
+      if (next != null) {
+        if (_nameCtrl.text.isEmpty) _nameCtrl.text = next.name;
+        if (_emailCtrl.text.isEmpty) _emailCtrl.text = next.email;
+        if (_phoneCtrl.text.isEmpty) _phoneCtrl.text = next.phone ?? '';
+        if (_uniCtrl.text.isEmpty) _uniCtrl.text = next.university ?? '';
+        if (_semCtrl.text.isEmpty) _semCtrl.text = next.semester?.toString() ?? '';
+        if (_nimCtrl.text.isEmpty) _nimCtrl.text = next.nim ?? '';
+      }
+    });
+
     final editState = ref.watch(editProfileProvider);
 
     ref.listen<EditProfileState>(editProfileProvider, (prev, next) {
@@ -197,6 +213,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       ),
       body: SafeArea(
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: SingleChildScrollView(
@@ -205,12 +222,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   key: _formKey,
                   autovalidateMode: _autovalidateMode,
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Avatar
                       _buildAvatar(),
                       const SizedBox(height: 28),
-        
-                      // Personal Information
                       _FormSection(
                         title: 'Personal Information',
                         children: [
@@ -242,8 +257,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         ],
                       ),
                       const SizedBox(height: 20),
-        
-                      // Academic Details
                       _FormSection(
                         title: 'Academic Details',
                         children: [
@@ -280,8 +293,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 ),
               ),
             ),
-            
-            // Fixed bottom container for button to ensure it's always accessible
             Container(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
               decoration: BoxDecoration(
@@ -319,37 +330,22 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     );
   }
 
-  // ── Avatar ──
   Widget _buildAvatar() {
     final user = ref.watch(profileProvider).user;
-    
     return Center(
       child: Stack(
         alignment: Alignment.bottomRight,
         children: [
           Hero(
             tag: 'profile_avatar',
-            child: Container(
-              width: 96, height: 96,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: PharmColors.primary.withOpacity(0.35), width: 2),
-                boxShadow: [
-                  BoxShadow(color: PharmColors.primary.withOpacity(0.2), blurRadius: 25, spreadRadius: 2),
-                ],
-              ),
-              child: CircleAvatar(
-                backgroundColor: PharmColors.surface,
-                backgroundImage: _selectedImagePath != null 
-                    ? FileImage(File(_selectedImagePath!))
-                    : (user?.avatarUrl != null ? CachedNetworkImageProvider(NetworkConstants.sanitizeUrl(user!.avatarUrl!)) : null),
-                child: (_selectedImagePath == null && user?.avatarUrl == null)
-                    ? Text(
-                        (user?.name ?? 'U').isNotEmpty ? (user?.name ?? 'U')[0].toUpperCase() : 'U',
-                        style: PharmTextStyles.h1.copyWith(color: PharmColors.primary, fontSize: 34),
-                      )
-                    : null,
-              ),
+            child: PharmNetworkAvatar(
+              url: _selectedImagePath == null ? user?.avatarUrl : null,
+              imageProvider: _selectedImageBytes != null 
+                  ? MemoryImage(_selectedImageBytes!)
+                  : null,
+              displayName: user?.name ?? 'U',
+              size: 96,
+              borderWidth: 2,
             ),
           ),
           Material(
@@ -370,9 +366,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   }
 }
 
-// ═══════════════════════════════════════════════════════════
-// FORM SECTION CARD
-// ═══════════════════════════════════════════════════════════
 class _FormSection extends StatelessWidget {
   final String title;
   final List<Widget> children;
@@ -404,7 +397,6 @@ class _FormSection extends StatelessWidget {
             ),
             child: Stack(
               children: [
-                // Glassmorphism blur effect
                 Positioned.fill(
                   child: BackdropFilter(
                     filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),

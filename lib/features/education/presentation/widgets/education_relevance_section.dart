@@ -18,7 +18,7 @@ class EducationRelevanceSection extends StatelessWidget {
       margin: PharmSpacing.horizontalLg,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: PharmColors.surface.withOpacity(0.5),
+        color: PharmColors.surface.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: PharmColors.cardBorder,
@@ -26,7 +26,7 @@ class EducationRelevanceSection extends StatelessWidget {
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
+            color: Colors.black.withValues(alpha: 0.1),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -40,7 +40,7 @@ class EducationRelevanceSection extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: PharmColors.warning.withOpacity(0.1),
+                  color: PharmColors.warning.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -106,7 +106,7 @@ class EducationRelevanceSection extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: isActive ? color.withOpacity(0.15) : PharmColors.surfaceLight,
+                  color: isActive ? color.withValues(alpha: 0.15) : PharmColors.surfaceLight,
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: isActive ? color : PharmColors.divider,
@@ -114,7 +114,7 @@ class EducationRelevanceSection extends StatelessWidget {
                   ),
                   boxShadow: showGlow ? [
                     BoxShadow(
-                      color: color.withOpacity(0.3),
+                      color: color.withValues(alpha: 0.3),
                       blurRadius: 8,
                       spreadRadius: 1,
                     )
@@ -137,7 +137,7 @@ class EducationRelevanceSection extends StatelessWidget {
                         end: Alignment.bottomCenter,
                         colors: [
                           color,
-                          PharmColors.primary.withOpacity(0.5),
+                          PharmColors.primary.withValues(alpha: 0.5),
                         ],
                       ),
                     ),

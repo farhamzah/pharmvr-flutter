@@ -1,0 +1,222 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.backLink {
+  align-items: center;
+  color: var(--text-secondary);
+  display: inline-flex;
+  gap: var(--space-2);
+  width: fit-content;
+}
+
+.backLink:hover {
+  color: var(--text-primary);
+}
+
+.profileGrid {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr);
+}
+
+.panel,
+.progressPanel {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-6);
+}
+
+.panelHeader {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.panelTitle {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.definitionList {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.definitionList div {
+  border-bottom: 1px solid var(--border-subtle);
+  display: grid;
+  gap: var(--space-1);
+  padding-bottom: var(--space-4);
+}
+
+.definitionList div:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.definitionList dt {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.definitionList dd {
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.roleBadge,
+.statusBadge,
+.readOnlyBadge {
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1;
+  padding: 6px 8px;
+}
+
+.student {
+  background: rgba(120, 144, 156, 0.12);
+  border-color: rgba(120, 144, 156, 0.24);
+  color: #b0bec5;
+}
+
+.instructor {
+  background: rgba(255, 183, 77, 0.12);
+  border-color: rgba(255, 183, 77, 0.28);
+  color: #ffd79a;
+}
+
+.admin {
+  background: rgba(0, 184, 212, 0.12);
+  border-color: rgba(0, 184, 212, 0.28);
+  color: #7ee8f5;
+}
+
+.super_admin {
+  background: rgba(0, 230, 118, 0.12);
+  border-color: rgba(0, 230, 118, 0.28);
+  color: #75f0ad;
+}
+
+.active {
+  background: rgba(0, 230, 118, 0.12);
+  border-color: rgba(0, 230, 118, 0.28);
+  color: #75f0ad;
+}
+
+.pending {
+  background: rgba(255, 183, 77, 0.12);
+  border-color: rgba(255, 183, 77, 0.28);
+  color: #ffd79a;
+}
+
+.suspended {
+  background: rgba(207, 102, 121, 0.12);
+  border-color: rgba(207, 102, 121, 0.28);
+  color: #f0a3b0;
+}
+
+.inactive,
+.readOnlyBadge {
+  background: rgba(120, 144, 156, 0.12);
+  border-color: rgba(120, 144, 156, 0.24);
+  color: #b0bec5;
+}
+
+.roleEditor {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.roleEditor label {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.select {
+  background: var(--background);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: 14px;
+  min-height: 42px;
+  outline: 0;
+  padding: 0 var(--space-4);
+}
+
+.saveButton {
+  align-items: center;
+  background: var(--primary);
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--background);
+  cursor: pointer;
+  display: inline-flex;
+  font-weight: 750;
+  gap: var(--space-2);
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 var(--space-4);
+}
+
+.saveButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
+.notice {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.readOnlyNotice {
+  align-items: flex-start;
+  background: rgba(255, 183, 77, 0.08);
+  border: 1px solid rgba(255, 183, 77, 0.22);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  display: flex;
+  gap: var(--space-3);
+  line-height: 1.5;
+  padding: var(--space-4);
+}
+
+.progressPanel {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.metricValue {
+  color: var(--text-primary);
+  font-family: var(--font-orbitron), sans-serif;
+  font-size: 28px;
+  font-weight: 750;
+}
+
+.metricLabel {
+  color: var(--text-tertiary);
+  font-size: 13px;
+  line-height: 1.4;
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 920px) {
+  .profileGrid,
+  .progressPanel {
+    grid-template-columns: 1fr;
+  }
+}

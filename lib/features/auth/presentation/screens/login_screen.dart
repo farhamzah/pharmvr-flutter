@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+// ignore: depend_on_referenced_packages
+import 'package:google_sign_in_platform_interface/google_sign_in_platform_interface.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
+import '../../../../core/theme/learner_theme.dart';
 import '../../../../core/utils/validators.dart';
 import '../../../../core/utils/error_handler.dart';
 import '../../../../core/widgets/pharm_responsive_wrapper.dart';
@@ -32,21 +37,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
   void initState() {
     super.initState();
     _loadSavedEmail();
+    if (kIsWeb) {
+      _listenGoogleWebStream();
+    }
+  }
+
+  /// On Web, GoogleSignIn fires onCurrentUserChanged after renderButton is clicked.
+  /// We listen here and forward the account to the auth notifier.
+  void _listenGoogleWebStream() {
+    final googleSignIn = ref.read(googleSignInProvider);
+    googleSignIn.onCurrentUserChanged.listen((GoogleSignInAccount? account) {
+      if (account != null && mounted) {
+        ref.read(authProvider.notifier).handleGoogleWebCallback(account);
+      }
+    });
   }
 
   Future<void> _loadSavedEmail() async {
     final localStorage = ref.read(localStorageProvider);
     final savedEmail = await localStorage.getRememberMeEmail();
-    
+
     if (savedEmail != null && mounted) {
       _emailController.text = savedEmail;
       setState(() => _rememberMe = true);
     } else {
-      // Clear any previous state on entry with a slight delay
-      // to override any OS-level Autofill values
-      Future.delayed(const Duration(milliseconds: 100), () {
-        if (mounted) _resetForm();
-      });
+      ref.read(authProvider.notifier).resetState();
     }
   }
 
@@ -57,7 +72,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     _passwordController.text = '';
     _formKey.currentState?.reset();
     setState(() {
-      _autovalidateMode = AutovalidateMode.disabled;
       _autovalidateMode = AutovalidateMode.disabled;
     });
     ref.read(authProvider.notifier).resetState();
@@ -77,9 +91,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     setState(() => _autovalidateMode = AutovalidateMode.onUserInteraction);
 
     if (_formKey.currentState?.validate() ?? false) {
-      debugPrint('Attempting login with: [${_emailController.text}] / [${_passwordController.text}]');
+      debugPrint('Attempting login with populated credentials.');
       ref.read(authProvider.notifier).clearError();
-      await ref.read(authProvider.notifier).login(
+      await ref
+          .read(authProvider.notifier)
+          .login(
             _emailController.text.trim(),
             _passwordController.text,
             _rememberMe,
@@ -101,6 +117,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     });
 
     final authState = ref.watch(authProvider);
+    if (!kIsWeb) return _buildAndroidLogin(authState);
     final screenHeight = MediaQuery.of(context).size.height;
 
     return PharmResponsiveWrapper(
@@ -136,6 +153,160 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
+  Widget _buildAndroidLogin(AuthState authState) {
+    final id = Localizations.localeOf(context).languageCode == 'id';
+    final width = MediaQuery.sizeOf(context).width;
+    return Scaffold(
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(
+              horizontal: LearnerTheme.gutterFor(width),
+              vertical: 24,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Image.asset(
+                      'assets/images/Pharmvrlogo.png',
+                      width: 72,
+                      height: 72,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    'PharmVR',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    id
+                        ? 'Pembelajaran farmasi yang terarah'
+                        : 'Structured pharmaceutical learning',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyLarge,
+                  ),
+                  const SizedBox(height: 32),
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Form(
+                        key: _formKey,
+                        autovalidateMode: _autovalidateMode,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              id ? 'Masuk' : 'Sign in',
+                              style: Theme.of(context).textTheme.headlineMedium,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              id
+                                  ? 'Lanjutkan perjalanan belajar Anda.'
+                                  : 'Continue your learning journey.',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: 24),
+                            TextFormField(
+                              controller: _emailController,
+                              focusNode: _emailFocus,
+                              keyboardType: TextInputType.emailAddress,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.email],
+                              decoration: InputDecoration(
+                                labelText: id ? 'Email' : 'Email',
+                                prefixIcon: const Icon(Icons.email_outlined),
+                              ),
+                              validator: ValidatorBuilder.validateEmail,
+                              onFieldSubmitted: (_) =>
+                                  _passwordFocus.requestFocus(),
+                            ),
+                            const SizedBox(height: 16),
+                            TextFormField(
+                              controller: _passwordController,
+                              focusNode: _passwordFocus,
+                              obscureText: true,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [AutofillHints.password],
+                              decoration: InputDecoration(
+                                labelText: id ? 'Kata sandi' : 'Password',
+                                prefixIcon: const Icon(Icons.lock_outline),
+                              ),
+                              validator: ValidatorBuilder.validateLoginPassword,
+                              onFieldSubmitted: (_) => _handleLogin(),
+                            ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: TextButton(
+                                onPressed: () =>
+                                    context.push('/auth/forgot-password'),
+                                child: Text(
+                                  id ? 'Lupa kata sandi?' : 'Forgot password?',
+                                ),
+                              ),
+                            ),
+                            CheckboxListTile(
+                              value: _rememberMe,
+                              onChanged: (value) =>
+                                  setState(() => _rememberMe = value ?? false),
+                              title: Text(
+                                id ? 'Ingat email saya' : 'Remember my email',
+                              ),
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              dense: true,
+                            ),
+                            const SizedBox(height: 12),
+                            ElevatedButton(
+                              onPressed: authState.isLoading
+                                  ? null
+                                  : _handleLogin,
+                              child: authState.isLoading
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : Text(id ? 'Masuk' : 'Sign in'),
+                            ),
+                            const SizedBox(height: 12),
+                            _buildGoogleMobileButton(authState),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextButton(
+                    onPressed: () {
+                      _resetForm();
+                      context.go('/auth/register');
+                    },
+                    child: Text(
+                      id
+                          ? 'Belum punya akun? Daftar'
+                          : 'Need an account? Sign up',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   // ═══════════════════════════════════════════════════════
   // BRANDING SECTION
   // ═══════════════════════════════════════════════════════
@@ -152,7 +323,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: PharmColors.primary.withOpacity(0.1),
+                  color: PharmColors.primary.withValues(alpha: 0.1),
                   blurRadius: 40,
                   spreadRadius: 2,
                 ),
@@ -167,10 +338,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     shape: BoxShape.circle,
                     color: Theme.of(context).colorScheme.surface,
                     border: Border.all(
-                      color: PharmColors.primary.withOpacity(0.3),
+                      color: PharmColors.primary.withValues(alpha: 0.3),
                     ),
                   ),
-                  child: const Icon(Icons.vaccines, size: 42, color: PharmColors.primary),
+                  child: const Icon(
+                    Icons.vaccines,
+                    size: 42,
+                    color: PharmColors.primary,
+                  ),
                 ),
               ),
             ),
@@ -191,8 +366,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           'Access your immersive CPOB learning modules',
           style: PharmTextStyles.bodyMedium.copyWith(
             color: Theme.of(context).brightness == Brightness.dark
-                ? Theme.of(context).textTheme.labelSmall?.color?.withOpacity(0.6)
-                : Theme.of(context).textTheme.labelSmall?.color?.withOpacity(0.85),
+                ? Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.color?.withValues(alpha: 0.6)
+                : Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.color?.withValues(alpha: 0.85),
             letterSpacing: 0.2,
             fontWeight: FontWeight.w500,
           ),
@@ -211,10 +390,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Theme.of(context).brightness == Brightness.dark ? PharmColors.cardBorder : PharmColors.dividerLight),
+        border: Border.all(
+          color: Theme.of(context).brightness == Brightness.dark
+              ? PharmColors.cardBorder
+              : PharmColors.dividerLight,
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.25),
+            color: Colors.black.withValues(alpha: 0.25),
             blurRadius: 24,
             offset: const Offset(0, 8),
           ),
@@ -240,13 +423,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
               'Login to continue your VR pharmaceutical training.',
               style: PharmTextStyles.bodyMedium.copyWith(
                 color: Theme.of(context).brightness == Brightness.dark
-                    ? Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.6)
-                    : Theme.of(context).textTheme.bodySmall?.color?.withOpacity(0.85),
+                    ? Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.color?.withValues(alpha: 0.6)
+                    : Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.color?.withValues(alpha: 0.85),
               ),
             ),
             const SizedBox(height: 32),
-
-            const SizedBox(height: 28),
 
             // ── Fields ──
             _buildEmailField(),
@@ -281,8 +466,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                     onChanged: (v) => setState(() => _rememberMe = v ?? false),
                     activeColor: PharmColors.primary,
                     checkColor: Theme.of(context).scaffoldBackgroundColor,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                    side: BorderSide(color: Theme.of(context).textTheme.labelSmall?.color?.withOpacity(0.5) ?? PharmColors.textTertiary.withOpacity(0.5)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    side: BorderSide(
+                      color:
+                          Theme.of(context).textTheme.labelSmall?.color
+                              ?.withValues(alpha: 0.5) ??
+                          PharmColors.textTertiary.withValues(alpha: 0.5),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -290,7 +482,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   onTap: () => setState(() => _rememberMe = !_rememberMe),
                   child: Text(
                     'Remember Me',
-                    style: PharmTextStyles.bodySmall.copyWith(color: Theme.of(context).textTheme.bodySmall?.color),
+                    style: PharmTextStyles.bodySmall.copyWith(
+                      color: Theme.of(context).textTheme.bodySmall?.color,
+                    ),
                   ),
                 ),
               ],
@@ -299,6 +493,43 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
 
             // ── Primary CTA ──
             _buildLoginButton(authState),
+            const SizedBox(height: 24),
+
+            // ── Divider ──
+            Row(
+              children: [
+                Expanded(
+                  child: Divider(
+                    color: Theme.of(
+                      context,
+                    ).dividerColor.withValues(alpha: 0.1),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    'OR CONTINUE WITH',
+                    style: PharmTextStyles.overline.copyWith(
+                      color: Theme.of(
+                        context,
+                      ).textTheme.labelSmall?.color?.withValues(alpha: 0.5),
+                      fontSize: 10,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Divider(
+                    color: Theme.of(
+                      context,
+                    ).dividerColor.withValues(alpha: 0.1),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+
+            // ── Google SSO Button ──
+            _buildGoogleButton(authState),
             const SizedBox(height: 12),
           ],
         ),
@@ -306,17 +537,106 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
-  // ── Label ──
-  Widget _buildInputLabel(String text) {
-    return Text(
-      text,
-      style: PharmTextStyles.overline.copyWith(
-        color: Theme.of(context).textTheme.labelSmall?.color,
-        letterSpacing: 1.6,
+  // ── Google SSO Button ──
+  Widget _buildGoogleButton(AuthState authState) {
+    // On Web: use the native Google Identity Services renderButton.
+    // This avoids the deprecated signIn() popup and COOP issues.
+    if (kIsWeb) {
+      return _buildGoogleWebButton(authState);
+    }
+    return _buildGoogleMobileButton(authState);
+  }
+
+  /// Web: renders the official Google Sign-In button via GIS SDK.
+  Widget _buildGoogleWebButton(AuthState authState) {
+    if (authState.isLoading) return _buildGoogleLoadingButton();
+
+    // Access the web platform plugin via GoogleSignInPlatform.instance
+    // and call renderButton dynamically (web-only, guarded by kIsWeb).
+    try {
+      // ignore: avoid_dynamic_calls
+      final widget =
+          (GoogleSignInPlatform.instance as dynamic).renderButton() as Widget;
+      return SizedBox(width: double.infinity, height: 52, child: widget);
+    } catch (_) {
+      return _buildGoogleLoadingButton();
+    }
+  }
+
+  /// Mobile: renders a custom Flutter button that calls signIn().
+  Widget _buildGoogleMobileButton(AuthState authState) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
+      child: OutlinedButton(
+        onPressed: authState.isLoading
+            ? null
+            : () async {
+                try {
+                  await ref.read(authProvider.notifier).signInWithGoogle();
+                } catch (e) {
+                  debugPrint('Google Sign In Error: $e');
+                }
+              },
+        style: OutlinedButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(LearnerTheme.controlRadius),
+          ),
+          side: BorderSide(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? Colors.white.withValues(alpha: 0.1)
+                : Colors.black.withValues(alpha: 0.1),
+          ),
+          backgroundColor: Theme.of(context).brightness == Brightness.dark
+              ? Colors.white.withValues(alpha: 0.03)
+              : Colors.black.withValues(alpha: 0.02),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.g_mobiledata,
+              color: Theme.of(context).colorScheme.primary,
+              size: 24,
+            ),
+            const SizedBox(width: 12),
+            Flexible(
+              child: Text(
+                Localizations.localeOf(context).languageCode == 'id'
+                    ? 'Masuk dengan Google'
+                    : 'Sign in with Google',
+                textAlign: TextAlign.center,
+                softWrap: true,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
+  Widget _buildGoogleLoadingButton() {
+    return OutlinedButton(
+      onPressed: null,
+      style: OutlinedButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        side: BorderSide(
+          color: Theme.of(context).brightness == Brightness.dark
+              ? Colors.white.withValues(alpha: 0.1)
+              : Colors.black.withValues(alpha: 0.1),
+        ),
+      ),
+      child: const SizedBox(
+        width: 20,
+        height: 20,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+    );
+  }
+
+  // ── Label ──
   // ── Email Field ──
   Widget _buildEmailField() {
     return PharmTextField(
@@ -344,10 +664,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       textInputAction: TextInputAction.done,
       autofillHints: const [AutofillHints.password],
       onFieldSubmitted: (_) => _handleLogin(),
-      validator: ValidatorBuilder.validatePassword,
+      validator:
+          ValidatorBuilder.validateLoginPassword, // Use lenient login validator
     );
   }
-
 
   // ── Primary Login Button ──
   Widget _buildLoginButton(AuthState authState) {
@@ -364,12 +684,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-          color: authState.isLoading ? PharmColors.primaryDark.withOpacity(0.4) : null,
+          color: authState.isLoading
+              ? PharmColors.primaryDark.withValues(alpha: 0.4)
+              : null,
           boxShadow: authState.isLoading
               ? []
               : [
                   BoxShadow(
-                    color: PharmColors.primary.withOpacity(0.25),
+                    color: PharmColors.primary.withValues(alpha: 0.25),
                     blurRadius: 16,
                     offset: const Offset(0, 4),
                   ),
@@ -404,8 +726,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
     );
   }
 
-
-
   // ═══════════════════════════════════════════════════════
   // BOTTOM HELPER
   // ═══════════════════════════════════════════════════════
@@ -415,7 +735,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
       children: [
         Text(
           "Don't have an account?",
-          style: PharmTextStyles.bodyMedium.copyWith(color: Theme.of(context).textTheme.labelSmall?.color),
+          style: PharmTextStyles.bodyMedium.copyWith(
+            color: Theme.of(context).textTheme.labelSmall?.color,
+          ),
         ),
         TextButton(
           onPressed: () {
@@ -429,7 +751,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen>
           ),
           child: Text(
             'Sign up',
-            style: PharmTextStyles.bodyBold.copyWith(color: PharmColors.primary),
+            style: PharmTextStyles.bodyBold.copyWith(
+              color: PharmColors.primary,
+            ),
           ),
         ),
       ],

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
 import '../../../../core/theme/pharm_spacing.dart';
@@ -12,11 +11,7 @@ class PharmNewsCard extends StatelessWidget {
   final NewsArticle article;
   final VoidCallback onTap;
 
-  const PharmNewsCard({
-    super.key,
-    required this.article,
-    required this.onTap,
-  });
+  const PharmNewsCard({super.key, required this.article, required this.onTap});
 
   String _timeAgo(DateTime date) {
     final diff = DateTime.now().difference(date);
@@ -43,38 +38,53 @@ class PharmNewsCard extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   ClipRRect(
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-                    child: article.bannerUrl != null 
-                      ? PharmNetworkImage(
-                          url: NetworkConstants.sanitizeUrl(article.bannerUrl!),
-                          fit: BoxFit.cover,
-                          errorWidget: _buildImagePlaceholder(),
-                        )
-                      : _buildImagePlaceholder(),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(24),
+                    ),
+                    child: article.bannerUrl != null
+                        ? PharmNetworkImage(
+                            url: NetworkConstants.sanitizeUrl(
+                              article.bannerUrl!,
+                            ),
+                            fit: BoxFit.cover,
+                            errorWidget: _buildImagePlaceholder(),
+                          )
+                        : _buildImagePlaceholder(),
                   ),
                   if (article.isExternal)
                     Positioned(
                       top: 12,
                       left: 12,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4.5,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFA855F7), // Magical Purple
                           borderRadius: BorderRadius.circular(20),
                           boxShadow: [
-                            BoxShadow(color: const Color(0xFFA855F7).withOpacity(0.4), blurRadius: 10, spreadRadius: 0)
+                            BoxShadow(
+                              color: const Color(0xFFA855F7).withOpacity(0.4),
+                              blurRadius: 10,
+                              spreadRadius: 0,
+                            ),
                           ],
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.auto_awesome, size: 12, color: Colors.white),
+                            const Icon(
+                              Icons.auto_awesome,
+                              size: 12,
+                              color: Colors.white,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               'CURATED',
                               style: PharmTextStyles.label.copyWith(
-                                color: Colors.white, 
-                                fontSize: 9, 
+                                color: Colors.white,
+                                fontSize: 9,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 1.0,
                               ),
@@ -86,13 +96,13 @@ class PharmNewsCard extends StatelessWidget {
                 ],
               ),
             ),
-            
+
             // Content Area
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                PharmSpacing.md, 
-                PharmSpacing.md, 
-                PharmSpacing.md, 
+                PharmSpacing.md,
+                PharmSpacing.md,
+                PharmSpacing.md,
                 PharmSpacing.lg,
               ),
               child: Column(
@@ -102,17 +112,22 @@ class PharmNewsCard extends StatelessWidget {
                   Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
                         decoration: BoxDecoration(
                           color: PharmColors.primary.withOpacity(0.1),
-                          border: Border.all(color: PharmColors.primary.withOpacity(0.2)),
+                          border: Border.all(
+                            color: PharmColors.primary.withOpacity(0.2),
+                          ),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
                           article.category.toUpperCase(),
                           style: PharmTextStyles.label.copyWith(
-                            color: PharmColors.primary, 
-                            fontSize: 9, 
+                            color: PharmColors.primary,
+                            fontSize: 9,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1.0,
                           ),
@@ -129,10 +144,19 @@ class PharmNewsCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Text('•', style: PharmTextStyles.caption.copyWith(color: PharmColors.textSecondary.withOpacity(0.5))),
+                        Text(
+                          'â€¢',
+                          style: PharmTextStyles.caption.copyWith(
+                            color: PharmColors.textSecondary.withOpacity(0.5),
+                          ),
+                        ),
                         const SizedBox(width: 8),
                       ],
-                      Icon(Icons.access_time_rounded, size: 12, color: PharmColors.textSecondary.withOpacity(0.5)),
+                      Icon(
+                        Icons.access_time_rounded,
+                        size: 12,
+                        color: PharmColors.textSecondary.withOpacity(0.5),
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         _timeAgo(article.publishedAt),
@@ -142,12 +166,12 @@ class PharmNewsCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                  
+
                   const SizedBox(height: PharmSpacing.md),
-                  
+
                   // Title
                   Text(
-                    article.title, 
+                    article.title,
                     style: PharmTextStyles.h4.copyWith(
                       height: 1.3,
                       fontWeight: FontWeight.bold,
@@ -156,14 +180,14 @@ class PharmNewsCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  
+
                   const SizedBox(height: PharmSpacing.sm),
-                  
+
                   // Content Summary
                   Text(
-                    article.isExternal 
-                        ? (article.aiSummary ?? article.excerpt) 
-                        : article.excerpt, 
+                    article.isExternal
+                        ? (article.aiSummary ?? article.excerpt)
+                        : article.excerpt,
                     style: PharmTextStyles.bodySmall.copyWith(
                       color: PharmColors.textSecondary,
                       height: 1.5,
@@ -171,6 +195,34 @@ class PharmNewsCard extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
+
+                  if (article.tags.isNotEmpty) ...[
+                    const SizedBox(height: PharmSpacing.md),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: article.tags.take(3).map((tag) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: PharmColors.surfaceLight,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            '#$tag',
+                            style: PharmTextStyles.caption.copyWith(
+                              color: PharmColors.textSecondary.withOpacity(0.8),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -186,24 +238,24 @@ class PharmNewsCard extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            PharmColors.surface,
-            PharmColors.surface.withOpacity(0.5),
-          ],
+          colors: [PharmColors.surface, PharmColors.surface.withOpacity(0.5)],
         ),
       ),
       child: Center(
-        child: isLoading 
-          ? const SizedBox(
-              width: 24, 
-              height: 24, 
-              child: CircularProgressIndicator(strokeWidth: 2, color: PharmColors.primary),
-            )
-          : Icon(
-              Icons.newspaper_rounded, 
-              size: 40, 
-              color: PharmColors.primary.withOpacity(0.2),
-            ),
+        child: isLoading
+            ? const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: PharmColors.primary,
+                ),
+              )
+            : Icon(
+                Icons.newspaper_rounded,
+                size: 40,
+                color: PharmColors.primary.withOpacity(0.2),
+              ),
       ),
     );
   }

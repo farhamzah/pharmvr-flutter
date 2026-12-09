@@ -13,7 +13,8 @@ class ForgotPasswordScreen extends ConsumerStatefulWidget {
   const ForgotPasswordScreen({super.key});
 
   @override
-  ConsumerState<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+  ConsumerState<ForgotPasswordScreen> createState() =>
+      _ForgotPasswordScreenState();
 }
 
 class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
@@ -30,10 +31,15 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
   @override
   void initState() {
     super.initState();
-    _fadeController = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+    _fadeController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    );
     _fadeAnim = CurvedAnimation(parent: _fadeController, curve: Curves.easeOut);
     _slideAnim = Tween<Offset>(begin: const Offset(0, 0.08), end: Offset.zero)
-        .animate(CurvedAnimation(parent: _fadeController, curve: Curves.easeOutCubic));
+        .animate(
+          CurvedAnimation(parent: _fadeController, curve: Curves.easeOutCubic),
+        );
     _fadeController.forward();
   }
 
@@ -50,11 +56,16 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
     if (_formKey.currentState?.validate() ?? false) {
       ref.read(authProvider.notifier).clearError();
       try {
-        await ref.read(authProvider.notifier).resetPassword(_emailController.text.trim());
+        await ref
+            .read(authProvider.notifier)
+            .resetPassword(_emailController.text.trim());
         if (mounted) setState(() => _isSent = true);
       } catch (e) {
         if (mounted) {
-          PharmErrorHandler.showError(context, PharmErrorHandler.sanitizeError(e));
+          PharmErrorHandler.showError(
+            context,
+            PharmErrorHandler.sanitizeError(e),
+          );
         }
       }
     }
@@ -71,12 +82,19 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
           children: [
             // Subtle background glow
             Positioned(
-              top: -60, right: -40,
+              top: -60,
+              right: -40,
               child: Container(
-                width: 200, height: 200,
+                width: 200,
+                height: 200,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: RadialGradient(colors: [PharmColors.primary.withOpacity(0.06), Colors.transparent]),
+                  gradient: RadialGradient(
+                    colors: [
+                      PharmColors.primary.withValues(alpha: 0.06),
+                      Colors.transparent,
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -86,11 +104,20 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                 children: [
                   // App bar
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     child: Row(
                       children: [
                         IconButton(
-                          icon: Icon(Icons.arrow_back_ios_new, color: Theme.of(context).textTheme.labelSmall?.color, size: 20),
+                          icon: Icon(
+                            Icons.arrow_back_ios_new,
+                            color: Theme.of(
+                              context,
+                            ).textTheme.labelSmall?.color,
+                            size: 20,
+                          ),
                           onPressed: () => context.pop(),
                         ),
                         const Spacer(),
@@ -102,12 +129,17 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                   Expanded(
                     child: Center(
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 28,
+                          vertical: 24,
+                        ),
                         child: FadeTransition(
                           opacity: _fadeAnim,
                           child: SlideTransition(
                             position: _slideAnim,
-                            child: _isSent ? _buildSuccessState() : _buildFormState(authState),
+                            child: _isSent
+                                ? _buildSuccessState()
+                                : _buildFormState(authState),
                           ),
                         ),
                       ),
@@ -137,7 +169,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                color: PharmColors.primary.withOpacity(0.1),
+                color: PharmColors.primary.withValues(alpha: 0.1),
                 blurRadius: 40,
                 spreadRadius: 2,
               ),
@@ -148,10 +180,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
               shape: BoxShape.circle,
               color: Theme.of(context).colorScheme.surface,
               border: Border.all(
-                color: PharmColors.primary.withOpacity(0.2),
+                color: PharmColors.primary.withValues(alpha: 0.2),
               ),
             ),
-            child: const Icon(Icons.lock_reset_rounded, size: 42, color: PharmColors.primary),
+            child: const Icon(
+              Icons.lock_reset_rounded,
+              size: 42,
+              color: PharmColors.primary,
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -168,7 +204,9 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
         Text(
           'Reset your VR training credentials',
           style: PharmTextStyles.bodyMedium.copyWith(
-            color: Theme.of(context).textTheme.labelSmall?.color?.withOpacity(0.6),
+            color: Theme.of(
+              context,
+            ).textTheme.labelSmall?.color?.withValues(alpha: 0.6),
             letterSpacing: 0.2,
             fontWeight: FontWeight.w500,
           ),
@@ -182,8 +220,18 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Theme.of(context).brightness == Brightness.dark ? PharmColors.cardBorder : Theme.of(context).dividerColor.withOpacity(0.5)),
-            boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.2), blurRadius: 20, offset: const Offset(0, 6))],
+            border: Border.all(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? PharmColors.cardBorder
+                  : Theme.of(context).dividerColor.withValues(alpha: 0.5),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.2),
+                blurRadius: 20,
+                offset: const Offset(0, 6),
+              ),
+            ],
           ),
           child: Form(
             key: _formKey,
@@ -213,14 +261,27 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                       gradient: authState.isLoading
                           ? null
                           : const LinearGradient(
-                              colors: [PharmColors.primary, PharmColors.primaryDark],
+                              colors: [
+                                PharmColors.primary,
+                                PharmColors.primaryDark,
+                              ],
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                             ),
-                      color: authState.isLoading ? PharmColors.primaryDark.withOpacity(0.4) : null,
+                      color: authState.isLoading
+                          ? PharmColors.primaryDark.withValues(alpha: 0.4)
+                          : null,
                       boxShadow: authState.isLoading
                           ? []
-                          : [BoxShadow(color: PharmColors.primary.withOpacity(0.25), blurRadius: 16, offset: const Offset(0, 4))],
+                          : [
+                              BoxShadow(
+                                color: PharmColors.primary.withValues(
+                                  alpha: 0.25,
+                                ),
+                                blurRadius: 16,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
                     ),
                     child: Material(
                       color: Colors.transparent,
@@ -229,8 +290,21 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                         onTap: authState.isLoading ? null : _handleReset,
                         child: Center(
                           child: authState.isLoading
-                              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                              : Text('SEND RESET LINK', style: PharmTextStyles.button.copyWith(color: Colors.white, letterSpacing: 1.4)),
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2.5,
+                                  ),
+                                )
+                              : Text(
+                                  'SEND RESET LINK',
+                                  style: PharmTextStyles.button.copyWith(
+                                    color: Colors.white,
+                                    letterSpacing: 1.4,
+                                  ),
+                                ),
                         ),
                       ),
                     ),
@@ -245,7 +319,12 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
         // Back to login
         TextButton(
           onPressed: () => context.pop(),
-          child: Text('Back to Login', style: PharmTextStyles.bodyMedium.copyWith(color: PharmColors.primary)),
+          child: Text(
+            'Back to Login',
+            style: PharmTextStyles.bodyMedium.copyWith(
+              color: PharmColors.primary,
+            ),
+          ),
         ),
       ],
     );
@@ -266,7 +345,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
             shape: BoxShape.circle,
             boxShadow: [
               BoxShadow(
-                color: PharmColors.success.withOpacity(0.1),
+                color: PharmColors.success.withValues(alpha: 0.1),
                 blurRadius: 40,
                 spreadRadius: 2,
               ),
@@ -277,10 +356,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
               shape: BoxShape.circle,
               color: Theme.of(context).colorScheme.surface,
               border: Border.all(
-                color: PharmColors.success.withOpacity(0.2),
+                color: PharmColors.success.withValues(alpha: 0.2),
               ),
             ),
-            child: const Icon(Icons.mark_email_read_rounded, size: 42, color: PharmColors.success),
+            child: const Icon(
+              Icons.mark_email_read_rounded,
+              size: 42,
+              color: PharmColors.success,
+            ),
           ),
         ),
         const SizedBox(height: 28),
@@ -295,19 +378,27 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
         const SizedBox(height: 6),
         Text(
           'If an account exists with that email, you will receive\npassword reset instructions shortly.',
-          style: PharmTextStyles.bodyMedium.copyWith(color: Theme.of(context).textTheme.bodySmall?.color, height: 1.6),
+          style: PharmTextStyles.bodyMedium.copyWith(
+            color: Theme.of(context).textTheme.bodySmall?.color,
+            height: 1.6,
+          ),
           textAlign: TextAlign.center,
         ),
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: Theme.of(context).brightness == Brightness.dark ? PharmColors.surfaceLight : PharmColors.backgroundLight,
+            color: Theme.of(context).brightness == Brightness.dark
+                ? PharmColors.surfaceLight
+                : PharmColors.backgroundLight,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
             _emailController.text.trim(),
-            style: PharmTextStyles.bodySmall.copyWith(color: PharmColors.primary, fontWeight: FontWeight.w600),
+            style: PharmTextStyles.bodySmall.copyWith(
+              color: PharmColors.primary,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         const SizedBox(height: 36),
@@ -318,17 +409,26 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Theme.of(context).brightness == Brightness.dark ? PharmColors.cardBorder : PharmColors.dividerLight),
+            border: Border.all(
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? PharmColors.cardBorder
+                  : PharmColors.dividerLight,
+            ),
           ),
           child: Row(
             children: [
               Container(
-                width: 36, height: 36,
+                width: 36,
+                height: 36,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(10),
-                  color: PharmColors.info.withOpacity(0.1),
+                  color: PharmColors.info.withValues(alpha: 0.1),
                 ),
-                child: const Icon(Icons.info_outline, size: 18, color: PharmColors.info),
+                child: const Icon(
+                  Icons.info_outline,
+                  size: 18,
+                  color: PharmColors.info,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -337,12 +437,19 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                   children: [
                     Text(
                       'Did not receive it? Check your spam folder or try again in a few minutes.',
-                      style: PharmTextStyles.caption.copyWith(color: Theme.of(context).textTheme.labelSmall?.color, height: 1.4),
+                      style: PharmTextStyles.caption.copyWith(
+                        color: Theme.of(context).textTheme.labelSmall?.color,
+                        height: 1.4,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '(Dev: Check backend/storage/logs/laravel.log for the link)',
-                      style: PharmTextStyles.caption.copyWith(color: PharmColors.info, fontSize: 10, fontWeight: FontWeight.bold),
+                      style: PharmTextStyles.caption.copyWith(
+                        color: PharmColors.info,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ],
                 ),
@@ -361,10 +468,20 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                 child: OutlinedButton(
                   onPressed: () => setState(() => _isSent = false),
                   style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: PharmColors.primary.withOpacity(0.3)),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    side: BorderSide(
+                      color: PharmColors.primary.withValues(alpha: 0.3),
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
                   ),
-                  child: Text('Try Again', style: PharmTextStyles.label.copyWith(color: PharmColors.primary, fontWeight: FontWeight.w600)),
+                  child: Text(
+                    'Try Again',
+                    style: PharmTextStyles.label.copyWith(
+                      color: PharmColors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -382,7 +499,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: PharmColors.primary.withOpacity(0.2),
+                        color: PharmColors.primary.withValues(alpha: 0.2),
                         blurRadius: 12,
                         offset: const Offset(0, 4),
                       ),
@@ -394,7 +511,14 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
                       borderRadius: BorderRadius.circular(14),
                       onTap: () => context.go('/auth/login'),
                       child: Center(
-                        child: Text('BACK TO LOGIN', style: PharmTextStyles.label.copyWith(color: Colors.white, fontWeight: FontWeight.w700, letterSpacing: 0.8)),
+                        child: Text(
+                          'BACK TO LOGIN',
+                          style: PharmTextStyles.label.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -407,4 +531,3 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen>
     );
   }
 }
-

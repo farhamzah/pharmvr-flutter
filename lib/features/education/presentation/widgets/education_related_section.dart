@@ -3,7 +3,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../domain/models/learning_module.dart';
 import '../../../../core/theme/pharm_colors.dart';
 import '../../../../core/theme/pharm_text_styles.dart';
-import '../../../../core/theme/pharm_spacing.dart';
 import '../../../../core/config/network_constants.dart';
 
 class EducationRelatedSection extends StatelessWidget {
@@ -37,7 +36,7 @@ class EducationRelatedSection extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: PharmColors.primary.withOpacity(0.1),
+                  color: PharmColors.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Icon(Icons.next_plan_outlined, color: PharmColors.primary, size: 18),
@@ -75,9 +74,9 @@ class EducationRelatedSection extends StatelessWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: PharmColors.surface.withOpacity(0.4),
+        color: PharmColors.surface.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: PharmColors.cardBorder.withOpacity(0.5)),
+        border: Border.all(color: PharmColors.cardBorder.withValues(alpha: 0.5)),
       ),
       padding: const EdgeInsets.all(12),
       child: Row(
@@ -127,7 +126,7 @@ class EducationRelatedSection extends StatelessWidget {
                     Icon(
                       isVideo ? Icons.timer_outlined : Icons.menu_book_rounded,
                       size: 10,
-                      color: PharmColors.textSecondary.withOpacity(0.6),
+                      color: PharmColors.textSecondary.withValues(alpha: 0.6),
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -135,7 +134,7 @@ class EducationRelatedSection extends StatelessWidget {
                         ? '${item.durationMinutes ?? 0}m • Video' 
                         : '${item.pagesCount ?? 0} Hal • Dokumen',
                       style: PharmTextStyles.caption.copyWith(
-                        color: PharmColors.textSecondary.withOpacity(0.8),
+                        color: PharmColors.textSecondary.withValues(alpha: 0.8),
                         fontSize: 10,
                       ),
                     ),
@@ -147,7 +146,7 @@ class EducationRelatedSection extends StatelessWidget {
           
           Icon(
             Icons.chevron_right_rounded,
-            color: PharmColors.textTertiary.withOpacity(0.5),
+            color: PharmColors.textTertiary.withValues(alpha: 0.5),
             size: 20,
           ),
         ],

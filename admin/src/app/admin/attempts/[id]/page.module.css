@@ -1,0 +1,227 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.backLink {
+  align-items: center;
+  color: var(--text-secondary);
+  display: inline-flex;
+  gap: var(--space-2);
+  width: fit-content;
+}
+
+.backLink:hover {
+  color: var(--text-primary);
+}
+
+.readOnlyNotice {
+  align-items: flex-start;
+  background: rgba(255, 183, 77, 0.08);
+  border: 1px solid rgba(255, 183, 77, 0.22);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  display: flex;
+  gap: var(--space-3);
+  line-height: 1.5;
+  padding: var(--space-4);
+}
+
+.detailGrid {
+  display: grid;
+  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.65fr);
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-6);
+}
+
+.panelHeader {
+  align-items: center;
+  display: flex;
+  gap: var(--space-4);
+  justify-content: space-between;
+  margin-bottom: var(--space-5);
+}
+
+.panelTitle {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.definitionGrid {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.definitionGrid div {
+  border-bottom: 1px solid var(--border-subtle);
+  display: grid;
+  gap: var(--space-1);
+  min-height: 64px;
+  padding-bottom: var(--space-4);
+}
+
+.definitionGrid dt,
+.answerMeta dt {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.definitionGrid dd,
+.answerMeta dd {
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1;
+  padding: 6px 8px;
+}
+
+.completed,
+.passed {
+  background: rgba(0, 230, 118, 0.12);
+  border-color: rgba(0, 230, 118, 0.28);
+  color: #75f0ad;
+}
+
+.failed,
+.notPassed {
+  background: rgba(255, 82, 82, 0.12);
+  border-color: rgba(255, 82, 82, 0.28);
+  color: #ff9b9b;
+}
+
+.in_progress {
+  background: rgba(0, 184, 212, 0.12);
+  border-color: rgba(0, 184, 212, 0.28);
+  color: #7ee8f5;
+}
+
+.abandoned {
+  background: rgba(120, 144, 156, 0.12);
+  border-color: rgba(120, 144, 156, 0.24);
+  color: #b0bec5;
+}
+
+.resultBlock {
+  align-items: center;
+  display: grid;
+  gap: var(--space-3);
+  justify-items: center;
+  min-height: 220px;
+  text-align: center;
+}
+
+.resultBlock strong {
+  color: var(--text-primary);
+  font-size: 42px;
+  line-height: 1;
+}
+
+.resultBlock p {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  max-width: 260px;
+}
+
+.resultIconPassed {
+  color: #75f0ad;
+}
+
+.resultIconFailed {
+  color: #ff9b9b;
+}
+
+.answerCount {
+  background: var(--surface-light);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 750;
+  padding: 6px 8px;
+}
+
+.answerList {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.answerRow {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+}
+
+.answerQuestion {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.answerQuestion span {
+  color: var(--text-tertiary);
+  font-size: 12px;
+  font-weight: 750;
+  text-transform: uppercase;
+}
+
+.answerQuestion p {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 750;
+  line-height: 1.5;
+}
+
+.answerMeta {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.answerMeta div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.explanation,
+.emptyCopy {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.explanation {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+}
+
+@media (max-width: 980px) {
+  .detailGrid,
+  .definitionGrid,
+  .answerMeta {
+    grid-template-columns: 1fr;
+  }
+}

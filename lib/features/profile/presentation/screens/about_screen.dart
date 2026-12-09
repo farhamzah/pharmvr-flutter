@@ -33,7 +33,7 @@ class AboutPharmVrScreenNew extends ConsumerWidget {
       body: SafeArea(
         child: settingsAsync.when(
           loading: () => const Center(child: PharmLoadingIndicator()),
-          error: (err, stack) => Center(child: Text('Error: $err', style: const TextStyle(color: Colors.red))),
+          error: (err, stack) => const Center(child: Text('About information is unavailable. Please try again.')),
           data: (settings) => RefreshIndicator(
             onRefresh: () => ref.read(appSettingProvider.notifier).refresh(),
             child: SingleChildScrollView(

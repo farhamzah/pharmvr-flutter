@@ -1,6 +1,8 @@
+import '../../../../core/network/authoritative_fields.dart';
+
 /// Assessment type: pre-test (before VR) or post-test (after VR).
-enum AssessmentType { 
-  pre_test, 
+enum AssessmentType {
+  pre_test,
   post_test;
 
   static AssessmentType fromString(String value) {
@@ -49,28 +51,83 @@ class Assessment {
 
   int get durationSeconds => durationMinutes * 60;
   int get timeLimitSeconds => durationSeconds;
+  bool get preTestAttemptCompleted {
+    final normalizedType = type.toLowerCase().replaceAll('_', '');
+    final status = attemptInfo.status.toLowerCase();
+    return normalizedType == 'pretest' &&
+        (status == 'completed' || status == 'failed' || attemptInfo.hasPassed);
+  }
+
+  bool get backendRecommendsVrLaunch {
+    final action = recommendedAction.toLowerCase();
+    return action.contains('simulasi') ||
+        action.contains('vr') ||
+        action.contains('launch') ||
+        action.contains('continue');
+  }
+
+  bool get canLaunchCompletedPretestFromIntro {
+    return preTestAttemptCompleted && isEligible && backendRecommendsVrLaunch;
+  }
 
   factory Assessment.fromJson(Map<String, dynamic> json) {
     final moduleSummary = json['module_summary'] as Map<String, dynamic>? ?? {};
-    final rawDuration = json['estimated_duration'] as String? ?? '0 menit';
-    final durMin = int.tryParse(rawDuration.split(' ').first) ?? 0;
+    final rawDuration = requiredFact<String>(json, 'estimated_duration');
+    final durMin = int.tryParse(rawDuration.split(' ').first);
+    if (durMin == null || durMin < 0) {
+      throw const ContractDataException('estimated_duration');
+    }
 
     return Assessment(
       id: json['id'] as int,
       type: json['type'] as String,
       title: json['title'] as String,
       description: json['description'] as String? ?? '',
-      totalQuestions: json['total_questions'] as int? ?? 0,
+      totalQuestions: requiredCount(json, 'total_questions'),
       durationMinutes: durMin,
       estimatedDuration: rawDuration,
-      passingScore: json['passing_score'] as int? ?? 70,
+      passingScore: requiredCount(json, 'passing_score'),
       moduleTitle: moduleSummary['title'] as String? ?? '',
       moduleSlug: moduleSummary['slug'] as String? ?? '',
-      attemptInfo: AssessmentAttemptInfo.fromJson(json['attempt_info'] as Map<String, dynamic>? ?? {}),
-      isEligible: json['is_eligible'] as bool? ?? false,
+      attemptInfo: AssessmentAttemptInfo.fromJson(
+        json['attempt_info'] as Map<String, dynamic>? ?? {},
+      ),
+      isEligible: requiredFact<bool>(json, 'is_eligible'),
       eligibilityMessage: json['eligibility_message'] as String?,
-      canStart: json['can_start'] as bool? ?? false,
+      canStart: requiredFact<bool>(json, 'can_start'),
       recommendedAction: json['recommended_action'] as String? ?? '',
+    );
+  }
+}
+
+/// An owned, readable final attempt discovered in an authenticated Intro.
+/// This reference never substitutes for authorization on the result GET.
+class SavedAssessmentResultReference {
+  final int attemptId;
+  final String status;
+  final int attemptNumber;
+
+  const SavedAssessmentResultReference({
+    required this.attemptId,
+    required this.status,
+    required this.attemptNumber,
+  });
+
+  static SavedAssessmentResultReference? parse(Object? value) {
+    if (value == null) return null;
+    if (value is! Map<String, dynamic>) {
+      throw const ContractDataException('latest_completed_result');
+    }
+    final attemptId = value['attempt_id'];
+    final ordinal = value['attempt_number'];
+    final status = value['status'];
+    if (attemptId is! int || attemptId <= 0 ||
+        ordinal is! int || ordinal <= 0 ||
+        (status != 'completed' && status != 'failed')) {
+      throw const ContractDataException('latest_completed_result');
+    }
+    return SavedAssessmentResultReference(
+      attemptId: attemptId, status: status as String, attemptNumber: ordinal,
     );
   }
 }
@@ -78,10 +135,11 @@ class Assessment {
 class AssessmentAttemptInfo {
   final bool hasPreviousAttempt;
   final int? latestScore;
-  final int highestScore;
+  final int? highestScore;
   final String status;
   final bool hasPassed;
   final bool vrCompleted;
+  final SavedAssessmentResultReference? latestCompletedResult;
 
   const AssessmentAttemptInfo({
     required this.hasPreviousAttempt,
@@ -90,16 +148,20 @@ class AssessmentAttemptInfo {
     required this.status,
     required this.hasPassed,
     required this.vrCompleted,
+    this.latestCompletedResult,
   });
 
   factory AssessmentAttemptInfo.fromJson(Map<String, dynamic> json) {
     return AssessmentAttemptInfo(
-      hasPreviousAttempt: json['has_previous_attempt'] as bool? ?? false,
+      hasPreviousAttempt: requiredFact<bool>(json, 'has_previous_attempt'),
       latestScore: json['latest_score'] as int?,
-      highestScore: json['highest_score'] as int? ?? 0,
-      status: json['status'] as String? ?? 'not_started',
-      hasPassed: json['has_passed'] as bool? ?? false,
-      vrCompleted: json['vr_completed'] as bool? ?? false,
+      highestScore: json['highest_score'] as int?,
+      status: requiredFact<String>(json, 'status'),
+      hasPassed: requiredFact<bool>(json, 'has_passed'),
+      vrCompleted: requiredFact<bool>(json, 'vr_completed'),
+      latestCompletedResult: SavedAssessmentResultReference.parse(
+        json['latest_completed_result'],
+      ),
     );
   }
 }
@@ -133,7 +195,7 @@ class Question {
     }
     return Question(
       id: json['id'] as int,
-      questionNumber: json['question_number'] as int? ?? 0,
+      questionNumber: requiredCount(json, 'question_number'),
       questionText: json['question_text'] as String? ?? '',
       imageUrl: json['image_url'] as String?,
       explanation: json['explanation'] as String?,
@@ -181,8 +243,14 @@ class AssessmentResult {
   final int correctCount;
   final int incorrectCount;
   final String recommendationAction;
+  final String recommendationRoute;
   final String journeyRelevance;
   final int timeTakenSeconds;
+  final String? moduleSlug;
+  final String? moduleTitle;
+  final String? provenance;
+  final String? integrityState;
+  final int? snapshotVersion;
 
   const AssessmentResult({
     required this.attemptId,
@@ -198,81 +266,135 @@ class AssessmentResult {
     required this.correctCount,
     required this.incorrectCount,
     required this.recommendationAction,
+    required this.recommendationRoute,
     required this.journeyRelevance,
     this.timeTakenSeconds = 0,
+    this.moduleSlug,
+    this.moduleTitle,
+    this.provenance,
+    this.integrityState,
+    this.snapshotVersion,
   });
 
   String get type => assessmentType;
+  bool get isPretest =>
+      assessmentType == 'pre_test' || assessmentType == 'pretest';
   int get correctAnswers => correctCount;
 
   factory AssessmentResult.fromJson(Map<String, dynamic> json) {
     final summary = json['summary'] as Map<String, dynamic>? ?? {};
-    final recommendation = json['recommendation'] as Map<String, dynamic>? ?? {};
-    
+    final recommendation =
+        json['recommendation'] as Map<String, dynamic>? ?? {};
+
     return AssessmentResult(
       attemptId: json['id'] as int,
       assessmentId: json['assessment_id'] as int,
-      assessmentType: json['assessment_type'] as String? ?? '',
-      score: json['score'] as int? ?? 0,
-      percentage: json['percentage'] as String? ?? '0%',
-      passed: json['passed'] as bool? ?? false,
-      status: json['status'] as String? ?? '',
-      attemptNumber: json['attempt_number'] as int? ?? 1,
-      completedAt: json['completed_at'] != null 
-          ? DateTime.parse(json['completed_at'] as String) 
+      assessmentType: requiredFact<String>(json, 'assessment_type'),
+      score: requiredCount(json, 'score'),
+      percentage: requiredFact<String>(json, 'percentage'),
+      passed: requiredFact<bool>(json, 'passed'),
+      status: requiredFact<String>(json, 'status'),
+      attemptNumber: requiredCount(json, 'attempt_number'),
+      completedAt: json['completed_at'] != null
+          ? DateTime.parse(json['completed_at'] as String)
           : null,
-      totalQuestions: summary['total_questions'] as int? ?? 0,
-      correctCount: summary['correct_count'] as int? ?? 0,
-      incorrectCount: summary['incorrect_count'] as int? ?? 0,
+      totalQuestions: requiredCount(summary, 'total_questions'),
+      correctCount: requiredCount(summary, 'correct_count'),
+      incorrectCount: requiredCount(summary, 'incorrect_count'),
       recommendationAction: recommendation['action'] as String? ?? '',
+      recommendationRoute: recommendation['route'] as String? ?? '',
       journeyRelevance: json['journey_relevance'] as String? ?? '',
-      timeTakenSeconds: summary['time_taken_seconds'] as int? ?? 0,
+      timeTakenSeconds: requiredCount(summary, 'time_taken_seconds'),
+      moduleSlug: (json['module_summary'] as Map<String, dynamic>?)?['slug'] as String?,
+      moduleTitle: (json['module_summary'] as Map<String, dynamic>?)?['title'] as String?,
+      provenance: (json['integrity'] as Map<String, dynamic>?)?['provenance'] as String?,
+      integrityState: (json['integrity'] as Map<String, dynamic>?)?['state'] as String?,
+      snapshotVersion: (json['integrity'] as Map<String, dynamic>?)?['snapshot_version'] as int?,
     );
   }
 }
+
 /// Launch readiness for a VR module.
 class LaunchReadiness {
   final String moduleTitle;
   final String moduleSlug;
   final bool preTestCompleted;
-  final bool preTestPassed;
+  final bool? preTestPassed;
+  final bool canLaunchVr;
   final bool quest3Paired;
   final bool quest3Connected;
   final bool eligibleToLaunch;
+  final String vrStatus;
+  final String nextAction;
   final List<LaunchChecklistItem> checklist;
   final List<String> blockingReasons;
   final String recommendedAction;
   final String recommendedRoute;
+  final bool? sceneUnlocked;
 
   const LaunchReadiness({
     required this.moduleTitle,
     required this.moduleSlug,
     required this.preTestCompleted,
     required this.preTestPassed,
+    required this.canLaunchVr,
     required this.quest3Paired,
     required this.quest3Connected,
     required this.eligibleToLaunch,
+    required this.vrStatus,
+    required this.nextAction,
     required this.checklist,
     required this.blockingReasons,
     required this.recommendedAction,
     required this.recommendedRoute,
+    this.sceneUnlocked,
   });
+
+  // Starting a session and resuming an existing session are separate commands.
+  // Descriptive text and activity status cannot grant a fresh launch.
+  bool get canEnterWebXr =>
+      sceneUnlocked != false &&
+      ((canLaunchVr && eligibleToLaunch) || shouldResumeWebXr);
+
+  bool get shouldResumeWebXr =>
+      sceneUnlocked != false &&
+      nextAction == 'continue_vr' &&
+      vrStatus == 'in_progress';
 
   factory LaunchReadiness.fromJson(Map<String, dynamic> json) {
     final module = json['module'] as Map<String, dynamic>? ?? {};
     final checklistRaw = json['checklist'] as List? ?? [];
-    
+    final nextAction = json['next_action'] as String? ?? '';
+    final launch = optionalBoolFact(json, 'can_launch_vr', [
+      'eligible_to_launch',
+    ]);
+    final preCompleted = optionalBoolFact(json, 'pretest_completed', [
+      'pre_test_completed',
+    ]);
+    if (launch == null || preCompleted == null) {
+      throw const ContractDataException('launch_readiness');
+    }
+
     return LaunchReadiness(
       moduleTitle: module['title'] as String? ?? '',
       moduleSlug: module['slug'] as String? ?? '',
-      preTestCompleted: json['pre_test_completed'] as bool? ?? false,
-      preTestPassed: json['pre_test_passed'] as bool? ?? false,
-      quest3Paired: json['quest3_paired'] as bool? ?? false,
-      quest3Connected: json['quest3_connected'] as bool? ?? false,
-      eligibleToLaunch: json['eligible_to_launch'] as bool? ?? false,
-      checklist: checklistRaw.map((e) => LaunchChecklistItem.fromJson(e as Map<String, dynamic>)).toList(),
+      preTestCompleted: preCompleted,
+      preTestPassed: optionalBoolFact(json, 'pretest_passed', [
+        'pre_test_passed',
+      ]),
+      canLaunchVr: launch,
+      quest3Paired: requiredFact<bool>(json, 'quest3_paired'),
+      quest3Connected: requiredFact<bool>(json, 'quest3_connected'),
+      eligibleToLaunch: launch,
+      sceneUnlocked: optionalBoolFact(json, 'is_unlocked', ['scene_unlocked']),
+      vrStatus: json['vr_status'] as String? ?? '',
+      nextAction: nextAction,
+      checklist: checklistRaw
+          .map((e) => LaunchChecklistItem.fromJson(e as Map<String, dynamic>))
+          .toList(),
       blockingReasons: List<String>.from(json['blocking_reasons'] ?? []),
-      recommendedAction: json['recommended_next_action'] as String? ?? '',
+      recommendedAction:
+          json['recommended_next_action'] as String? ?? nextAction,
       recommendedRoute: json['recommended_next_route'] as String? ?? '',
     );
   }
@@ -287,7 +409,7 @@ class LaunchChecklistItem {
   factory LaunchChecklistItem.fromJson(Map<String, dynamic> json) {
     return LaunchChecklistItem(
       label: json['label'] as String? ?? '',
-      status: json['status'] as bool? ?? false,
+      status: requiredFact<bool>(json, 'status'),
     );
   }
 }

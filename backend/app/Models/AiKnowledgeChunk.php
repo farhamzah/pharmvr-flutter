@@ -18,6 +18,9 @@ class AiKnowledgeChunk extends Model
         'chunk_text',
         'token_count',
         'embedding_status',
+        'embedding_vector',
+        'embedding_model',
+        'embedded_at',
         'chunk_hash',
     ];
 
@@ -26,6 +29,8 @@ class AiKnowledgeChunk extends Model
         'page_number' => 'integer',
         'token_count' => 'integer',
         'embedding_status' => \App\Enums\AiProcessingStatus::class,
+        'embedding_vector' => 'array',
+        'embedded_at' => 'datetime',
     ];
 
     public function source()

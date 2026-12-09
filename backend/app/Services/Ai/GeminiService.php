@@ -9,10 +9,14 @@ class GeminiService
 {
     protected string $apiKey;
     protected string $baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent';
+    protected string $embeddingModel;
+    protected int $embeddingDimensions;
 
     public function __construct()
     {
         $this->apiKey = config('services.gemini.key', '');
+        $this->embeddingModel = config('services.gemini.embedding_model', 'gemini-embedding-2');
+        $this->embeddingDimensions = (int) config('services.gemini.embedding_dimensions', 768);
     }
 
     /**
@@ -58,5 +62,67 @@ class GeminiService
             Log::error('Gemini Service Exception: ' . $e->getMessage());
             return null;
         }
+    }
+
+    public function embeddingModel(): string
+    {
+        return $this->embeddingModel;
+    }
+
+    /**
+     * Generate an embedding vector for retrieval.
+     *
+     * @return array<int, float>|null
+     */
+    public function generateEmbedding(string $text, string $type = 'query', ?string $title = null): ?array
+    {
+        if (empty($this->apiKey)) {
+            Log::warning('Gemini API Key is missing from ENV/Config.');
+            return null;
+        }
+
+        $content = $this->formatEmbeddingContent($text, $type, $title);
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/{$this->embeddingModel}:embedContent";
+
+        try {
+            $response = Http::withHeaders([
+                'x-goog-api-key' => $this->apiKey,
+            ])->post($url, [
+                'model' => "models/{$this->embeddingModel}",
+                'content' => [
+                    'parts' => [
+                        ['text' => $content],
+                    ],
+                ],
+                'output_dimensionality' => $this->embeddingDimensions,
+            ]);
+
+            if ($response->successful()) {
+                $data = $response->json();
+                $values = $data['embedding']['values']
+                    ?? $data['embeddings'][0]['values']
+                    ?? null;
+
+                if (is_array($values)) {
+                    return array_map('floatval', $values);
+                }
+            }
+
+            Log::error('Gemini Embedding API Error Body: ' . $response->body());
+            return null;
+        } catch (\Exception $e) {
+            Log::error('Gemini Embedding Service Exception: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    private function formatEmbeddingContent(string $text, string $type, ?string $title = null): string
+    {
+        $text = trim($text);
+
+        return match ($type) {
+            'document' => 'title: ' . ($title ? trim($title) : 'none') . ' | text: ' . $text,
+            default => 'task: question answering | query: ' . $text,
+        };
     }
 }

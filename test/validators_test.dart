@@ -4,8 +4,8 @@ import 'package:pharmvrpro/core/utils/validators.dart';
 void main() {
   group('ValidatorBuilder Tests', () {
     test('validateEmail should return error for empty string', () {
-      expect(ValidatorBuilder.validateEmail(''), 'Email is required');
-      expect(ValidatorBuilder.validateEmail(null), 'Email is required');
+      expect(ValidatorBuilder.validateEmail(''), 'Email address is required');
+      expect(ValidatorBuilder.validateEmail(null), 'Email address is required');
     });
 
     test('validateEmail should return error for invalid format', () {
@@ -16,12 +16,14 @@ void main() {
     test('validateEmail should return null for valid email', () {
       expect(ValidatorBuilder.validateEmail('test@example.com'), null);
       expect(ValidatorBuilder.validateEmail('john.doe@company.org'), null);
+      expect(ValidatorBuilder.validateEmail('qa-android@example.invalid'), null);
+      expect(ValidatorBuilder.validateEmail('learner@example.technology'), null);
     });
 
     test('validatePassword should enforce minimum length constraints', () {
       expect(ValidatorBuilder.validatePassword(''), 'Password is required');
-      expect(ValidatorBuilder.validatePassword('1234567'), 'Password must be at least 8 characters long');
-      expect(ValidatorBuilder.validatePassword('12345678'), null);
+      expect(ValidatorBuilder.validatePassword('1234567'), 'Password must be at least 8 characters');
+      expect(ValidatorBuilder.validatePassword('StrongPass1!'), null);
     });
 
     test('validateRequired should work generally', () {

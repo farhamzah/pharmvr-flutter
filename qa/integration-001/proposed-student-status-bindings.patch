@@ -1,0 +1,56 @@
+--- a/lib/web_student/student_web_pages.dart
++++ b/lib/web_student/student_web_pages.dart
+@@ -241 +241 @@
+-                          active?.title ?? 'Production Path complete',
++                          active?.title ?? 'No next activity reported',
+@@ -472 +472 @@
+-                        scene.unlocked
++                        scene.unlocked == true
+@@ -474 +474,3 @@
+-                            : 'Complete the previous scene before starting this one.',
++                            : scene.unlocked == null
++                            ? 'Readiness is unavailable. Refresh to check this scene.'
++                            : 'This scene is locked by training requirements.',
+@@ -476 +478 @@
+-                      if (scene.unlocked && scene.nextAction.isNotEmpty) ...[
++                      if (scene.unlocked == true && scene.nextAction.isNotEmpty) ...[
+@@ -547 +549 @@
+-    if (!scene.posttestPassed) return scene;
++    if (scene.posttestPassed != true) return scene;
+@@ -639 +641 @@
+-          backgroundColor: scene.unlocked
++          backgroundColor: scene.unlocked == true
+@@ -661 +663 @@
+-        if (scene.unlocked)
++        if (scene.unlocked == true)
+@@ -667 +669 @@
+-          const Icon(Icons.lock_outline, color: StudentWebTheme.muted),
++          Icon(scene.unlocked == null ? Icons.help_outline : Icons.lock_outline, color: StudentWebTheme.muted),
+@@ -684 +686 @@
+-        status: scene.pretestCompleted ? 'Completed' : 'Not completed',
++        status: scene.pretestLabel,
+@@ -689 +691 @@
+-        status: scene.posttestPassed ? 'Passed' : 'Not passed',
++        status: scene.posttestLabel,
+@@ -691 +693 @@
+-      if (scene.posttestPassed) (label: 'Result', status: 'Recorded'),
++      if (scene.posttestPassed == true) (label: 'Result', status: 'Recorded'),
+--- a/lib/web_student/student_web_workspaces.dart
++++ b/lib/web_student/student_web_workspaces.dart
+@@ -32 +32 @@
+-                    if (scene.unlocked &&
++                    if (scene.unlocked == true &&
+@@ -89,2 +89 @@
+-                state.canLaunchVr &&
+-                state.eligibleToLaunch &&
++                state.canEnterWebXr &&
+@@ -232,2 +231 @@
+-                          'Pre-test: ${scene.pretestCompleted ? 'completed' : 'not completed'}  •  '
+-                          'Post-test: ${scene.posttestPassed ? 'passed' : 'not passed'}',
++                          '${scene.pretestLabel}  •  ${scene.posttestLabel}',
+@@ -241 +239 @@
+-                              onPressed: scene.unlocked
++                              onPressed: scene.unlocked == true
+@@ -249 +247 @@
+-                              onPressed: scene.unlocked
++                              onPressed: scene.unlocked == true

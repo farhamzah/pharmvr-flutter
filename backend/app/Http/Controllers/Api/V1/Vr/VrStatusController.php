@@ -7,12 +7,22 @@ use App\Models\VrDevice;
 use App\Models\VrSession;
 use App\Models\TrainingModule;
 use App\Models\UserTrainingProgress;
+use App\Models\Scene;
+use App\Services\LearningReadinessService;
+use App\Services\ProductionPathService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 
 class VrStatusController extends Controller
 {
     use ApiResponse;
+
+    public function __construct(
+        private readonly ProductionPathService $productionPath,
+        private readonly LearningReadinessService $learningReadiness
+    )
+    {
+    }
 
     /**
      * Get current VR connection status for the logged-in user.
@@ -85,102 +95,23 @@ class VrStatusController extends Controller
      */
     public function launchReadiness(Request $request, $moduleSlug)
     {
-        $user = $request->user();
         $module = TrainingModule::where('slug', $moduleSlug)->firstOrFail();
 
-        // 1. Phase 3: Pre-test Readiness
-        $preTest = $module->assessments()->where('type', 'pretest')->first();
-        $preTestAttempt = null;
-        if ($preTest) {
-            $preTestAttempt = \App\Models\AssessmentAttempt::where('user_id', $user->id)
-                ->where('assessment_id', $preTest->id)
-                ->where('status', 'passed')
-                ->orderBy('score', 'desc')
-                ->first();
-        }
-
-        $preTestCompleted = (bool) $preTestAttempt;
-        $preTestPassed = $preTestAttempt && $preTestAttempt->score >= ($preTest->min_score ?? 0);
-
-        // 2. Phase 4: Quest 3 Connectivity
-        $device = VrDevice::where('user_id', $user->id)
-            ->where('status', 'active')
-            ->orderBy('last_seen_at', 'desc')
-            ->first();
-
-        $connectionStatus = 'offline';
-        if ($device && $device->last_seen_at) {
-            $diffMinutes = $device->last_seen_at->diffInMinutes(now());
-            if ($diffMinutes <= 2) {
-                $connectionStatus = 'connected';
-            } elseif ($diffMinutes <= 10) {
-                $connectionStatus = 'standby';
-            }
-        }
-
-        $quest3Paired = (bool) $device;
-        $quest3Connected = ($connectionStatus === 'connected' || $connectionStatus === 'standby');
-
-        // 3. Session State
-        $activeSession = VrSession::where('user_id', $user->id)
-            ->whereIn('session_status', ['starting', 'playing'])
-            ->first();
-
-        $eligibleToLaunch = ($preTestPassed || $user->can_bypass_prerequisites) && $quest3Paired && $quest3Connected && !$activeSession;
-
-        // 4. Checklist & Reasons
-        $checklist = [
-            ['label' => 'Modul Tersedia', 'status' => true],
-            ['label' => 'Pre-test Selesai', 'status' => $preTestCompleted],
-            ['label' => 'Lulus Pre-test', 'status' => $preTestPassed],
-            ['label' => 'Meta Quest 3 Terhubung', 'status' => $quest3Paired],
-            ['label' => 'Quest 3 Aktif/Online', 'status' => $quest3Connected],
-            ['label' => 'Tidak Ada Sesi Aktif', 'status' => !$activeSession],
-        ];
-
-        $blockingReasons = [];
-        if (!$preTestPassed) $blockingReasons[] = 'Anda harus lulus Pre-test terlebih dahulu.';
-        if (!$quest3Paired) $blockingReasons[] = 'Headset Meta Quest 3 belum dipasangkan (paired).';
-        if ($quest3Paired && !$quest3Connected) $blockingReasons[] = 'Headset Meta Quest 3 sedang offline atau standby.';
-        if ($activeSession) $blockingReasons[] = 'Terdapat sesi VR lain yang sedang berjalan.';
-
-        // 5. Recommendations
-        $nextAction = 'Luncurkan Pelatihan VR';
-        $nextRoute = '/vr/launch/' . $module->slug;
-
-        if (!$preTestCompleted) {
-            $nextAction = 'Kerjakan Pre-test';
-            $nextRoute = '/assessments/' . $module->slug . '/pre_test';
-        } elseif (!$preTestPassed) {
-            $nextAction = 'Ulangi Pre-test';
-            $nextRoute = '/assessments/' . $module->slug . '/pre_test';
-        } elseif (!$quest3Paired) {
-            $nextAction = 'Pasangkan Quest 3';
-            $nextRoute = '/vr/pairing/start';
-        } elseif (!$quest3Connected) {
-            $nextAction = 'Hubungkan Quest 3';
-            $nextRoute = '/vr/connect';
-        } elseif ($activeSession) {
-            $nextAction = 'Lihat Sesi Aktif';
-            $nextRoute = '/vr/sessions/' . $activeSession->id;
-        }
-
         return $this->successResponse([
-            'module' => [
-                'id' => $module->id,
-                'slug' => $module->slug,
-                'title' => $module->title,
-            ],
-            'pre_test_completed' => $preTestCompleted,
-            'pre_test_passed' => $preTestPassed,
-            'quest3_paired' => $quest3Paired,
-            'quest3_connected' => $quest3Connected,
-            'eligible_to_launch' => $eligibleToLaunch,
-            'checklist' => $checklist,
-            'blocking_reasons' => $blockingReasons,
-            'recommended_next_action' => $nextAction,
-            'recommended_next_route' => $nextRoute,
+            ...$this->learningReadiness->forModule($request->user(), $module),
         ]);
+    }
+
+    public function moduleReadiness(Request $request, $moduleSlug)
+    {
+        $module = TrainingModule::where('slug', $moduleSlug)->firstOrFail();
+
+        return $this->successResponse($this->learningReadiness->forModule($request->user(), $module));
+    }
+
+    public function sceneReadiness(Request $request, $sceneSlug)
+    {
+        return $this->successResponse($this->learningReadiness->forScene($request->user(), $sceneSlug));
     }
 
     /**
@@ -206,5 +137,40 @@ class VrStatusController extends Controller
             'reason' => $reason,
             'launch_command' => $isReady ? "LAUNCH_VR_{$module->id}" : null
         ]);
+    }
+
+    private function hasPassedPosttest(int $userId, int $moduleId): bool
+    {
+        $postTest = \App\Models\Assessment::where('module_id', $moduleId)
+            ->where('type', \App\Enums\AssessmentType::POSTTEST->value)
+            ->first();
+
+        if (!$postTest) {
+            return false;
+        }
+
+        return \App\Models\AssessmentAttempt::where('user_id', $userId)
+            ->where('assessment_id', $postTest->id)
+            ->where('passed', true)
+            ->exists();
+    }
+
+    private function hasPassedPosttestForSlug(int $userId, string $moduleSlug): bool
+    {
+        $moduleId = TrainingModule::where('slug', $moduleSlug)->value('id');
+
+        if (!$moduleId) {
+            return false;
+        }
+
+        return $this->hasPassedPosttest($userId, (int) $moduleId);
+    }
+
+    private function canUseInstructorMode($user): bool
+    {
+        $role = strtolower((string) $user->role);
+
+        return in_array($role, ['admin', 'super_admin', 'superadmin', 'instructor', 'dosen', 'lecturer'], true)
+            || (bool) $user->can_bypass_prerequisites;
     }
 }

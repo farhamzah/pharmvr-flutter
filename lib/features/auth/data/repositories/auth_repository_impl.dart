@@ -15,6 +15,15 @@ class AuthRepository {
     );
   }
 
+  Future<AuthResponse> googleLogin(String idToken) async {
+    final data = await _dataSource.googleLogin(idToken);
+    final responseData = data['data'];
+    return AuthResponse(
+      user: User.fromJson(responseData['user'] as Map<String, dynamic>),
+      token: responseData['token'] as String,
+    );
+  }
+
   Future<AuthResponse> register({
     required String name,
     required String email,
@@ -33,9 +42,13 @@ class AuthRepository {
     );
   }
 
-  Future<void> logout() => _dataSource.logout();
+  Future<void> logout({
+    required String token,
+    required int sessionGeneration,
+  }) => _dataSource.logout(token: token, sessionGeneration: sessionGeneration);
 
-  Future<void> forgotPassword(String email) => _dataSource.forgotPassword(email);
+  Future<void> forgotPassword(String email) =>
+      _dataSource.forgotPassword(email);
 
   Future<User> getMe() async {
     final data = await _dataSource.getMe();

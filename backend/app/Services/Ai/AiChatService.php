@@ -5,19 +5,28 @@ namespace App\Services\Ai;
 use App\Models\PharmaiConversation;
 use App\Models\PharmaiMessage;
 use App\Models\AiUsageLog;
+use App\Models\AiKnowledgeChunk;
+use App\Models\TrainingModule;
 use App\Services\Ai\Providers\AiProviderInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 
 class AiChatService
 {
     protected AiProviderInterface $provider;
     protected AiPromptBuilder $promptBuilder;
+    protected AiRetrievalService $retrievalService;
 
-    public function __construct(AiProviderInterface $provider, AiPromptBuilder $promptBuilder)
+    public function __construct(
+        AiProviderInterface $provider,
+        AiPromptBuilder $promptBuilder,
+        AiRetrievalService $retrievalService
+    )
     {
         $this->provider = $provider;
         $this->promptBuilder = $promptBuilder;
+        $this->retrievalService = $retrievalService;
     }
 
     /**
@@ -39,10 +48,15 @@ class AiChatService
             ['role' => 'system', 'content' => $this->promptBuilder->getSystemPrompt('app_chat')]
         ];
         $messages = array_merge($messages, $history);
+        $rag = $this->buildRagContext($userInput);
+        if ($rag['context'] !== null) {
+            $messages[] = ['role' => 'system', 'content' => $rag['context']];
+        }
         $messages[] = ['role' => 'user', 'content' => $userInput];
 
         // 3. Call Provider
         $aiResponse = $this->provider->generateResponse($messages);
+        $aiResponse->metadata = array_merge($aiResponse->metadata, $rag['metadata']);
 
         // 4. Persistence
         return DB::transaction(function () use ($conversation, $userInput, $aiResponse) {
@@ -81,9 +95,15 @@ class AiChatService
             $messages[] = ['role' => 'system', 'content' => "Context: " . json_encode($context)];
         }
 
+        $rag = $this->buildRagContext($userInput, $this->moduleFromContext($context));
+        if ($rag['context'] !== null) {
+            $messages[] = ['role' => 'system', 'content' => $rag['context']];
+        }
+
         $messages[] = ['role' => 'user', 'content' => $userInput];
 
         $aiResponse = $this->provider->generateResponse($messages);
+        $aiResponse->metadata = array_merge($aiResponse->metadata, $rag['metadata']);
 
         $this->logUsage(Auth::id() ?? 0, 'app_stateless_chat', null, [
             'ai_response' => $aiResponse,
@@ -91,6 +111,82 @@ class AiChatService
         ]);
 
         return $aiResponse->toArray();
+    }
+
+    private function buildRagContext(string $userInput, ?TrainingModule $module = null): array
+    {
+        $chunks = $this->retrievalService->retrieveRelevantChunks($userInput, $module, 5);
+        $stats = $this->retrievalService->lastStats();
+
+        if ($chunks->isEmpty()) {
+            return [
+                'context' => null,
+                'metadata' => [
+                    'rag' => array_merge($stats, [
+                        'cited_sources' => [],
+                        'no_source_reason' => 'no_relevant_source',
+                    ]),
+                ],
+            ];
+        }
+
+        $citations = $this->citationsFromChunks($chunks);
+        $contextText = $chunks
+            ->values()
+            ->map(function (AiKnowledgeChunk $chunk, int $index) {
+                $source = $chunk->source;
+                $title = $source?->title ?? 'Unknown source';
+                $section = $chunk->section_title ? " | Section: {$chunk->section_title}" : '';
+                $excerpt = Str::limit(trim($chunk->chunk_text), 900);
+
+                return 'SOURCE [' . ($index + 1) . "] {$title}{$section}\n{$excerpt}";
+            })
+            ->implode("\n\n");
+
+        return [
+            'context' => "RAG_CONTEXT:\nGunakan sumber berikut bila relevan. Jangan mengarang regulasi di luar sumber. Jawab tetap dalam Bahasa Indonesia.\n\n{$contextText}",
+            'metadata' => [
+                'rag' => array_merge($stats, [
+                    'cited_sources' => $citations,
+                    'no_source_reason' => null,
+                ]),
+                'cited_sources' => $citations,
+                'retrieval_method' => $stats['method'] ?? 'hybrid_keyword',
+            ],
+        ];
+    }
+
+    private function citationsFromChunks($chunks): array
+    {
+        return $chunks
+            ->map(function (AiKnowledgeChunk $chunk) {
+                return [
+                    'source_id' => $chunk->source_id,
+                    'title' => $chunk->source?->title ?? 'Unknown source',
+                    'category' => $chunk->source?->category ?? 'General',
+                    'section_title' => $chunk->section_title,
+                    'trust_level' => $chunk->source?->trust_level?->value ?? (string) $chunk->source?->trust_level,
+                    'excerpt' => Str::limit(trim($chunk->chunk_text), 180),
+                ];
+            })
+            ->unique('source_id')
+            ->values()
+            ->all();
+    }
+
+    private function moduleFromContext(array $context): ?TrainingModule
+    {
+        $moduleId = $context['module_id'] ?? null;
+        if ($moduleId) {
+            return TrainingModule::find($moduleId);
+        }
+
+        $moduleSlug = $context['module_slug'] ?? $context['module'] ?? null;
+        if (!$moduleSlug) {
+            return null;
+        }
+
+        return TrainingModule::where('slug', $moduleSlug)->first();
     }
 
     /**

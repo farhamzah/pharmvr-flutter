@@ -22,12 +22,7 @@ class EducationController extends Controller
         $query = EducationContent::query()->where('is_active', true);
 
         if ($type) {
-            $query->where('type', $type);
-            
-            // If filtering for modules, ensure they are linked to a TrainingModule
-            if (strtolower($type) === 'module') {
-                $query->whereNotNull('training_module_id');
-            }
+            $query->whereRaw('LOWER(type) = ?', [strtolower($type)]);
         }
 
         if ($search) {
@@ -46,7 +41,11 @@ class EducationController extends Controller
             $query->where('level', $level);
         }
 
-        $contents = $query->with('trainingModule')->latest()->paginate($request->query('per_page', 50));
+        $contents = $query
+            ->with('trainingModule')
+            ->orderBy('code')
+            ->latest()
+            ->paginate($request->query('per_page', 50));
 
         return EducationResource::collection($contents);
     }
@@ -72,7 +71,7 @@ class EducationController extends Controller
             ->where('is_active', true)
             ->where(function($q) use ($content) {
                 $q->where('category', $content->category)
-                  ->orWhere('type', $content->type);
+                  ->orWhereRaw('LOWER(type) = ?', [strtolower($content->type)]);
             })
             ->limit(3);
 

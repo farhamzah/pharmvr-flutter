@@ -45,16 +45,16 @@ class EducationContentHero extends StatelessWidget {
                     vertical: 6.0,
                   ),
                   decoration: BoxDecoration(
-                    color: isModule ? PharmColors.success.withOpacity(0.15) 
+                    color: isModule ? PharmColors.success.withValues(alpha: 0.15) 
                         : (isVideo
-                            ? PharmColors.primary.withOpacity(0.15)
-                            : PharmColors.info.withOpacity(0.15)),
+                            ? PharmColors.primary.withValues(alpha: 0.15)
+                            : PharmColors.info.withValues(alpha: 0.15)),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: isModule ? PharmColors.success.withOpacity(0.3)
+                      color: isModule ? PharmColors.success.withValues(alpha: 0.3)
                           : (isVideo
-                              ? PharmColors.primary.withOpacity(0.3)
-                              : PharmColors.info.withOpacity(0.3)),
+                              ? PharmColors.primary.withValues(alpha: 0.3)
+                              : PharmColors.info.withValues(alpha: 0.3)),
                     ),
                   ),
                   child: Row(
@@ -163,12 +163,12 @@ class EducationContentHero extends StatelessWidget {
           children: [
             if (module.effectiveThumbnailUrl != null)
               Container(
-                color: Colors.black.withOpacity(0.4),
+                color: Colors.black.withValues(alpha: 0.4),
               ),
             Container(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: PharmColors.primary.withOpacity(0.2),
+                color: PharmColors.primary.withValues(alpha: 0.2),
                 border: Border.all(color: PharmColors.primary, width: 2),
               ),
               padding: const EdgeInsets.all(12),
@@ -214,7 +214,7 @@ class EducationContentHero extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      PharmColors.background.withOpacity(0),
+                      PharmColors.background.withValues(alpha: 0),
                       PharmColors.background,
                     ],
                   ),
@@ -230,13 +230,13 @@ class EducationContentHero extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.5),
+                    color: Colors.black.withValues(alpha: 0.5),
                     blurRadius: 30,
                     spreadRadius: 2,
                     offset: const Offset(0, 15),
                   ),
                   BoxShadow(
-                    color: PharmColors.info.withOpacity(0.1),
+                    color: PharmColors.info.withValues(alpha: 0.1),
                     blurRadius: 20,
                     offset: const Offset(0, 0),
                   ),
@@ -259,7 +259,7 @@ class EducationContentHero extends StatelessWidget {
                           child: Icon(
                             Icons.description_rounded,
                             size: 64,
-                            color: PharmColors.info.withOpacity(0.3),
+                            color: PharmColors.info.withValues(alpha: 0.3),
                           ),
                         ),
                       ),
@@ -271,9 +271,9 @@ class EducationContentHero extends StatelessWidget {
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: [
-                            Colors.white.withOpacity(0.1),
+                            Colors.white.withValues(alpha: 0.1),
                             Colors.transparent,
-                            Colors.black.withOpacity(0.2),
+                            Colors.black.withValues(alpha: 0.2),
                           ],
                         ),
                       ),
@@ -291,7 +291,7 @@ class EducationContentHero extends StatelessWidget {
                             begin: Alignment.centerLeft,
                             end: Alignment.centerRight,
                             colors: [
-                              Colors.black.withOpacity(0.2),
+                              Colors.black.withValues(alpha: 0.2),
                               Colors.transparent,
                             ],
                           ),
@@ -330,8 +330,8 @@ class EducationContentHero extends StatelessWidget {
                 end: Alignment.bottomCenter,
                 stops: const [0.0, 0.5, 1.0],
                 colors: [
-                  Colors.black.withOpacity(0.3),
-                  Colors.black.withOpacity(0.5),
+                  Colors.black.withValues(alpha: 0.3),
+                  Colors.black.withValues(alpha: 0.5),
                   PharmColors.background,
                 ],
               ),
@@ -341,11 +341,11 @@ class EducationContentHero extends StatelessWidget {
             child: Container(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: PharmColors.primary.withOpacity(0.15),
-                border: Border.all(color: PharmColors.primary.withOpacity(0.4), width: 2),
+                color: PharmColors.primary.withValues(alpha: 0.15),
+                border: Border.all(color: PharmColors.primary.withValues(alpha: 0.4), width: 2),
                 boxShadow: [
                   BoxShadow(
-                    color: PharmColors.primary.withOpacity(0.3),
+                    color: PharmColors.primary.withValues(alpha: 0.3),
                     blurRadius: 24,
                     spreadRadius: 4,
                   ),
@@ -366,9 +366,9 @@ class EducationContentHero extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
-                color: PharmColors.surface.withOpacity(0.85),
+                color: PharmColors.surface.withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: PharmColors.primary.withOpacity(0.15)),
+                border: Border.all(color: PharmColors.primary.withValues(alpha: 0.15)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -396,8 +396,8 @@ class EducationContentHero extends StatelessWidget {
           height: 28,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: PharmColors.primary.withOpacity(0.12),
-            border: Border.all(color: PharmColors.primary.withOpacity(0.3)),
+            color: PharmColors.primary.withValues(alpha: 0.12),
+            border: Border.all(color: PharmColors.primary.withValues(alpha: 0.3)),
           ),
           child: Icon(icon, size: 14, color: PharmColors.primary),
         ),
@@ -418,7 +418,7 @@ class EducationContentHero extends StatelessWidget {
       width: 20,
       height: 2,
       margin: const EdgeInsets.only(bottom: 14),
-      color: PharmColors.primary.withOpacity(0.2),
+      color: PharmColors.primary.withValues(alpha: 0.2),
     );
   }
 }

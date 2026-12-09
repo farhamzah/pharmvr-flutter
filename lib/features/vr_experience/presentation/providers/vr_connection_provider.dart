@@ -1,15 +1,10 @@
+import '../../../../core/network/session_task.dart';
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pharmvrpro/features/vr_experience/data/repositories/vr_repository.dart';
 import 'package:pharmvrpro/features/vr_experience/domain/models/vr_training_session.dart';
 
-enum VrConnectionStatus {
-  idle,
-  pairing,
-  ready,
-  inProgress,
-  offline,
-}
+enum VrConnectionStatus { idle, pairing, ready, inProgress, offline }
 
 class VrConnectionState {
   final VrConnectionStatus status;
@@ -77,10 +72,13 @@ class VrConnectionNotifier extends Notifier<VrConnectionState> {
   @override
   VrConnectionState build() {
     ref.onDispose(() => _pollingTimer?.cancel());
-    
+
     // Automatically sync on build to get initial status
-    Future.microtask(() => syncConnectionStatus());
-    
+    final task = SessionTask(ref);
+    Future.microtask(() {
+      if (task.isCurrent) syncConnectionStatus();
+    });
+
     return const VrConnectionState();
   }
 
@@ -88,36 +86,58 @@ class VrConnectionNotifier extends Notifier<VrConnectionState> {
 
   /// Initiate a new pairing session with the backend
   Future<void> initiatePairing(String moduleSlug) async {
+    final task = SessionTask(ref);
     try {
       state = state.copyWith(status: VrConnectionStatus.pairing, error: null);
-      
+
       final data = await _repository.startPairing();
-      
+      if (!task.isCurrent) return;
+
       state = state.copyWith(
         pairingId: data['id'], // Use the correct key from backend
         pairingCode: data['pairing_code'],
         pairingToken: data['pairing_token'],
-        expiresAt: data['expires_at'] != null ? DateTime.parse(data['expires_at']) : null,
+        expiresAt: data['expires_at'] != null
+            ? DateTime.parse(data['expires_at'])
+            : null,
         activeModuleSlug: moduleSlug,
       );
 
       _startPairingStatusPolling();
     } catch (e) {
-      state = state.copyWith(status: VrConnectionStatus.idle, error: e.toString());
+      if (!task.isCurrent) return;
+      state = state.copyWith(
+        status: VrConnectionStatus.idle,
+        error: e.toString(),
+      );
     }
   }
 
   void _startPairingStatusPolling() {
     _pollingTimer?.cancel();
+    final task = SessionTask(ref);
     _pollingTimer = Timer.periodic(const Duration(seconds: 3), (timer) async {
+      if (!task.isCurrent) {
+        timer.cancel();
+        return;
+      }
       try {
         final data = await _repository.getCurrentPairing();
+        if (!task.isCurrent) {
+          timer.cancel();
+          return;
+        }
         if (data != null && data['status'] == 'confirmed') {
           timer.cancel();
           await syncConnectionStatus();
-        } else if (data == null || data['status'] == 'expired' || data['status'] == 'cancelled') {
+        } else if (data == null ||
+            data['status'] == 'expired' ||
+            data['status'] == 'cancelled') {
           timer.cancel();
-          state = state.copyWith(status: VrConnectionStatus.idle, clearPairing: true);
+          state = state.copyWith(
+            status: VrConnectionStatus.idle,
+            clearPairing: true,
+          );
         }
       } catch (_) {
         // Continue polling
@@ -127,14 +147,16 @@ class VrConnectionNotifier extends Notifier<VrConnectionState> {
 
   /// Sync device status from backend
   Future<void> syncConnectionStatus() async {
+    final task = SessionTask(ref);
     try {
       final status = await _repository.getVrStatus();
-      
+      if (!task.isCurrent) return;
+
       VrConnectionStatus connStatus;
       switch (status['connection_status']) {
         case 'connected':
-          connStatus = status['active_session_id'] != null 
-              ? VrConnectionStatus.inProgress 
+          connStatus = status['active_session_id'] != null
+              ? VrConnectionStatus.inProgress
               : VrConnectionStatus.ready;
           break;
         case 'standby':
@@ -148,8 +170,8 @@ class VrConnectionNotifier extends Notifier<VrConnectionState> {
         status: connStatus,
         isPaired: status['paired'] ?? false,
         headsetName: status['headset_name'],
-        activeModuleSlug: status['active_module_summary']?['slug'] ?? state.activeModuleSlug,
-        batteryLevel: 85, // Placeholder as real battery is not yet in API
+        activeModuleSlug:
+            status['active_module_summary']?['slug'] ?? state.activeModuleSlug,
       );
 
       // If active session exists, start session polling
@@ -157,6 +179,7 @@ class VrConnectionNotifier extends Notifier<VrConnectionState> {
         _startSessionStatusPolling();
       }
     } catch (e) {
+      if (!task.isCurrent) return;
       // Don't override status with offline on simple network error during sync
       // state = state.copyWith(error: e.toString());
     }
@@ -164,11 +187,20 @@ class VrConnectionNotifier extends Notifier<VrConnectionState> {
 
   void _startSessionStatusPolling() {
     _pollingTimer?.cancel();
+    final task = SessionTask(ref);
     _pollingTimer = Timer.periodic(const Duration(seconds: 5), (timer) async {
+      if (!task.isCurrent) {
+        timer.cancel();
+        return;
+      }
       try {
         final session = await _repository.getCurrentSession();
-        if (session == null || 
-            session['session_status'] == 'completed' || 
+        if (!task.isCurrent) {
+          timer.cancel();
+          return;
+        }
+        if (session == null ||
+            session['session_status'] == 'completed' ||
             session['session_status'] == 'interrupted') {
           timer.cancel();
           await syncConnectionStatus();
@@ -181,12 +213,21 @@ class VrConnectionNotifier extends Notifier<VrConnectionState> {
 
   /// Manually start a session from mobile app
   Future<void> launchSession(String moduleSlug) async {
+    final task = SessionTask(ref);
     try {
-      state = state.copyWith(status: VrConnectionStatus.inProgress, error: null);
+      state = state.copyWith(
+        status: VrConnectionStatus.inProgress,
+        error: null,
+      );
       await _repository.startMobileSession(moduleSlug);
+      if (!task.isCurrent) return;
       _startSessionStatusPolling();
     } catch (e) {
-      state = state.copyWith(status: VrConnectionStatus.ready, error: e.toString());
+      if (!task.isCurrent) return;
+      state = state.copyWith(
+        status: VrConnectionStatus.ready,
+        error: e.toString(),
+      );
     }
   }
 
@@ -197,17 +238,19 @@ class VrConnectionNotifier extends Notifier<VrConnectionState> {
 }
 
 final currentSessionProvider = StreamProvider<VrTrainingSession?>((ref) async* {
+  final task = SessionTask(ref);
   final repo = ref.watch(vrRepositoryProvider);
   final connState = ref.watch(vrConnectionProvider);
-  
+
   if (connState.status != VrConnectionStatus.inProgress) {
     yield null;
     return;
   }
 
-  while (true) {
+  while (task.isCurrent) {
     try {
       final data = await repo.getCurrentSession();
+      if (!task.isCurrent) return;
       if (data != null) {
         yield VrTrainingSession.fromJson(data);
       } else {
@@ -220,7 +263,7 @@ final currentSessionProvider = StreamProvider<VrTrainingSession?>((ref) async* {
   }
 });
 
-final vrConnectionProvider = NotifierProvider<VrConnectionNotifier, VrConnectionState>(() {
-  return VrConnectionNotifier();
-});
-
+final vrConnectionProvider =
+    NotifierProvider<VrConnectionNotifier, VrConnectionState>(() {
+      return VrConnectionNotifier();
+    });

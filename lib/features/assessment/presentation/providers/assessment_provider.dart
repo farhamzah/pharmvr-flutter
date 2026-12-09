@@ -1,3 +1,4 @@
+import '../../../../core/network/session_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/repositories/assessment_repository.dart';
 import '../../domain/models/assessment_models.dart';
@@ -33,9 +34,12 @@ class AssessmentState {
   bool get allAnswered => answeredCount == totalQuestions;
   bool get isLastQuestion => currentQuestionIndex == totalQuestions - 1;
   bool get isFirstQuestion => currentQuestionIndex == 0;
-  Question? get currentQuestion => questions.isNotEmpty ? questions[currentQuestionIndex] : null;
-  int? get currentSelectedOption => currentQuestion != null ? selectedAnswers[currentQuestion!.id] : null;
-  double get progress => totalQuestions > 0 ? (currentQuestionIndex + 1) / totalQuestions : 0;
+  Question? get currentQuestion =>
+      questions.isNotEmpty ? questions[currentQuestionIndex] : null;
+  int? get currentSelectedOption =>
+      currentQuestion != null ? selectedAnswers[currentQuestion!.id] : null;
+  double get progress =>
+      totalQuestions > 0 ? (currentQuestionIndex + 1) / totalQuestions : 0;
 
   AssessmentState copyWith({
     Assessment? assessment,
@@ -66,7 +70,7 @@ class AssessmentState {
 
 /// Manages a live assessment session.
 class AssessmentNotifier extends Notifier<AssessmentState> {
-  late final AssessmentRepository _repository;
+  late AssessmentRepository _repository;
 
   @override
   AssessmentState build() {
@@ -76,12 +80,15 @@ class AssessmentNotifier extends Notifier<AssessmentState> {
 
   /// Start a real assessment session
   Future<void> startSession(Assessment assessment) async {
-    state = state.copyWith(isLoading: true, error: null);
+    final task = SessionTask(ref);
+    state = AssessmentState(assessment: assessment, isLoading: true);
     try {
       final attemptData = await _repository.startAttempt(assessment.id);
+      if (!task.isCurrent) return;
       final attemptId = attemptData['id'] as int;
       final questions = await _repository.getQuestions(attemptId);
-      
+      if (!task.isCurrent) return;
+
       state = state.copyWith(
         assessment: assessment,
         attemptId: attemptId,
@@ -93,6 +100,7 @@ class AssessmentNotifier extends Notifier<AssessmentState> {
         elapsedSeconds: 0,
       );
     } catch (e) {
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
@@ -108,13 +116,17 @@ class AssessmentNotifier extends Notifier<AssessmentState> {
   /// Navigate to the next question.
   void nextQuestion() {
     if (state.isLastQuestion || state.isSubmitted) return;
-    state = state.copyWith(currentQuestionIndex: state.currentQuestionIndex + 1);
+    state = state.copyWith(
+      currentQuestionIndex: state.currentQuestionIndex + 1,
+    );
   }
 
   /// Navigate to the previous question.
   void previousQuestion() {
     if (state.isFirstQuestion || state.isSubmitted) return;
-    state = state.copyWith(currentQuestionIndex: state.currentQuestionIndex - 1);
+    state = state.copyWith(
+      currentQuestionIndex: state.currentQuestionIndex - 1,
+    );
   }
 
   /// Jump to a specific question index.
@@ -125,17 +137,23 @@ class AssessmentNotifier extends Notifier<AssessmentState> {
 
   /// Submit and grade the assessment.
   Future<void> submitAssessment() async {
+    final task = SessionTask(ref);
     if (state.isSubmitted || state.attemptId == null) return;
-    
+
     state = state.copyWith(isLoading: true, error: null);
     try {
-      final result = await _repository.submitAttempt(state.attemptId!, state.selectedAnswers);
+      final result = await _repository.submitAttempt(
+        state.attemptId!,
+        state.selectedAnswers,
+      );
+      if (!task.isCurrent) return;
       state = state.copyWith(
-        isSubmitted: true, 
+        isSubmitted: true,
         result: result,
         isLoading: false,
       );
     } catch (e) {
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, error: e.toString());
       // Re-throw to let the UI handle it if needed
       rethrow;
@@ -144,15 +162,20 @@ class AssessmentNotifier extends Notifier<AssessmentState> {
 
   /// Load results for a specific attempt (recovery)
   Future<void> loadResult(int attemptId) async {
-    state = state.copyWith(isLoading: true, error: null);
+    final task = SessionTask(ref);
+    // An unavailable result for a new attempt must not display the previous
+    // attempt's score or passage while loading or after a contract failure.
+    state = AssessmentState(attemptId: attemptId, isLoading: true);
     try {
       final result = await _repository.getResults(attemptId);
+      if (!task.isCurrent) return;
       state = state.copyWith(
         result: result,
         isLoading: false,
         isSubmitted: true,
       );
     } catch (e) {
+      if (!task.isCurrent) return;
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
@@ -164,18 +187,26 @@ class AssessmentNotifier extends Notifier<AssessmentState> {
   }
 }
 
-final assessmentProvider = NotifierProvider<AssessmentNotifier, AssessmentState>(() {
-  return AssessmentNotifier();
-});
+final assessmentProvider =
+    NotifierProvider<AssessmentNotifier, AssessmentState>(() {
+      return AssessmentNotifier();
+    });
 
 /// Future provider to fetch assessment metadata for the intro screen
-final assessmentIntroProvider = FutureProvider.family<Assessment, ({String moduleSlug, String type})>((ref, arg) {
-  final repo = ref.watch(assessmentRepositoryProvider);
-  return repo.getAssessmentIntro(arg.moduleSlug, arg.type);
-});
+final assessmentIntroProvider =
+    FutureProvider.family<Assessment, ({String moduleSlug, String type})>((
+      ref,
+      arg,
+    ) {
+      final repo = ref.watch(assessmentRepositoryProvider);
+      return repo.getAssessmentIntro(arg.moduleSlug, arg.type);
+    });
 
 /// Future provider to fetch VR launch readiness
-final launchReadinessProvider = FutureProvider.family<LaunchReadiness, String>((ref, moduleSlug) {
+final launchReadinessProvider = FutureProvider.family<LaunchReadiness, String>((
+  ref,
+  moduleSlug,
+) {
   final repo = ref.watch(assessmentRepositoryProvider);
   return repo.getLaunchReadiness(moduleSlug);
 });

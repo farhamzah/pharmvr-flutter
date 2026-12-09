@@ -1,26 +1,32 @@
+@Tags(['e2e', 'live_backend'])
+library;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:dio/dio.dart';
 import 'package:pharmvrpro/features/auth/data/data_sources/auth_data_source.dart';
 import 'package:pharmvrpro/features/profile/data/data_sources/profile_data_source.dart';
 
-void main() {
-  final dio = Dio(
-    BaseOptions(
-      baseUrl: 'http://127.0.0.1:8000/api/v1',
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
-      headers: {
-        'Accept': 'application/json',
-        'Content-Type': 'application/json',
-      },
-    ),
-  );
+import 'support/live_backend_guard.dart';
+
+Future<void> main({LiveBackendGuard? guard}) async {
+  // Must precede credentials, client construction and all fixture/setup work.
+  final permit = await (guard ?? LiveBackendGuard()).authorize('auth_profile');
+  if (permit == null) {
+    test(
+      'auth_profile live suite is guarded',
+      () {},
+      skip: liveBackendDisabledReason,
+    );
+    return;
+  }
+  final credentials = await permit.readCredentials();
+  final dio = permit.createDio();
 
   final authDataSource = AuthDataSource(dio);
   final profileDataSource = ProfileDataSource(dio);
 
-  final testEmail = 'tester_${DateTime.now().millisecondsSinceEpoch}@example.com';
-  final testPassword = 'Password123!';
+  final testEmail = credentials['email']!;
+  final testPassword = credentials['password']!;
   final testName = 'E2E Tester';
   String? token;
 
@@ -37,8 +43,6 @@ void main() {
         token = response['data']['token'];
         dio.options.headers['Authorization'] = 'Bearer $token';
       } catch (e) {
-        print('Test 1 Failed: $e');
-        if (e is DioException) print('Response: ${e.response?.data}');
         rethrow;
       }
     });
@@ -48,14 +52,16 @@ void main() {
         final response = await authDataSource.login(testEmail, testPassword);
         expect(response['data']['token'], isNotNull);
       } catch (e) {
-        print('Test 2 Failed: $e');
         rethrow;
       }
     });
 
     test('3. Login with invalid credentials', () async {
       try {
-        await authDataSource.login(testEmail, 'WrongPassword');
+        await authDataSource.login(
+          testEmail,
+          credentials['replacement_password']!,
+        );
         fail('Should have failed');
       } on DioException catch (e) {
         expect(e.response?.statusCode, 422);
@@ -66,7 +72,6 @@ void main() {
       try {
         await authDataSource.forgotPassword(testEmail);
       } catch (e) {
-        print('Test 4 Failed: $e');
         rethrow;
       }
     });
@@ -76,7 +81,6 @@ void main() {
         final response = await authDataSource.getMe();
         expect(response['data']['email'], testEmail);
       } catch (e) {
-        print('Test 4 Failed: $e');
         rethrow;
       }
     });
@@ -86,7 +90,6 @@ void main() {
         final response = await profileDataSource.getProfile();
         expect(response['data']['email'], testEmail);
       } catch (e) {
-        print('Test 5 Failed: $e');
         rethrow;
       }
     });
@@ -99,8 +102,7 @@ void main() {
           'email': testEmail,
         });
         expect(response['data']['name'], updatedName);
-      } on DioException catch (e) {
-        print('Test 6 Failed: ${e.response?.statusCode} - ${e.response?.data}');
+      } on DioException {
         rethrow;
       }
     });
@@ -109,14 +111,16 @@ void main() {
       try {
         await profileDataSource.changePassword(
           currentPassword: testPassword,
-          newPassword: 'NewPassword123!',
-          newPasswordConfirmation: 'NewPassword123!',
+          newPassword: credentials['replacement_password']!,
+          newPasswordConfirmation: credentials['replacement_password']!,
         );
         // Verify login with new password
-        final response = await authDataSource.login(testEmail, 'NewPassword123!');
+        final response = await authDataSource.login(
+          testEmail,
+          credentials['replacement_password']!,
+        );
         expect(response['data']['token'], isNotNull);
-      } on DioException catch (e) {
-        print('Test 7 Failed: ${e.response?.statusCode} - ${e.response?.data}');
+      } on DioException {
         rethrow;
       }
     });
@@ -131,7 +135,6 @@ void main() {
           expect(e.response?.statusCode, 401);
         }
       } catch (e) {
-        print('Test 8 Failed: $e');
         rethrow;
       }
     });

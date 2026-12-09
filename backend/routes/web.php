@@ -9,7 +9,7 @@ use App\Http\Controllers\Admin\Ai\AiScenePromptWebController;
 use App\Http\Controllers\Admin\Ai\AiLogWebController;
 
 Route::get('/', function () {
-    return view('welcome');
+    return redirect('/admin');
 });
 
 // Storage Fallback for local development (Windows symlink issues)
@@ -31,6 +31,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin', 'throttle:a
         Route::post('users/{user}/force-logout', [\App\Http\Controllers\Admin\UserController::class, 'forceLogout'])->name('users.force-logout');
     });
 
+    Route::resource('vr-scene-contents', \App\Http\Controllers\Admin\VrSceneContentWebController::class)->except(['show']);
+    Route::post('vr-scene-layouts/{vrSceneLayout}/publish', [\App\Http\Controllers\Admin\VrSceneLayoutWebController::class, 'publish'])->name('vr-scene-layouts.publish');
+    Route::post('vr-scene-layouts/{vrSceneLayout}/archive', [\App\Http\Controllers\Admin\VrSceneLayoutWebController::class, 'archive'])->name('vr-scene-layouts.archive');
+    Route::post('vr-scene-layouts/{vrSceneLayout}/duplicate', [\App\Http\Controllers\Admin\VrSceneLayoutWebController::class, 'duplicate'])->name('vr-scene-layouts.duplicate');
+    Route::resource('vr-scene-layouts', \App\Http\Controllers\Admin\VrSceneLayoutWebController::class)->except(['destroy']);
+
     // Education & News (Content)
     Route::middleware('can:manage-content')->group(function () {
         Route::resource('education', \App\Http\Controllers\Admin\EducationController::class);
@@ -39,14 +45,16 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin', 'throttle:a
         
         Route::resource('videos', \App\Http\Controllers\Admin\VideoController::class);
         Route::patch('videos/{video}/toggle', [\App\Http\Controllers\Admin\VideoController::class, 'toggleStatus'])->name('videos.toggle');
+        Route::post('videos/{video}/sync-ai', [\App\Http\Controllers\Admin\VideoController::class, 'syncKnowledge'])->name('videos.sync-ai');
         
         Route::resource('documents', \App\Http\Controllers\Admin\DocumentController::class);
         Route::patch('documents/{document}/toggle', [\App\Http\Controllers\Admin\DocumentController::class, 'toggleStatus'])->name('documents.toggle');
+        Route::post('documents/{document}/sync-ai', [\App\Http\Controllers\Admin\DocumentController::class, 'syncKnowledge'])->name('documents.sync-ai');
 
         Route::resource('news', \App\Http\Controllers\Admin\NewsController::class);
         
         // News Sources
-        Route::get('news-sources', [\App\Http\Controllers\Admin\NewsSourceController::class, 'index'])->name('news-sources.index');
+        Route::resource('news-sources', \App\Http\Controllers\Admin\NewsSourceController::class)->except(['show']);
         Route::patch('news-sources/{news_source}/toggle', [\App\Http\Controllers\Admin\NewsSourceController::class, 'toggleActive'])->name('news-sources.toggle');
         Route::post('news-sources/{news_source}/sync', [\App\Http\Controllers\Admin\NewsSourceController::class, 'sync'])->name('news-sources.sync');
         Route::post('news-sources/sync-all', function () {

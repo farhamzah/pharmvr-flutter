@@ -1,3 +1,4 @@
+import '../../../../core/network/session_task.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/dio_provider.dart';
 import '../../data/repositories/education_repository.dart';
@@ -16,11 +17,13 @@ class EdukasiNotifier extends AsyncNotifier<List<LearningModule>> {
   }
 
   Future<void> refresh() async {
+    final task = SessionTask(ref);
     state = const AsyncValue.loading();
-    state = await AsyncValue.guard(() async {
+    final result = await AsyncValue.guard(() async {
       final repository = ref.read(educationRepositoryProvider);
       return repository.getModules();
     });
+    if (task.isCurrent) state = result;
   }
 
   List<LearningModule> getItemsByType(String type) {
@@ -31,11 +34,15 @@ class EdukasiNotifier extends AsyncNotifier<List<LearningModule>> {
   }
 }
 
-final edukasiProvider = AsyncNotifierProvider<EdukasiNotifier, List<LearningModule>>(() {
-  return EdukasiNotifier();
-});
+final edukasiProvider =
+    AsyncNotifierProvider<EdukasiNotifier, List<LearningModule>>(() {
+      return EdukasiNotifier();
+    });
 
-final moduleDetailProvider = FutureProvider.family<EducationDetail, String>((ref, slug) async {
+final moduleDetailProvider = FutureProvider.family<EducationDetail, String>((
+  ref,
+  slug,
+) async {
   final repository = ref.watch(educationRepositoryProvider);
   return repository.getModuleDetail(slug);
 });
