@@ -2,8 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
@@ -12,7 +14,8 @@ class DeployBootstrap extends Command
 {
     protected $signature = 'deploy:bootstrap
         {--import-url= : mysqldump URL to import when the database is empty (default: DB_IMPORT_URL)}
-        {--migrate : Run migrations (default: RUN_MIGRATIONS)}';
+        {--migrate : Run migrations (default: RUN_MIGRATIONS)}
+        {--seed : Seed reference content into an empty database (default: RUN_SEED)}';
 
     protected $description = 'Container start-up: one-time SQL dump import and migrations, serialized across instances';
 
@@ -20,12 +23,30 @@ class DeployBootstrap extends Command
 
     private const LOCK_TIMEOUT_SECONDS = 600;
 
+    /**
+     * Reference content only. AdminUserSeeder/UserSeeder (hard-coded public
+     * passwords) and VrSeeder/AiSeeder (demo data via factories, dev-only) are
+     * deliberately left out of production.
+     */
+    private const PRODUCTION_SEEDERS = [
+        \Database\Seeders\ContentSeeder::class,
+        \Database\Seeders\EducationModuleSeeder::class,
+        \Database\Seeders\SceneSeeder::class,
+        \Database\Seeders\VrSceneContentSeeder::class,
+        \Database\Seeders\VrSceneLayoutSeeder::class,
+        \Database\Seeders\AssessmentSeeder::class,
+        \Database\Seeders\HygieneAssessmentSeeder::class,
+        \Database\Seeders\GmpStandardRoomAssessmentSeeder::class,
+        \Database\Seeders\ProductionPathAssessmentSeeder::class,
+    ];
+
     public function handle(): int
     {
         $importUrl = $this->option('import-url') ?: config('deploy.import_url');
         $migrate = $this->option('migrate') || config('deploy.run_migrations');
+        $seed = $this->option('seed') || config('deploy.run_seed');
 
-        if (!$importUrl && !$migrate) {
+        if (!$importUrl && !$migrate && !$seed) {
             return self::SUCCESS;
         }
 
@@ -47,6 +68,10 @@ class DeployBootstrap extends Command
             if ($migrate) {
                 $this->call('migrate', ['--force' => true]);
             }
+
+            if ($seed) {
+                $this->seedEmptyDatabase();
+            }
         } finally {
             if ($useLock) {
                 DB::selectOne('SELECT RELEASE_LOCK(?) AS released', [self::LOCK_NAME]);
@@ -54,6 +79,41 @@ class DeployBootstrap extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    private function seedEmptyDatabase(): void
+    {
+        if (!Schema::hasTable('users')) {
+            $this->warn('Seed skipped: run migrations first (RUN_MIGRATIONS=true).');
+            return;
+        }
+        if (DB::table('users')->exists()) {
+            $this->line('Seed skipped: database already has users. Remove RUN_SEED.');
+            return;
+        }
+
+        $email = trim((string) config('deploy.admin_email'));
+        $password = (string) config('deploy.admin_password');
+        if ($email === '' || strlen($password) < 12) {
+            throw new RuntimeException('RUN_SEED needs ADMIN_EMAIL and ADMIN_PASSWORD (min 12 characters).');
+        }
+
+        $this->call('db:seed', ['--class' => \Database\Seeders\RbacSeeder::class, '--force' => true]);
+
+        // Created before the content seeders, which attribute records to user #1.
+        $admin = User::create([
+            'name' => (string) config('deploy.admin_name', 'PharmVR Super Admin'),
+            'email' => $email,
+            'password' => Hash::make($password),
+            'role' => User::ROLE_SUPER_ADMIN,
+            'status' => User::STATUS_ACTIVE,
+        ] + (Schema::hasColumn('users', 'can_bypass_prerequisites') ? ['can_bypass_prerequisites' => true] : []));
+        $admin->assignRole('super-admin');
+        $this->info("Super admin created: {$email}");
+
+        foreach (self::PRODUCTION_SEEDERS as $seeder) {
+            $this->call('db:seed', ['--class' => $seeder, '--force' => true]);
+        }
     }
 
     private function importDump(string $url): void

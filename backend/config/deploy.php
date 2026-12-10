@@ -21,4 +21,14 @@ return [
 
     'run_migrations' => filter_var(env('RUN_MIGRATIONS', false), FILTER_VALIDATE_BOOLEAN),
 
+    /*
+    | RUN_SEED: on an empty database (no users yet), seed roles and reference
+    | content and create the first super admin from ADMIN_EMAIL/ADMIN_PASSWORD.
+    | The demo accounts of AdminUserSeeder/UserSeeder are never created.
+    */
+    'run_seed' => filter_var(env('RUN_SEED', false), FILTER_VALIDATE_BOOLEAN),
+    'admin_email' => env('ADMIN_EMAIL'),
+    'admin_password' => env('ADMIN_PASSWORD'),
+    'admin_name' => env('ADMIN_NAME', 'PharmVR Super Admin'),
+
 ];
