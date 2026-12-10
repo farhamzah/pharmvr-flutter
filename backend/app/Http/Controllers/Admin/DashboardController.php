@@ -57,7 +57,9 @@ class DashboardController extends Controller
         // 5. System Health Check
         $health = [
             'database' => true,
-            'storage' => is_writable(storage_path('app/public')),
+            'storage' => config('filesystems.disks.public.driver') === 'local'
+                ? is_writable(storage_path('app/public'))
+                : true, // object storage (R2/S3): writability not checked on every page load
             'uptime' => '99.9%', // Mocked for now
         ];
 

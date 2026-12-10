@@ -47,11 +47,17 @@ class OptimizeImages extends Command
             $bar = $this->output->createProgressBar(count($files));
 
             foreach ($files as $file) {
-                $absolutePath = Storage::disk('public')->path($file);
-                
+                // Work on a local temp copy so this also runs against R2/S3 buckets
+                $localPath = $this->downloadToTemp($file);
+                if (!$localPath) {
+                    $bar->advance();
+                    continue;
+                }
+
                 // Get image info
-                $imageInfo = @getimagesize($absolutePath);
+                $imageInfo = @getimagesize($localPath);
                 if (!$imageInfo) {
+                    @unlink($localPath);
                     $bar->advance();
                     continue;
                 }
@@ -60,7 +66,7 @@ class OptimizeImages extends Command
 
                 // Optimization: Resize and always convert to JPG
                 if (in_array($type, [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP])) {
-                    $newPath = $this->optimizeAndConvert($file, $maxWidth, $quality);
+                    $newPath = $this->optimizeAndConvert($file, $localPath, $maxWidth, $quality);
                     
                     if ($newPath && $newPath !== $file) {
                         // Extension changed, update database
@@ -70,6 +76,7 @@ class OptimizeImages extends Command
                     }
                 }
 
+                @unlink($localPath);
                 $bar->advance();
             }
             $bar->finish();
@@ -81,9 +88,21 @@ class OptimizeImages extends Command
     /**
      * Optimize and convert to JPG.
      */
-    protected function optimizeAndConvert($relativePath, $maxWidth, $quality)
+    protected function downloadToTemp(string $relativePath): ?string
     {
-        $path = Storage::disk('public')->path($relativePath);
+        $contents = Storage::disk('public')->get($relativePath);
+        if ($contents === null) {
+            return null;
+        }
+
+        $tempPath = tempnam(sys_get_temp_dir(), 'img');
+        file_put_contents($tempPath, $contents);
+
+        return $tempPath;
+    }
+
+    protected function optimizeAndConvert($relativePath, $path, $maxWidth, $quality)
+    {
         $imageInfo = getimagesize($path);
         [$width, $height, $type] = $imageInfo;
 
@@ -126,10 +145,12 @@ class OptimizeImages extends Command
         // Define new path with .jpg extension
         $pathInfo = pathinfo($relativePath);
         $newRelativePath = $pathInfo['dirname'] . '/' . $pathInfo['filename'] . '.jpg';
-        $newAbsolutePath = Storage::disk('public')->path($newRelativePath);
+        $tempOutput = tempnam(sys_get_temp_dir(), 'opt');
 
-        // Save as JPG
-        imagejpeg($dst, $newAbsolutePath, $quality);
+        // Save as JPG, then upload through the disk (local or R2/S3)
+        imagejpeg($dst, $tempOutput, $quality);
+        Storage::disk('public')->put($newRelativePath, file_get_contents($tempOutput));
+        @unlink($tempOutput);
 
         imagedestroy($src);
         imagedestroy($dst);

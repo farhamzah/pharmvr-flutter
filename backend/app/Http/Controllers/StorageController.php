@@ -3,30 +3,27 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class StorageController extends Controller
 {
     /**
-     * Serve files from storage/app/public.
-     * This is a fallback for local development environments where symlinks are restricted.
+     * Serve files from the public disk (storage/app/public or the R2/S3 bucket).
+     * Fallback for environments without a public/storage symlink, e.g. containers.
      */
-    public function show(string $path): BinaryFileResponse
+    public function show(string $path): Response
     {
         // Sanitize: prevent path traversal attacks
-        $path = str_replace(['..', "\0"], '', $path);
-        $fullPath = realpath(storage_path('app/public/' . $path));
-        $allowedBase = realpath(storage_path('app/public'));
+        $path = ltrim(str_replace(['..', "\0", '\\'], '', $path), '/');
 
-        // Ensure resolved path is within the allowed directory
-        if (!$fullPath || !$allowedBase || !str_starts_with($fullPath, $allowedBase)) {
+        $disk = Storage::disk('public');
+
+        if ($path === '' || !$disk->exists($path)) {
             abort(404);
         }
 
-        if (!file_exists($fullPath)) {
-            abort(404);
-        }
-
-        return response()->file($fullPath);
+        return $disk->response($path, null, [
+            'Cache-Control' => 'public, max-age=86400',
+        ]);
     }
 }

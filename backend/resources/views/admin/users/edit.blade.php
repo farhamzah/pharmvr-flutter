@@ -22,7 +22,7 @@
             <div class="flex flex-col md:flex-row items-center gap-8 p-8 bg-surface-light/20">
                 <div class="w-24 h-24 rounded-3xl bg-primary text-background flex items-center justify-center text-3xl font-black shadow-cyan-glow relative overflow-hidden group shrink-0">
                     @if($user->profile?->avatar_url)
-                        <img src="{{ Storage::url($user->profile->avatar_url) }}" alt="{{ $user->name }}" class="w-full h-full object-cover">
+                        <img src="{{ \App\Services\AssetUrlService::resolve($user->profile->avatar_url) }}" alt="{{ $user->name }}" class="w-full h-full object-cover">
                     @else
                         {{ strtoupper(substr($user->name, 0, 1)) }}
                     @endif

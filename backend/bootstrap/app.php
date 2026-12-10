@@ -21,6 +21,10 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Behind a load balancer / Cloud Run / nginx: trust X-Forwarded-* so
+        // generated URLs and secure cookies use https. Restrict with TRUSTED_PROXIES.
+        $middleware->trustProxies(at: env('TRUSTED_PROXIES', '*'));
+
         $middleware->alias([
             'admin' => EnsureUserIsAdmin::class,
             'admin.dashboard' => EnsureUserCanAccessAdminDashboard::class,

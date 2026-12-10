@@ -54,6 +54,10 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    // Build every generated URL from APP_URL instead of the request host.
+    // Needed when a proxy (e.g. Cloudflare Worker) fronts a platform URL.
+    'force_root_url' => filter_var(env('APP_FORCE_ROOT_URL', false), FILTER_VALIDATE_BOOLEAN),
+
     'webxr_base_url' => env('WEBXR_BASE_URL', 'https://xr.pharmvr.cloud'),
 
     /*

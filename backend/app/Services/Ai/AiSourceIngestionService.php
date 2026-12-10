@@ -130,12 +130,11 @@ class AiSourceIngestionService
         // 4. Handle PDF/DOCX
         if (in_array($source->source_type->value, ['pdf', 'docx'])) {
             if ($source->file_path && Storage::disk('public')->exists($source->file_path)) {
-                $absolutePath = Storage::disk('public')->path($source->file_path);
-                
                 try {
                     if ($source->source_type->value === 'pdf') {
+                        // Read through the disk (works for local storage and R2/S3 buckets)
                         $parser = new \Smalot\PdfParser\Parser();
-                        $pdf = $parser->parseFile($absolutePath);
+                        $pdf = $parser->parseContent(Storage::disk('public')->get($source->file_path));
                         return $pdf->getText();
                     }
                     

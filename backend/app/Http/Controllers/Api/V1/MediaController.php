@@ -21,14 +21,16 @@ class MediaController extends Controller
         $cleanPath = preg_replace('#^/?storage/#', '', $path);
         $cleanPath = ltrim($cleanPath, '/');
 
-        // 1. Try public disk (storage/app/public)
-        if (Storage::disk('public')->exists($cleanPath)) {
-            $file = Storage::disk('public')->get($cleanPath);
-            $type = Storage::disk('public')->mimeType($cleanPath);
-            return $this->responseWithCors($file, $type);
+        // 1. Try public disk (storage/app/public locally, or the R2/S3 bucket).
+        // Streamed instead of loaded into memory so large 3D/PDF files stay cheap.
+        $disk = Storage::disk('public');
+        if ($cleanPath !== '' && $disk->exists($cleanPath)) {
+            return $this->withCors($disk->response($cleanPath, null, [
+                'Cache-Control' => 'public, max-age=86400',
+            ]));
         }
 
-        // 2. Try root public directory recursively for assets/ etc.
+        // 2. Try root public directory (static assets/ shipped with the app)
         $possiblePaths = [
             public_path($path),
             public_path($cleanPath),
@@ -37,9 +39,9 @@ class MediaController extends Controller
 
         foreach ($possiblePaths as $fullPath) {
             if (file_exists($fullPath) && is_file($fullPath)) {
-                $file = file_get_contents($fullPath);
-                $type = mime_content_type($fullPath);
-                return $this->responseWithCors($file, $type);
+                return $this->withCors(response()->file($fullPath, [
+                    'Cache-Control' => 'public, max-age=86400',
+                ]));
             }
         }
 
@@ -84,18 +86,15 @@ class MediaController extends Controller
             ->header('Cache-Control', 'public, max-age=3600');
     }
 
-    private function responseWithCors($file, $type)
+    private function withCors(Response $response): Response
     {
-        $response = response($file, 200)
-            ->header('Content-Type', $type)
-            ->header('Cache-Control', 'public, max-age=86400');
-
-        // Only add CORS headers if NOT in production. 
-        // In production, Nginx handles CORS with 'always' flag to ensure correctness.
+        // Only add wildcard CORS headers if NOT in production.
+        // In production, Laravel's HandleCors (CORS_ALLOWED_ORIGINS) or the
+        // reverse proxy is responsible for CORS on /api/*.
         if (config('app.env') !== 'production') {
-            $response->header('Access-Control-Allow-Origin', '*')
-                     ->header('Access-Control-Allow-Methods', 'GET, OPTIONS')
-                     ->header('Access-Control-Allow-Headers', 'Content-Type, X-Requested-With');
+            $response->headers->set('Access-Control-Allow-Origin', '*');
+            $response->headers->set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+            $response->headers->set('Access-Control-Allow-Headers', 'Content-Type, X-Requested-With');
         }
 
         return $response;

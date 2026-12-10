@@ -1,0 +1,43 @@
+# Build context is the repo root, but only backend/ goes into the image.
+*
+!backend
+
+# secrets / local env (KodyHost injects env vars at runtime)
+backend/.env
+backend/.env.*
+backend/auth.json
+
+# dependencies & build output (rebuilt inside the image)
+backend/vendor
+backend/node_modules
+backend/public/build
+backend/public/hot
+backend/public/storage
+
+# runtime state
+backend/storage/logs/*
+backend/storage/framework/cache/*
+backend/storage/framework/sessions/*
+backend/storage/framework/views/*
+backend/storage/framework/testing/*
+backend/storage/app/public/*
+backend/storage/app/private/*
+backend/storage/pail
+backend/bootstrap/cache/*.php
+backend/database/*.sqlite
+backend/pharmvr
+
+# dev / VPS-only files
+backend/.phpunit.cache
+backend/tests
+backend/_ide_helper*.php
+backend/.phpstorm.meta.php
+backend/check*.php
+backend/setup_roles.php
+backend/fix_vps_news_assets.php
+backend/git_db_sync_local*.php
+backend/nginx*.conf*
+backend/deploy.sh
+backend/*.log
+backend/*.sql
+backend/*.txt

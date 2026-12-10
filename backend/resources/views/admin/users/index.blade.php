@@ -72,7 +72,7 @@
                                         {{ strtoupper(substr($user->name, 0, 1)) }}
                                     </div>
                                     @if($user->profile && $user->profile->avatar_url)
-                                        <img src="{{ Storage::url($user->profile->avatar_url) }}" class="absolute inset-0 w-full h-full object-cover">
+                                        <img src="{{ \App\Services\AssetUrlService::resolve($user->profile->avatar_url) }}" class="absolute inset-0 w-full h-full object-cover">
                                     @endif
                                 </div>
                                 <div class="absolute bottom-0 right-0 w-3 h-3 rounded-full border-2 border-surface {{ $user->is_banned ? 'bg-red-500' : 'bg-emerald-500' }} z-10"></div>
